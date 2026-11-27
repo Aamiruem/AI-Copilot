@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from ..models import (Approval, AuditEvent, Conversation, EmailDraft, Job, KnowledgeDoc, Notification, Run, RunEvent,
-                      Task, User, iso)
+from ..models import (AgentMessage, Approval, AuditEvent, Conversation, EmailDraft, Job, KnowledgeDoc, Memory, Notification,
+                      Run, RunEvent, Task, User, iso)
 from ..schemas import LoginRequest, PasswordChange, ProfileUpdate, RefreshRequest, RegisterRequest
 from ..security.auth import (AuthError, create_access_token, current_user, hash_password, issue_refresh_token,
                              password_problems, revoke_all_for_user, revoke_refresh_token, rotate_refresh_token,
@@ -126,7 +126,8 @@ def delete_my_data(user: User = Depends(current_user), db: Session = Depends(get
     if any(j for j in db.query(Job).filter(Job.user_id == user.id, Job.status == "running")):
         raise HTTPException(status.HTTP_409_CONFLICT, "Cancel your running jobs before deleting your data.")
     counts = {}
-    for model in (Conversation, Run, RunEvent, Job, Approval, Task, EmailDraft, KnowledgeDoc, Notification):
+    for model in (Conversation, Run, RunEvent, AgentMessage, Job, Approval, Task, EmailDraft, KnowledgeDoc, Memory,
+                  Notification):
         counts[model.__tablename__] = db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
     db.commit()
     record(db, "privacy.data_deleted", f"user={user.id}; {counts}", actor=user.email, user_id=user.id)

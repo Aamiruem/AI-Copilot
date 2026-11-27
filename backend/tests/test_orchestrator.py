@@ -29,16 +29,17 @@ def test_extract_json_handles_fences_and_chatter():
     assert extract_json("no json here") is None
 
 
-async def test_planner_multi_step_with_tools_and_verify(db):
+async def test_planner_dependent_steps_tools_review_and_synthesis(db):
     plan = {"intent": "research then code", "steps": [
-        {"agent": "research", "task": "Find the formula"},
-        {"agent": "coding", "task": "Write it to a file"}]}
+        {"id": "s1", "agent": "research", "task": "Find the formula"},
+        {"id": "s2", "agent": "coding", "task": "Write it to a file", "depends_on": ["s1"]}]}
     provider = ScriptedProvider([
         text(json.dumps(plan)),                                         # planner
         text("Formula: area = pi * r^2"),                               # research step (no tools)
         call("write_file", {"path": "area.py", "content": "import math\n"}),  # coding step tool call
         text("Saved area.py"),                                          # coding final
-        text("FINAL: researched and saved area.py"),                     # verifier synthesis
+        text('{"verdict": "revise", "issues": ["No unit test for r=0"]}'),  # QA reviewer
+        text("FINAL: researched and saved area.py"),                     # synthesis
     ])
     rec = Recorder()
     outcome = await Orchestrator(provider, db, rec, run_id="r1", conversation_id=None).run("area of circle code")
@@ -46,11 +47,17 @@ async def test_planner_multi_step_with_tools_and_verify(db):
     assert outcome.response.startswith("FINAL")
     assert (user_root(None) / "area.py").exists()
     kinds = rec.kinds()
-    assert kinds.index("plan") < kinds.index("tool_call") < kinds.index("tool_result")
+    assert kinds.index("plan") < kinds.index("tool_call") < kinds.index("tool_result") < kinds.index("review")
     assert [d["phase"] for k, d in rec.events if k == "phase"] == ["understand", "plan", "delegate", "execute", "verify"]
-    # second step receives first step output as context
-    coding_prompt = provider.calls[2]["messages"][-1]["content"]
-    assert "Formula: area" in coding_prompt
+    # the dependent step receives its prerequisite's output as context
+    assert "Formula: area" in provider.calls[2]["messages"][-1]["content"]
+    # QA issues are passed to the synthesiser
+    assert outcome.review == {"verdict": "revise", "issues": ["No unit test for r=0"]}
+    assert "No unit test for r=0" in provider.calls[5]["messages"][-1]["content"]
+    # structured agent-to-agent messages were recorded
+    msgs = [(d["source"], d["target"], d["type"]) for k, d in rec.events if k == "agent_message"]
+    assert ("orchestrator", "research", "delegate") in msgs and ("coding", "orchestrator", "result") in msgs
+    assert ("testing", "orchestrator", "review") in msgs and ("orchestrator", "user", "synthesis") in msgs
 
 
 async def test_least_privilege_denies_unlisted_tool(db):

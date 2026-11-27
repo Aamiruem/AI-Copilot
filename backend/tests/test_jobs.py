@@ -88,7 +88,7 @@ def test_cancel_running_job(client, user, monkeypatch):
 
 
 def test_pause_resume_and_priority(client, user, monkeypatch):
-    provider = SlowProvider(delay=0.05)
+    provider = SlowProvider(delay=0.6)  # long enough that "pause" lands before the blocker finishes
     monkeypatch.setattr(chat_service, "get_provider", lambda: provider)
     h = user["headers"]
     blocker = client.post("/api/jobs", headers=h, json={"title": "B", "prompt": "x", "agent": "general"}).json()

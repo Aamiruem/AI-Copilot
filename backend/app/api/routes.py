@@ -6,6 +6,7 @@ from ..agents import AGENTS
 from ..config import settings
 from ..db import get_db
 from ..llm import get_provider
+from ..memory.knowledge import index_document
 from ..memory.knowledge import search as knowledge_search
 from ..models import Approval, Conversation, EmailDraft, KnowledgeDoc, Run, RunEvent, Task, User, iso, loads
 from ..schemas import ApprovalDecision, ChatRequest, ChatResponse, KnowledgeCreate, TaskCreate, TaskUpdate
@@ -173,17 +174,20 @@ def list_emails(user: User = Depends(current_user), db: Session = Depends(get_db
 # -------------------------------------------------------------- knowledge
 @router.get("/knowledge")
 def list_knowledge(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from .platform import _doc_dict
+
     rows = (db.query(KnowledgeDoc).filter(KnowledgeDoc.user_id == user.id)
             .order_by(KnowledgeDoc.created_at.desc()).limit(200).all())
-    return [{"id": d.id, "title": d.title, "source": d.source, "chars": len(d.content),
-             "preview": d.content[:200], "created_at": iso(d.created_at)} for d in rows]
+    return [_doc_dict(d) for d in rows]
 
 
 @router.post("/knowledge", status_code=201)
-def add_knowledge(req: KnowledgeCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    doc = KnowledgeDoc(user_id=user.id, title=req.title, content=req.content, source=req.source)
+async def add_knowledge(req: KnowledgeCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    doc = KnowledgeDoc(user_id=user.id, title=req.title, content=req.content, source=req.source,
+                       size_bytes=len(req.content.encode()))
     db.add(doc)
     db.commit()
+    await index_document(db, doc)
     record(db, "knowledge.added", f"id={doc.id}; title={doc.title}", actor=user.email, user_id=user.id)
     return {"id": doc.id, "title": doc.title}
 

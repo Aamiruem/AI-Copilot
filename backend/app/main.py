@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api.auth import router as auth_router
 from .api.jobs import router as jobs_router
+from .api.platform import router as platform_router
 from .api.routes import router as api_router
 from .api.ws import router as ws_router
 from .config import settings
@@ -24,7 +25,7 @@ async def lifespan(_: FastAPI):
     _ = settings.workspace_path  # ensure the sandbox exists
     provider = get_provider()
     log.info("%s v%s started | provider=%s model=%s", settings.app_name, settings.app_version,
-             provider.name, provider.model)
+            provider.name, provider.model)
     if not settings.auth_configured:
         log.warning("JWT_SECRET is not set (32+ chars): sign-in and protected endpoints return 503 until it is.")
     await job_manager.start()
@@ -65,4 +66,5 @@ def health():
 app.include_router(auth_router)
 app.include_router(api_router)
 app.include_router(jobs_router)
+app.include_router(platform_router)
 app.include_router(ws_router)

@@ -1,20 +1,18 @@
-import { CheckCircle2, KeyRound, PlugZap, XCircle } from 'lucide-react'
+import { CheckCircle2, PlugZap, XCircle } from 'lucide-react'
 import { useState } from 'react'
-import { api, getConnection, saveConnection } from '../lib/api'
+import { checkHealth, getApiBase, setApiBase } from '../lib/api'
 export function Settings({ system, onSaved }) {
-  const initial = getConnection()
-  const [base, setBase] = useState(initial.base)
-  const [key, setKey] = useState(initial.key)
+  const [base, setBase] = useState(getApiBase())
   const [result, setResult] = useState(null)
   async function save(e) {
     e.preventDefault()
-    saveConnection({ base, key })
-    try {
-      const info = await api('/api/system')
-      setResult({ ok: true, text: `Connected to ${info.name} v${info.version} · provider ${info.provider}` })
+    setApiBase(base)
+    const info = await checkHealth()
+    if (info) {
+      setResult({ ok: true, text: `Connected to ${info.service} v${info.version} · provider ${info.provider}` })
       onSaved()
-    } catch (err) {
-      setResult({ ok: false, text: err.message })
+    } else {
+      setResult({ ok: false, text: `No Aamir AI Copilot server answered at ${getApiBase()}.` })
     }
   }
   return (
@@ -23,7 +21,10 @@ export function Settings({ system, onSaved }) {
         <div>
           <div className="eyebrow">Configuration</div>
           <h1>Settings</h1>
-          <p className="sub">Connection details are stored only in this browser / desktop app.</p>
+          <p className="sub">
+            The server URL is stored only in this browser / desktop app. If you point it at a different server you will
+            need to sign in there.
+          </p>
         </div>
       </header>
 
@@ -36,12 +37,6 @@ export function Settings({ system, onSaved }) {
         <label className="field">
           API base URL
           <input value={base} onChange={(e) => setBase(e.target.value)} placeholder="http://127.0.0.1:8000" />
-        </label>
-        <label className="field">
-          <span>
-            <KeyRound size={13} /> API key (APP_API_KEY from backend/.env)
-          </span>
-          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
         </label>
         <button className="btn primary">Save & test connection</button>
         {result && (

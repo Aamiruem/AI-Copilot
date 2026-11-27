@@ -1,0 +1,211 @@
+import { Activity, Cpu, Database, RefreshCw, Server, Shield, Users } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { api } from '../lib/api'
+import { timeAgo } from '../lib/agents'
+
+function uptime(s) {
+  const d = Math.floor(s / 86400)
+  const h = Math.floor((s % 86400) / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
+}
+
+export function Admin({ me }) {
+  const [sys, setSys] = useState(null)
+  const [users, setUsers] = useState([])
+  const [audit, setAudit] = useState([])
+  const [error, setError] = useState('')
+
+  const load = useCallback(() => {
+    Promise.all([api('/api/admin/system'), api('/api/admin/users'), api('/api/admin/audit?limit=80')])
+      .then(([s, u, a]) => {
+        setSys(s)
+        setUsers(u)
+        setAudit(a)
+        setError('')
+      })
+      .catch((e) => setError(e.message))
+  }, [])
+
+  useEffect(() => {
+    load()
+    const t = setInterval(load, 10000)
+    return () => clearInterval(t)
+  }, [load])
+
+  async function updateUser(u, patch) {
+    try {
+      const updated = await api(`/api/admin/users/${u.id}`, { method: 'PATCH', json: patch })
+      setUsers((list) => list.map((x) => (x.id === u.id ? updated : x)))
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+
+  const jobs = sys?.worker.jobs || {}
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <div className="eyebrow">
+            <Shield size={13} /> Administration
+          </div>
+          <h1>System & users</h1>
+          <p className="sub">Live health of this deployment. Refreshes every 10 seconds.</p>
+        </div>
+        <button className="btn ghost" onClick={load}>
+          <RefreshCw size={15} /> Refresh
+        </button>
+      </header>
+      {error && <div className="alert">{error}</div>}
+
+      <section className="kpis">
+        <div className="kpi">
+          <div className="kpi-top">
+            <span className={`kpi-ico ${sys?.database.ok ? 'green' : 'amber'}`}>
+              <Database size={16} />
+            </span>
+            Database
+          </div>
+          <div className="kpi-val">{sys ? (sys.database.ok ? 'OK' : 'DOWN') : '—'}</div>
+          <div className="kpi-foot">
+            {sys ? `${sys.database.engine} · ${sys.database.latency_ms} ms` : ''}
+            {sys?.database.error && ` · ${sys.database.error}`}
+          </div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-top">
+            <span className="kpi-ico cyan">
+              <Activity size={16} />
+            </span>
+            Job workers
+          </div>
+          <div className="kpi-val">{sys ? `${sys.worker.running}/${sys.worker.concurrency}` : '—'}</div>
+          <div className="kpi-foot">
+            running now · {jobs.queued || 0} queued · {jobs.failed || 0} failed
+          </div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-top">
+            <span className={`kpi-ico ${sys?.model.available ? 'violet' : 'amber'}`}>
+              <Cpu size={16} />
+            </span>
+            Model
+          </div>
+          <div className="kpi-val small-val">{sys ? (sys.model.available ? sys.model.model : 'demo mode') : '—'}</div>
+          <div className="kpi-foot">{sys?.model.provider}</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-top">
+            <span className="kpi-ico blue">
+              <Users size={16} />
+            </span>
+            Users
+          </div>
+          <div className="kpi-val">{sys?.users ?? '—'}</div>
+          <div className="kpi-foot">{sys ? `${sys.live_connections} live connection(s)` : ''}</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-top">
+            <span className="kpi-ico green">
+              <Server size={16} />
+            </span>
+            Uptime
+          </div>
+          <div className="kpi-val">{sys ? uptime(sys.uptime_seconds) : '—'}</div>
+          <div className="kpi-foot">
+            {sys ? `Python ${sys.runtime.python} · ${sys.runtime.cpu_count} CPUs · ${sys.environment}` : ''}
+          </div>
+        </div>
+      </section>
+
+      <div className="panel">
+        <div className="panel-head">
+          <h3>Users</h3>
+          <span className="muted small">{users.length}</span>
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Last sign-in</th>
+                <th>Joined</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => {
+                const self = u.id === me.id
+                return (
+                  <tr key={u.id}>
+                    <td>
+                      <b>{u.name || '—'}</b>
+                      <div className="muted small">{u.email}</div>
+                    </td>
+                    <td>
+                      <select
+                        value={u.role}
+                        disabled={self}
+                        title={self ? 'You cannot change your own role' : undefined}
+                        onChange={(e) => void updateUser(u, { role: e.target.value })}
+                        aria-label={`Role for ${u.email}`}
+                      >
+                        <option value="user">User</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </td>
+                    <td>
+                      <label className="switch" title={self ? 'You cannot disable your own account' : undefined}>
+                        <input
+                          type="checkbox"
+                          checked={u.is_active}
+                          disabled={self}
+                          onChange={(e) => void updateUser(u, { is_active: e.target.checked })}
+                        />
+                        <span>{u.is_active ? 'Active' : 'Disabled'}</span>
+                      </label>
+                    </td>
+                    <td className="muted">{u.last_login_at ? timeAgo(u.last_login_at) : 'never'}</td>
+                    <td className="muted">{new Date(u.created_at).toLocaleDateString()}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <h3>Recent audit events (all users)</h3>
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Event</th>
+                <th>Actor</th>
+                <th>Detail</th>
+              </tr>
+            </thead>
+            <tbody>
+              {audit.map((e) => (
+                <tr key={e.id}>
+                  <td className="nowrap muted">{new Date(e.created_at).toLocaleString()}</td>
+                  <td>
+                    <span className="chip blue">{e.event}</span>
+                  </td>
+                  <td>{e.actor}</td>
+                  <td className="mono small">{e.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  )
+}

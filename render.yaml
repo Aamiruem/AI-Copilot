@@ -1,6 +1,6 @@
 # Render Blueprint (cloud): New + > Blueprint > select this repo.
-# After the first deploy: copy the generated APP_API_KEY from the API service's Environment tab,
-# set VITE_API_BASE on the web service to the API URL, and set CORS_ORIGINS on the API to the web URL.
+# After the first deploy: open the web app and create the first account (it becomes admin), then set
+# ALLOW_REGISTRATION=false if sign-up should be closed. Set VITE_API_BASE on the web service to the API URL, and set CORS_ORIGINS on the API to the web URL.
 databases:
   - name: copilot-db
     databaseName: copilot
@@ -16,8 +16,10 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
-      - key: APP_API_KEY
+      - key: JWT_SECRET
         generateValue: true
+      - key: ALLOW_REGISTRATION
+        value: "true"
       - key: DATABASE_URL
         fromDatabase:
           name: copilot-db

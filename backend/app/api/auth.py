@@ -52,7 +52,7 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
     if not (settings.allow_registration or first_user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is closed. Ask an administrator for an account.")
     if problem := password_problems(req.password):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, problem)
+        raise HTTPException(422, problem)
     email = req.email.strip().lower()
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists.")
@@ -110,7 +110,7 @@ def change_password(req: PasswordChange, user: User = Depends(current_user), db:
     if not verify_password(req.current_password, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is incorrect.")
     if problem := password_problems(req.new_password):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, problem)
+        raise HTTPException(422, problem)
     user.password_hash = hash_password(req.new_password)
     db.commit()
     revoke_all_for_user(db, user.id)  # sign out every other session

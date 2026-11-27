@@ -1,73 +1,188 @@
-const STORE = 'copilot.connection'
-const DEFAULTS = {
-  base: import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000',
-  key: import.meta.env.VITE_API_KEY || '',
-}
-export function getConnection() {
+// API client: server URL, JWT session handling (auto-refresh), REST helper and WebSocket helpers.
+//
+// Tokens: the short-lived access token lives only in memory. The refresh token is kept in
+// localStorage so sessions survive reloads; the server rotates it on every use and revokes the
+// whole session if an old one is replayed.
+
+const BASE_KEY = 'copilot.apiBase'
+const REFRESH_KEY = 'copilot.refresh'
+const DEFAULT_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000'
+
+function storageGet(key) {
   try {
-    const raw = localStorage.getItem(STORE)
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) }
+    return localStorage.getItem(key)
   } catch {
-    /* storage unavailable */
-  }
-  return { ...DEFAULTS }
-}
-export function saveConnection(conn) {
-  try {
-    localStorage.setItem(STORE, JSON.stringify({ base: conn.base.replace(/\/+$/, ''), key: conn.key }))
-  } catch {
-    /* storage unavailable */
+    return null
   }
 }
+
+function storageSet(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    /* storage unavailable (private mode): session lasts until reload */
+  }
+}
+
+export function getApiBase() {
+  return (storageGet(BASE_KEY) || DEFAULT_BASE).replace(/\/+$/, '')
+}
+
+export function setApiBase(url) {
+  storageSet(BASE_KEY, url.trim().replace(/\/+$/, '') || null)
+}
+
 export class ApiError extends Error {
-  status
   constructor(message, status) {
     super(message)
     this.status = status
   }
 }
-export async function api(path, init = {}) {
-  const { base, key } = getConnection()
-  const { json, headers, ...rest } = init
+
+// --------------------------------------------------------------- session
+const session = { accessToken: null, user: null }
+const listeners = new Set()
+
+export function onSessionChange(fn) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
+function setSession(data) {
+  session.accessToken = data?.access_token || null
+  session.user = data?.user || null
+  if (data?.refresh_token !== undefined) storageSet(REFRESH_KEY, data?.refresh_token || null)
+  listeners.forEach((fn) => fn(session.user))
+}
+
+export function currentUser() {
+  return session.user
+}
+
+let refreshing = null
+async function refreshSession() {
+  const token = storageGet(REFRESH_KEY)
+  if (!token) return false
+  // single-flight: concurrent 401s share one refresh (a second use of the same token would be "reuse")
+  refreshing ??= (async () => {
+    try {
+      const res = await fetch(`${getApiBase()}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: token }),
+      })
+      if (!res.ok) {
+        if (res.status === 401) setSession({ refresh_token: null })
+        return false
+      }
+      setSession(await res.json())
+      return true
+    } catch {
+      return false
+    } finally {
+      refreshing = null
+    }
+  })()
+  return refreshing
+}
+
+/** Restore a session from the stored refresh token. Returns the user or null. */
+export async function restoreSession() {
+  return (await refreshSession()) ? session.user : null
+}
+
+export async function freshAccessToken() {
+  if (!session.accessToken) await refreshSession()
+  return session.accessToken
+}
+
+async function authPost(path, body) {
+  const data = await request(path, { method: 'POST', json: body, auth: false })
+  setSession(data)
+  return data.user
+}
+
+export const login = (email, password) => authPost('/api/auth/login', { email, password })
+export const register = (email, password, name) => authPost('/api/auth/register', { email, password, name })
+
+export async function logout() {
+  const token = storageGet(REFRESH_KEY)
+  setSession({ refresh_token: null })
+  if (token) {
+    try {
+      await request('/api/auth/logout', { method: 'POST', json: { refresh_token: token }, auth: false })
+    } catch {
+      /* already signed out locally */
+    }
+  }
+}
+
+/** Replace the session after a password change (server returns new tokens). */
+export function adoptSession(data) {
+  setSession(data)
+}
+
+// ------------------------------------------------------------------ REST
+async function request(path, { json, auth = true, retry = true, headers, ...rest } = {}) {
+  const base = getApiBase()
+  const h = { 'Content-Type': 'application/json', ...(headers || {}) }
+  if (auth && session.accessToken) h.Authorization = `Bearer ${session.accessToken}`
   let res
   try {
     res = await fetch(`${base}${path}`, {
       ...rest,
-      headers: { 'Content-Type': 'application/json', 'X-API-Key': key, ...(headers || {}) },
+      headers: h,
       body: json === undefined ? undefined : JSON.stringify(json),
     })
   } catch {
-    throw new ApiError(`Cannot reach the backend at ${base}. Is it running?`, 0)
+    throw new ApiError(`Cannot reach the server at ${base}. Is the backend running?`, 0)
+  }
+  if (res.status === 401 && auth && retry && (await refreshSession())) {
+    return request(path, { json, auth, retry: false, headers, ...rest })
   }
   const text = await res.text()
-  const data = text ? safeParse(text) : null
+  let data = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = text
+  }
   if (!res.ok) {
+    if (res.status === 401 && auth) setSession({ refresh_token: null })
     const detail = data && typeof data === 'object' && 'detail' in data ? data.detail : res.statusText
-    throw new ApiError(typeof detail === 'string' ? detail : JSON.stringify(detail), res.status)
+    const message = Array.isArray(detail)
+      ? detail.map((d) => `${d.loc?.slice(-1)[0] ?? ''}: ${d.msg}`).join('; ')
+      : typeof detail === 'string'
+        ? detail
+        : JSON.stringify(detail)
+    throw new ApiError(message, res.status)
   }
   return data
 }
-function safeParse(text) {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return text
-  }
-}
+
+export const api = (path, init) => request(path, init)
+
 export async function checkHealth() {
   try {
-    const res = await fetch(`${getConnection().base}/health`)
+    const res = await fetch(`${getApiBase()}/health`)
     return res.ok ? await res.json() : null
   } catch {
     return null
   }
 }
+
+// ------------------------------------------------------------ websockets
+function wsUrl(path) {
+  return getApiBase().replace(/^http/i, 'ws') + path
+}
+
 /**
  * Run a chat task with live event streaming over WebSocket.
  * Falls back to the REST endpoint (events replayed at the end) if the socket cannot connect.
  */
-export function streamChat(body, onEvent) {
-  const { base, key } = getConnection()
+export async function streamChat(body, onEvent) {
+  const token = await freshAccessToken()
   return new Promise((resolve, reject) => {
     let ready = false
     let settled = false
@@ -84,12 +199,12 @@ export function streamChat(body, onEvent) {
     }
     let ws
     try {
-      ws = new WebSocket(base.replace(/^http/i, 'ws') + '/ws/chat')
+      ws = new WebSocket(wsUrl('/ws/chat'))
     } catch {
       void fallback()
       return
     }
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', api_key: key }))
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token }))
     ws.onmessage = (msg) => {
       const ev = JSON.parse(msg.data)
       if (ev.type === 'ready') {
@@ -123,4 +238,55 @@ export function streamChat(body, onEvent) {
       }
     }
   })
+}
+
+/**
+ * Live per-user event feed (job updates, notifications) with automatic reconnect.
+ * Returns a function that closes the feed.
+ */
+export function openEventFeed(onEvent, onStatus = () => {}) {
+  let ws = null
+  let closed = false
+  let attempt = 0
+  let timer = null
+  let ping = null
+
+  const connect = async () => {
+    if (closed) return
+    const token = await freshAccessToken()
+    if (closed) return
+    if (!token) {
+      // server unreachable (or session ended): keep trying with backoff instead of giving up
+      attempt += 1
+      timer = setTimeout(connect, Math.min(15000, 500 * 2 ** attempt))
+      return
+    }
+    ws = new WebSocket(wsUrl('/ws/events'))
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token }))
+    ws.onmessage = (msg) => {
+      const ev = JSON.parse(msg.data)
+      if (ev.type === 'ready') {
+        attempt = 0
+        onStatus('live')
+        ping = setInterval(() => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 'ping' })), 25000)
+        return
+      }
+      if (ev.type !== 'pong' && ev.type !== 'error') onEvent(ev)
+    }
+    ws.onclose = () => {
+      clearInterval(ping)
+      onStatus('offline')
+      if (closed) return
+      attempt += 1
+      timer = setTimeout(connect, Math.min(15000, 500 * 2 ** attempt)) // backoff; token refreshes on reconnect
+      session.accessToken = attempt > 1 ? null : session.accessToken
+    }
+  }
+  void connect()
+  return () => {
+    closed = true
+    clearTimeout(timer)
+    clearInterval(ping)
+    ws?.close()
+  }
 }

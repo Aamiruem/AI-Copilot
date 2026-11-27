@@ -22,7 +22,16 @@ const STARTERS = [
   ['Plan my week', 'Create three high-priority tasks for preparing a product launch next Friday.'],
   ['Teach me DSA', 'Teach me binary search with a runnable Python example and a short exercise.'],
 ]
-export function Workspace({ agents, agent, setAgent, onOpenApprovals, onRunFinished, visible }) {
+export function Workspace({
+  agents,
+  agent,
+  setAgent,
+  onOpenApprovals,
+  onRunFinished,
+  visible,
+  conversationToOpen,
+  onConversationOpened,
+}) {
   const [messages, setMessages] = useState([])
   const [conversationId, setConversationId] = useState(null)
   const [input, setInput] = useState('')
@@ -86,6 +95,13 @@ export function Workspace({ agents, agent, setAgent, onOpenApprovals, onRunFinis
       setError(e.message)
     }
   }
+  useEffect(() => {
+    if (!conversationToOpen) return
+    void openConversation(conversationToOpen)
+    onConversationOpened?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationToOpen])
+
   async function deleteConversation(id) {
     try {
       await api(`/api/conversations/${id}`, { method: 'DELETE' })

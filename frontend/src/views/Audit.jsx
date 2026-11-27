@@ -14,7 +14,7 @@ export function Audit() {
   const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
   const load = useCallback(() => {
-    api('/api/audit?limit=300')
+    api('/api/auth/me/audit')
       .then(setRows)
       .catch((e) => setError(e.message))
   }, [])
@@ -27,8 +27,10 @@ export function Audit() {
       <header className="page-head">
         <div>
           <div className="eyebrow">Accountability</div>
-          <h1>Audit log</h1>
-          <p className="sub">Every run, tool call, denial and approval decision is recorded.</p>
+          <h1>Activity log</h1>
+          <p className="sub">
+            Your sign-ins, runs, tool calls, denials and approval decisions, recorded for accountability.
+          </p>
         </div>
         <div className="search-row">
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter…" aria-label="Filter" />

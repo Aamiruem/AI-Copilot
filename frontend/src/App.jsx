@@ -1,71 +1,120 @@
 import {
   BookOpen,
-  Home as HomeIcon,
   Bot,
+  Home as HomeIcon,
   LayoutDashboard,
   ListChecks,
+  ListTodo,
+  Loader2,
   Menu,
   ScrollText,
   Settings as SettingsIcon,
+  Shield,
   ShieldCheck,
   Sparkles,
+  UserRound,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError, checkHealth } from './lib/api'
+import { Notifications } from './components/Notifications'
+import { api, checkHealth, currentUser, onSessionChange, openEventFeed, restoreSession } from './lib/api'
+import { live } from './lib/live'
+import { Admin } from './views/Admin'
 import { Agents } from './views/Agents'
-import { Home } from './views/Home'
 import { Approvals } from './views/Approvals'
 import { Audit } from './views/Audit'
+import { Home } from './views/Home'
+import { Jobs } from './views/Jobs'
 import { Knowledge } from './views/Knowledge'
+import { Login } from './views/Login'
 import { Overview } from './views/Overview'
+import { Profile } from './views/Profile'
 import { Settings } from './views/Settings'
 import { Tasks } from './views/Tasks'
 import { Workspace } from './views/Workspace'
+
 const NAV = [
   { id: 'home', label: 'Home', icon: HomeIcon },
   { id: 'overview', label: 'Command Center', icon: LayoutDashboard },
   { id: 'workspace', label: 'AI Workspace', icon: Sparkles },
+  { id: 'jobs', label: 'Task Manager', icon: ListTodo },
   { id: 'agents', label: 'Agents & Tools', icon: Bot },
   { id: 'approvals', label: 'Approvals', icon: ShieldCheck },
-  { id: 'tasks', label: 'Tasks', icon: ListChecks },
+  { id: 'tasks', label: 'Reminders', icon: ListChecks },
   { id: 'knowledge', label: 'Knowledge', icon: BookOpen },
-  { id: 'audit', label: 'Audit log', icon: ScrollText },
+  { id: 'audit', label: 'Activity log', icon: ScrollText },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
+  { id: 'admin', label: 'Admin', icon: Shield, admin: true },
 ]
 const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
+
 export default function App() {
+  const [user, setUser] = useState(currentUser())
+  const [booting, setBooting] = useState(true)
+
+  useEffect(() => {
+    const off = onSessionChange(setUser)
+    restoreSession().finally(() => setBooting(false))
+    return off
+  }, [])
+
+  if (booting) {
+    return (
+      <div className="boot">
+        <Loader2 size={22} className="spin" /> Loading your workspace…
+      </div>
+    )
+  }
+  return user ? <Shell user={user} setUser={setUser} /> : <Login />
+}
+
+function Shell({ user, setUser }) {
   const [view, setView] = useState('home')
   const [health, setHealth] = useState('checking')
-  const [authError, setAuthError] = useState('')
+  const [feed, setFeed] = useState('offline')
   const [system, setSystem] = useState(null)
   const [agents, setAgents] = useState([])
   const [pending, setPending] = useState(0)
+  const [activeJobs, setActiveJobs] = useState(0)
   const [agent, setAgent] = useState('auto')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [conversationToOpen, setConversationToOpen] = useState(null)
+
   const refresh = useCallback(async () => {
     const h = await checkHealth()
     setHealth(h ? 'online' : 'offline')
     if (!h) return
     try {
-      const [sys, ags, appr] = await Promise.all([
+      const [sys, ags, appr, stats] = await Promise.all([
         api('/api/system'),
         api('/api/agents'),
         api('/api/approvals?status=pending'),
+        api('/api/jobs-stats'),
       ])
       setSystem(sys)
       setAgents(ags)
       setPending(appr.length)
-      setAuthError('')
-    } catch (e) {
-      if (e instanceof ApiError && (e.status === 401 || e.status === 503)) setAuthError(e.message)
+      const s = stats.by_status || {}
+      setActiveJobs((s.queued || 0) + (s.running || 0) + (s.paused || 0))
+    } catch {
+      /* a 401 that can't be refreshed signs the user out via the session listener */
     }
   }, [])
+
   useEffect(() => {
     void refresh()
-    const t = setInterval(refresh, 10000)
-    return () => clearInterval(t)
+    const t = setInterval(refresh, 15000)
+    const close = openEventFeed((ev) => live.emit(ev), setFeed)
+    const offJob = live.on('job', () => void refresh())
+    const offNotif = live.on('notification', ({ data }) => data.kind === 'approval.required' && void refresh())
+    return () => {
+      clearInterval(t)
+      close()
+      offJob()
+      offNotif()
+    }
   }, [refresh])
+
   const go = (v) => {
     setView(v)
     setMenuOpen(false)
@@ -75,7 +124,13 @@ export default function App() {
     setAgent(id)
     go('workspace')
   }
-  const title = NAV.find((n) => n.id === view)?.label
+  const openConversation = (id) => {
+    setConversationToOpen(id)
+    go('workspace')
+  }
+  const nav = NAV.filter((n) => !n.admin || user.role === 'admin')
+  const title = [...nav, { id: 'profile', label: 'Profile' }].find((n) => n.id === view)?.label
+
   return (
     <div className="app">
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
@@ -90,32 +145,32 @@ export default function App() {
           </button>
         </div>
         <nav>
-          {NAV.map(({ id, label, icon: Icon }) => (
+          {nav.map(({ id, label, icon: Icon }) => (
             <button key={id} className={`nav ${view === id ? 'on' : ''}`} onClick={() => go(id)}>
               <Icon size={17} /> <span>{label}</span>
               {id === 'approvals' && pending > 0 && <em className="badge">{pending}</em>}
+              {id === 'jobs' && activeJobs > 0 && <em className="badge cyan">{activeJobs}</em>}
             </button>
           ))}
         </nav>
-        <div className="evolution">
-          <small>AGENT MODE</small>
-          <div className="evo-row">
-            <span className="evo-dot" />{' '}
-            <div>
-              <b>Hybrid autonomy</b>
-              <p>Agents act freely on safe tools and pause for approval on risky ones.</p>
-            </div>
-          </div>
-        </div>
         <div className="status-card">
           <div>
             <span className={`led ${health}`} /> Backend {health}
+            <span className={`led ${feed === 'live' ? 'online' : 'checking'} ml`} title="Live updates" />
           </div>
           <small>
             {system ? (system.model_available ? `${system.provider} · ${system.model}` : 'demo mode — no model') : '—'}
           </small>
           {isDesktop && <small className="cyan-t">Desktop app</small>}
         </div>
+        <button className={`user-chip ${view === 'profile' ? 'on' : ''}`} onClick={() => go('profile')}>
+          <span className="avatar-sm">{(user.name || user.email)[0].toUpperCase()}</span>
+          <span className="user-chip-text">
+            <b>{user.name || user.email.split('@')[0]}</b>
+            <small>{user.role === 'admin' ? 'Administrator' : user.email}</small>
+          </span>
+          <UserRound size={15} />
+        </button>
       </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
 
@@ -130,16 +185,18 @@ export default function App() {
           <div className="topbar-right">
             <span className={`pill ${health}`}>
               <span className={`led ${health}`} />
-              {health === 'online' ? 'System online' : health === 'checking' ? 'Connecting' : 'Backend offline'}
+              <span>
+                {health === 'online' ? 'System online' : health === 'checking' ? 'Connecting' : 'Backend offline'}
+              </span>
             </span>
+            <Notifications go={go} />
           </div>
         </header>
 
-        {(health === 'offline' || authError) && (
+        {health === 'offline' && (
           <div className="banner">
-            {health === 'offline'
-              ? 'Cannot reach the backend. Start it with: uvicorn app.main:app --reload (in /backend), or set the URL in Settings.'
-              : `${authError} Open Settings to enter the API key.`}
+            Cannot reach the backend. Start it with <code>uvicorn app.main:app --reload</code> in /backend, or change
+            the server URL in Settings.
             <button className="btn ghost sm" onClick={() => go('settings')}>
               Settings
             </button>
@@ -155,16 +212,21 @@ export default function App() {
               agent={agent}
               setAgent={setAgent}
               visible={view === 'workspace'}
+              conversationToOpen={conversationToOpen}
+              onConversationOpened={() => setConversationToOpen(null)}
               onOpenApprovals={() => go('approvals')}
               onRunFinished={() => void refresh()}
             />
           </div>
+          {view === 'jobs' && <Jobs agents={agents} openConversation={openConversation} />}
           {view === 'agents' && <Agents agents={agents} pickAgent={pickAgent} />}
           {view === 'approvals' && <Approvals onChange={() => void refresh()} />}
           {view === 'tasks' && <Tasks />}
           {view === 'knowledge' && <Knowledge />}
           {view === 'audit' && <Audit />}
           {view === 'settings' && <Settings system={system} onSaved={() => void refresh()} />}
+          {view === 'profile' && <Profile me={user} onUpdated={setUser} />}
+          {view === 'admin' && user.role === 'admin' && <Admin me={user} />}
         </div>
       </main>
     </div>

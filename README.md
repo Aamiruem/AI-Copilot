@@ -1,6 +1,6 @@
 # Aamir AI Copilot
 
-A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or in the cloud**. A central orchestrator plans each request and hands the steps to 13 specialist agents. Agents act through a permission-checked tool layer. Risky actions wait for a person to approve them, and every action is written to an audit log.
+A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or in the cloud**. A central orchestrator plans each request and hands the steps to 13 specialist agents. Agents act through a permission-checked tool layer. Risky actions wait for a person to approve them, and every action is written to an audit log. Each user signs in to a private workspace and can queue many tasks at once; independent tasks run in parallel with live progress.
 
 ```
                     React command center  ·  Electron desktop app
@@ -27,38 +27,44 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
 
 | Module | What it does |
 |---|---|
+| **Accounts** | Registration and sign-in with Argon2 password hashing, 15-minute access tokens and rotating refresh tokens. The first account becomes admin. Each user's data is private to them. |
+| **Task Manager** | Queue many tasks at once. Independent tasks run **in parallel** (with a concurrency limit); chained tasks wait for their prerequisites and receive their results. Priorities, pause, resume, cancel and retry are supported, and the queue survives restarts. |
+| **Live updates & notifications** | A per-user WebSocket pushes job status, run progress and notifications. The bell and toasts show completed or failed tasks and approval requests. |
+| **Admin dashboard** | Database health and latency, worker load, model status, uptime and live connections. Manage users (roles, disable) and view the audit trail for all users. |
+| **Privacy controls** | Users can delete their conversations, memory, tasks, jobs and notifications in one step. Changing a password signs out every other session. |
 | **AI Chat** | Answers questions and reasons through problems, with conversation memory and history |
 | **Voice assistant** | Speech-to-text and text-to-speech through the browser Web Speech API (Chrome/Edge) |
-| **Coding agent** | Writes, saves, runs and tests code in a sandboxed workspace; scans the code for security issues |
+| **Coding agent** | Writes, saves, runs and tests code in your private sandboxed workspace; scans the code for security issues |
 | **Research / Browser agents** | Searches the web (DuckDuckGo or Tavily) and reads pages; blocks requests to private or internal addresses (SSRF protection) |
 | **Data Science agent** | Runs Python, read-only SQL on SQLite files, and CSV profiling |
 | **File agent** | Lists, reads and writes workspace files; deleting a file needs approval |
 | **Email agent** | Saves drafts freely; **sending needs approval** (SMTP) |
-| **Scheduling agent** | Creates, lists and completes tasks and reminders |
+| **Scheduling agent** | Creates, lists and completes reminders |
 | **E-commerce agent** | Answers from your store policies in the knowledge base, drafts customer replies, creates follow-up tasks |
 | **Learning agent** | Tutors you with runnable examples and exercises |
 | **Automation agent** | Breaks workflows into steps, with approval checkpoints |
 | **Security agent** | Defensive only: scans for leaked secrets, injection risks, unsafe deserialization and weak crypto |
 | **Knowledge base** | Stores documents and searches them with BM25 for retrieval-augmented answers |
 | **Home page** | Landing page with hero, feature sections, a gallery and a full-screen image viewer |
-| **Command center** | Live orchestrator map, KPIs, activity feed, agent registry, approvals, tasks and audit log |
+| **Command center** | Live orchestrator map, KPIs, activity feed and agent registry |
 
 ## Project structure
 
 ```
 ├── backend/                 Python · FastAPI
 │   ├── app/
-│   │   ├── main.py          app entrypoint, CORS, security headers
-│   │   ├── api/             REST routes + WebSocket event stream
+│   │   ├── main.py          app entrypoint, CORS, security headers, job-manager lifecycle
+│   │   ├── api/             auth.py · routes.py · jobs.py (jobs, notifications, admin) · ws.py
 │   │   ├── agents/          orchestrator.py · registry.py (13 agents) · router.py
 │   │   ├── tools/           files · python_exec · web · data · productivity · knowledge · security_scan
 │   │   ├── memory/          knowledge-base chunking + BM25 retrieval
 │   │   ├── llm/             providers: OpenAI-compatible (incl. Ollama), Anthropic, demo
-│   │   ├── security/        API-key auth · rate limiting · tool permission policy
-│   │   ├── services/        chat pipeline · approvals executor · audit · metrics
-│   │   ├── models.py        SQLAlchemy models
+│   │   ├── security/        JWT + Argon2 auth · RBAC · rate limiting · tool permission policy
+│   │   ├── services/        chat pipeline · jobs (concurrent queue) · events · notifications · approvals · audit
+│   │   ├── models.py        SQLAlchemy models (every user-owned row has user_id)
 │   │   └── config.py        all settings (from .env)
-│   ├── tests/               52 pytest tests (API, tools, orchestrator, approvals, providers)
+│   ├── migrations/          Alembic migrations (applied automatically on startup)
+│   ├── tests/               73 pytest tests (auth, isolation, jobs, API, tools, orchestrator, providers)
 │   └── Dockerfile
 ├── frontend/                React 18 · JavaScript (JSX) · Vite
 │   ├── src/ views/ components/ lib/
@@ -66,19 +72,25 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
 ├── desktop/                 Electron shell (sandboxed, auto-starts the local backend)
 ├── docker-compose.yml       API + web + PostgreSQL (+ optional Ollama)
 ├── render.yaml              cloud blueprint (API + static web + Postgres)
-├── .github/workflows/ci.yml lint, tests, frontend build, Docker builds
-└── start-dev.ps1            one-command local start on Windows
+├── .github/workflows/ci.yml lint, tests, format check, frontend build, Docker builds
+├── start-dev.ps1            one-command local start on Windows
+└── start-dev.sh             one-command local start on macOS / Linux
 ```
 
-## Quick start (Windows)
+## Quick start
 
 You need **Python 3.11+** and **Node.js 20+**.
 
 ```powershell
+# Windows
 powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 ```
+```bash
+# macOS / Linux
+./start-dev.sh
+```
 
-On the first run, the script creates the virtual environment and installs the dependencies. It also generates `backend/.env` with a random API key. It then starts the API and the web UI and opens http://127.0.0.1:5173.
+On the first run, the script creates the virtual environment, installs the dependencies and generates `backend/.env` with a random `JWT_SECRET`. It then starts the API and the web UI. Open http://127.0.0.1:5173 and **create the first account — it becomes the administrator**.
 
 ### Manual setup
 
@@ -86,27 +98,28 @@ On the first run, the script creates the virtual environment and installs the de
 # 1. Backend
 cd backend
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1                    # macOS/Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
-Copy-Item .env.example .env        # then set APP_API_KEY to a long random value
-uvicorn app.main:app --reload --port 8000
+Copy-Item .env.example .env                     # then set JWT_SECRET to a long random value:
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+uvicorn app.main:app --reload --port 8000       # applies database migrations on startup
 
 # 2. Frontend (new terminal)
 cd frontend
 npm install
-npm run dev                         # http://127.0.0.1:5173 → Settings → paste your APP_API_KEY
+npm run dev                                     # http://127.0.0.1:5173 → create your account
 
 # 3. Desktop app (optional)
 cd frontend; npm run build; cd ..\desktop
 npm install
-npm start                           # starts the backend automatically if it isn't running
+npm start                                       # starts the backend automatically if it isn't running
 ```
 
-API docs: http://127.0.0.1:8000/docs
+API docs: http://127.0.0.1:8000/docs. Use **Authorize** with a token from `POST /api/auth/login`.
 
 ## Connect a language model
 
-Without a model, the app runs in **demo mode**. The full pipeline (routing, events, persistence, UI) still works, but no answer is generated and no tool runs. To connect a model, set it in `backend/.env` and restart the API:
+Without a model, the app runs in **demo mode**. The full pipeline (routing, jobs, events, persistence, UI) still works, but no answer is generated and no tool runs. To connect a model, set it in `backend/.env` and restart the API:
 
 | Provider | Settings |
 |---|---|
@@ -116,30 +129,73 @@ Without a model, the app runs in **demo mode**. The full pipeline (routing, even
 
 Tool calling needs a model that supports function calling. For example, `llama3.1` and `qwen2.5` on Ollama support it.
 
+## Concurrent tasks
+
+Submit tasks in the **Task Manager** or through the API:
+
+```http
+POST /api/jobs/batch
+{ "jobs": [
+    { "title": "Backend",  "prompt": "Build a FastAPI todo API",  "agent": "coding" },
+    { "title": "Frontend", "prompt": "Build a React todo UI",     "agent": "coding" },
+    { "title": "Docs",     "prompt": "Write a README for both",   "depends_on": ["$0", "$1"] } ] }
+```
+
+- Backend and Frontend run at the same time. Docs starts only after both have completed, and their results are passed to it as input.
+- `JOB_MAX_CONCURRENCY` (default 3) caps how many jobs run at once per API process.
+- Priorities run from 1 (highest) to 9 (lowest).
+- Failed jobs are retried up to `JOB_MAX_ATTEMPTS` times. If a job fails or is cancelled, the jobs that depend on it fail with the reason.
+- Jobs are claimed with a conditional database update, so no job runs twice, even with several API replicas on one database.
+- On a restart, interrupted jobs go back into the queue.
+- `POST /api/jobs/{id}/action` takes `cancel`, `pause`, `resume` or `retry`. Live status arrives on `/ws/events`.
+
+The queue runs in-process on asyncio, with its state in the database. To scale across many machines, the executor can move to Celery or Dramatiq workers on Redis; the `JobManager` interface is deliberately small to allow that.
+
+## Database migrations
+
+The schema is managed by **Alembic** (`backend/migrations/`), and the API runs `alembic upgrade head` automatically on startup. After changing `app/models.py`:
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m alembic revision --autogenerate -m "describe the change"
+.\.venv\Scripts\python -m alembic upgrade head
+```
+
+Review the generated file before you commit it. The tests apply every migration to a fresh database on each run.
+
 ## Security model
 
-- **Authentication.** All `/api/*` routes and the WebSocket require `X-API-Key`. Keys are compared in constant time. If `APP_API_KEY` is unset, the protected routes refuse to run and return 503.
+- **Authentication.**
+  - Passwords are hashed with Argon2id, and login timing is the same whether or not the account exists.
+  - Access tokens are HS256 JWTs signed with `JWT_SECRET` and expire after 15 minutes.
+  - Refresh tokens are random, stored only as SHA-256 hashes, and **rotated on every use**. Replaying an old refresh token revokes the whole session family.
+  - Sign-in and registration are rate-limited.
+  - WebSockets authenticate with the first message, so tokens never appear in URLs or logs.
+- **Authorization.**
+  - Two roles: `admin` and `user`. Admin endpoints return 403 to everyone else.
+  - Every user-owned row carries a `user_id`, and every query filters on it. Another user's IDs return 404.
+  - Each user gets a separate sandbox folder: `WORKSPACE_DIR/users/<id>`.
 - **Least privilege.** Each agent can only call the tools on its own allow-list. Any other call is denied and logged.
-- **Human approval.** These actions always pause in **Approvals** until you decide: `run_python` (execute), `delete_file` (destructive) and `send_email` (external). Approving one runs exactly the stored call, and the result is posted back to the conversation. You can let a tool run unattended with `AUTO_APPROVE_TOOLS`, but only do this inside an isolated container.
+- **Human approval.** These actions always pause in **Approvals** until the owner decides: `run_python` (execute), `delete_file` (destructive) and `send_email` (external). Approving one runs exactly the stored call. You can let a tool run unattended with `AUTO_APPROVE_TOOLS`, but only do this inside an isolated container.
 - **Sandboxing.**
-  - File tools cannot leave `WORKSPACE_DIR` (path traversal is blocked).
+  - File tools cannot leave the user's folder (path traversal is blocked).
   - Python runs in a separate isolated-mode interpreter with a minimal environment and a timeout.
   - SQL connections are opened read-only.
   - Web tools block loopback, private, link-local and metadata IP addresses, including after redirects.
-- **Abuse limits.** Rate limiting is applied per client, and tool loops and plan length are bounded.
-- **Audit.** Every run, tool call, denial and approval is recorded (see **Audit log**).
+- **Abuse limits.** Rate limiting is applied per user and per IP. Tool loops, plan length, concurrency and job runtime are all bounded.
+- **Audit.** Sign-ins, failed logins, runs, tool calls, denials, approvals, job actions and admin changes are all recorded.
 - **Headers and CORS.** `nosniff`, `DENY` framing, `no-referrer`, and HSTS in production. CORS only allows exact origins.
 - **Desktop.** The Electron renderer has context isolation, runs sandboxed, has no Node integration, and is blocked from opening new windows or navigating away.
 
-> ⚠️ API-key auth is fine for one person running locally or a private deployment. If you expose the app publicly, first add real user accounts (OAuth/OIDC), per-user data isolation and RBAC, put it behind HTTPS, and keep secrets in a secrets manager.
+> ⚠️ Before a public launch, also put the API behind HTTPS and keep `JWT_SECRET` and model keys in a secrets manager. Set `ALLOW_REGISTRATION=false` if sign-up should be closed. MFA and OAuth sign-in are not implemented yet (see the roadmap).
 
 ## Deployment
 
-**Local (Docker):** run `docker compose up --build`. The web UI is at http://localhost:8080 and the API at http://localhost:8000; data is stored in PostgreSQL. To run a local model in Docker, add `--profile ollama`.
+**Local (Docker):** run `docker compose up --build`. The web UI is at http://localhost:8080 and the API at http://localhost:8000; data is stored in PostgreSQL. To run a local model in Docker, add `--profile ollama`. Put `JWT_SECRET` in `backend/.env` first.
 
-**Cloud (Render):** push the repo, then in Render choose **New → Blueprint** and use `render.yaml`. This creates the API (Docker), the static web app and PostgreSQL. After the first deploy:
-1. Copy the generated `APP_API_KEY`.
-2. Set `CORS_ORIGINS` and `VITE_API_BASE` to the real URLs.
+**Cloud (Render):** push the repo, then in Render choose **New → Blueprint** and use `render.yaml`. This creates the API (Docker), the static web app and PostgreSQL, and generates a `JWT_SECRET` for you. After the first deploy:
+1. Set `CORS_ORIGINS` and `VITE_API_BASE` to the real URLs.
+2. Create the first (admin) account.
 3. Add your model key.
 
 The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Container Apps, AWS ECS). `postgres://` URLs are normalized automatically.
@@ -149,24 +205,39 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 52 tests
-cd frontend; npm run build                            # production build
+cd backend; .\.venv\Scripts\python -m pytest -q      # 73 tests
+cd frontend; npm run format:check; npm run build      # formatting + production build
 ```
 
-CI runs on every push: ruff, pytest, the frontend build, and both Docker image builds.
+CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and both Docker image builds.
 
 ## Troubleshooting
 
 - **"DLL load failed … Application Control policy has blocked this file".** Windows Smart App Control is blocking a compiled Python extension. `requirements.txt` pins SQLAlchemy 2.0.x, whose compiled speed-ups are optional. If another package gets blocked, reinstall it from source: `pip install --no-binary <pkg> <pkg>`.
-- **The UI says "Backend offline".** Check that uvicorn is running on port 8000, and check the URL in **Settings**.
-- **401 / 503 errors.** Paste the `APP_API_KEY` from `backend/.env` into **Settings**.
+- **The UI says "Backend offline".** Check that uvicorn is running on port 8000. The server URL can be changed on the sign-in screen or in **Settings**.
+- **"Server not configured: set JWT_SECRET".** Add a 32+ character `JWT_SECRET` to `backend/.env` and restart the API.
+- **Startup fails with "table already exists".** The database was created before migrations existed. Move `backend/data/copilot.db` aside and restart; a new database is created.
 - **Voice input is disabled.** The Web Speech API needs Chrome or Edge. It isn't available in Firefox or inside Electron.
+
+## Status
+
+| Area | State |
+|---|---|
+| Accounts, roles, per-user isolation, privacy deletion | Implemented and tested |
+| Concurrent jobs (priorities, dependencies, cancel/pause/resume/retry, recovery), live events, notifications | Implemented and tested |
+| Orchestrator, 13 agents, tool permission layer, approvals, audit | Implemented and tested |
+| Alembic migrations, SQLite (local) / PostgreSQL (cloud) | Implemented; PostgreSQL path not exercised in local tests |
+| LLM providers (Ollama/OpenAI-compatible, Anthropic) | Implemented; waiting on your model endpoint or API key |
+| Web search (Tavily), email sending (SMTP) | Implemented; waiting on credentials |
+| Docker, Compose, Render, CI | Configuration provided; not deployed from here (Docker isn't installed on this machine) |
 
 ## Roadmap
 
-1. Playwright browser automation in a sandbox, with domain allow-lists and screenshots for each approval
-2. Gmail and Google Calendar over OAuth (replacing SMTP), plus GitHub integration for the coding agent
-3. Embedding-based vector memory (pgvector) next to BM25
-4. Multi-user auth (OIDC), RBAC and per-user workspaces
-5. Container-per-run code execution (gVisor/Firecracker) so `run_python` can be auto-approved safely
-6. Streaming tokens from the model and real-time voice
+1. MFA (TOTP) and OAuth/OIDC sign-in
+2. Redis-backed workers (Celery/Dramatiq) and Redis pub/sub for multi-machine scale
+3. Document upload pipeline (PDF/DOCX/XLSX extraction) with embeddings and pgvector next to BM25
+4. ML workspace: dataset upload, training with scikit-learn, metrics and a model registry
+5. Playwright browser automation in a sandbox, with domain allow-lists and screenshots for each approval
+6. Gmail, Google Calendar and GitHub over OAuth
+7. Container-per-run code execution (gVisor/Firecracker) so `run_python` can be auto-approved safely
+8. Streaming tokens from the model, a light theme, and SEO/prerendering for the public pages

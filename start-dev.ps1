@@ -1,5 +1,5 @@
 # One-command local start on Windows:  powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
-# First run creates the Python venv, installs dependencies and generates backend/.env with a random API key.
+# First run creates the Python venv, installs dependencies and generates backend/.env with a random JWT secret.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -11,10 +11,9 @@ if (-not (Test-Path ".venv")) {
   .\.venv\Scripts\python -m pip install -r requirements-dev.txt
 }
 if (-not (Test-Path ".env")) {
-  $key = .\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(32))"
-  (Get-Content .env.example) -replace '^APP_API_KEY=.*', "APP_API_KEY=$key" | Set-Content .env
-  Set-Content "$root\frontend\.env" "VITE_API_BASE=http://127.0.0.1:8000`nVITE_API_KEY=$key"
-  Write-Host "Generated backend/.env (API key also written to frontend/.env for local use)." -ForegroundColor Green
+  $secret = .\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(48))"
+  (Get-Content .env.example) -replace '^JWT_SECRET=.*', "JWT_SECRET=$secret" | Set-Content .env
+  Write-Host "Generated backend/.env with a random JWT_SECRET. The first account you create becomes admin." -ForegroundColor Green
 }
 Pop-Location
 

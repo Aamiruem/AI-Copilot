@@ -2,7 +2,6 @@ import sqlite3
 
 import pytest
 
-from app.config import settings
 from app.tools import REGISTRY, ToolContext, ToolError, invoke
 from app.tools.files import safe_path, user_root
 from app.tools.utility import safe_eval

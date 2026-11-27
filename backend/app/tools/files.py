@@ -48,7 +48,8 @@ def list_files(ctx, path: str = ".") -> str:
     for item in sorted(folder.iterdir(), key=lambda p: (p.is_file(), p.name.lower())):
         if item.name in HIDDEN:
             continue
-        entries.append(f"{'[dir] ' if item.is_dir() else ''}{rel(item, ctx)}" + ("" if item.is_dir() else f"  ({item.stat().st_size} bytes)"))
+        size = "" if item.is_dir() else f"  ({item.stat().st_size} bytes)"
+        entries.append(f"{'[dir] ' if item.is_dir() else ''}{rel(item, ctx)}{size}")
     return "\n".join(entries) or "(empty folder)"
 
 

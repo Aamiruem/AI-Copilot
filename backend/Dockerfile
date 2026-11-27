@@ -7,6 +7,8 @@ COPY requirements.txt requirements-postgres.txt ./
 RUN pip install -r requirements-postgres.txt
 
 COPY app ./app
+COPY alembic.ini ./
+COPY migrations ./migrations
 
 # Run as an unprivileged user; data + sandbox workspace live on a volume.
 RUN useradd --create-home --uid 10001 copilot && mkdir -p /app/data/workspace && chown -R copilot /app/data

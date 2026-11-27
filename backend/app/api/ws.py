@@ -11,6 +11,8 @@ Tokens are never placed in the URL, so they don't end up in proxy or server logs
 import asyncio
 import logging
 
+import anyio
+
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
@@ -98,22 +100,27 @@ async def events_socket(ws: WebSocket):
     if user is None:
         return
     queue = bus.subscribe(user.id)
-
-    async def pump():
-        while True:
-            await ws.send_json(await queue.get())
-
-    async def drain():  # keep reading so disconnects are noticed; answer pings
-        while True:
-            msg = await ws.receive_json()
-            if msg.get("type") == "ping":
-                await ws.send_json({"type": "pong"})
-
-    tasks = [asyncio.create_task(pump()), asyncio.create_task(drain())]
     try:
-        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        # Structured concurrency (anyio task group): when either side ends, the other is cancelled
+        # cooperatively, and server shutdown cancellation propagates cleanly.
+        async with anyio.create_task_group() as tg:
+
+            async def pump() -> None:
+                while True:
+                    await ws.send_json(await queue.get())
+
+            async def drain() -> None:  # keep reading so disconnects are noticed; answer pings
+                try:
+                    while True:
+                        msg = await ws.receive_json()
+                        if msg.get("type") == "ping":
+                            await ws.send_json({"type": "pong"})
+                except (WebSocketDisconnect, RuntimeError):
+                    pass
+                finally:
+                    tg.cancel_scope.cancel()
+
+            tg.start_soon(pump)
+            tg.start_soon(drain)
     finally:
-        for t in tasks:
-            t.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
         bus.unsubscribe(user.id, queue)

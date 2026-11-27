@@ -31,3 +31,11 @@ def test_database_url_normalization():
     assert normalize_url("postgresql://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert normalize_url("postgresql+psycopg://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert normalize_url("sqlite:///x.db") == "sqlite:///x.db"
+
+
+def test_notification_preview_strips_markdown():
+    from app.services.notifications import plain
+
+    assert plain("**Agent** ran. See [the docs](http://a.b) now.\n```py\nx = 1\n```") == "Agent ran. See the docs now."
+    assert len(plain("word " * 200)) == 280
+    assert plain("## Plan\nUse `get_datetime` and *carefully* run **web_search**") == "Plan Use get_datetime and carefully run web_search"

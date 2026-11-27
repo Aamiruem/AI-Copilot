@@ -55,14 +55,14 @@ class JobManager:
         self._running: dict[str, asyncio.Task] = {}
         self._wake = asyncio.Event()
         self._dispatcher: asyncio.Task | None = None
-        self._loop: asyncio.AbstractEventLoop | None = None
+        self._event_loop: asyncio.AbstractEventLoop | None = None
         self._stopping = False
 
     # ------------------------------------------------------------ lifecycle
     async def start(self) -> None:
         self._stopping = False
         self._wake = asyncio.Event()  # bind to the running loop
-        self._loop = asyncio.get_running_loop()
+        self._event_loop = asyncio.get_running_loop()
         self.recover()
         self._dispatcher = asyncio.create_task(self._loop(), name="job-dispatcher")
         log.info("Job manager started (concurrency=%s)", self.concurrency)
@@ -89,7 +89,7 @@ class JobManager:
 
     def wake(self) -> None:
         """Safe to call from any thread (sync endpoints run in a worker pool)."""
-        run_in_loop(self._loop, self._wake.set)
+        run_in_loop(self._event_loop, self._wake.set)
 
     @property
     def running_ids(self) -> list[str]:
@@ -117,7 +117,7 @@ class JobManager:
         elif job.status == "running":
             task = self._running.get(job.id)
             if task:
-                run_in_loop(self._loop, task.cancel)  # _execute records the cancellation
+                run_in_loop(self._event_loop, task.cancel)  # _execute records the cancellation
             else:  # claimed by another process: mark it; that worker's result will be discarded
                 self._finish(db, job, "cancelled", error="Cancelled by user.")
         else:

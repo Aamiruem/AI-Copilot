@@ -1,0 +1,85 @@
+// Aamir AI Copilot — desktop shell (Electron).
+// Serves the built web UI over a private app:// scheme, auto-starts the local backend if needed,
+// and keeps the renderer sandboxed (no Node access, no new windows, no navigation away).
+const { app, BrowserWindow, Menu, net, protocol, shell } = require('electron')
+const fs = require('node:fs')
+const path = require('node:path')
+const { spawn } = require('node:child_process')
+const { pathToFileURL } = require('node:url')
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+])
+
+const DIST = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..', 'frontend', 'dist')
+const DEV_URL = process.env.COPILOT_WEB_URL // e.g. http://127.0.0.1:5173 while developing
+const API_URL = process.env.COPILOT_API_URL || 'http://127.0.0.1:8000'
+const BACKEND_DIR = path.join(__dirname, '..', 'backend')
+let backend = null
+
+async function healthy() {
+  try {
+    const res = await fetch(`${API_URL}/health`)
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+async function ensureBackend() {
+  if (process.env.COPILOT_START_BACKEND === '0' || (await healthy())) return
+  const python = process.platform === 'win32'
+    ? path.join(BACKEND_DIR, '.venv', 'Scripts', 'python.exe')
+    : path.join(BACKEND_DIR, '.venv', 'bin', 'python')
+  if (!fs.existsSync(python)) return // backend not installed locally; UI will show "offline"
+  const port = new URL(API_URL).port || '8000'
+  backend = spawn(python, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', port], {
+    cwd: BACKEND_DIR, stdio: 'ignore', windowsHide: true,
+  })
+  for (let i = 0; i < 60 && !(await healthy()); i++) await new Promise((r) => setTimeout(r, 250))
+}
+
+function serveDist() {
+  protocol.handle('app', (request) => {
+    const { pathname } = new URL(request.url)
+    const rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname)
+    const file = path.normalize(path.join(DIST, rel))
+    if (!file.startsWith(DIST)) return new Response('Forbidden', { status: 403 })
+    const target = fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(DIST, 'index.html')
+    return net.fetch(pathToFileURL(target).toString())
+  })
+}
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1480, height: 940, minWidth: 960, minHeight: 640,
+    backgroundColor: '#060a14', title: 'Aamir AI Copilot', autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
+    },
+  })
+  const hasDist = fs.existsSync(path.join(DIST, 'index.html'))
+  const url = DEV_URL || (hasDist ? 'app://copilot/index.html' : 'http://127.0.0.1:5173')
+  win.loadURL(url)
+
+  // Open external links in the user's browser; never spawn in-app windows.
+  win.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (/^https?:\/\//.test(target)) shell.openExternal(target)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event, target) => {
+    if (!target.startsWith('app://copilot') && !(DEV_URL && target.startsWith(DEV_URL))) event.preventDefault()
+  })
+}
+
+app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null)
+  serveDist()
+  await ensureBackend()
+  createWindow()
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
+})
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+app.on('before-quit', () => { if (backend) backend.kill() })

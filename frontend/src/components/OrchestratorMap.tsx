@@ -1,0 +1,84 @@
+import { agentColor, agentIcon } from '../lib/agents'
+import type { Agent } from '../lib/types'
+
+const W = 960
+const H = 470
+const CX = W / 2
+const CY = H / 2
+const RX = 380
+const RY = 180
+const NODE_W = 136
+const NODE_H = 40
+
+interface Props {
+  agents: Agent[]
+  active?: Set<string>
+  live?: string | null
+  onSelect?: (id: string) => void
+}
+
+/** Central orchestrator hub with every specialist agent wired to it. */
+export function OrchestratorMap({ agents, active = new Set(), live = null, onSelect }: Props) {
+  const nodes = agents.map((a, i) => {
+    const angle = -Math.PI / 2 + (i / agents.length) * Math.PI * 2
+    return { agent: a, x: CX + RX * Math.cos(angle), y: CY + RY * Math.sin(angle) }
+  })
+  return (
+    <svg className="orch-map" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Orchestrator and specialist agents">
+      <defs>
+        <radialGradient id="hubGlow">
+          <stop offset="0" stopColor="#22d3ee" stopOpacity="0.35" />
+          <stop offset="1" stopColor="#22d3ee" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="hubFill" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#0f1d38" />
+          <stop offset="1" stopColor="#1a1442" />
+        </linearGradient>
+      </defs>
+
+      {nodes.map(({ agent, x, y }) => {
+        const color = agentColor(agent.id)
+        const on = active.has(agent.id) || live === agent.id
+        const d = `M${x.toFixed(1)},${y.toFixed(1)} Q${(CX + (x - CX) * 0.45).toFixed(1)},${y.toFixed(1)} ${CX},${CY}`
+        return (
+          <g key={`l-${agent.id}`}>
+            <path d={d} fill="none" stroke={color} strokeOpacity={on ? 0.55 : 0.13} strokeWidth={on ? 1.6 : 1} />
+            {on && <path d={d} fill="none" stroke={color} strokeWidth={2.2} className={`flow ${live === agent.id ? 'fast' : ''}`} />}
+          </g>
+        )
+      })}
+
+      <circle cx={CX} cy={CY} r={120} fill="url(#hubGlow)" />
+      <g className="hub-ring">
+        <circle cx={CX} cy={CY} r={78} fill="none" stroke="#22d3ee" strokeOpacity="0.5" strokeWidth="1.5" strokeDasharray="4 10" />
+      </g>
+      <g className="hub-ring reverse">
+        <circle cx={CX} cy={CY} r={90} fill="none" stroke="#a78bfa" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="30 14" />
+      </g>
+      <rect x={CX - 60} y={CY - 56} width={120} height={112} rx={20} fill="url(#hubFill)" stroke="#22d3ee" strokeOpacity="0.8" strokeWidth="1.5" />
+      <text x={CX} y={CY + 8} textAnchor="middle" className="hub-ai">AI</text>
+      <text x={CX} y={CY + 36} textAnchor="middle" className="hub-label">ORCHESTRATOR</text>
+
+      {nodes.map(({ agent, x, y }) => {
+        const color = agentColor(agent.id)
+        const Icon = agentIcon(agent.id)
+        const on = active.has(agent.id) || live === agent.id
+        return (
+          <g key={agent.id} transform={`translate(${(x - NODE_W / 2).toFixed(1)},${(y - NODE_H / 2).toFixed(1)})`}
+             className={`orch-node ${live === agent.id ? 'live' : ''} ${onSelect ? 'clickable' : ''}`}
+             onClick={() => onSelect?.(agent.id)} role={onSelect ? 'button' : undefined}>
+            <title>{`${agent.name} — ${agent.description}`}</title>
+            <rect width={NODE_W} height={NODE_H} rx={10} fill="#0b1326" stroke={color}
+                  strokeOpacity={on ? 0.95 : 0.35} strokeWidth={on ? 1.6 : 1} />
+            <Icon x={11} y={11} width={18} height={18} color={color} strokeWidth={1.8} />
+            <text x={36} y={25} className="node-label" fill={on ? '#e6ecf8' : '#9fb0cf'}>
+              {agent.name.replace(' Agent', '')}
+            </text>
+            {agent.status === 'restricted' && <circle cx={NODE_W - 10} cy={10} r={3.5} fill="#fbbf24" />}
+            {on && agent.status !== 'restricted' && <circle cx={NODE_W - 10} cy={10} r={3.5} fill={color} className="blink" />}
+          </g>
+        )
+      })}
+    </svg>
+  )
+}

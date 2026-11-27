@@ -1,0 +1,62 @@
+# Local / self-hosted deployment:  docker compose up --build
+#   Web UI  -> http://localhost:8080
+#   API     -> http://localhost:8000  (docs at /docs)
+# Optional local model:  docker compose --profile ollama up --build
+#   then set LLM_PROVIDER=openai, LLM_BASE_URL=http://ollama:11434/v1, LLM_MODEL=llama3.1 in backend/.env
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-copilot-local-only}
+      POSTGRES_DB: copilot
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://copilot:${POSTGRES_PASSWORD:-copilot-local-only}@db:5432/copilot
+      WORKSPACE_DIR: /app/data/workspace
+      CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080,app://copilot
+    ports:
+      - "8000:8000"
+    volumes:
+      - copilot_data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE: http://localhost:8000
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  copilot_data:
+  ollama_models:

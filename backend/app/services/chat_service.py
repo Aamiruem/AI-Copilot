@@ -1,0 +1,85 @@
+"""Shared chat pipeline used by both the REST endpoint and the WebSocket stream."""
+import logging
+import time
+from collections.abc import Awaitable, Callable
+from datetime import datetime, UTC
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from ..agents import Orchestrator, RunOutcome
+from ..config import settings
+from ..llm import get_provider
+from ..models import Conversation, Message, Run, RunEvent, dumps, iso, new_id, now_utc
+from ..schemas import ChatRequest, ChatResponse
+from .audit import record
+
+log = logging.getLogger("copilot.chat")
+
+Sink = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+def _history(db: Session, conversation_id: str) -> list[dict[str, str]]:
+    rows = (db.query(Message).filter(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at.desc()).limit(settings.history_messages).all())
+    return [{"role": m.role, "content": m.content} for m in reversed(rows) if m.role in {"user", "assistant"}]
+
+
+async def execute_chat(db: Session, req: ChatRequest, sink: Sink | None = None) -> ChatResponse:
+    conv = db.get(Conversation, req.conversation_id) if req.conversation_id else None
+    if conv is None:
+        conv = Conversation(title=req.message.strip().splitlines()[0][:80] or "New conversation")
+        db.add(conv)
+        db.commit()
+    history = _history(db, conv.id)
+
+    run = Run(id=new_id(), conversation_id=conv.id, request=req.message[:4000])
+    db.add(run)
+    db.add(Message(conversation_id=conv.id, run_id=run.id, role="user", content=req.message, agent="user"))
+    db.commit()
+
+    events: list[dict[str, Any]] = []
+
+    async def emit(event_type: str, data: dict[str, Any]) -> None:
+        event = {"type": event_type, "run_id": run.id, "data": data, "ts": iso(now_utc())}
+        events.append(event)
+        db.add(RunEvent(run_id=run.id, type=event_type, data=dumps(data)))
+        db.commit()
+        if sink:
+            try:
+                await sink(event)
+            except Exception:  # noqa: BLE001 - a dropped client must not abort the run
+                log.debug("event sink failed", exc_info=True)
+
+    provider = get_provider()
+    started = time.perf_counter()
+    await emit("run_started", {"conversation_id": conv.id, "request": req.message[:200],
+                               "provider": provider.name, "model": provider.model})
+    orchestrator = Orchestrator(provider, db, emit, run_id=run.id, conversation_id=conv.id)
+    try:
+        outcome = await orchestrator.run(req.message, req.agent, history)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Run %s crashed", run.id)
+        outcome = RunOutcome(response=f"⚠️ The run failed unexpectedly ({type(exc).__name__}). Details were logged.",
+                             primary_agent="general", agents=[], plan=[], status="failed", error=str(exc))
+
+    db.add(Message(conversation_id=conv.id, run_id=run.id, role="assistant", content=outcome.response,
+                   agent=outcome.primary_agent))
+    run.status = outcome.status
+    run.plan = dumps(outcome.plan)
+    run.agents = ",".join(outcome.agents)
+    run.tool_calls = outcome.tool_calls
+    run.error = outcome.error[:2000]
+    run.duration_ms = round((time.perf_counter() - started) * 1000, 1)
+    run.finished_at = datetime.now(UTC)
+    conv.updated_at = run.finished_at
+    db.commit()
+    record(db, "run.finished", f"run={run.id}; status={run.status}; agents={run.agents}; tools={run.tool_calls}",
+           actor="orchestrator")
+
+    await emit("final", {"response": outcome.response, "agent": outcome.primary_agent, "agents": outcome.agents,
+                         "status": outcome.status, "pending_approvals": outcome.pending_approvals,
+                         "duration_ms": run.duration_ms, "conversation_id": conv.id})
+    return ChatResponse(conversation_id=conv.id, run_id=run.id, response=outcome.response,
+                        agent=outcome.primary_agent, agents=outcome.agents, status=outcome.status,
+                        pending_approvals=outcome.pending_approvals, events=events)

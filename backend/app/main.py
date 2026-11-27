@@ -1,0 +1,59 @@
+"""FastAPI application entrypoint:  uvicorn app.main:app --reload"""
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+
+from .api.routes import router as api_router
+from .api.ws import router as ws_router
+from .config import settings
+from .db import init_db
+from .llm import get_provider
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("copilot")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    _ = settings.workspace_path  # ensure the sandbox exists
+    provider = get_provider()
+    log.info("%s v%s started | provider=%s model=%s", settings.app_name, settings.app_version,
+             provider.name, provider.model)
+    if not settings.api_key_configured:
+        log.warning("APP_API_KEY is not set: protected endpoints will return 503 until it is configured.")
+    yield
+
+
+app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan,
+            description="Multi-agent AI Copilot API: orchestrator, specialist agents, gated tools, approvals.",
+            docs_url=None if settings.environment == "production" else "/docs",
+            redoc_url=None)
+
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=False,
+                allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-API-Key"])
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if settings.environment == "production":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
+@app.get("/health")
+def health():
+    provider = get_provider()
+    return {"status": "ok", "service": settings.app_name, "version": settings.app_version,
+            "provider": provider.name, "model_available": provider.available,
+            "auth_configured": settings.api_key_configured}
+
+
+app.include_router(api_router)
+app.include_router(ws_router)

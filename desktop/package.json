@@ -1,0 +1,26 @@
+{
+  "name": "aamir-ai-copilot-desktop",
+  "version": "1.0.0",
+  "description": "Desktop app for Aamir AI Copilot",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "cross-env COPILOT_WEB_URL=http://127.0.0.1:5173 electron .",
+    "build:web": "npm --prefix ../frontend run build",
+    "dist": "npm run build:web && electron-builder --win"
+  },
+  "devDependencies": {
+    "cross-env": "7.0.3",
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.aamir.ai-copilot",
+    "productName": "Aamir AI Copilot",
+    "files": ["main.cjs", "preload.cjs", "package.json"],
+    "extraResources": [{ "from": "../frontend/dist", "to": "web" }],
+    "win": { "target": ["nsis"] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

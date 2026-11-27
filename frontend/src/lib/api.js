@@ -1,17 +1,9 @@
-import type { ChatResponse, RunEvent } from './types'
-
-export interface Connection {
-  base: string
-  key: string
-}
-
 const STORE = 'copilot.connection'
-const DEFAULTS: Connection = {
-  base: (import.meta.env.VITE_API_BASE as string | undefined) || 'http://127.0.0.1:8000',
-  key: (import.meta.env.VITE_API_KEY as string | undefined) || '',
+const DEFAULTS = {
+  base: import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000',
+  key: import.meta.env.VITE_API_KEY || '',
 }
-
-export function getConnection(): Connection {
+export function getConnection() {
   try {
     const raw = localStorage.getItem(STORE)
     if (raw) return { ...DEFAULTS, ...JSON.parse(raw) }
@@ -20,27 +12,24 @@ export function getConnection(): Connection {
   }
   return { ...DEFAULTS }
 }
-
-export function saveConnection(conn: Connection) {
+export function saveConnection(conn) {
   try {
     localStorage.setItem(STORE, JSON.stringify({ base: conn.base.replace(/\/+$/, ''), key: conn.key }))
   } catch {
     /* storage unavailable */
   }
 }
-
 export class ApiError extends Error {
-  constructor(message: string, public status: number) {
+  status
+  constructor(message, status) {
     super(message)
+    this.status = status
   }
 }
-
-type Init = Omit<RequestInit, 'body'> & { json?: unknown }
-
-export async function api<T>(path: string, init: Init = {}): Promise<T> {
+export async function api(path, init = {}) {
   const { base, key } = getConnection()
   const { json, headers, ...rest } = init
-  let res: Response
+  let res
   try {
     res = await fetch(`${base}${path}`, {
       ...rest,
@@ -53,21 +42,19 @@ export async function api<T>(path: string, init: Init = {}): Promise<T> {
   const text = await res.text()
   const data = text ? safeParse(text) : null
   if (!res.ok) {
-    const detail = data && typeof data === 'object' && 'detail' in data ? (data as any).detail : res.statusText
+    const detail = data && typeof data === 'object' && 'detail' in data ? data.detail : res.statusText
     throw new ApiError(typeof detail === 'string' ? detail : JSON.stringify(detail), res.status)
   }
-  return data as T
+  return data
 }
-
-function safeParse(text: string): unknown {
+function safeParse(text) {
   try {
     return JSON.parse(text)
   } catch {
     return text
   }
 }
-
-export async function checkHealth(): Promise<Record<string, any> | null> {
+export async function checkHealth() {
   try {
     const res = await fetch(`${getConnection().base}/health`)
     return res.ok ? await res.json() : null
@@ -75,36 +62,27 @@ export async function checkHealth(): Promise<Record<string, any> | null> {
     return null
   }
 }
-
-export interface ChatBody {
-  message: string
-  agent: string
-  conversation_id: string | null
-}
-
 /**
  * Run a chat task with live event streaming over WebSocket.
  * Falls back to the REST endpoint (events replayed at the end) if the socket cannot connect.
  */
-export function streamChat(body: ChatBody, onEvent: (e: RunEvent) => void): Promise<RunEvent> {
+export function streamChat(body, onEvent) {
   const { base, key } = getConnection()
   return new Promise((resolve, reject) => {
     let ready = false
     let settled = false
-
     const fallback = async () => {
       if (settled) return
       settled = true
       try {
-        const r = await api<ChatResponse>('/api/chat', { method: 'POST', json: body })
+        const r = await api('/api/chat', { method: 'POST', json: body })
         r.events.forEach(onEvent)
         resolve(r.events[r.events.length - 1])
       } catch (e) {
         reject(e)
       }
     }
-
-    let ws: WebSocket
+    let ws
     try {
       ws = new WebSocket(base.replace(/^http/i, 'ws') + '/ws/chat')
     } catch {
@@ -113,7 +91,7 @@ export function streamChat(body: ChatBody, onEvent: (e: RunEvent) => void): Prom
     }
     ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', api_key: key }))
     ws.onmessage = (msg) => {
-      const ev = JSON.parse(msg.data) as RunEvent
+      const ev = JSON.parse(msg.data)
       if (ev.type === 'ready') {
         ready = true
         ws.send(JSON.stringify({ type: 'chat', ...body }))

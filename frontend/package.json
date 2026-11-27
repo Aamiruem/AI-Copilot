@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b"
+    "format": "prettier --write \"src/**/*.{js,jsx,css}\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,css}\""
   },
   "dependencies": {
     "lucide-react": "0.468.0",
@@ -15,10 +16,8 @@
     "react-dom": "18.3.1"
   },
   "devDependencies": {
-    "@types/react": "18.3.12",
-    "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "4.3.4",
-    "typescript": "5.7.2",
+    "prettier": "3.4.2",
     "vite": "6.0.7"
   }
 }

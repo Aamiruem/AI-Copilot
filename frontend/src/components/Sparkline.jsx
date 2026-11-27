@@ -1,8 +1,8 @@
-export function Sparkline({ data, color = '#22d3ee', height = 34 }: { data: number[]; color?: string; height?: number }) {
+export function Sparkline({ data, color = '#22d3ee', height = 34 }) {
   const w = 120
   const max = Math.max(1, ...data)
   const step = data.length > 1 ? w / (data.length - 1) : w
-  const pts = data.map((v, i) => [i * step, height - 3 - (v / max) * (height - 8)] as const)
+  const pts = data.map((v, i) => [i * step, height - 3 - (v / max) * (height - 8)])
   const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
   const id = `sg${color.replace('#', '')}`
   return (

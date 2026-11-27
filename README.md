@@ -40,6 +40,7 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
 | **Automation agent** | Breaks workflows into steps, with approval checkpoints |
 | **Security agent** | Defensive only: scans for leaked secrets, injection risks, unsafe deserialization and weak crypto |
 | **Knowledge base** | Stores documents and searches them with BM25 for retrieval-augmented answers |
+| **Home page** | Landing page with hero, feature sections, a gallery and a full-screen image viewer |
 | **Command center** | Live orchestrator map, KPIs, activity feed, agent registry, approvals, tasks and audit log |
 
 ## Project structure
@@ -59,8 +60,9 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
 │   │   └── config.py        all settings (from .env)
 │   ├── tests/               52 pytest tests (API, tools, orchestrator, approvals, providers)
 │   └── Dockerfile
-├── frontend/                React 18 · TypeScript · Vite
-│   └── src/ views/ components/ lib/
+├── frontend/                React 18 · JavaScript (JSX) · Vite
+│   ├── src/ views/ components/ lib/
+│   └── public/images/       product imagery (WebP, 1600px + 800px)
 ├── desktop/                 Electron shell (sandboxed, auto-starts the local backend)
 ├── docker-compose.yml       API + web + PostgreSQL (+ optional Ollama)
 ├── render.yaml              cloud blueprint (API + static web + Postgres)
@@ -148,7 +150,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 
 ```powershell
 cd backend; .\.venv\Scripts\python -m pytest -q      # 52 tests
-cd frontend; npm run build                            # type-check + production build
+cd frontend; npm run build                            # production build
 ```
 
 CI runs on every push: ruff, pytest, the frontend build, and both Docker image builds.

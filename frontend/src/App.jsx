@@ -69,6 +69,7 @@ export default function App() {
   const go = (v) => {
     setView(v)
     setMenuOpen(false)
+    window.scrollTo({ top: 0 })
   }
   const pickAgent = (id) => {
     setAgent(id)

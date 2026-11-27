@@ -94,7 +94,11 @@ export function Home({ go, agentsCount }) {
 
       {FEATURES.map((f, i) => (
         <section key={f.title} className={`home-feature ${i % 2 ? 'reverse' : ''}`}>
-          <button className="home-feature-media" onClick={() => setZoom(f.image)} aria-label={`Enlarge image: ${f.image.title}`}>
+          <button
+            className="home-feature-media"
+            onClick={() => setZoom(f.image)}
+            aria-label={`Enlarge image: ${f.image.title}`}
+          >
             <ResponsiveImage image={f.image} sizes="(max-width: 1100px) 100vw, 50vw" />
             <span className="zoom-hint">
               <Expand size={14} /> View

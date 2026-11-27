@@ -2737,3 +2737,238 @@ img {
     justify-content: flex-start;
   }
 }
+
+/* ---------------------------------------------------- multi-agent + RAG */
+.chip.tiny {
+  font-size: 9px;
+  padding: 1px 6px;
+  margin-left: 4px;
+}
+.step-id {
+  font-style: normal;
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 11px;
+}
+.trace-steps small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+}
+.review {
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+.review.revise {
+  border-color: rgba(251, 191, 36, 0.5);
+}
+.review b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: capitalize;
+}
+.review ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+.agent-card.working {
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.4),
+    0 10px 40px rgba(0, 0, 0, 0.25);
+}
+.agent-card.disabled {
+  opacity: 0.65;
+}
+.agent-card-head .chip {
+  margin-right: 6px;
+}
+.current-task {
+  margin: 0;
+  font-size: 12.5px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(34, 211, 238, 0.07);
+  color: var(--text);
+}
+.agent-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.agent-stats div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.agent-stats dt {
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.agent-stats dd {
+  margin: 2px 0 0;
+  font: 600 14px var(--display);
+}
+.agent-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.agent-admin .search-row input {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.banner.static {
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+.banner.static.ok {
+  border-color: rgba(34, 211, 238, 0.35);
+  background: rgba(34, 211, 238, 0.06);
+  color: #a5f3fc;
+}
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 16px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--line-2);
+  background: rgba(6, 11, 24, 0.5);
+  color: var(--muted);
+  text-align: center;
+}
+.dropzone b {
+  color: var(--text);
+  font-size: 13.5px;
+}
+.dropzone:hover,
+.dropzone.over {
+  border-color: var(--cyan);
+  background: rgba(34, 211, 238, 0.06);
+  color: var(--text);
+}
+.upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.upload-row b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+.upload-row .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  flex-shrink: 0;
+}
+.upload-row.error .dot {
+  background: var(--red);
+}
+.upload-row.error .small {
+  color: #fecaca;
+}
+details summary {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.row-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.kpis.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 180px;
+  padding-top: 10px;
+}
+.bar-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.bar-col i {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, var(--cyan), var(--violet));
+}
+.bar-col small {
+  font-size: 9px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.health-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.health {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+.health.ok {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+.health.bad {
+  border-color: rgba(248, 113, 113, 0.4);
+}
+.health span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  .kpis.three,
+  .health-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bar-col small {
+    display: none;
+  }
+}
+.step-id {
+  text-transform: none;
+}
+.agent-stats dt {
+  font-size: 9px;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

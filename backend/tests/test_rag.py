@@ -49,7 +49,8 @@ def make_pdf(text: str) -> bytes:
             b"/Resources << /Font << /F1 5 0 R >> >> >>",
             b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream",
             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
-    out = io.BytesIO(b"%PDF-1.4\n")
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n")
     offsets = []
     for i, obj in enumerate(objs, 1):
         offsets.append(out.tell())
@@ -102,6 +103,17 @@ def test_ingest_size_limit(monkeypatch):
 
 
 # ------------------------------------------------------------- retrieval
+def db_user(db) -> str:
+    import uuid
+
+    from app.models import User
+
+    u = User(email=f"rag-{uuid.uuid4().hex[:8]}@example.com", password_hash="x")
+    db.add(u)
+    db.commit()
+    return u.id
+
+
 def fake_embedding_transport(vocab: list[str]):
     """Mock /embeddings: bag-of-concepts vectors so semantic matches don't need shared keywords."""
 
@@ -120,7 +132,7 @@ def fake_embedding_transport(vocab: list[str]):
 async def test_hybrid_search_fuses_semantic_and_keyword(db, monkeypatch):
     monkeypatch.setattr(settings, "embedding_model", "fake-embed")
     monkeypatch.setattr(providers, "TRANSPORT", fake_embedding_transport(["refund|money back|reimburse", "ship|deliver"]))
-    owner = "rag-user-1"
+    owner = db_user(db)
     a = KnowledgeDoc(user_id=owner, title="Returns", content="Customers may ask for their money back within 30 days.")
     b = KnowledgeDoc(user_id=owner, title="Delivery", content="We deliver worldwide in two business days.")
     db.add_all([a, b])
@@ -137,11 +149,12 @@ async def test_hybrid_search_fuses_semantic_and_keyword(db, monkeypatch):
 
 async def test_keyword_only_without_embeddings(db, monkeypatch):
     monkeypatch.setattr(settings, "embedding_model", "")
-    doc = KnowledgeDoc(user_id="rag-user-2", title="Policy", content="Warranty lasts two years on all lamps.")
+    owner = db_user(db)
+    doc = KnowledgeDoc(user_id=owner, title="Policy", content="Warranty lasts two years on all lamps.")
     db.add(doc)
     db.commit()
     await index_document(db, doc)
-    hits, mode = await hybrid_search(db, "lamp warranty", 3, user_id="rag-user-2")
+    hits, mode = await hybrid_search(db, "lamps warranty", 3, user_id=owner)
     assert mode == "keyword" and hits[0].title == "Policy" and doc.embed_model == ""
 
 
@@ -273,6 +286,6 @@ def test_seo_audit_html_finds_issues():
     bad = audit_html('<html><head><meta name="robots" content="noindex"></head><body><img src="x"></body></html>',
                      "https://x.test/")
     messages = " ".join(m for _, m in bad["issues"])
-    for expected in ("Missing <title>", "meta description", "noindex", "without", "viewport", "canonical"):
-        assert expected.lower() in messages.lower() or expected == "without"
+    for expected in ("Missing <title>", "meta description", "noindex", "viewport", "canonical", "no alt attribute"):
+        assert expected.lower() in messages.lower(), expected
     assert bad["images_missing_alt"] == 1

@@ -1,18 +1,27 @@
 import { agentColor, agentIcon } from '../lib/agents'
-const W = 960
-const H = 470
+const W = 1040
+const H = 500
 const CX = W / 2
 const CY = H / 2
-const RX = 380
-const RY = 180
 const NODE_W = 136
 const NODE_H = 40
+
+function ring(list, rx, ry, offset = 0) {
+  return list.map((agent, i) => {
+    const angle = -Math.PI / 2 + offset + (i / list.length) * Math.PI * 2
+    return { agent, x: CX + rx * Math.cos(angle), y: CY + ry * Math.sin(angle) }
+  })
+}
+
+/** Up to 14 agents sit on one ring; larger teams use an inner ring (core agents) and an outer ring. */
+function layout(agents) {
+  if (agents.length <= 14) return ring(agents, 400, 195)
+  return [...ring(agents.slice(0, 8), 250, 125, Math.PI / 8), ...ring(agents.slice(8), 440, 215)]
+}
+
 /** Central orchestrator hub with every specialist agent wired to it. */
 export function OrchestratorMap({ agents, active = new Set(), live = null, onSelect }) {
-  const nodes = agents.map((a, i) => {
-    const angle = -Math.PI / 2 + (i / agents.length) * Math.PI * 2
-    return { agent: a, x: CX + RX * Math.cos(angle), y: CY + RY * Math.sin(angle) }
-  })
+  const nodes = layout(agents)
   return (
     <svg className="orch-map" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Orchestrator and specialist agents">
       <defs>

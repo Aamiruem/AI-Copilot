@@ -1,4 +1,15 @@
-import { AlertTriangle, Ban, CheckCircle2, Circle, Loader2, ShieldAlert, Wrench, XCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+  Circle,
+  GitFork,
+  Loader2,
+  ShieldAlert,
+  ShieldCheck,
+  Wrench,
+  XCircle,
+} from 'lucide-react'
 import { agentColor, agentIcon } from '../lib/agents'
 import { PHASES } from '../lib/events'
 export function TracePanel({ trace, onOpenApprovals }) {
@@ -38,7 +49,14 @@ export function TracePanel({ trace, onOpenApprovals }) {
           </div>
           {trace.intent && <p className="trace-intent">{trace.intent}</p>}
 
-          <h4 className="trace-h">Plan {trace.source && <em>via {trace.source}</em>}</h4>
+          <h4 className="trace-h">
+            Plan {trace.source && <em>via {trace.source}</em>}
+            {trace.parallel && (
+              <span className="chip cyan tiny">
+                <GitFork size={10} /> parallel
+              </span>
+            )}
+          </h4>
           <ol className="trace-steps">
             {trace.steps.map((s) => {
               const Icon = agentIcon(s.agent)
@@ -48,8 +66,12 @@ export function TracePanel({ trace, onOpenApprovals }) {
                     <Icon size={14} />
                   </span>
                   <div>
-                    <b>{s.agent}</b>
+                    <b>
+                      {s.agent}
+                      {s.id && <em className="step-id"> {s.id}</em>}
+                    </b>
                     <p>{s.task}</p>
+                    {s.dependsOn?.length > 0 && <small className="muted">after {s.dependsOn.join(', ')}</small>}
                   </div>
                   <span className="step-state">
                     {s.status === 'running' ? (
@@ -67,6 +89,30 @@ export function TracePanel({ trace, onOpenApprovals }) {
               </li>
             )}
           </ol>
+
+          {trace.review && (
+            <div className={`review ${trace.review.verdict}`}>
+              <b>
+                <ShieldCheck size={13} /> QA review: {trace.review.verdict}
+              </b>
+              {trace.review.issues.length > 0 && (
+                <ul>
+                  {trace.review.issues.map((i) => (
+                    <li key={i}>{i}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {(trace.messages?.length > 0 || trace.usage) && (
+            <p className="muted small">
+              {trace.messages?.length || 0} agent message(s)
+              {trace.usage && trace.usage.prompt_tokens + trace.usage.completion_tokens > 0
+                ? ` · ${(trace.usage.prompt_tokens + trace.usage.completion_tokens).toLocaleString()} tokens`
+                : ''}
+              {trace.usage?.est_cost ? ` · ≈${trace.usage.est_cost}` : ''}
+            </p>
+          )}
 
           <h4 className="trace-h">
             Tool calls <em>{trace.tools.length}</em>

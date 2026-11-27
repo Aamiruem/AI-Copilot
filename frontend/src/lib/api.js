@@ -124,22 +124,23 @@ export function adoptSession(data) {
 }
 
 // ------------------------------------------------------------------ REST
-async function request(path, { json, auth = true, retry = true, headers, ...rest } = {}) {
+async function request(path, { json, form, auth = true, retry = true, headers, ...rest } = {}) {
   const base = getApiBase()
-  const h = { 'Content-Type': 'application/json', ...(headers || {}) }
+  // multipart uploads (form) let the browser set the boundary header itself
+  const h = form ? { ...(headers || {}) } : { 'Content-Type': 'application/json', ...(headers || {}) }
   if (auth && session.accessToken) h.Authorization = `Bearer ${session.accessToken}`
   let res
   try {
     res = await fetch(`${base}${path}`, {
       ...rest,
       headers: h,
-      body: json === undefined ? undefined : JSON.stringify(json),
+      body: form ?? (json === undefined ? undefined : JSON.stringify(json)),
     })
   } catch {
     throw new ApiError(`Cannot reach the server at ${base}. Is the backend running?`, 0)
   }
   if (res.status === 401 && auth && retry && (await refreshSession())) {
-    return request(path, { json, auth, retry: false, headers, ...rest })
+    return request(path, { json, form, auth, retry: false, headers, ...rest })
   }
   const text = await res.text()
   let data = null

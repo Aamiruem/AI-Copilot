@@ -1,6 +1,8 @@
 import {
   BookOpen,
   Bot,
+  Brain,
+  Coins,
   Home as HomeIcon,
   LayoutDashboard,
   ListChecks,
@@ -27,10 +29,12 @@ import { Home } from './views/Home'
 import { Jobs } from './views/Jobs'
 import { Knowledge } from './views/Knowledge'
 import { Login } from './views/Login'
+import { Memory } from './views/Memory'
 import { Overview } from './views/Overview'
 import { Profile } from './views/Profile'
 import { Settings } from './views/Settings'
 import { Tasks } from './views/Tasks'
+import { Usage } from './views/Usage'
 import { Workspace } from './views/Workspace'
 
 const NAV = [
@@ -38,10 +42,12 @@ const NAV = [
   { id: 'overview', label: 'Command Center', icon: LayoutDashboard },
   { id: 'workspace', label: 'AI Workspace', icon: Sparkles },
   { id: 'jobs', label: 'Task Manager', icon: ListTodo },
-  { id: 'agents', label: 'Agents & Tools', icon: Bot },
+  { id: 'agents', label: 'Agent Center', icon: Bot },
   { id: 'approvals', label: 'Approvals', icon: ShieldCheck },
   { id: 'tasks', label: 'Reminders', icon: ListChecks },
-  { id: 'knowledge', label: 'Knowledge', icon: BookOpen },
+  { id: 'knowledge', label: 'Knowledge (RAG)', icon: BookOpen },
+  { id: 'memory', label: 'Memory', icon: Brain },
+  { id: 'usage', label: 'Usage & Costs', icon: Coins },
   { id: 'audit', label: 'Activity log', icon: ScrollText },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
   { id: 'admin', label: 'Admin', icon: Shield, admin: true },
@@ -219,10 +225,12 @@ function Shell({ user, setUser }) {
             />
           </div>
           {view === 'jobs' && <Jobs agents={agents} openConversation={openConversation} />}
-          {view === 'agents' && <Agents agents={agents} pickAgent={pickAgent} />}
+          {view === 'agents' && <Agents pickAgent={pickAgent} isAdmin={user.role === 'admin'} />}
           {view === 'approvals' && <Approvals onChange={() => void refresh()} />}
           {view === 'tasks' && <Tasks />}
           {view === 'knowledge' && <Knowledge />}
+          {view === 'memory' && <Memory />}
+          {view === 'usage' && <Usage />}
           {view === 'audit' && <Audit />}
           {view === 'settings' && <Settings system={system} onSaved={() => void refresh()} />}
           {view === 'profile' && <Profile me={user} onUpdated={setUser} />}

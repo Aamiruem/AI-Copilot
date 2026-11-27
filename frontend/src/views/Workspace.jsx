@@ -177,9 +177,13 @@ export function Workspace({
               <span />
               <span />
               <span />{' '}
-              {trace.steps.find((s) => s.status === 'running')?.agent
-                ? `${trace.steps.find((s) => s.status === 'running').agent} agent is working…`
-                : 'Orchestrator is planning…'}
+              {(() => {
+                const running = trace.steps.filter((s) => s.status === 'running').map((s) => s.agent)
+                if (running.length > 1) return `${running.length} agents working in parallel: ${running.join(', ')}…`
+                if (running.length === 1) return `${running[0]} agent is working…`
+                if (trace.phase === 'verify') return 'Reviewing and combining results…'
+                return 'Orchestrator is planning…'
+              })()}
             </div>
           )}
           <div ref={endRef} />

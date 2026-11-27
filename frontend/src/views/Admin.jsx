@@ -1,4 +1,4 @@
-import { Activity, Cpu, Database, RefreshCw, Server, Shield, Users } from 'lucide-react'
+import { Activity, Cpu, Database, HeartPulse, Loader2, RefreshCw, Server, Shield, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
@@ -15,6 +15,19 @@ export function Admin({ me }) {
   const [users, setUsers] = useState([])
   const [audit, setAudit] = useState([])
   const [error, setError] = useState('')
+  const [health, setHealth] = useState(null)
+  const [checking, setChecking] = useState(false)
+
+  async function checkModels() {
+    setChecking(true)
+    try {
+      setHealth(await api('/api/admin/llm-health', { method: 'POST' }))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setChecking(false)
+    }
+  }
 
   const load = useCallback(() => {
     Promise.all([api('/api/admin/system'), api('/api/admin/users'), api('/api/admin/audit?limit=80')])
@@ -118,6 +131,35 @@ export function Admin({ me }) {
           </div>
         </div>
       </section>
+
+      <div className="panel">
+        <div className="panel-head">
+          <h3>
+            <HeartPulse size={15} /> Model health
+          </h3>
+          <button className="btn ghost sm" onClick={() => void checkModels()} disabled={checking}>
+            {checking ? <Loader2 size={13} className="spin" /> : <HeartPulse size={13} />} Run live check
+          </button>
+        </div>
+        {!health ? (
+          <p className="muted small">
+            Sends one tiny request to the chat model and the embedding model (uses a few tokens).
+          </p>
+        ) : (
+          <div className="health-grid">
+            {Object.entries(health).map(([name, h]) => (
+              <div key={name} className={`health ${h.ok ? 'ok' : 'bad'}`}>
+                <b>{name === 'chat' ? 'Chat model' : 'Embeddings'}</b>
+                <span>
+                  {h.ok
+                    ? `OK · ${h.model} · ${h.latency_ms} ms${h.dimensions ? ` · ${h.dimensions} dims` : ''}`
+                    : h.detail}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="panel">
         <div className="panel-head">

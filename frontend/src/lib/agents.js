@@ -1,16 +1,24 @@
 import {
   BarChart3,
   BrainCircuit,
+  Boxes,
   CalendarClock,
   Code2,
+  Database,
+  FileSearch,
+  FlaskConical,
   FolderOpen,
   Globe,
   GraduationCap,
+  Languages,
+  Layout,
   Mail,
   Monitor,
   Search,
+  Server,
   ShieldCheck,
   ShoppingCart,
+  TrendingUp,
   Workflow,
 } from 'lucide-react'
 export const AGENT_ICONS = {
@@ -27,6 +35,14 @@ export const AGENT_ICONS = {
   learning: GraduationCap,
   automation: Workflow,
   security: ShieldCheck,
+  rag: FileSearch,
+  frontend: Layout,
+  backend: Server,
+  database: Database,
+  devops: Boxes,
+  testing: FlaskConical,
+  seo: TrendingUp,
+  nlp: Languages,
 }
 const PALETTE = ['#22d3ee', '#a78bfa', '#60a5fa', '#fbbf24', '#34d399', '#f472b6']
 const ORDER = Object.keys(AGENT_ICONS)

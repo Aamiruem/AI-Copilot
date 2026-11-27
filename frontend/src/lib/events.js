@@ -21,6 +21,13 @@ export function describeEvent(e) {
       return { text: `Blocked: ${d.agent} may not use ${d.tool}`, tone: 'red' }
     case 'approval_required':
       return { text: `${d.tool} awaiting human approval`, tone: 'amber' }
+    case 'agent_message':
+      return { text: `${d.source} → ${d.target}: ${d.type}`, tone: d.type === 'result' ? 'green' : 'violet' }
+    case 'review':
+      return {
+        text: `QA review: ${d.verdict}${d.issues?.length ? ` (${d.issues.length} issue(s))` : ''}`,
+        tone: d.verdict === 'pass' ? 'green' : 'amber',
+      }
     case 'final':
       return {
         text: `Run ${d.status}${d.duration_ms != null ? ` · ${(d.duration_ms / 1000).toFixed(1)} s` : ''}`,
@@ -47,7 +54,15 @@ export function reduceTrace(t, e) {
         ...t,
         intent: d.intent,
         source: d.source,
-        steps: (d.steps || []).map((s, index) => ({ index, agent: s.agent, task: s.task, status: 'queued' })),
+        parallel: Boolean(d.parallel),
+        steps: (d.steps || []).map((s, index) => ({
+          index,
+          id: s.id,
+          agent: s.agent,
+          task: s.task,
+          dependsOn: s.depends_on || [],
+          status: 'queued',
+        })),
       }
     case 'step_started':
       return { ...t, steps: t.steps.map((s) => (s.index === d.index ? { ...s, status: 'running' } : s)) }
@@ -91,8 +106,12 @@ export function reduceTrace(t, e) {
       }
     case 'tool_denied':
       return { ...t, tools: [...t.tools, { key: `${t.tools.length}`, agent: d.agent, tool: d.tool, status: 'denied' }] }
+    case 'agent_message':
+      return { ...t, messages: [...(t.messages || []), d].slice(-60) }
+    case 'review':
+      return { ...t, review: d }
     case 'final':
-      return { ...t, done: true, status: d.status, durationMs: d.duration_ms, phase: 'verify' }
+      return { ...t, done: true, status: d.status, durationMs: d.duration_ms, usage: d.usage, phase: 'verify' }
     default:
       return t
   }

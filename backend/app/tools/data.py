@@ -13,7 +13,7 @@ MAX_ROWS = 200
           schema({"database": {"type": "string", "description": "e.g. data/sales.db"},
                   "query": {"type": "string"}}, ["database", "query"]), category="data")
 def sql_query(ctx, database: str, query: str) -> str:
-    path = safe_path(database, must_exist=True)
+    path = safe_path(database, ctx, must_exist=True)
     stripped = query.strip().rstrip(";")
     if ";" in stripped:
         raise ToolError("Only a single statement is allowed.")
@@ -39,7 +39,7 @@ def sql_query(ctx, database: str, query: str) -> str:
 @register("profile_csv", "Profile a CSV file in the workspace: columns, types, missing values and numeric stats.",
           schema({"path": {"type": "string"}}, ["path"]), category="data")
 def profile_csv(ctx, path: str) -> str:
-    file = safe_path(path, must_exist=True)
+    file = safe_path(path, ctx, must_exist=True)
     with file.open(newline="", encoding="utf-8", errors="replace") as fh:
         reader = csv.DictReader(fh)
         cols = reader.fieldnames or []

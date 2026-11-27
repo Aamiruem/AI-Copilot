@@ -83,8 +83,10 @@ def extract_json(text: str) -> dict | None:
 
 
 class Orchestrator:
-    def __init__(self, provider: LLMProvider, db: Session, emit: Emit, *, run_id: str, conversation_id: str | None):
+    def __init__(self, provider: LLMProvider, db: Session, emit: Emit, *, run_id: str, conversation_id: str | None,
+                 user_id: str | None = None):
         self.provider = provider
+        self.user_id = user_id
         self.db = db
         self.emit = emit
         self.run_id = run_id
@@ -207,7 +209,7 @@ class Orchestrator:
         args = call.arguments if isinstance(call.arguments, dict) else {}
         if tool is None or not agent_may_use(agent, call.name):
             await self.emit("tool_denied", {"agent": agent.id, "tool": call.name})
-            record(self.db, "tool.denied", f"agent={agent.id}; tool={call.name}", actor=agent.id)
+            record(self.db, "tool.denied", f"agent={agent.id}; tool={call.name}", actor=agent.id, user_id=self.user_id)
             return f"ERROR: tool '{call.name}' is not available to the {agent.name}."
 
         if needs_approval(tool):
@@ -215,7 +217,8 @@ class Orchestrator:
             if key in self._requested:
                 return "PENDING_APPROVAL: this exact action is already waiting for approval. Do not request it again."
             self._requested.add(key)
-            approval = approval_service.create(self.db, tool=tool.name, arguments=args, agent=agent.id,
+            approval = approval_service.create(self.db, user_id=self.user_id, tool=tool.name, arguments=args,
+                                               agent=agent.id,
                                                run_id=self.run_id, conversation_id=self.conversation_id,
                                                reason=f"{tool.risk} action requested by {agent.name}")
             self.pending.append(approval.id)
@@ -229,7 +232,8 @@ class Orchestrator:
         started = time.perf_counter()
         ok = True
         try:
-            output = await invoke(tool, args, ToolContext(self.db, self.run_id, self.conversation_id, agent.id))
+            output = await invoke(tool, args, ToolContext(db=self.db, user_id=self.user_id, run_id=self.run_id,
+                                                          conversation_id=self.conversation_id, agent=agent.id))
         except ToolError as exc:
             ok, output = False, f"ERROR: {exc}"
         except Exception as exc:  # noqa: BLE001 - a tool bug must never crash the run
@@ -238,7 +242,8 @@ class Orchestrator:
         ms = round((time.perf_counter() - started) * 1000)
         await self.emit("tool_result", {"agent": agent.id, "tool": tool.name, "ok": ok, "ms": ms,
                                         "preview": _preview(output, 400)})
-        record(self.db, "tool.executed", f"agent={agent.id}; tool={tool.name}; ok={ok}; ms={ms}", actor=agent.id)
+        record(self.db, "tool.executed", f"agent={agent.id}; tool={tool.name}; ok={ok}; ms={ms}", actor=agent.id,
+               user_id=self.user_id)
         return output
 
     # --------------------------------------------------------------- verify

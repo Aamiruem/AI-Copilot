@@ -6,8 +6,6 @@ import time
 from collections import defaultdict, deque
 from threading import Lock
 
-from fastapi import HTTPException, Request, status
-
 from ..config import settings
 
 
@@ -35,13 +33,3 @@ class RateLimiter:
 
 
 chat_limiter = RateLimiter(settings.rate_limit_per_minute)
-
-
-def client_key(request: Request) -> str:
-    host = request.client.host if request.client else "unknown"
-    return f"{host}:{request.headers.get('x-api-key', '')[-6:]}"
-
-
-async def limit_chat(request: Request) -> None:
-    if not chat_limiter.allow(client_key(request)):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Rate limit exceeded. Try again in a minute.")

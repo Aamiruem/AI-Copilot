@@ -11,6 +11,7 @@ import sys
 import uuid
 
 from ..config import settings
+from .files import user_root
 from ..security.policy import EXECUTE
 from .base import ToolError, register, schema
 
@@ -36,14 +37,15 @@ def _minimal_env() -> dict[str, str]:
 def run_python(ctx, code: str) -> str:
     if len(code) > MAX_CODE:
         raise ToolError("Code too long.")
-    runs = settings.workspace_path / ".runs"
+    root = user_root(ctx.user_id)
+    runs = root / ".runs"
     runs.mkdir(exist_ok=True)
     script = runs / f"run_{uuid.uuid4().hex[:12]}.py"
     script.write_text(code, encoding="utf-8")
     try:
         proc = subprocess.run(
             [sys.executable, "-I", "-X", "utf8", str(script)],
-            cwd=settings.workspace_path, env=_minimal_env(), capture_output=True, text=True,
+            cwd=root, env=_minimal_env(), capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=settings.python_exec_timeout_seconds,
         )
     except subprocess.TimeoutExpired:

@@ -32,7 +32,7 @@ RULES: list[tuple[str, str, re.Pattern, str]] = [
           schema({"path": {"type": "string", "description": "File or folder in the workspace, default '.'"}}),
           category="security")
 def security_scan(ctx, path: str = ".") -> str:
-    target = safe_path(path, must_exist=True)
+    target = safe_path(path, ctx, must_exist=True)
     files = [target] if target.is_file() else [p for p in target.rglob("*") if p.is_file()
                                                  and (p.suffix.lower() in TEXT_SUFFIXES or p.name.startswith(".env"))
                                                  and ".runs" not in p.parts]
@@ -47,7 +47,7 @@ def security_scan(ctx, path: str = ".") -> str:
         for n, line in enumerate(lines, 1):
             for severity, title, pattern, fix in RULES:
                 if pattern.search(line):
-                    findings.append((severity, f"{rel(f)}:{n}", title, line.strip()[:120], fix))
+                    findings.append((severity, f"{rel(f, ctx)}:{n}", title, line.strip()[:120], fix))
     if not findings:
         return f"Scanned {len(files)} file(s): no findings."
     order = {"high": 0, "medium": 1, "low": 2}

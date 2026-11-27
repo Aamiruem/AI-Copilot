@@ -10,9 +10,16 @@ MAX_WRITE_BYTES = 1_000_000
 HIDDEN = {".runs"}
 
 
-def safe_path(relative: str, *, must_exist: bool = False) -> Path:
-    """Resolve a user/agent supplied path and guarantee it stays inside the workspace."""
-    root = settings.workspace_path
+def user_root(user_id: str | None) -> Path:
+    """Each user gets a private sandbox: <WORKSPACE_DIR>/users/<user_id>."""
+    root = settings.workspace_path / "users" / (user_id or "shared")
+    root.mkdir(parents=True, exist_ok=True)
+    return root.resolve()
+
+
+def safe_path(relative: str, ctx=None, *, must_exist: bool = False) -> Path:
+    """Resolve a user/agent supplied path and guarantee it stays inside that user's workspace."""
+    root = user_root(getattr(ctx, "user_id", None))
     rel = (relative or ".").strip().replace("\\", "/")
     if rel.startswith("/") or (len(rel) > 1 and rel[1] == ":"):
         raise ToolError("Use a path relative to the workspace, not an absolute path.")
@@ -26,29 +33,29 @@ def safe_path(relative: str, *, must_exist: bool = False) -> Path:
     return target
 
 
-def rel(path: Path) -> str:
-    return path.relative_to(settings.workspace_path).as_posix() or "."
+def rel(path: Path, ctx=None) -> str:
+    return path.relative_to(user_root(getattr(ctx, "user_id", None))).as_posix() or "."
 
 
 @register("list_files", "List files and folders in the copilot workspace (sandboxed).",
           schema({"path": {"type": "string", "description": "Folder relative to workspace root, default '.'"}}),
           category="files")
 def list_files(ctx, path: str = ".") -> str:
-    folder = safe_path(path, must_exist=True)
+    folder = safe_path(path, ctx, must_exist=True)
     if not folder.is_dir():
         raise ToolError(f"{path} is not a folder.")
     entries = []
     for item in sorted(folder.iterdir(), key=lambda p: (p.is_file(), p.name.lower())):
         if item.name in HIDDEN:
             continue
-        entries.append(f"{'[dir] ' if item.is_dir() else ''}{rel(item)}" + ("" if item.is_dir() else f"  ({item.stat().st_size} bytes)"))
+        entries.append(f"{'[dir] ' if item.is_dir() else ''}{rel(item, ctx)}" + ("" if item.is_dir() else f"  ({item.stat().st_size} bytes)"))
     return "\n".join(entries) or "(empty folder)"
 
 
 @register("read_file", "Read a UTF-8 text file from the workspace.",
           schema({"path": {"type": "string"}}, ["path"]), category="files")
 def read_file(ctx, path: str) -> str:
-    file = safe_path(path, must_exist=True)
+    file = safe_path(path, ctx, must_exist=True)
     if not file.is_file():
         raise ToolError(f"{path} is not a file.")
     if file.stat().st_size > MAX_READ_BYTES:
@@ -60,21 +67,21 @@ def read_file(ctx, path: str) -> str:
           schema({"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"]),
           risk=WRITE, category="files")
 def write_file(ctx, path: str, content: str) -> str:
-    file = safe_path(path)
+    file = safe_path(path, ctx)
     data = content.encode("utf-8")
     if len(data) > MAX_WRITE_BYTES:
         raise ToolError("Content too large.")
     file.parent.mkdir(parents=True, exist_ok=True)
     existed = file.exists()
     file.write_bytes(data)
-    return f"{'Overwrote' if existed else 'Created'} {rel(file)} ({len(data)} bytes)."
+    return f"{'Overwrote' if existed else 'Created'} {rel(file, ctx)} ({len(data)} bytes)."
 
 
 @register("delete_file", "Delete a file from the workspace. Requires human approval.",
           schema({"path": {"type": "string"}}, ["path"]), risk=DESTRUCTIVE, requires_approval=True, category="files")
 def delete_file(ctx, path: str) -> str:
-    file = safe_path(path, must_exist=True)
+    file = safe_path(path, ctx, must_exist=True)
     if not file.is_file():
         raise ToolError("Only single files can be deleted.")
     file.unlink()
-    return f"Deleted {rel(file)}."
+    return f"Deleted {rel(file, ctx)}."

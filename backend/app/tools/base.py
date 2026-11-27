@@ -21,6 +21,7 @@ class ToolError(Exception):
 @dataclass
 class ToolContext:
     db: Session
+    user_id: str | None = None
     run_id: str | None = None
     conversation_id: str | None = None
     agent: str = "system"

@@ -2,13 +2,14 @@
 import json
 
 import pytest
-from conftest import HEADERS, ScriptedProvider, call, text
+from conftest import ScriptedProvider, call, text
 
 from app.agents import AGENTS, Orchestrator
 from app.agents.orchestrator import extract_json
 from app.config import settings
 from app.models import Approval
 from app.services import chat_service
+from app.tools.files import user_root
 
 
 class Recorder:
@@ -43,7 +44,7 @@ async def test_planner_multi_step_with_tools_and_verify(db):
     outcome = await Orchestrator(provider, db, rec, run_id="r1", conversation_id=None).run("area of circle code")
     assert outcome.agents == ["research", "coding"]
     assert outcome.response.startswith("FINAL")
-    assert (settings.workspace_path / "area.py").exists()
+    assert (user_root(None) / "area.py").exists()
     kinds = rec.kinds()
     assert kinds.index("plan") < kinds.index("tool_call") < kinds.index("tool_result")
     assert [d["phase"] for k, d in rec.events if k == "phase"] == ["understand", "plan", "delegate", "execute", "verify"]
@@ -62,7 +63,7 @@ async def test_least_privilege_denies_unlisted_tool(db):
 
 
 async def test_gated_tool_creates_approval_and_does_not_execute(db):
-    target = settings.workspace_path / "keep.txt"
+    target = user_root(None) / "keep.txt"
     target.write_text("important")
     provider = ScriptedProvider([call("delete_file", {"path": "keep.txt"}), text("Waiting for approval.")])
     rec = Recorder()
@@ -81,8 +82,9 @@ async def test_tool_loop_is_bounded(db):
     assert outcome.tool_calls == settings.max_tool_iterations
 
 
-def test_approval_flow_end_to_end(client, monkeypatch):
-    target = settings.workspace_path / "old.log"
+def test_approval_flow_end_to_end(client, user, monkeypatch):
+    HEADERS = user["headers"]
+    target = user_root(user["user"]["id"]) / "old.log"
     target.write_text("x")
     provider = ScriptedProvider([call("delete_file", {"path": "old.log"}), text("Requested deletion.")])
     monkeypatch.setattr(chat_service, "get_provider", lambda: provider)
@@ -104,8 +106,9 @@ def test_approval_flow_end_to_end(client, monkeypatch):
     assert "executed" in convo["messages"][-1]["content"]
 
 
-def test_rejected_approval_never_executes(client, monkeypatch):
-    target = settings.workspace_path / "keep2.txt"
+def test_rejected_approval_never_executes(client, user, monkeypatch):
+    HEADERS = user["headers"]
+    target = user_root(user["user"]["id"]) / "keep2.txt"
     target.write_text("x")
     provider = ScriptedProvider([call("delete_file", {"path": "keep2.txt"}), text("ok")])
     monkeypatch.setattr(chat_service, "get_provider", lambda: provider)

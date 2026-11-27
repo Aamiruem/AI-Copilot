@@ -68,9 +68,9 @@ def bm25(query: str, passages: list[tuple[str, str, str]], k: int = 4, k1: float
     return sorted(hits, key=lambda h: h.score, reverse=True)[:k]
 
 
-def search(db: Session, query: str, k: int = 4) -> list[Hit]:
+def search(db: Session, query: str, k: int = 4, *, user_id: str | None = None) -> list[Hit]:
     passages = []
-    for doc in db.query(KnowledgeDoc).limit(2000).all():
+    for doc in db.query(KnowledgeDoc).filter(KnowledgeDoc.user_id == user_id).limit(2000).all():
         for piece in chunk(doc.content):
             passages.append((doc.id, doc.title, piece))
     return bm25(query, passages, k)

@@ -4,7 +4,7 @@ import pytest
 
 from app.config import settings
 from app.tools import REGISTRY, ToolContext, ToolError, invoke
-from app.tools.files import safe_path
+from app.tools.files import safe_path, user_root
 from app.tools.utility import safe_eval
 from app.tools.web import check_url
 
@@ -56,7 +56,7 @@ async def test_security_scan_finds_issues(db):
 
 
 async def test_sql_query_is_read_only(db):
-    path = settings.workspace_path / "shop.db"
+    path = user_root(None) / "shop.db"
     conn = sqlite3.connect(path)
     conn.execute("CREATE TABLE IF NOT EXISTS orders (id INTEGER, total REAL)")
     conn.execute("INSERT INTO orders VALUES (1, 9.5), (2, 20.0)")

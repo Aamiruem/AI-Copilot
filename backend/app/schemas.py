@@ -42,3 +42,57 @@ class KnowledgeCreate(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     content: str = Field(min_length=1, max_length=500_000)
     source: str = Field(default="manual", max_length=300)
+
+
+# ------------------------------------------------------------------ auth
+EMAIL_PATTERN = r"^[^@\s]{1,64}@[^@\s]+\.[A-Za-z]{2,}$"
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(pattern=EMAIL_PATTERN, max_length=320)
+    password: str = Field(min_length=10, max_length=256)
+    name: str = Field(default="", max_length=120)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=256)
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Field(min_length=20, max_length=200)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(max_length=256)
+    new_password: str = Field(min_length=10, max_length=256)
+
+
+class ProfileUpdate(BaseModel):
+    name: str = Field(max_length=120)
+
+
+class AdminUserUpdate(BaseModel):
+    role: str | None = Field(default=None, pattern="^(user|admin)$")
+    is_active: bool | None = None
+
+
+# ------------------------------------------------------------------ jobs
+class JobCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    prompt: str = Field(min_length=1, max_length=12000)
+    agent: str = Field(default="auto", max_length=50)
+    priority: int = Field(default=5, ge=1, le=9)
+    depends_on: list[str] = Field(default_factory=list, max_length=20)
+
+
+class JobBatchCreate(BaseModel):
+    jobs: list[JobCreate] = Field(min_length=1, max_length=20)
+
+
+class JobAction(BaseModel):
+    action: str = Field(pattern="^(cancel|pause|resume|retry)$")
+
+
+class JobPriority(BaseModel):
+    priority: int = Field(ge=1, le=9)

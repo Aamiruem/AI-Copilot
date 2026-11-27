@@ -10,6 +10,7 @@ DATA_DIR = BACKEND_DIR / "data"
 PLACEHOLDER_KEYS = {"", "change-me", "replace-with-a-long-random-secret"}
 
 
+
 def _csv(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
@@ -22,9 +23,14 @@ class Settings(BaseSettings):
     environment: str = "development"  # development | production
 
     # --- Security -----------------------------------------------------------
-    app_api_key: str = ""
+    # Signing key for access tokens. Generate: python -c "import secrets; print(secrets.token_urlsafe(48))"
+    jwt_secret: str = ""
+    access_token_minutes: int = 15
+    refresh_token_days: int = 14
+    allow_registration: bool = True  # the first account created becomes admin
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:4173,app://copilot"
     rate_limit_per_minute: int = 30
+    auth_rate_limit_per_minute: int = 10
 
     # --- Storage ------------------------------------------------------------
     database_url: str = f"sqlite:///{(DATA_DIR / 'copilot.db').as_posix()}"
@@ -50,6 +56,11 @@ class Settings(BaseSettings):
     # they are approval-gated by default (e.g. "run_python" inside a container).
     auto_approve_tools: str = ""
     python_exec_timeout_seconds: int = 20
+
+    # --- Concurrent job execution ------------------------------------------
+    job_max_concurrency: int = 3  # jobs running at the same time (per API process)
+    job_max_attempts: int = 2
+    job_timeout_seconds: int = 900
 
     # --- Web tools ----------------------------------------------------------
     web_allowed_domains: str = ""  # empty = any public host (private networks are always blocked)
@@ -77,8 +88,8 @@ class Settings(BaseSettings):
         return [d.lower() for d in _csv(self.web_allowed_domains)]
 
     @property
-    def api_key_configured(self) -> bool:
-        return self.app_api_key not in PLACEHOLDER_KEYS
+    def auth_configured(self) -> bool:
+        return self.jwt_secret not in PLACEHOLDER_KEYS and len(self.jwt_secret) >= 32
 
     @property
     def workspace_path(self) -> Path:

@@ -26,7 +26,7 @@ if _is_sqlite and DATABASE_URL.startswith("sqlite:///"):
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False} if _is_sqlite else {},
+    connect_args={"check_same_thread": False, "timeout": 30} if _is_sqlite else {},
     pool_pre_ping=True,
 )
 
@@ -48,9 +48,18 @@ class Base(DeclarativeBase):
 
 
 def init_db() -> None:
+    """Bring the schema to the latest Alembic revision (creates it on first run)."""
+    from alembic import command
+    from alembic.config import Config
+
     from . import models  # noqa: F401  (register tables)
 
-    Base.metadata.create_all(bind=engine)
+    backend_dir = Path(__file__).resolve().parent.parent
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "migrations"))
+    with engine.begin() as connection:
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, "head")
 
 
 def get_db() -> Iterator[Session]:

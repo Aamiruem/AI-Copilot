@@ -1,17 +1,22 @@
-"""Test configuration: isolated temp database + workspace, demo model, known API key."""
+"""Test configuration: isolated temp database + workspace, demo model, real auth."""
 import os
 import tempfile
+import time
+import uuid
 from pathlib import Path
 
 _TMP = Path(tempfile.mkdtemp(prefix="copilot-test-"))
 os.environ.update({
-    "APP_API_KEY": "test-secret-key-123456",
+    "JWT_SECRET": "test-jwt-secret-" + "x" * 40,
     "DATABASE_URL": f"sqlite:///{(_TMP / 'test.db').as_posix()}",
     "WORKSPACE_DIR": str(_TMP / "workspace"),
     "LLM_PROVIDER": "demo",
     "AUTO_APPROVE_TOOLS": "",
     "RATE_LIMIT_PER_MINUTE": "1000",
+    "AUTH_RATE_LIMIT_PER_MINUTE": "1000",
     "SEARCH_PROVIDER": "none",
+    "ALLOW_REGISTRATION": "true",
+    "JOB_MAX_CONCURRENCY": "2",
 })
 
 import pytest  # noqa: E402
@@ -21,8 +26,8 @@ from app.db import SessionLocal, init_db  # noqa: E402
 from app.llm import LLMResult, ToolCall  # noqa: E402
 from app.main import app  # noqa: E402
 
-init_db()
-HEADERS = {"X-API-Key": os.environ["APP_API_KEY"]}
+init_db()  # applies the Alembic migrations, so every test run validates them
+PASSWORD = "Correct-horse-42"
 
 
 @pytest.fixture()
@@ -38,6 +43,30 @@ def db():
         yield session
     finally:
         session.close()
+
+
+def make_user(client, email: str | None = None, password: str = PASSWORD) -> dict:
+    email = email or f"user-{uuid.uuid4().hex[:10]}@example.com"
+    r = client.post("/api/auth/register", json={"email": email, "password": password, "name": "Test"})
+    assert r.status_code == 201, r.text
+    data = r.json()
+    return {"email": email, "password": password, "user": data["user"], "token": data["access_token"],
+            "refresh": data["refresh_token"], "headers": {"Authorization": f"Bearer {data['access_token']}"}}
+
+
+@pytest.fixture()
+def user(client):
+    return make_user(client)
+
+
+def wait_for(predicate, timeout: float = 15.0, interval: float = 0.05):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(interval)
+    raise AssertionError("condition not met in time")
 
 
 class ScriptedProvider:

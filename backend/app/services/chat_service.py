@@ -1,4 +1,5 @@
 """Shared chat pipeline used by both the REST endpoint and the WebSocket stream."""
+import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -25,15 +26,26 @@ def _history(db: Session, conversation_id: str) -> list[dict[str, str]]:
     return [{"role": m.role, "content": m.content} for m in reversed(rows) if m.role in {"user", "assistant"}]
 
 
-async def execute_chat(db: Session, req: ChatRequest, sink: Sink | None = None) -> ChatResponse:
-    conv = db.get(Conversation, req.conversation_id) if req.conversation_id else None
+class ConversationNotFound(LookupError):
+    pass
+
+
+async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink: Sink | None = None,
+                       title: str | None = None) -> ChatResponse:
+    """Run one orchestrated request for `user_id`. Raises ConversationNotFound for foreign/missing ids."""
+    conv = None
+    if req.conversation_id:
+        conv = db.get(Conversation, req.conversation_id)
+        if conv is None or conv.user_id != user_id:
+            raise ConversationNotFound(req.conversation_id)
     if conv is None:
-        conv = Conversation(title=req.message.strip().splitlines()[0][:80] or "New conversation")
+        conv = Conversation(user_id=user_id,
+                            title=(title or req.message.strip().splitlines()[0])[:80] or "New conversation")
         db.add(conv)
         db.commit()
     history = _history(db, conv.id)
 
-    run = Run(id=new_id(), conversation_id=conv.id, request=req.message[:4000])
+    run = Run(id=new_id(), user_id=user_id, conversation_id=conv.id, request=req.message[:4000])
     db.add(run)
     db.add(Message(conversation_id=conv.id, run_id=run.id, role="user", content=req.message, agent="user"))
     db.commit()
@@ -43,7 +55,7 @@ async def execute_chat(db: Session, req: ChatRequest, sink: Sink | None = None) 
     async def emit(event_type: str, data: dict[str, Any]) -> None:
         event = {"type": event_type, "run_id": run.id, "data": data, "ts": iso(now_utc())}
         events.append(event)
-        db.add(RunEvent(run_id=run.id, type=event_type, data=dumps(data)))
+        db.add(RunEvent(run_id=run.id, user_id=user_id, type=event_type, data=dumps(data)))
         db.commit()
         if sink:
             try:
@@ -55,9 +67,15 @@ async def execute_chat(db: Session, req: ChatRequest, sink: Sink | None = None) 
     started = time.perf_counter()
     await emit("run_started", {"conversation_id": conv.id, "request": req.message[:200],
                                "provider": provider.name, "model": provider.model})
-    orchestrator = Orchestrator(provider, db, emit, run_id=run.id, conversation_id=conv.id)
+    orchestrator = Orchestrator(provider, db, emit, run_id=run.id, conversation_id=conv.id, user_id=user_id)
     try:
         outcome = await orchestrator.run(req.message, req.agent, history)
+    except asyncio.CancelledError:
+        run.status, run.error, run.finished_at = "cancelled", "Cancelled by user.", datetime.now(UTC)
+        db.add(Message(conversation_id=conv.id, run_id=run.id, role="assistant", agent="orchestrator",
+                       content="⏹️ This task was cancelled before it finished. No further actions were taken."))
+        db.commit()
+        raise
     except Exception as exc:  # noqa: BLE001
         log.exception("Run %s crashed", run.id)
         outcome = RunOutcome(response=f"⚠️ The run failed unexpectedly ({type(exc).__name__}). Details were logged.",
@@ -75,7 +93,7 @@ async def execute_chat(db: Session, req: ChatRequest, sink: Sink | None = None) 
     conv.updated_at = run.finished_at
     db.commit()
     record(db, "run.finished", f"run={run.id}; status={run.status}; agents={run.agents}; tools={run.tool_calls}",
-           actor="orchestrator")
+           actor="orchestrator", user_id=user_id)
 
     await emit("final", {"response": outcome.response, "agent": outcome.primary_agent, "agents": outcome.agents,
                          "status": outcome.status, "pending_approvals": outcome.pending_approvals,

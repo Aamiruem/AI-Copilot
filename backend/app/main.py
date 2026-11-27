@@ -5,11 +5,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from .api.auth import router as auth_router
+from .api.jobs import router as jobs_router
 from .api.routes import router as api_router
 from .api.ws import router as ws_router
 from .config import settings
 from .db import init_db
 from .llm import get_provider
+from .services.jobs import manager as job_manager
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("copilot")
@@ -22,9 +25,13 @@ async def lifespan(_: FastAPI):
     provider = get_provider()
     log.info("%s v%s started | provider=%s model=%s", settings.app_name, settings.app_version,
              provider.name, provider.model)
-    if not settings.api_key_configured:
-        log.warning("APP_API_KEY is not set: protected endpoints will return 503 until it is configured.")
-    yield
+    if not settings.auth_configured:
+        log.warning("JWT_SECRET is not set (32+ chars): sign-in and protected endpoints return 503 until it is.")
+    await job_manager.start()
+    try:
+        yield
+    finally:
+        await job_manager.stop()  # graceful shutdown: running jobs go back to the queue
 
 
 app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan,
@@ -33,7 +40,7 @@ app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=li
             redoc_url=None)
 
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=False,
-                allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-API-Key"])
+                allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization"])
 
 
 @app.middleware("http")
@@ -52,8 +59,10 @@ def health():
     provider = get_provider()
     return {"status": "ok", "service": settings.app_name, "version": settings.app_version,
             "provider": provider.name, "model_available": provider.available,
-            "auth_configured": settings.api_key_configured}
+            "auth_configured": settings.auth_configured}
 
 
+app.include_router(auth_router)
 app.include_router(api_router)
+app.include_router(jobs_router)
 app.include_router(ws_router)

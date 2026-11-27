@@ -23,7 +23,8 @@ def _recipients(to: str) -> list[str]:
                   "notes": {"type": "string"}, "priority": {"type": "string", "enum": ["low", "normal", "high"]}},
                  ["title"]), risk=WRITE, category="productivity")
 def create_task(ctx, title: str, due: str = "", notes: str = "", priority: str = "normal") -> str:
-    task = Task(title=title[:300], due=due[:40], notes=notes[:4000], priority=priority, created_by=ctx.agent)
+    task = Task(user_id=ctx.user_id, title=title[:300], due=due[:40], notes=notes[:4000], priority=priority,
+                created_by=ctx.agent)
     ctx.db.add(task)
     ctx.db.commit()
     return f"Task created (id {task.id}): {task.title}" + (f" — due {task.due}" if task.due else "")
@@ -32,7 +33,7 @@ def create_task(ctx, title: str, due: str = "", notes: str = "", priority: str =
 @register("list_tasks", "List the user's tasks.",
           schema({"status": {"type": "string", "enum": ["open", "done", "all"]}}), category="productivity")
 def list_tasks(ctx, status: str = "open") -> str:
-    q = ctx.db.query(Task)
+    q = ctx.db.query(Task).filter(Task.user_id == ctx.user_id)
     if status != "all":
         q = q.filter(Task.status == status)
     rows = q.order_by(Task.created_at.desc()).limit(50).all()
@@ -46,7 +47,7 @@ def list_tasks(ctx, status: str = "open") -> str:
           risk=WRITE, category="productivity")
 def complete_task(ctx, task_id: str) -> str:
     task = ctx.db.get(Task, task_id)
-    if not task:
+    if not task or task.user_id != ctx.user_id:
         raise ToolError("Task not found.")
     task.status = "done"
     ctx.db.commit()
@@ -58,7 +59,7 @@ def complete_task(ctx, task_id: str) -> str:
                  ["to", "subject", "body"]), risk=WRITE, category="email")
 def draft_email(ctx, to: str, subject: str, body: str) -> str:
     _recipients(to)
-    draft = EmailDraft(to=to, subject=subject[:300], body=body)
+    draft = EmailDraft(user_id=ctx.user_id, to=to, subject=subject[:300], body=body)
     ctx.db.add(draft)
     ctx.db.commit()
     return f"Draft saved (id {draft.id}) to {to}: {subject}. Not sent."
@@ -83,7 +84,7 @@ def send_email(ctx, to: str, subject: str, body: str) -> str:
             smtp.send_message(msg)
     except (smtplib.SMTPException, OSError) as exc:
         raise ToolError(f"SMTP error: {type(exc).__name__}: {exc}") from exc
-    ctx.db.add(EmailDraft(to=to, subject=subject, body=body, status="sent"))
+    ctx.db.add(EmailDraft(user_id=ctx.user_id, to=to, subject=subject, body=body, status="sent"))
     ctx.db.commit()
     return f"Email sent to {', '.join(recipients)}."
 

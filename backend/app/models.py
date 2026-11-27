@@ -1,10 +1,10 @@
-"""ORM models."""
+"""ORM models. Every user-owned row carries `user_id` for tenant isolation."""
 import json
 import uuid
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -39,9 +39,41 @@ def iso(value: datetime | None) -> str | None:
     return value.isoformat()
 
 
+def _owner() -> Mapped[str | None]:
+    return mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True)
+
+
+# ----------------------------------------------------------------- identity
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), default="")
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(20), default="user")  # user | admin
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RefreshToken(Base):
+    """Opaque refresh tokens, stored hashed. Rotated on every use; reuse revokes the whole family."""
+
+    __tablename__ = "refresh_tokens"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    family: Mapped[str] = mapped_column(String(36), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ---------------------------------------------------------------- copilot
 class Conversation(Base):
     __tablename__ = "conversations"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
     title: Mapped[str] = mapped_column(String(200), default="New conversation")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
@@ -67,6 +99,7 @@ class Run(Base):
 
     __tablename__ = "runs"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
     conversation_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
     request: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), default="running")  # running|completed|failed
@@ -83,14 +116,52 @@ class RunEvent(Base):
     __tablename__ = "run_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     run_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_id: Mapped[str | None] = _owner()
     type: Mapped[str] = mapped_column(String(40))
     data: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class Job(Base):
+    """A queued unit of work executed concurrently by the job manager."""
+
+    __tablename__ = "jobs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    title: Mapped[str] = mapped_column(String(200))
+    prompt: Mapped[str] = mapped_column(Text)
+    agent: Mapped[str] = mapped_column(String(50), default="auto")
+    priority: Mapped[int] = mapped_column(Integer, default=5, index=True)  # 1 (highest) .. 9 (lowest)
+    # queued | paused | running | completed | failed | cancelled
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    depends_on: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of job ids
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=2)
+    conversation_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    result: Mapped[str] = mapped_column(Text, default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(30))  # job.completed | job.failed | approval.required | system
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str] = mapped_column(String(100), default="")  # frontend view id
+    read: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
 
 
 class Approval(Base):
     __tablename__ = "approvals"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
     run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     conversation_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     agent: Mapped[str] = mapped_column(String(50), default="")
@@ -107,6 +178,7 @@ class Approval(Base):
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)  # kept after user deletion
     event: Mapped[str] = mapped_column(String(100), index=True)
     actor: Mapped[str] = mapped_column(String(100), default="system")
     detail: Mapped[str] = mapped_column(Text, default="")
@@ -116,6 +188,7 @@ class AuditEvent(Base):
 class Task(Base):
     __tablename__ = "tasks"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
     title: Mapped[str] = mapped_column(String(300))
     notes: Mapped[str] = mapped_column(Text, default="")
     due: Mapped[str] = mapped_column(String(40), default="")  # ISO date/time as provided
@@ -128,6 +201,7 @@ class Task(Base):
 class EmailDraft(Base):
     __tablename__ = "email_drafts"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
     to: Mapped[str] = mapped_column(String(300))
     subject: Mapped[str] = mapped_column(String(300))
     body: Mapped[str] = mapped_column(Text)
@@ -138,6 +212,7 @@ class EmailDraft(Base):
 class KnowledgeDoc(Base):
     __tablename__ = "knowledge_docs"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
     title: Mapped[str] = mapped_column(String(300))
     source: Mapped[str] = mapped_column(String(300), default="manual")
     content: Mapped[str] = mapped_column(Text)

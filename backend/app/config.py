@@ -47,10 +47,28 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.3
     llm_max_tokens: int = 2048
     llm_timeout_seconds: float = 120
+    llm_max_retries: int = 2  # retries on 429 / 5xx / network errors, with backoff
+    # Optional fallback model, used when the primary provider fails (e.g. cloud primary, local Ollama fallback)
+    llm_fallback_provider: str = ""  # "" disables | openai | anthropic
+    llm_fallback_base_url: str = ""
+    llm_fallback_api_key: str = ""
+    llm_fallback_model: str = ""
+    # Cost estimate per 1K tokens in your currency (0 = not tracked). Check your provider's current pricing.
+    llm_cost_input_per_1k: float = 0.0
+    llm_cost_output_per_1k: float = 0.0
+
+    # --- Embeddings (semantic search). OpenAI-compatible /embeddings endpoint; "" = keyword search only.
+    # Ollama: EMBEDDING_MODEL=nomic-embed-text (ollama pull nomic-embed-text), base URL http://localhost:11434/v1
+    embedding_model: str = ""
+    embedding_base_url: str = ""  # defaults to LLM_BASE_URL
+    embedding_api_key: str = ""  # defaults to LLM_API_KEY
+    upload_max_mb: int = 10
 
     # --- Agent runtime ------------------------------------------------------
     max_plan_steps: int = 4
     max_tool_iterations: int = 6
+    max_parallel_agents: int = 3  # specialist agents working at the same time inside one request
+    enable_qa_review: bool = True  # QA reviewer checks multi-agent results before synthesis
     history_messages: int = 12
     # Comma-separated tool names that may run WITHOUT human approval even though
     # they are approval-gated by default (e.g. "run_python" inside a container).

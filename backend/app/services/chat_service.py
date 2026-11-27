@@ -67,7 +67,8 @@ async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink:
     started = time.perf_counter()
     await emit("run_started", {"conversation_id": conv.id, "request": req.message[:200],
                                "provider": provider.name, "model": provider.model})
-    orchestrator = Orchestrator(provider, db, emit, run_id=run.id, conversation_id=conv.id, user_id=user_id)
+    orchestrator = Orchestrator(provider, db, emit, run_id=run.id, conversation_id=conv.id, user_id=user_id,
+                                provider_factory=get_provider)
     try:
         outcome = await orchestrator.run(req.message, req.agent, history)
     except asyncio.CancelledError:
@@ -87,6 +88,10 @@ async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink:
     run.plan = dumps(outcome.plan)
     run.agents = ",".join(outcome.agents)
     run.tool_calls = outcome.tool_calls
+    run.prompt_tokens = outcome.usage.get("prompt_tokens", 0)
+    run.completion_tokens = outcome.usage.get("completion_tokens", 0)
+    run.est_cost = round(run.prompt_tokens / 1000 * settings.llm_cost_input_per_1k
+                         + run.completion_tokens / 1000 * settings.llm_cost_output_per_1k, 6)
     run.error = outcome.error[:2000]
     run.duration_ms = round((time.perf_counter() - started) * 1000, 1)
     run.finished_at = datetime.now(UTC)
@@ -97,7 +102,9 @@ async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink:
 
     await emit("final", {"response": outcome.response, "agent": outcome.primary_agent, "agents": outcome.agents,
                          "status": outcome.status, "pending_approvals": outcome.pending_approvals,
-                         "duration_ms": run.duration_ms, "conversation_id": conv.id})
+                         "duration_ms": run.duration_ms, "conversation_id": conv.id,
+                         "usage": {"prompt_tokens": run.prompt_tokens, "completion_tokens": run.completion_tokens,
+                                   "est_cost": run.est_cost}, "review": outcome.review})
     return ChatResponse(conversation_id=conv.id, run_id=run.id, response=outcome.response,
                         agent=outcome.primary_agent, agents=outcome.agents, status=outcome.status,
                         pending_approvals=outcome.pending_approvals, events=events)

@@ -107,6 +107,9 @@ class Run(Base):
     agents: Mapped[str] = mapped_column(String(300), default="")
     tool_calls: Mapped[int] = mapped_column(Integer, default=0)
     duration_ms: Mapped[float] = mapped_column(Float, default=0)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    est_cost: Mapped[float] = mapped_column(Float, default=0)
     error: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -216,4 +219,60 @@ class KnowledgeDoc(Base):
     title: Mapped[str] = mapped_column(String(300))
     source: Mapped[str] = mapped_column(String(300), default="manual")
     content: Mapped[str] = mapped_column(Text)
+    filename: Mapped[str] = mapped_column(String(300), default="")
+    mime: Mapped[str] = mapped_column(String(100), default="text/plain")
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+    embed_model: Mapped[str] = mapped_column(String(120), default="")  # "" = keyword index only
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    chunks: Mapped[list["KnowledgeChunk"]] = relationship(cascade="all, delete-orphan", order_by="KnowledgeChunk.idx")
+
+
+class KnowledgeChunk(Base):
+    __tablename__ = "knowledge_chunks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    doc_id: Mapped[str] = mapped_column(ForeignKey("knowledge_docs.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str | None] = _owner()
+    idx: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON float list; pgvector in production
+
+
+class Memory(Base):
+    """Long-term memory the user explicitly saved (preferences, standing instructions, facts)."""
+
+    __tablename__ = "memories"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(20), default="preference")  # preference | instruction | fact
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class AgentConfig(Base):
+    """Admin overrides for an agent: enable/disable and model selection."""
+
+    __tablename__ = "agent_configs"
+    agent_id: Mapped[str] = mapped_column(String(50), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    model: Mapped[str] = mapped_column(String(120), default="")  # "" = default model
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class AgentMessage(Base):
+    """Structured agent-to-agent communication (delegation, results, reviews, synthesis)."""
+
+    __tablename__ = "agent_messages"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    run_id: Mapped[str] = mapped_column(String(36), index=True)
+    task_id: Mapped[str] = mapped_column(String(80))
+    parent_task_id: Mapped[str] = mapped_column(String(80))
+    source: Mapped[str] = mapped_column(String(50))
+    target: Mapped[str] = mapped_column(String(50))
+    type: Mapped[str] = mapped_column(String(20))  # delegate | result | review | synthesis
+    content: Mapped[str] = mapped_column(Text, default="")
+    payload: Mapped[str] = mapped_column(Text, default="{}")
+    priority: Mapped[int] = mapped_column(Integer, default=5)
+    status: Mapped[str] = mapped_column(String(20), default="sent")  # sent | completed | failed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)

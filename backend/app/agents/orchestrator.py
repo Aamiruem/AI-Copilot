@@ -1,10 +1,17 @@
-"""Central orchestrator: Understand -> Plan -> Delegate -> Execute -> Verify.
+"""Central orchestrator: Understand -> Plan -> Delegate -> Execute (parallel) -> Review -> Synthesise.
 
-The orchestrator is a small explicit state machine (no framework lock-in). Each phase emits
-structured events, which are persisted and streamed to the UI over WebSockets.
+The plan is a small dependency graph. Steps whose prerequisites are satisfied run *concurrently*
+(bounded by MAX_PARALLEL_AGENTS), each specialist with its own database session and least-privilege
+tool set; dependent steps receive their prerequisites' outputs as shared context. Every hand-off is
+recorded as a structured AgentMessage (task id, parent task, source, target, type, priority, status).
+For multi-agent runs a QA reviewer checks the combined work before the final synthesis.
+
+The orchestrator is an explicit, framework-free state machine (no lock-in); every phase emits events
+that are persisted and streamed to the UI.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -16,7 +23,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..llm import LLMError, LLMProvider, ToolCall
+from ..db import SessionLocal
+from ..llm import LLMError, LLMProvider, LLMResult, ToolCall
+from ..models import AgentConfig, AgentMessage, Memory, dumps
 from ..security.policy import agent_may_use, needs_approval
 from ..services import approvals as approval_service
 from ..services.audit import record
@@ -27,11 +36,13 @@ from .router import route
 log = logging.getLogger("copilot.orchestrator")
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
+ProviderFactory = Callable[[str | None], LLMProvider]
 
 
 @dataclass
 class StepResult:
     index: int
+    id: str
     agent: str
     task: str
     output: str
@@ -42,11 +53,13 @@ class RunOutcome:
     response: str
     primary_agent: str
     agents: list[str]
-    plan: list[dict[str, str]]
+    plan: list[dict[str, Any]]
     status: str = "completed"
     tool_calls: int = 0
     pending_approvals: list[str] = field(default_factory=list)
     error: str = ""
+    usage: dict[str, int] = field(default_factory=lambda: {"prompt_tokens": 0, "completion_tokens": 0})
+    review: dict[str, Any] | None = None
 
 
 def _preview(value: Any, limit: int = 300) -> Any:
@@ -82,10 +95,32 @@ def extract_json(text: str) -> dict | None:
     return None
 
 
+def normalize_plan(raw_steps: list, enabled: set[str], default_task: str, limit: int) -> list[dict[str, Any]]:
+    """Validate a planner's steps: known+enabled agents, unique ids, dependencies only on *earlier* steps (no cycles)."""
+    steps: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for i, s in enumerate(raw_steps):
+        if not isinstance(s, dict) or s.get("agent") not in AGENTS or s["agent"] not in enabled:
+            continue
+        sid = str(s.get("id") or f"s{i + 1}")[:20]
+        if sid in seen:
+            sid = f"s{i + 1}"
+        deps = [str(d) for d in (s.get("depends_on") or []) if str(d) in seen]
+        steps.append({"id": sid, "agent": s["agent"], "task": str(s.get("task") or default_task)[:4000],
+                      "depends_on": list(dict.fromkeys(deps))})
+        seen.add(sid)
+        if len(steps) >= limit:
+            break
+    return steps
+
+
 class Orchestrator:
     def __init__(self, provider: LLMProvider, db: Session, emit: Emit, *, run_id: str, conversation_id: str | None,
-                 user_id: str | None = None):
+                 user_id: str | None = None, provider_factory: ProviderFactory | None = None,
+                 session_factory: Callable[[], Session] = SessionLocal):
         self.provider = provider
+        self.provider_factory = provider_factory
+        self.session_factory = session_factory
         self.user_id = user_id
         self.db = db
         self.emit = emit
@@ -93,79 +128,153 @@ class Orchestrator:
         self.conversation_id = conversation_id
         self.tool_calls = 0
         self.pending: list[str] = []
+        self.usage = {"prompt_tokens": 0, "completion_tokens": 0}
         self._requested: set[str] = set()
+        configs = {c.agent_id: c for c in db.query(AgentConfig).all()}
+        self.configs = configs
+        self.enabled = {a for a in AGENTS if configs.get(a) is None or configs[a].enabled}
+        self.memories = ([m.content for m in db.query(Memory).filter(Memory.user_id == user_id)
+                          .order_by(Memory.created_at).limit(50)] if user_id else [])
 
-    # ------------------------------------------------------------------ run
+    # ---------------------------------------------------------- utilities
+    def provider_for(self, agent: AgentSpec) -> LLMProvider:
+        cfg = self.configs.get(agent.id)
+        if cfg and cfg.model and self.provider_factory:
+            return self.provider_factory(cfg.model)
+        return self.provider
+
+    async def complete(self, provider: LLMProvider, messages: list[dict], tools: list[dict] | None = None) -> LLMResult:
+        result = await provider.complete(messages, tools)
+        usage = getattr(result, "usage", None) or {}
+        self.usage["prompt_tokens"] += int(usage.get("prompt_tokens", 0))
+        self.usage["completion_tokens"] += int(usage.get("completion_tokens", 0))
+        return result
+
+    async def message(self, *, task_id: str, source: str, target: str, kind: str, content: str,
+                      payload: dict | None = None, status: str = "sent", priority: int = 5) -> None:
+        """Record a structured agent-to-agent message and stream it."""
+        self.db.add(AgentMessage(user_id=self.user_id, run_id=self.run_id, task_id=f"{self.run_id}:{task_id}",
+                                 parent_task_id=self.run_id, source=source, target=target, type=kind,
+                                 content=content[:4000], payload=dumps(payload or {}), priority=priority, status=status))
+        self.db.commit()
+        await self.emit("agent_message", {"task_id": task_id, "source": source, "target": target, "type": kind,
+                                          "status": status, "content": _preview(content, 240)})
+
+    # ----------------------------------------------------------------- run
     async def run(self, message: str, requested_agent: str = "auto",
                   history: list[dict[str, str]] | None = None) -> RunOutcome:
         history = history or []
         await self.emit("phase", {"phase": "understand"})
         await self.emit("phase", {"phase": "plan"})
         plan, source, intent = await self.plan(message, requested_agent, history)
-        await self.emit("plan", {"steps": plan, "source": source, "intent": intent})
+        waves = self._waves(plan)
+        await self.emit("plan", {"steps": plan, "source": source, "intent": intent,
+                                 "parallel": any(len(w) > 1 for w in waves), "waves": [[s["id"] for s in w] for w in waves]})
 
         await self.emit("phase", {"phase": "delegate"})
-        results: list[StepResult] = []
+        results: dict[str, StepResult] = {}
+        semaphore = asyncio.Semaphore(max(1, settings.max_parallel_agents))
+        await self.emit("phase", {"phase": "execute"})
         try:
-            for i, step in enumerate(plan):
-                agent = AGENTS[step["agent"]]
-                await self.emit("step_started", {"index": i, "agent": agent.id, "agent_name": agent.name,
-                                                 "task": _preview(step["task"], 400)})
-                if i == 0:
-                    await self.emit("phase", {"phase": "execute"})
-                output = await self.execute_step(agent, step["task"], message, history, results, len(plan))
-                results.append(StepResult(i, agent.id, step["task"], output))
-                await self.emit("step_completed", {"index": i, "agent": agent.id, "preview": _preview(output, 280)})
+            for wave in waves:
+                outs = await asyncio.gather(
+                    *(self._run_step(plan.index(s), s, message, history, results, len(plan), semaphore) for s in wave),
+                    return_exceptions=True)
+                for s, out in zip(wave, outs, strict=True):
+                    if isinstance(out, BaseException):
+                        raise out
+                    results[s["id"]] = out
         except LLMError as exc:
             await self.emit("error", {"message": str(exc)})
             return RunOutcome(
                 response=f"⚠️ The language model request failed: {exc}\n\nNo further actions were taken.",
                 primary_agent=plan[0]["agent"], agents=[s["agent"] for s in plan], plan=plan, status="failed",
-                tool_calls=self.tool_calls, pending_approvals=self.pending, error=str(exc))
+                tool_calls=self.tool_calls, pending_approvals=self.pending, error=str(exc), usage=self.usage)
 
+        ordered = [results[s["id"]] for s in plan]
         await self.emit("phase", {"phase": "verify"})
-        response = await self.verify(message, results)
-        return RunOutcome(response=response, primary_agent=results[-1].agent if results else "general",
-                          agents=list(dict.fromkeys(r.agent for r in results)), plan=plan,
-                          tool_calls=self.tool_calls, pending_approvals=self.pending)
+        review = await self.review(message, ordered)
+        response = await self.synthesize(message, ordered, review)
+        return RunOutcome(response=response, primary_agent=ordered[-1].agent if ordered else "general",
+                          agents=list(dict.fromkeys(r.agent for r in ordered)), plan=plan,
+                          tool_calls=self.tool_calls, pending_approvals=self.pending, usage=self.usage, review=review)
 
-    # ----------------------------------------------------------------- plan
+    @staticmethod
+    def _waves(plan: list[dict]) -> list[list[dict]]:
+        """Group steps into waves: every step in a wave has all of its dependencies in earlier waves."""
+        done: set[str] = set()
+        remaining = list(plan)
+        waves = []
+        while remaining:
+            wave = [s for s in remaining if all(d in done for d in s["depends_on"])]
+            if not wave:  # defensive: normalize_plan already prevents cycles
+                wave = remaining[:1]
+            waves.append(wave)
+            done.update(s["id"] for s in wave)
+            remaining = [s for s in remaining if s not in wave]
+        return waves
+
+    async def _run_step(self, index: int, step: dict, original: str, history: list[dict],
+                        results: dict[str, StepResult], total: int, semaphore: asyncio.Semaphore) -> StepResult:
+        agent = AGENTS[step["agent"]]
+        async with semaphore:
+            await self.message(task_id=step["id"], source="orchestrator", target=agent.id, kind="delegate",
+                               content=step["task"], payload={"depends_on": step["depends_on"]})
+            await self.emit("step_started", {"index": index, "id": step["id"], "agent": agent.id,
+                                             "agent_name": agent.name, "task": _preview(step["task"], 400),
+                                             "depends_on": step["depends_on"]})
+            before = dict(self.usage)
+            started = time.perf_counter()
+            deps = [results[d] for d in step["depends_on"]]
+            with self.session_factory() as step_db:
+                output = await self.execute_step(agent, step["task"], original, history, deps, total, step_db)
+            ms = round((time.perf_counter() - started) * 1000)
+            tokens = {k: self.usage[k] - before[k] for k in self.usage}
+            await self.message(task_id=step["id"], source=agent.id, target="orchestrator", kind="result",
+                               content=output, payload={"ms": ms, "tokens": tokens}, status="completed")
+            await self.emit("step_completed", {"index": index, "id": step["id"], "agent": agent.id, "ms": ms,
+                                               "preview": _preview(output, 280)})
+            return StepResult(index, step["id"], agent.id, step["task"], output)
+
+    # ---------------------------------------------------------------- plan
     async def plan(self, message: str, requested: str, history: list[dict]) -> tuple[list[dict], str, str]:
+        single = lambda agent_id, src, why: ([{"id": "s1", "agent": agent_id, "task": message, "depends_on": []}],  # noqa: E731
+                                             src, why)
         if requested in AGENTS:
-            return [{"agent": requested, "task": message}], "user", "User selected a specific agent."
+            if requested in self.enabled:
+                return single(requested, "user", "User selected a specific agent.")
+            fallback = route(message, enabled=self.enabled)
+            return single(fallback.id, "router", f"The {AGENTS[requested].name} is disabled by an administrator.")
         if not self.provider.available:
-            agent = route(message)
-            return [{"agent": agent.id, "task": message}], "router", "Keyword routing (no model configured)."
+            return single(route(message, enabled=self.enabled).id, "router", "Keyword routing (no model configured).")
 
-        roster = "\n".join(f"- {a.id}: {a.description}" + (" [restricted]" if a.status != "available" else "")
-                           for a in AGENTS.values())
+        roster = "\n".join(f"- {a.id}: {a.description}" + (" [guidance only]" if a.status != "available" else "")
+                           for a in AGENTS.values() if a.id in self.enabled)
         recent = "\n".join(f"{m['role']}: {m['content'][:300]}" for m in history[-4:])
         prompt = (
-            "You are the central orchestrator of a multi-agent assistant. Decompose the user's request into the "
-            f"minimum number of steps (1 to {settings.max_plan_steps}). Most requests need exactly ONE step. Use "
-            "several steps only when different specialists must work in sequence (e.g. research, then write code). "
-            "Each task must be a self-contained instruction.\n\nAgents:\n" + roster +
-            '\n\nReply with JSON only: {"intent": "<one sentence>", "steps": [{"agent": "<id>", "task": "<instruction>"}]}'
+            "You are the central orchestrator of a multi-agent system. Decompose the user's request into the minimum "
+            f"number of steps (1 to {settings.max_plan_steps}). Most requests need exactly ONE step. Use several steps "
+            "only when different specialists are genuinely needed. Steps with no depends_on run IN PARALLEL; add "
+            "depends_on (ids of earlier steps) only when a step needs another step's output. Each task must be a "
+            "self-contained instruction.\n\nAgents:\n" + roster +
+            '\n\nReply with JSON only: {"intent": "<one sentence>", "steps": [{"id": "s1", "agent": "<id>", '
+            '"task": "<instruction>", "depends_on": []}]}'
         )
         user = (f"Recent conversation:\n{recent}\n\n" if recent else "") + f"User request:\n{message}"
         try:
-            reply = await self.provider.complete([{"role": "system", "content": prompt},
-                                                  {"role": "user", "content": user}])
+            reply = await self.complete(self.provider, [{"role": "system", "content": prompt},
+                                                        {"role": "user", "content": user}])
             data = extract_json(reply.content) or {}
-            steps = [
-                {"agent": s["agent"], "task": str(s.get("task") or message)[:4000]}
-                for s in data.get("steps", []) if isinstance(s, dict) and s.get("agent") in AGENTS
-            ][: settings.max_plan_steps]
+            steps = normalize_plan(data.get("steps", []), self.enabled, message, settings.max_plan_steps)
             if steps:
                 return steps, "planner", str(data.get("intent", ""))[:300]
         except LLMError as exc:
             log.warning("Planner failed, using router: %s", exc)
-        agent = route(message)
-        return [{"agent": agent.id, "task": message}], "router", "Planner unavailable; keyword routing used."
+        return single(route(message, enabled=self.enabled).id, "router", "Planner unavailable; keyword routing used.")
 
     # -------------------------------------------------------------- execute
     async def execute_step(self, agent: AgentSpec, task: str, original: str, history: list[dict],
-                           previous: list[StepResult], total_steps: int) -> str:
+                           deps: list[StepResult], total_steps: int, step_db: Session) -> str:
         if not self.provider.available:
             tools = ", ".join(agent.tools) or "none"
             return (f"**{agent.name}** was selected for this request.\n\n"
@@ -174,36 +283,40 @@ class Orchestrator:
                     "answer was generated and no tools were executed. Set `LLM_PROVIDER` (openai / anthropic), "
                     "`LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in `backend/.env` — a local Ollama model works too.")
 
+        provider = self.provider_for(agent)
         system = agent.system_prompt
         if agent.status != "available":
             system += "\n\nThis agent is RESTRICTED: you have no tools; give guidance only."
+        if self.memories:
+            system += ("\n\nThe user's saved preferences and standing instructions (from their Memory settings):\n"
+                       + "\n".join(f"- {m}" for m in self.memories))
         messages: list[dict] = [{"role": "system", "content": system}]
         messages += [{"role": m["role"], "content": m["content"]} for m in history[-settings.history_messages:]]
         if total_steps == 1 and task == original:
             user = original
         else:
             user = f"Original user request:\n{original}\n\nYour assigned step:\n{task}"
-            if previous:
-                user += "\n\nOutputs from previous steps:\n" + "\n\n".join(
-                    f"[{AGENTS[p.agent].name}]\n{p.output[:4000]}" for p in previous)
+            if deps:
+                user += "\n\nOutputs from the steps you depend on:\n" + "\n\n".join(
+                    f"[{AGENTS[d.agent].name}]\n{d.output[:4000]}" for d in deps)
         messages.append({"role": "user", "content": user})
 
         specs = [REGISTRY[n].spec() for n in agent.tools if n in REGISTRY]
         for _ in range(settings.max_tool_iterations):
-            result = await self.provider.complete(messages, specs or None)
+            result = await self.complete(provider, messages, specs or None)
             if not result.tool_calls:
                 return result.content.strip() or "(no response)"
             messages.append({"role": "assistant", "content": result.content, "tool_calls": result.tool_calls})
             for call in result.tool_calls:
-                output = await self.call_tool(agent, call)
+                output = await self.call_tool(agent, call, step_db)
                 messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": output})
 
         messages.append({"role": "user", "content": "Tool budget reached. Do not call more tools. "
                                                     "Give your best final answer from the results above."})
-        result = await self.provider.complete(messages, specs or None)
+        result = await self.complete(provider, messages, specs or None)
         return result.content.strip() or "Stopped after reaching the tool-call limit."
 
-    async def call_tool(self, agent: AgentSpec, call: ToolCall) -> str:
+    async def call_tool(self, agent: AgentSpec, call: ToolCall, step_db: Session | None = None) -> str:
         self.tool_calls += 1
         tool = REGISTRY.get(call.name)
         args = call.arguments if isinstance(call.arguments, dict) else {}
@@ -218,8 +331,7 @@ class Orchestrator:
                 return "PENDING_APPROVAL: this exact action is already waiting for approval. Do not request it again."
             self._requested.add(key)
             approval = approval_service.create(self.db, user_id=self.user_id, tool=tool.name, arguments=args,
-                                               agent=agent.id,
-                                               run_id=self.run_id, conversation_id=self.conversation_id,
+                                               agent=agent.id, run_id=self.run_id, conversation_id=self.conversation_id,
                                                reason=f"{tool.risk} action requested by {agent.name}")
             self.pending.append(approval.id)
             await self.emit("approval_required", {"approval_id": approval.id, "agent": agent.id,
@@ -231,9 +343,10 @@ class Orchestrator:
         await self.emit("tool_call", {"agent": agent.id, "tool": tool.name, "risk": tool.risk, "args": _preview(args)})
         started = time.perf_counter()
         ok = True
+        ctx = ToolContext(db=step_db or self.db, user_id=self.user_id, run_id=self.run_id,
+                          conversation_id=self.conversation_id, agent=agent.id)
         try:
-            output = await invoke(tool, args, ToolContext(db=self.db, user_id=self.user_id, run_id=self.run_id,
-                                                          conversation_id=self.conversation_id, agent=agent.id))
+            output = await invoke(tool, args, ctx)
         except ToolError as exc:
             ok, output = False, f"ERROR: {exc}"
         except Exception as exc:  # noqa: BLE001 - a tool bug must never crash the run
@@ -246,28 +359,61 @@ class Orchestrator:
                user_id=self.user_id)
         return output
 
-    # --------------------------------------------------------------- verify
-    async def verify(self, original: str, results: list[StepResult]) -> str:
+    # -------------------------------------------------------- review + synthesis
+    async def review(self, original: str, results: list[StepResult]) -> dict[str, Any] | None:
+        """QA reviewer checks multi-agent output for gaps, contradictions and errors (no tools: read-only review)."""
+        if (len(results) < 2 or not self.provider.available or not settings.enable_qa_review
+                or "testing" not in self.enabled):
+            return None
+        reviewer = AGENTS["testing"]
+        work = "\n\n".join(f"[{AGENTS[r.agent].name} — {r.task}]\n{r.output[:5000]}" for r in results)
+        await self.message(task_id="review", source="orchestrator", target=reviewer.id, kind="delegate",
+                           content="Review the combined specialist outputs before synthesis.")
+        try:
+            reply = await self.complete(self.provider_for(reviewer), [
+                {"role": "system", "content": reviewer.system_prompt + "\n\nYou are reviewing other agents' work. "
+                 'Reply with JSON only: {"verdict": "pass" | "revise", "issues": ["<concrete issue>", ...]}'},
+                {"role": "user", "content": f"User request:\n{original}\n\nWork to review:\n{work}"},
+            ])
+        except LLMError as exc:
+            log.warning("QA review failed: %s", exc)
+            return None
+        data = extract_json(reply.content) or {}
+        verdict = data.get("verdict") if data.get("verdict") in {"pass", "revise"} else "pass"
+        issues = [str(i)[:400] for i in (data.get("issues") or []) if str(i).strip()][:10]
+        review = {"verdict": verdict, "issues": issues}
+        await self.message(task_id="review", source=reviewer.id, target="orchestrator", kind="review",
+                           content=f"{verdict}: " + ("; ".join(issues) or "no issues"), payload=review, status="completed")
+        await self.emit("review", review)
+        return review
+
+    async def synthesize(self, original: str, results: list[StepResult], review: dict | None) -> str:
         if not results:
             return "No steps were executed."
         if len(results) == 1 or not self.provider.available:
             answer = results[-1].output if len(results) == 1 else "\n\n".join(
                 f"### {AGENTS[r.agent].name}\n{r.output}" for r in results)
         else:
-            joined = "\n\n".join(f"[Step {r.index + 1} — {AGENTS[r.agent].name}]\nTask: {r.task}\n{r.output[:6000]}"
+            joined = "\n\n".join(f"[Step {r.id} — {AGENTS[r.agent].name}]\nTask: {r.task}\n{r.output[:6000]}"
                                  for r in results)
+            qa = ""
+            if review and review["issues"]:
+                qa = "\n\nQA reviewer issues to resolve or state as limitations:\n" + "\n".join(
+                    f"- {i}" for i in review["issues"])
             try:
-                reply = await self.provider.complete([
+                reply = await self.complete(self.provider, [
                     {"role": "system", "content":
-                        "You are the orchestrator's verifier. Combine the specialist outputs into ONE coherent final "
-                        "answer to the user's request. Check that every part of the request is addressed, remove "
-                        "repetition, keep code blocks intact, and never claim an action happened unless a step "
-                        "output confirms it. Mention unresolved gaps briefly."},
-                    {"role": "user", "content": f"User request:\n{original}\n\nSpecialist outputs:\n{joined}"},
+                        "You are the orchestrator's synthesiser. Combine the specialist outputs into ONE coherent final "
+                        "answer to the user's request. Check every part of the request is addressed, resolve conflicts, "
+                        "remove repetition, keep code blocks and citations intact, and never claim an action happened "
+                        "unless a step output confirms it. Mention unresolved gaps briefly."},
+                    {"role": "user", "content": f"User request:\n{original}\n\nSpecialist outputs:\n{joined}{qa}"},
                 ])
                 answer = reply.content.strip() or joined
             except LLMError:
                 answer = joined
+            await self.message(task_id="synthesis", source="orchestrator", target="user", kind="synthesis",
+                               content=answer, status="completed")
         if self.pending:
             answer += (f"\n\n---\n⏳ **{len(self.pending)} action(s) awaiting your approval** in the Approvals panel. "
                        "Nothing gated has been executed yet.")

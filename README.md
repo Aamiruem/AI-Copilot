@@ -1,6 +1,6 @@
-# Orchestria
+# AAMIR AI — Universal Intelligent Problem Solver
 
-A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or in the cloud**. A central orchestrator plans each request and hands the steps to 21 specialist agents; independent agents work in parallel, exchange structured messages, and a QA reviewer checks multi-agent work before the final answer. Agents act through a permission-checked tool layer. Risky actions wait for a person to approve them, and every action is written to an audit log. Each user signs in to a private workspace and can queue many tasks at once; independent tasks run in parallel with live progress.
+A multi-agent AI platform for **web and Windows desktop** that helps people solve real problems. It runs **locally or in the cloud**. Every request goes through a 10-step engine (*receive → understand → clarify → analyze → plan → delegate → execute → verify → deliver → improve*): the Master Orchestrator works out the intent and root cause, asks only the questions it must, and hands the steps to 27 specialist agents; independent agents work in parallel, exchange structured messages, and a QA reviewer checks multi-agent work before the final answer. Agents act through a permission-checked tool layer. Risky actions wait for a person to approve them, and every action is written to an audit log. Each user signs in to a private workspace and can queue many tasks at once; independent tasks run in parallel with live progress.
 
 ```
                     React command center  ·  Electron desktop app
@@ -10,8 +10,9 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
              ┌──────────── Central AI Orchestrator ────────────┐
              │  Understand → Plan → Delegate → Execute → Verify │
              └──────────────────────────────────────────────────┘
-   General · Coding · Research · Browser · Computer* · Data Science · File
-   Email · Scheduling · E-commerce · Learning · Automation · Security
+   Career · Business · Developer · Data Science · Education · Research · Content
+   Healthcare info · Finance education · Legal info · Personal assistant · Automation
+   Security · QA · RAG · Email · File · Browser · Computer* · DevOps · SEO · NLP …
                                      │
                      Tool permission layer (least privilege)
         read ─ write ─ execute ─ external ─ destructive  →  approvals
@@ -27,7 +28,14 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
 
 | Module | What it does |
 |---|---|
-| **Accounts** | Registration and sign-in with Argon2 password hashing, 15-minute access tokens and rotating refresh tokens. The first account becomes admin. Each user's data is private to them. |
+| **Problem-solving engine** | 10 visible steps per request. One planner call returns intent, domain, urgency, complexity, clarifying questions (only when the answer depends on something only you know), a root-cause analysis (constraints, dependencies) and the plan. The run stops to ask, then continues with your answer; it never asks twice in a row and never in unattended background jobs. Live status: Pending, Planning, Running, Waiting for approval, Completed, Failed. |
+| **Domain specialists** | Career (resume, ATS, interviews, skill gaps), Business (plans, market and competitor research, marketing), Healthcare information, Finance education, Legal information and Content creation agents, plus Developer, Education, Data Science, Research, Personal Assistant, Automation, Cybersecurity and Quality Assurance. Health, finance and legal agents are information-only, say when to see a professional, and have no tools that act on the outside world. |
+| **Safety notices** | A deterministic check (English and Hindi) puts emergency numbers (112 / 911 / 999) or crisis lines (Tele-MANAS 14416, 988, Samaritans 116 123) at the top of the answer for medical emergencies or self-harm, whatever the model does. Such requests are never held back by clarifying questions. |
+| **Chat controls** | Answers stream token by token. **Stop** ends a run and keeps the partial answer; **Regenerate** replaces the last answer; **Copy**; **Export** as Markdown, JSON or print/PDF; 👍/👎 with an optional note. |
+| **Learning from feedback** | Your notes on answers ("too long, use bullet points") are given to every agent in your later runs. *Analytics → Answer quality* shows satisfaction per agent. |
+| **Languages** | English and Hindi interface. With Hindi selected, agents answer in Hindi and voice input / read-aloud use `hi-IN`. Strings not yet translated fall back to English. |
+| **Accounts** | Registration and sign-in with Argon2 password hashing, 15-minute access tokens and rotating refresh tokens. **Two-step verification** with any authenticator app (TOTP + 10 recovery codes) and **Sign in with Google** (OpenID Connect + PKCE). The first account becomes admin. Each user's data is private to them. |
+| **SEO & analytics** | Metadata, Open Graph / Twitter cards, JSON-LD, canonical URL, `robots.txt` and `sitemap.xml` generated at build time. Optional Google Analytics 4 that loads only after the visitor accepts, and Search Console verification. |
 | **Task Manager** | Queue many tasks at once. Independent tasks run **in parallel** (with a concurrency limit); chained tasks wait for their prerequisites and receive their results. Priorities, pause, resume, cancel and retry are supported, and the queue survives restarts. |
 | **Live updates & notifications** | A per-user WebSocket pushes job status, run progress and notifications. The bell and toasts show completed or failed tasks and approval requests. |
 | **Admin dashboard** | Database health and latency, worker load, model status, uptime and live connections. Manage users (roles, disable) and view the audit trail for all users. |
@@ -61,7 +69,7 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
 │   ├── app/
 │   │   ├── main.py          app entrypoint, CORS, security headers, job-manager lifecycle
 │   │   ├── api/             auth.py · routes.py · jobs.py (jobs, notifications, admin) · ws.py
-│   │   ├── agents/          orchestrator.py · registry.py (21 agents) · router.py
+│   │   ├── agents/          orchestrator.py (10-step engine) · registry.py (27 agents) · router.py · safety.py
 │   │   ├── tools/           files · python_exec · web · data · productivity · knowledge · security_scan
 │   │   ├── memory/          ingest.py (file extraction) · knowledge.py (chunking, embeddings, hybrid search)
 │   │   ├── llm/             providers: OpenAI-compatible (incl. Ollama), Anthropic, demo
@@ -70,7 +78,7 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
 │   │   ├── models.py        SQLAlchemy models (every user-owned row has user_id)
 │   │   └── config.py        all settings (from .env)
 │   ├── migrations/          Alembic migrations (applied automatically on startup)
-│   ├── tests/               109 pytest tests (auth, isolation, jobs, parallel agents, RAG, providers, API, tools)
+│   ├── tests/               191 pytest tests (engine, streaming, MFA, OAuth, auth, isolation, jobs, RAG, API, tools)
 │   └── Dockerfile
 ├── frontend/                React 18 · JavaScript (JSX) · Vite
 │   ├── src/ views/ components/ lib/
@@ -183,6 +191,34 @@ What depends on your accounts: email needs an SMTP account. SMS needs a Twilio o
 
 Every rule is enforced on the server (`backend/app/security/rbac.py`). The UI hides only what your role can't use. Nobody can change their own role or disable their own account.
 
+## Two-step verification (authenticator apps)
+
+- Users turn it on in **Profile → Two-step verification**: scan the QR code (or type the key) into Google Authenticator, Microsoft Authenticator, Authy, 1Password or similar, then confirm with a code.
+- They get **10 single-use recovery codes**, shown once. Enabling MFA signs out every other session.
+- Every sign-in method then asks for the code: password, email/SMS code, password reset and Google.
+- TOTP follows RFC 6238 (SHA-1, 6 digits, 30 s) with ±1 step for clock drift, and a code is never accepted twice. The secret is encrypted at rest; recovery codes are stored as hashes. Attempts are limited per account (`MFA_ATTEMPTS_PER_MINUTE`) and per IP.
+- Lost phone and codes: an admin can use **Reset 2FA** on the user in **Admin**, which also signs that user out.
+
+## Sign in with Google
+
+1. In Google Cloud Console → *APIs & Services → Credentials*, create an **OAuth client ID** of type *Web application*.
+2. Add your web app's URL under *Authorised JavaScript origins*, and `<PUBLIC_API_URL>/api/auth/oauth/google/callback` under *Authorised redirect URIs*.
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `PUBLIC_API_URL` on the API, and make sure the web app's origin is in `CORS_ORIGINS`. The button then appears on the sign-in page.
+
+How it works: authorization-code flow with PKCE and `nonce`, with state kept in an encrypted, HttpOnly, 10-minute cookie (login-CSRF protection). The ID token's issuer, audience, expiry, nonce and `email_verified` are checked. The browser is sent back only to an origin listed in `CORS_ORIGINS`, with a one-time 60-second ticket in the URL fragment. New Google users get an account if registration is open. An existing account is linked only if its email is already verified; otherwise the user signs in once with a password or email code first. Google sign-in is hidden in the desktop app.
+
+## SEO, Google Analytics and Search Console
+
+Set these on the **web** build (they are public, so never put secrets in `VITE_*`):
+
+| Variable | Effect |
+|---|---|
+| `VITE_SITE_URL` | Canonical URL, absolute `og:url` / `og:image`, `hreflang`, JSON-LD `url`, and `sitemap.xml` (linked from `robots.txt`) |
+| `VITE_GOOGLE_SITE_VERIFICATION` | `google-site-verification` meta tag for Search Console's *HTML tag* method |
+| `VITE_GA_MEASUREMENT_ID` | GA4 (`G-…`). Visitors see a consent banner; Google's script is loaded only after **Accept**, and a Global Privacy Control signal counts as decline. Only section names are sent as page views. Ad storage, ad personalisation and Google Signals stay off. Users can change their choice in **Settings → Privacy & analytics**. |
+
+The app's pages sit behind sign-in, so only the public entry page is in the sitemap.
+
 ## MCP servers (Model Context Protocol)
 
 Admins connect external MCP servers on the **MCP Servers** page. The client uses the official `mcp` Python SDK and supports both transports:
@@ -243,7 +279,7 @@ Review the generated file before you commit it. The tests apply every migration 
 - **Headers and CORS.** `nosniff`, `DENY` framing, `no-referrer`, and HSTS in production. CORS only allows exact origins.
 - **Desktop.** The Electron renderer has context isolation, runs sandboxed, has no Node integration, and is blocked from opening new windows or navigating away.
 
-> ⚠️ Before a public launch, also put the API behind HTTPS and keep `JWT_SECRET` and model keys in a secrets manager. Set `ALLOW_REGISTRATION=false` if sign-up should be closed. Authenticator-app MFA and OAuth sign-in are not implemented yet (see the roadmap).
+> ⚠️ Before a public launch, also put the API behind HTTPS and keep `JWT_SECRET`, `SECRETS_KEY` and model keys in a secrets manager. Set `ALLOW_REGISTRATION=false` if sign-up should be closed. Changing `SECRETS_KEY` (or `JWT_SECRET` when `SECRETS_KEY` is unset) makes stored MFA secrets unreadable.
 
 ## Deployment
 
@@ -257,7 +293,7 @@ Review the generated file before you commit it. The tests apply every migration 
 4. On the API service's **Environment** tab, add your model (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and SMTP settings. Email verification is required only when SMTP is set.
 5. If Render assigned different URLs because a name was taken, update `VITE_API_BASE` (web) and `CORS_ORIGINS` / `PUBLIC_API_URL` (API) to the real URLs, then redeploy.
 
-**Automatic deploys:** every push to `main` runs GitHub CI (lint, 142 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
+**Automatic deploys:** every push to `main` runs GitHub CI (lint, 191 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
 
 **Free-plan limits:**
 
@@ -272,7 +308,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 142 tests (MCP tests run a real MCP server)
+cd backend; .\.venv\Scripts\python -m pytest -q      # 191 tests (MCP tests run a real MCP server)
 cd frontend; npm run format:check; npm run build      # formatting + production build
 ```
 
@@ -294,7 +330,7 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 |---|---|
 | Accounts, roles, per-user isolation, privacy deletion | Implemented and tested |
 | Concurrent jobs (priorities, dependencies, cancel/pause/resume/retry, recovery), live events, notifications | Implemented and tested |
-| Orchestrator, 21 agents, parallel execution, agent messages, QA review, tool permissions, approvals, audit | Implemented and tested (unit tests + end-to-end against a mock OpenAI-compatible server) |
+| 10-step engine (clarify, root-cause analysis, deliver, improve), 27 agents incl. career/business/health/finance/legal/content, safety notices, parallel execution, QA review, tool permissions, approvals, audit | Implemented and tested (unit tests + end-to-end against a mock OpenAI-compatible server) |
 | RAG: upload/extraction (PDF, DOCX, XLSX, CSV, TXT, MD, HTML), chunking, hybrid search, citations | Implemented and tested; semantic search needs an embedding model (`EMBEDDING_MODEL`) |
 | Long-term memory, Agent Center, usage and cost metering, retries, fallback, model health check | Implemented and tested |
 | Alembic migrations, SQLite (local) / PostgreSQL (cloud) | Implemented; PostgreSQL path not exercised in local tests |
@@ -306,17 +342,20 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 | Universal search (Ctrl+K) with natural-language filters, Ask AI, voice search | Implemented and tested |
 | Design system: dark/light/system themes, custom accent, 15-section navigation, notification center with preferences (mute, email, browser alerts) | Implemented; verified in a browser at desktop and phone widths |
 | Docker, Compose, Render, CI | Configuration provided; not deployed from here (Docker isn't installed on this machine) |
-| Agent Builder, visual workflow builder, social media, Google (GA4/Search Console), voice/telephony, ML training workspace, computer vision, MFA/OAuth sign-in, Redis/Celery workers | **Not implemented yet** (see roadmap). Gmail, Calendar and GitHub can already be connected through their MCP servers |
+| Streaming answers, Stop, Regenerate, Copy, Export (MD/JSON/PDF), feedback that steers later runs | Implemented and tested (backend tests + browser check against a mock streaming model) |
+| Authenticator-app MFA with recovery codes; Sign in with Google (OIDC + PKCE) | Implemented and tested (Google against mocked token responses; live sign-in waits on your Google OAuth client) |
+| English / Hindi interface and answers; SEO metadata, sitemap, robots; consent-gated GA4 | Implemented; Hindi covers navigation, sign-in, chat, the live trace, settings and MFA, and other pages are still English |
+| Agent Builder, visual workflow builder, social media inbox, billing, voice/telephony, OCR / image understanding, ML training workspace, Redis/Celery workers | **Not implemented yet** (see roadmap). Gmail, Calendar and GitHub can already be connected through their MCP servers |
 
 ## Roadmap
 
-1. Authenticator-app MFA (TOTP) and OAuth/OIDC sign-in (Google)
+1. Hindi for the remaining pages, and more languages
 2. Redis-backed workers (Celery/Dramatiq) and Redis pub/sub for multi-machine scale
 3. pgvector/Qdrant storage for very large knowledge bases, a cross-encoder reranker, and OCR for scanned PDFs
 4. ML workspace: dataset upload, training with scikit-learn, metrics and a model registry
 5. Playwright browser automation in a sandbox, with domain allow-lists and screenshots for each approval
 6. Gmail, Google Calendar and GitHub over OAuth
 7. Container-per-run code execution (gVisor/Firecracker) so `run_python` can be auto-approved safely
-8. Streaming tokens from the model, and SEO/prerendering for the public pages
+8. File and image attachments in chat (OCR, image understanding) and audio transcription
 9. Agent Builder and a visual drag-and-drop workflow builder (next phase)
-10. Social media (official APIs), Google Analytics 4 / Search Console, voice and telephony
+10. Social media unified inbox (official APIs), billing and subscriptions, voice and telephony

@@ -166,21 +166,28 @@ export function Overview({ agents, system, go, pickAgent, user, pending = 0 }) {
               const n = m?.agent_usage?.[a.id] || 0
               return (
                 <li key={a.id}>
-                  <span className="reg-num" style={{ borderColor: agentColor(a.id), color: agentColor(a.id) }}>
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
-                  <div className="reg-body">
-                    <div className="reg-row">
-                      <b>{a.name}</b>
-                      <span>{n} runs</span>
+                  <button
+                    className="reg-item"
+                    onClick={() => pickAgent(a.id)}
+                    title={`Start a task with the ${a.name}`}
+                    disabled={a.status === 'restricted'}
+                  >
+                    <span className="reg-num" style={{ borderColor: agentColor(a.id), color: agentColor(a.id) }}>
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                    <div className="reg-body">
+                      <div className="reg-row">
+                        <b>{a.name}</b>
+                        <span>{n} runs</span>
+                      </div>
+                      <div className="bar">
+                        <i style={{ width: `${(n / usageMax) * 100}%`, background: agentColor(a.id) }} />
+                      </div>
+                      <small className={a.status === 'restricted' ? 'amber-t' : ''}>
+                        {a.status === 'restricted' ? 'Restricted' : `${a.tools.length} tools`}
+                      </small>
                     </div>
-                    <div className="bar">
-                      <i style={{ width: `${(n / usageMax) * 100}%`, background: agentColor(a.id) }} />
-                    </div>
-                    <small className={a.status === 'restricted' ? 'amber-t' : ''}>
-                      {a.status === 'restricted' ? 'RESTRICTED' : `${a.tools.length} tools`}
-                    </small>
-                  </div>
+                  </button>
                 </li>
               )
             })}

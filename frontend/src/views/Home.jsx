@@ -2,6 +2,7 @@ import { ArrowRight, BrainCircuit, CheckCircle2, Expand, Layers, ShieldCheck, Sp
 import { useCallback, useState } from 'react'
 import { Lightbox, ResponsiveImage } from '../components/Media'
 import { GALLERY, IMAGES } from '../lib/images'
+import { BRAND } from '../lib/brand'
 
 const FEATURES = [
   {
@@ -48,8 +49,8 @@ export function Home({ go, agentsCount }) {
             Your AI team, <em>orchestrated</em>.
           </h1>
           <p className="lead">
-            Aamir AI Copilot plans your goals, delegates them to {agentsCount || 13} specialist agents and shows every
-            step live — on the web and on your desktop, locally or in the cloud.
+            {BRAND.name} plans your goals, delegates them to {agentsCount || 13} specialist agents and shows every step
+            live — on the web and on your desktop, locally or in the cloud.
           </p>
           <div className="home-cta">
             <button className="btn primary lg" onClick={() => go('workspace')}>

@@ -4246,3 +4246,76 @@ button.kpi-btn {
     radial-gradient(520px 300px at 65% 130%, rgb(var(--accent-rgb) / 0.11), transparent 70%),
     linear-gradient(135deg, #f3f5f9 0%, #eef1f8 60%, #ece9f7 100%);
 }
+
+/* ======================================================================
+   Brand: Orchestria logo and wordmark
+   ====================================================================== */
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.brand-logo {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 12px;
+  cursor: default;
+}
+button.brand-logo {
+  cursor: pointer;
+}
+.logo-mark {
+  display: block;
+  border-radius: 11px;
+  box-shadow: 0 6px 20px rgb(var(--accent-rgb) / 0.35);
+  transition: transform 0.2s ease;
+}
+button.brand-logo:hover .logo-mark {
+  transform: rotate(-6deg) scale(1.04);
+}
+.brand-text {
+  min-width: 0;
+}
+.brand-text b {
+  display: block;
+  font: 800 18px / 1.1 var(--display);
+  letter-spacing: -0.02em;
+  background: linear-gradient(90deg, var(--text), var(--accent-text));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.brand-text small {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.auth-panel .brand-text b {
+  font-size: 20px;
+}
+/* agent registry rows on the dashboard are clickable (start a task with that agent) */
+.reg-item {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 6px;
+  margin: -6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.reg-item:hover {
+  background: rgb(var(--accent-rgb) / 0.07);
+}

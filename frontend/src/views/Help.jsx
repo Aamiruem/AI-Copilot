@@ -1,6 +1,7 @@
 import { BookOpen, ClipboardCopy, ExternalLink, Keyboard, LifeBuoy, Rocket } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { checkHealth, getApiBase } from '../lib/api'
+import { BRAND } from '../lib/brand'
 import { toast } from '../lib/toast'
 
 const STEPS = [
@@ -73,7 +74,7 @@ export function Help({ go, system, user }) {
   }, [])
 
   const diagnostics = [
-    `Aamir AI ${system?.version ?? health?.version ?? '?'} (${system?.environment ?? '?'})`,
+    `${BRAND.name} ${system?.version ?? health?.version ?? '?'} (${system?.environment ?? '?'})`,
     `Backend: ${getApiBase()} — ${health ? 'online' : 'unreachable'}`,
     `Model: ${system ? (system.model_available ? `${system.provider} / ${system.model}` : 'demo mode') : '?'}`,
     `Signed in as: ${user.role}`,

@@ -75,7 +75,7 @@ PURPOSE_TEXT = {
 
 def message_text(code: str, purpose: str) -> str:
     minutes = max(1, settings.otp_ttl_seconds // 60)
-    return (f"{code} is your Aamir AI code to {PURPOSE_TEXT.get(purpose, 'continue')}. "
+    return (f"{code} is your {settings.app_name} code to {PURPOSE_TEXT.get(purpose, 'continue')}. "
             f"It expires in {minutes} minutes. Never share it with anyone.")
 
 
@@ -96,7 +96,7 @@ async def _email(destination: str, code: str, purpose: str) -> Delivery:
         return Delivery("console", "console")
     if provider != "smtp":
         raise DeliveryError("Email delivery is not configured (set SMTP_HOST, SMTP_FROM, SMTP_USER, SMTP_PASSWORD).")
-    subject = f"Your Aamir AI code: {code}"
+    subject = f"Your {settings.app_name} code: {code}"
     try:
         await asyncio.to_thread(mailer.send, [destination], subject, message_text(code, purpose))
     except mailer.MailError as exc:

@@ -9,6 +9,7 @@ import threading
 
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..models import Notification, NotificationPref, User, iso, loads
 from . import mailer
 from .events import bus
@@ -49,7 +50,7 @@ def preferences(db: Session, user_id: str) -> dict:
 def _email_async(to: str, title: str, body: str) -> None:
     def worker() -> None:
         try:
-            mailer.send([to], f"[Aamir AI] {title}", f"{title}\n\n{body}\n\n— Aamir AI notifications. "
+            mailer.send([to], f"[{settings.app_name}] {title}", f"{title}\n\n{body}\n\n— {settings.app_name} notifications. "
                                                      "Change which alerts you receive under Notifications > Preferences.")
         except mailer.MailError as exc:
             log.warning("Email alert to user failed: %s", exc)

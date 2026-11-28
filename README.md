@@ -1,4 +1,4 @@
-# Aamir AI Copilot
+# Orchestria
 
 A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or in the cloud**. A central orchestrator plans each request and hands the steps to 21 specialist agents; independent agents work in parallel, exchange structured messages, and a QA reviewer checks multi-agent work before the final answer. Agents act through a permission-checked tool layer. Risky actions wait for a person to approve them, and every action is written to an audit log. Each user signs in to a private workspace and can queue many tasks at once; independent tasks run in parallel with live progress.
 

@@ -20,6 +20,7 @@ def _fernet() -> Fernet:
     material = settings.secrets_key or settings.jwt_secret
     if len(material) < 32:
         raise SecretsError("Set JWT_SECRET (or SECRETS_KEY), 32+ characters, before storing secrets.")
+    # The "aamir-ai/..." label is an internal key-derivation constant: changing it would make stored secrets unreadable.
     key = base64.urlsafe_b64encode(hashlib.sha256(b"aamir-ai/secrets/v1:" + material.encode()).digest())
     return Fernet(key)
 

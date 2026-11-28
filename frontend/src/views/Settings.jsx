@@ -1,6 +1,7 @@
 import { ArrowRight, CheckCircle2, Monitor, Moon, Palette, PlugZap, Sun, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { checkHealth, getApiBase, setApiBase } from '../lib/api'
+import { BRAND } from '../lib/brand'
 import { ACCENTS, getTheme, onThemeChange, setAccent, setThemeMode } from '../lib/theme'
 
 export function Settings({ system, onSaved, go }) {
@@ -20,7 +21,7 @@ export function Settings({ system, onSaved, go }) {
       setResult({ ok: true, text: `Connected to ${info.service} v${info.version} · provider ${info.provider}` })
       onSaved()
     } else {
-      setResult({ ok: false, text: `No Aamir AI server answered at ${getApiBase()}.` })
+      setResult({ ok: false, text: `No ${BRAND.name} server answered at ${getApiBase()}.` })
     }
   }
 

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CodeEntry } from '../components/CodeEntry'
+import { Logo } from '../components/Logo'
 import { ResponsiveImage } from '../components/Media'
 import { api, getApiBase, login, register, sendCode, setApiBase, verifyCode } from '../lib/api'
 import { IMAGES } from '../lib/images'
@@ -149,13 +150,7 @@ export function Login() {
       </div>
 
       <main className="auth-panel">
-        <div className="brand">
-          <div className="brand-mark">AI</div>
-          <div>
-            <b>AAMIR AI</b>
-            <small>AGENTIC PLATFORM</small>
-          </div>
-        </div>
+        <Logo size={44} />
 
         <h1>{firstRun && mode === 'register' ? 'Create the Super Admin account' : TITLES[mode]}</h1>
         <p className="sub">{subtitle}</p>

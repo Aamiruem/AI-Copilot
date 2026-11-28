@@ -24,7 +24,10 @@ class AgentSpec:
 
     @property
     def system_prompt(self) -> str:
-        return f"You are the {self.name} of Aamir AI Copilot, a multi-agent assistant.\n{self.prompt}\n\n{SAFETY_RULES}"
+        from ..config import settings
+
+        return (f"You are the {self.name} of {settings.app_name}, a multi-agent AI platform.\n{self.prompt}\n\n"
+                f"{SAFETY_RULES}")
 
     def public(self) -> dict:
         return {"id": self.id, "name": self.name, "description": self.description,

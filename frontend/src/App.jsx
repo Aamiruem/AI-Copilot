@@ -29,9 +29,11 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Logo } from './components/Logo'
 import { Notifications } from './components/Notifications'
 import { SearchPalette } from './components/SearchPalette'
 import { api, can, checkHealth, currentUser, onSessionChange, openEventFeed, restoreSession } from './lib/api'
+import { BRAND } from './lib/brand'
 import { live } from './lib/live'
 import { getTheme, onThemeChange, setThemeMode } from './lib/theme'
 import { Admin } from './views/Admin'
@@ -257,14 +259,8 @@ function Shell({ user, setUser }) {
   return (
     <div className="app">
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
-        <div className="brand">
-          <button className="brand-mark" aria-label="Home" onClick={() => go('home')}>
-            AI
-          </button>
-          <div>
-            <b>AAMIR AI</b>
-            <small>AGENTIC PLATFORM</small>
-          </div>
+        <div className="sidebar-brand">
+          <Logo onClick={() => go('home')} />
           <button className="icon-btn mobile-only" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
             <X size={18} />
           </button>
@@ -316,7 +312,7 @@ function Shell({ user, setUser }) {
             <Menu size={19} />
           </button>
           <span className="crumb">
-            Aamir AI <i>/</i> {title}
+            {BRAND.name} <i>/</i> {title}
           </span>
           <button className="search-trigger" onClick={() => setSearchOpen(true)} aria-label="Search (Ctrl+K)">
             <Search size={15} />

@@ -20,7 +20,7 @@ from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamablehttp_client
 
-CLIENT_INFO = types.Implementation(name="aamir-ai", version="1.0.0")
+CLIENT_INFO = types.Implementation(name="orchestria", version="1.0.0")
 MAX_PAGES = 20
 
 

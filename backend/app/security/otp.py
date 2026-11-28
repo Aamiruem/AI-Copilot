@@ -68,6 +68,7 @@ def mask(destination: str) -> str:
 # ------------------------------------------------------------------ codes
 def _key() -> bytes:
     material = settings.secrets_key or settings.jwt_secret
+    # internal key-derivation constant (pre-rename); changing it would invalidate codes already sent
     return hashlib.sha256(b"aamir-ai/otp/v1:" + material.encode()).digest()
 
 

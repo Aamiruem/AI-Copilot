@@ -130,7 +130,7 @@ def main() -> None:
     port = int(os.getenv("PORT", "8000"))
     reload = os.getenv("RELOAD", "1") == "1"
     ensure_port_free("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
-    print(f"Orchestria API -> http://{host}:{port}  (docs: http://{host}:{port}/docs)", flush=True)
+    print(f"AAMIR AI API -> http://{host}:{port}  (docs: http://{host}:{port}/docs)", flush=True)
     uvicorn.run("app.main:app", host=host, port=port, reload=reload, app_dir=str(BACKEND_DIR),
                 reload_dirs=[str(BACKEND_DIR / "app")] if reload else None)
 

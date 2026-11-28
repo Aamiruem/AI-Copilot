@@ -2,7 +2,7 @@ import { useId } from 'react'
 import { BRAND } from '../lib/brand'
 
 /**
- * Orchestria mark: a conductor's arc linking three agent nodes to a central hub.
+ * AAMIR AI mark: a conductor's arc linking three agent nodes to a central hub.
  * The gradient follows the user's accent colors (Settings > Appearance).
  */
 export function LogoMark({ size = 40, title = `${BRAND.name} logo` }) {

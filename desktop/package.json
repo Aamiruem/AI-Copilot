@@ -1,7 +1,7 @@
 {
   "name": "aamir-ai-copilot-desktop",
   "version": "1.0.0",
-  "description": "Desktop app for Orchestria",
+  "description": "Desktop app for AAMIR AI",
   "main": "main.cjs",
   "private": true,
   "scripts": {
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "com.aamir.ai-copilot",
-    "productName": "Orchestria",
+    "productName": "AAMIR AI",
     "files": ["main.cjs", "preload.cjs", "package.json"],
     "extraResources": [{ "from": "../frontend/dist", "to": "web" }],
     "win": { "target": ["nsis"] },

@@ -1,4 +1,4 @@
-// Orchestria — desktop shell (Electron).
+// AAMIR AI — desktop shell (Electron).
 // Serves the built web UI over a private app:// scheme, auto-starts the local backend if needed,
 // and keeps the renderer sandboxed (no Node access, no new windows, no navigation away).
 const { app, BrowserWindow, Menu, net, protocol, shell } = require('electron')
@@ -55,7 +55,7 @@ function serveDist() {
 function createWindow() {
   const win = new BrowserWindow({
     width: 1480, height: 940, minWidth: 960, minHeight: 640,
-    backgroundColor: '#060a14', title: 'Orchestria', autoHideMenuBar: true,
+    backgroundColor: '#060a14', title: 'AAMIR AI', autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,

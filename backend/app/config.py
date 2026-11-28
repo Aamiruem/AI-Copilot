@@ -26,8 +26,8 @@ def _anchor(path: str) -> Path:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
-    app_name: str = "Orchestria"
-    app_version: str = "1.0.0"
+    app_name: str = "AAMIR AI"
+    app_version: str = "2.0.0"
     environment: str = "development"  # development | production
 
     # --- Security -----------------------------------------------------------

@@ -55,8 +55,31 @@ class User(Base):
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     phone: Mapped[str | None] = mapped_column(String(20), unique=True, index=True, nullable=True)  # E.164
     phone_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Authenticator-app MFA (TOTP, RFC 6238). The secret is encrypted at rest; recovery codes are stored hashed.
+    mfa_secret: Mapped[str] = mapped_column(Text, default="")
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    mfa_last_step: Mapped[int] = mapped_column(Integer, default=0)  # last accepted TOTP time step (replay guard)
+    mfa_recovery: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of SHA-256 hashes, one use each
+    # Google sign-in (OpenID Connect): the stable Google account id ("sub" claim)
+    google_sub: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def has_password(self) -> bool:
+        return bool(self.password_hash) and not self.password_hash.startswith("!")
+
+
+class LoginTicket(Base):
+    """One-time, 60-second ticket that hands an OAuth sign-in from the API callback to the web app."""
+
+    __tablename__ = "login_tickets"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    ticket_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
 class RefreshToken(Base):
@@ -384,3 +407,19 @@ class OtpChallenge(Base):
     provider_error: Mapped[str] = mapped_column(Text, default="")
     ip: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class MessageFeedback(Base):
+    """Thumbs up/down (+ optional comment) on an assistant answer. Fed back into the user's future runs."""
+
+    __tablename__ = "message_feedback"
+    __table_args__ = (UniqueConstraint("user_id", "message_id", name="uq_feedback_user_message"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    message_id: Mapped[str] = mapped_column(String(36), ForeignKey("messages.id", ondelete="CASCADE"), index=True)
+    run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    agent: Mapped[str] = mapped_column(String(50), default="")
+    rating: Mapped[int] = mapped_column(Integer)  # 1 = helpful, -1 = not helpful
+    comment: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

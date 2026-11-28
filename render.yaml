@@ -1,4 +1,4 @@
-# Render Blueprint: Orchestria in the cloud (API + web app + PostgreSQL).
+# Render Blueprint: AAMIR AI in the cloud (API + web app + PostgreSQL).
 #
 # First deploy: Render dashboard > New + > Blueprint > pick this GitHub repo > Apply.
 # Then open https://orchestria-web.onrender.com and create the first account (it becomes Super Admin).
@@ -24,7 +24,7 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: APP_NAME
-        value: Orchestria
+        value: AAMIR AI
       - key: JWT_SECRET
         generateValue: true
       - key: SECRETS_KEY

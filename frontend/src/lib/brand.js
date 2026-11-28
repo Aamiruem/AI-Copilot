@@ -1,6 +1,8 @@
 // Product identity in one place. To rename the platform, change it here (and APP_NAME in backend/.env).
 export const BRAND = {
-  name: 'Orchestria',
-  tagline: 'AI Agent Platform',
-  description: 'One conductor for your AI agents: plan, delegate and automate work with approval on anything risky.',
+  name: 'AAMIR AI',
+  tagline: 'Universal Problem Solver',
+  fullTagline: 'Universal Intelligent Problem Solver',
+  description:
+    'AAMIR AI understands your problem, plans it, delegates the work to specialist AI agents, verifies the result and asks before anything risky.',
 }

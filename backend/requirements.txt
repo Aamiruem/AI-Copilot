@@ -13,3 +13,4 @@ python-multipart>=0.0.9,<1
 mcp>=1.26,<2
 jsonschema>=4.20,<5
 cryptography>=43
+segno>=1.6,<2

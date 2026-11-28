@@ -1,22 +1,27 @@
-"""Account endpoints: register (+ email verification), login (password or one-time code), refresh (rotating),
-logout, password reset by code, phone verification, profile, password change and data deletion."""
-from datetime import UTC, datetime
+"""Account endpoints: register (+ email verification), login (password, one-time code or Google), authenticator-app
+MFA, refresh (rotating), logout, password reset by code, phone verification, profile, password change and data
+deletion."""
+import hashlib
+import secrets
+from datetime import UTC, datetime, timedelta
 from typing import Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from ..models import (AgentMessage, Approval, AuditEvent, Conversation, EmailDraft, Job, KnowledgeDoc, Memory, Notification,
-                      Run, RunEvent, Task, User, iso)
+from ..models import (AgentMessage, Approval, AuditEvent, Conversation, EmailDraft, Job, KnowledgeDoc, LoginTicket, Memory,
+                      MessageFeedback, Notification, Run, RunEvent, Task, User, iso)
 from ..schemas import LoginRequest, PasswordChange, ProfileUpdate, RefreshRequest, RegisterRequest
-from ..security import otp
-from ..security.auth import (AuthError, create_access_token, current_user, hash_password, issue_refresh_token,
-                             password_problems, revoke_all_for_user, revoke_refresh_token, rotate_refresh_token,
-                             verify_password)
+from ..security import mfa, oauth, otp
+from ..security.auth import (AuthError, create_access_token, create_mfa_token, current_user, decode_access_token,
+                             hash_password, issue_refresh_token, password_problems, revoke_all_for_user,
+                             revoke_refresh_token, rotate_refresh_token, verify_password)
+from ..security.secrets import SecretsError
 from ..security.rate_limit import RateLimiter
 from ..security.rbac import ROLE_LABELS, permissions_for
 from ..services import otp_delivery
@@ -24,6 +29,7 @@ from ..services.audit import record
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 auth_limiter = RateLimiter(settings.auth_rate_limit_per_minute)
+mfa_limiter = RateLimiter(settings.mfa_attempts_per_minute)  # per account: bounds guessing of 6-digit codes
 # Constant-time-ish login: verify against a dummy hash when the user doesn't exist.
 _DUMMY_HASH = hash_password("dummy-password-for-timing-1")
 Channel = Literal["email", "sms", "whatsapp"]
@@ -41,7 +47,9 @@ def _limit(request: Request) -> None:
 def user_dict(u: User) -> dict:
     return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "role_label": ROLE_LABELS.get(u.role, u.role),
             "permissions": permissions_for(u.role), "is_active": u.is_active, "email_verified": u.email_verified,
-            "phone": u.phone, "phone_verified": u.phone_verified,
+            "phone": u.phone, "phone_verified": u.phone_verified, "mfa_enabled": u.mfa_enabled,
+            "recovery_codes_left": mfa.recovery_left(u.mfa_recovery) if u.mfa_enabled else 0,
+            "has_password": u.has_password, "google_linked": bool(u.google_sub),
             "created_at": iso(u.created_at), "last_login_at": iso(u.last_login_at)}
 
 
@@ -50,6 +58,14 @@ def _session(db: Session, user: User) -> dict:
     db.commit()
     return {"access_token": create_access_token(user), "refresh_token": issue_refresh_token(db, user),
             "token_type": "bearer", "expires_in": settings.access_token_minutes * 60, "user": user_dict(user)}
+
+
+def _complete_login(db: Session, user: User, method: str) -> dict:
+    """The single gate every sign-in method passes: a session, or an MFA challenge when MFA is on."""
+    if user.mfa_enabled:
+        record(db, "auth.mfa_challenge", f"user={user.id}; method={method}", actor=user.email, user_id=user.id)
+        return {"mfa_required": True, "mfa_token": create_mfa_token(user, method), "methods": ["totp", "recovery"]}
+    return _session(db, user)
 
 
 def _otp_error(exc: otp.OtpError) -> HTTPException:
@@ -72,7 +88,7 @@ def auth_config(db: Session = Depends(get_db)):
             "verification_required": otp.verification_required(),
             "otp_channels": {c: bool(p) for c, p in channels.items()},
             "email_dev_console": channels["email"] == "console", "otp_length": settings.otp_length,
-            "default_country_code": settings.default_country_code}
+            "default_country_code": settings.default_country_code, "google_enabled": oauth.google_enabled()}
 
 
 @router.post("/register", status_code=201, dependencies=[Depends(_limit)])
@@ -121,7 +137,7 @@ async def login(req: LoginRequest, request: Request, db: Session = Depends(get_d
             return _verification_pending(None, str(exc))
         return _verification_pending(otp.public(ch))
     record(db, "auth.login", f"user={user.id}", actor=user.email, user_id=user.id)
-    return _session(db, user)
+    return _complete_login(db, user, "password")
 
 
 class OtpSend(BaseModel):
@@ -203,7 +219,7 @@ def otp_verify(req: OtpVerify, db: Session = Depends(get_db)):
         record(db, f"auth.{'login_otp' if ch.purpose == 'login' else 'email_verified'}",
                f"user={user.id}; channel={ch.channel}", actor=user.email, user_id=user.id)
     db.commit()
-    return _session(db, user)
+    return _complete_login(db, user, f"otp_{ch.channel}")
 
 
 @router.post("/refresh", dependencies=[Depends(_limit)])
@@ -283,8 +299,8 @@ def delete_my_data(user: User = Depends(current_user), db: Session = Depends(get
     if any(j for j in db.query(Job).filter(Job.user_id == user.id, Job.status == "running")):
         raise HTTPException(status.HTTP_409_CONFLICT, "Cancel your running jobs before deleting your data.")
     counts = {}
-    for model in (Conversation, Run, RunEvent, AgentMessage, Job, Approval, Task, EmailDraft, KnowledgeDoc, Memory,
-                  Notification):
+    for model in (MessageFeedback, Conversation, Run, RunEvent, AgentMessage, Job, Approval, Task, EmailDraft,
+                  KnowledgeDoc, Memory, Notification):
         counts[model.__tablename__] = db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
     db.commit()
     record(db, "privacy.data_deleted", f"user={user.id}; {counts}", actor=user.email, user_id=user.id)
@@ -298,3 +314,221 @@ def my_audit(user: User = Depends(current_user), db: Session = Depends(get_db)):
             .order_by(AuditEvent.created_at.desc()).limit(300).all())
     return [{"id": e.id, "event": e.event, "actor": e.actor, "detail": e.detail, "created_at": iso(e.created_at)}
             for e in rows]
+
+
+# ------------------------------------------------------------- multi-factor (TOTP)
+class MfaVerify(BaseModel):
+    mfa_token: str = Field(min_length=20, max_length=2000)
+    code: str = Field(min_length=6, max_length=20)  # 6-digit app code or a recovery code (xxxxx-xxxxx)
+
+
+class MfaCode(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class MfaDisable(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+    password: str = Field(default="", max_length=256)
+
+
+def _check_second_factor(db: Session, user: User, code: str, allow_recovery: bool = True) -> str:
+    """Verify an app code or recovery code for `user` (consuming it). Returns the method used; raises 400/429."""
+    if not mfa_limiter.allow(f"mfa:{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Wait a minute and try again.")
+    try:
+        secret = mfa.unseal(user.mfa_secret)
+    except SecretsError as exc:
+        raise HTTPException(500, "Your authenticator secret cannot be read (server key changed). Use a recovery "
+                                 "code or ask an administrator to reset two-step verification.") from exc
+    step = mfa.verify_totp(secret, code, user.mfa_last_step)
+    if step is not None:
+        user.mfa_last_step = step
+        db.commit()
+        return "totp"
+    if allow_recovery and user.mfa_enabled and (remaining := mfa.use_recovery_code(user.mfa_recovery, code)):
+        user.mfa_recovery = remaining
+        db.commit()
+        record(db, "auth.mfa_recovery_used", f"user={user.id}; left={mfa.recovery_left(remaining)}",
+               actor=user.email, user_id=user.id)
+        return "recovery"
+    record(db, "auth.mfa_failed", f"user={user.id}", actor=user.email, user_id=user.id)
+    raise HTTPException(400, "That code is not valid. Check the time on your phone, or use a recovery code.")
+
+
+@router.post("/mfa/verify", dependencies=[Depends(_limit)])
+def mfa_verify(req: MfaVerify, db: Session = Depends(get_db)):
+    """Second step of sign-in when MFA is enabled."""
+    try:
+        claims = decode_access_token(req.mfa_token, typ="mfa")
+    except AuthError as exc:
+        raise HTTPException(401, "This sign-in attempt expired. Start again.") from exc
+    user = db.get(User, claims["sub"])
+    if user is None or not user.is_active or not user.mfa_enabled:
+        raise HTTPException(401, "This sign-in attempt is no longer valid. Start again.")
+    method = _check_second_factor(db, user, req.code)
+    record(db, "auth.login", f"user={user.id}; first={claims.get('amr')}; mfa={method}", actor=user.email,
+           user_id=user.id)
+    return _session(db, user)
+
+
+@router.post("/mfa/setup")
+def mfa_setup(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Start enrolment: a new secret (not active until confirmed with a code from the app)."""
+    if user.mfa_enabled:
+        raise HTTPException(409, "Two-step verification is already on. Turn it off first to re-enrol.")
+    secret = mfa.new_secret()
+    try:
+        user.mfa_secret = mfa.seal(secret)
+    except SecretsError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    user.mfa_last_step = 0
+    db.commit()
+    uri = mfa.provisioning_uri(secret, user.email)
+    return {"secret": secret, "otpauth_uri": uri, "qr_svg": mfa.qr_svg(uri)}
+
+
+@router.post("/mfa/enable")
+def mfa_enable(req: MfaCode, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Confirm enrolment with a code from the app. Returns recovery codes ONCE and a fresh session; every other
+    session is signed out, since it was created without the second factor."""
+    if user.mfa_enabled:
+        raise HTTPException(409, "Two-step verification is already on.")
+    if not user.mfa_secret:
+        raise HTTPException(400, "Start setup first.")
+    _check_second_factor(db, user, req.code)
+    codes, hashed = mfa.new_recovery_codes()
+    user.mfa_enabled, user.mfa_recovery = True, hashed
+    db.commit()
+    revoke_all_for_user(db, user.id)
+    record(db, "auth.mfa_enabled", f"user={user.id}", actor=user.email, user_id=user.id)
+    return {"recovery_codes": codes, **_session(db, user)}
+
+
+@router.post("/mfa/disable")
+def mfa_disable(req: MfaDisable, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not user.mfa_enabled:
+        raise HTTPException(409, "Two-step verification is not on.")
+    if user.has_password and not verify_password(req.password, user.password_hash):
+        raise HTTPException(400, "Current password is incorrect.")
+    _check_second_factor(db, user, req.code)
+    user.mfa_enabled, user.mfa_secret, user.mfa_recovery, user.mfa_last_step = False, "", "[]", 0
+    db.commit()
+    record(db, "auth.mfa_disabled", f"user={user.id}", actor=user.email, user_id=user.id)
+    return user_dict(user)
+
+
+@router.post("/mfa/recovery-codes")
+def mfa_new_recovery_codes(req: MfaCode, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Replace all recovery codes (the old ones stop working). Needs a current app code."""
+    if not user.mfa_enabled:
+        raise HTTPException(409, "Two-step verification is not on.")
+    _check_second_factor(db, user, req.code, allow_recovery=False)  # a recovery code is never spent here
+    codes, hashed = mfa.new_recovery_codes()
+    user.mfa_recovery = hashed
+    db.commit()
+    record(db, "auth.mfa_recovery_regenerated", f"user={user.id}", actor=user.email, user_id=user.id)
+    return {"recovery_codes": codes}
+
+
+# ---------------------------------------------------------------- Google sign-in
+TICKET_SECONDS = 60
+
+
+def _hash_ticket(ticket: str) -> str:
+    return hashlib.sha256(ticket.encode()).hexdigest()
+
+
+def _back_to(return_to: str, **fragment: str) -> RedirectResponse:
+    target = return_to.split("#")[0] + "#" + "&".join(f"{k}={quote(v)}" for k, v in fragment.items())
+    resp = RedirectResponse(target, status_code=302)
+    resp.delete_cookie(oauth.COOKIE, path=oauth.COOKIE_PATH)
+    return resp
+
+
+def _google_user(db: Session, identity: dict) -> User:
+    user = db.query(User).filter(User.google_sub == identity["sub"]).first()
+    if user is None:
+        user = db.query(User).filter(User.email == identity["email"]).first()
+        if user is not None:
+            if user.google_sub and user.google_sub != identity["sub"]:
+                raise oauth.OAuthError("This account is linked to a different Google account.")
+            if not user.email_verified:
+                # someone could have registered this address without owning it: don't hand them a Google link
+                raise oauth.OAuthError("An account with this email exists but its address is not verified yet. "
+                                       "Sign in with your password or an email code once, then Google sign-in "
+                                       "will work.")
+            user.google_sub = identity["sub"]
+            db.commit()
+            record(db, "auth.google_linked", f"user={user.id}", actor=user.email, user_id=user.id)
+        else:
+            first_user = db.query(User).count() == 0
+            if not (settings.allow_registration or first_user):
+                raise oauth.OAuthError("Registration is closed. Ask an administrator for an account.")
+            user = User(email=identity["email"], name=identity["name"], password_hash="!google",
+                        role="super_admin" if first_user else "user", email_verified=True, google_sub=identity["sub"])
+            db.add(user)
+            db.commit()
+            record(db, "auth.registered", f"user={user.id}; role={user.role}; via=google", actor=user.email,
+                   user_id=user.id)
+    if not user.is_active:
+        raise oauth.OAuthError("This account is disabled.")
+    return user
+
+
+@router.get("/oauth/google/start")
+def google_start(return_to: str = Query(min_length=8, max_length=500)):
+    if not oauth.google_enabled():
+        raise HTTPException(404, "Google sign-in is not configured on this server.")
+    try:
+        url, sealed = oauth.begin(return_to)
+    except oauth.OAuthError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    resp = RedirectResponse(url, status_code=302)
+    resp.set_cookie(oauth.COOKIE, sealed, max_age=oauth.STATE_TTL, path=oauth.COOKIE_PATH, httponly=True,
+                    secure=settings.environment == "production", samesite="lax")
+    return resp
+
+
+@router.get("/oauth/google/callback")
+async def google_callback(request: Request, code: str = "", state: str = "", error: str = "",
+                          db: Session = Depends(get_db)):
+    try:
+        saved = oauth.read_cookie(request.cookies.get(oauth.COOKIE))
+    except oauth.OAuthError as exc:
+        raise HTTPException(400, str(exc)) from exc  # no trusted return URL to send the browser back to
+    return_to = saved["return_to"]
+    if error:
+        message = "Google sign-in was cancelled." if error == "access_denied" else f"Google sign-in failed ({error[:60]})."
+        return _back_to(return_to, oauth_error=message)
+    try:
+        identity = await oauth.finish(code, state, saved)
+        user = _google_user(db, identity)
+    except oauth.OAuthError as exc:
+        record(db, "auth.google_failed", str(exc)[:200], actor="anonymous")
+        return _back_to(return_to, oauth_error=str(exc))
+    ticket = secrets.token_urlsafe(32)
+    db.add(LoginTicket(user_id=user.id, ticket_hash=_hash_ticket(ticket),
+                       expires_at=datetime.now(UTC) + timedelta(seconds=TICKET_SECONDS)))
+    db.commit()
+    return _back_to(return_to, oauth_ticket=ticket)
+
+
+class TicketExchange(BaseModel):
+    ticket: str = Field(min_length=20, max_length=100)
+
+
+@router.post("/oauth/exchange", dependencies=[Depends(_limit)])
+def oauth_exchange(req: TicketExchange, db: Session = Depends(get_db)):
+    row = db.query(LoginTicket).filter(LoginTicket.ticket_hash == _hash_ticket(req.ticket)).first()
+    if row is None or row.used:
+        raise HTTPException(401, "This sign-in link expired. Sign in again.")
+    expires = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=UTC)
+    if expires < datetime.now(UTC):
+        raise HTTPException(401, "This sign-in link expired. Sign in again.")
+    row.used = True
+    db.commit()
+    user = db.get(User, row.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(403, "This account is not available.")
+    record(db, "auth.login_google", f"user={user.id}", actor=user.email, user_id=user.id)
+    return _complete_login(db, user, "google")

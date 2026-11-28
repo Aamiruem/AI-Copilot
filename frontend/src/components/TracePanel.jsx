@@ -3,27 +3,71 @@ import {
   Ban,
   CheckCircle2,
   Circle,
+  Clock,
   GitFork,
+  HelpCircle,
   Loader2,
+  LifeBuoy,
   ShieldAlert,
   ShieldCheck,
+  Target,
   Wrench,
   XCircle,
 } from 'lucide-react'
 import { agentColor, agentIcon } from '../lib/agents'
-import { PHASES } from '../lib/events'
+import { PHASES, STATUS_LABEL, runStatus } from '../lib/events'
+import { useI18n } from '../lib/i18n'
+
+const STATUS_TONE = {
+  pending: '',
+  planning: 'violet',
+  running: 'cyan',
+  approval: 'amber',
+  completed: 'green',
+  failed: 'red',
+  cancelled: 'red',
+  needs_input: 'amber',
+}
+
+function StatusChip({ status }) {
+  const { t } = useI18n()
+  if (!status) return null
+  return <span className={`chip tiny ${STATUS_TONE[status] || ''}`}>{t(STATUS_LABEL[status])}</span>
+}
+
+function StepIcon({ status }) {
+  if (status === 'running') return <Loader2 size={14} className="spin" />
+  if (status === 'completed') return <CheckCircle2 size={14} />
+  if (status === 'approval') return <ShieldAlert size={14} />
+  if (status === 'failed' || status === 'cancelled') return <XCircle size={14} />
+  return <Clock size={14} />
+}
+
 export function TracePanel({ trace, onOpenApprovals }) {
+  const { t } = useI18n()
   const phaseIndex = trace.phase ? PHASES.indexOf(trace.phase) : -1
   const idle = !trace.runId
+  const status = runStatus(trace)
+  const u = trace.understanding
+  const a = trace.analysis
   return (
     <div className="trace">
-      <div className="pipeline">
+      <div className="pipeline" role="list" aria-label="Problem-solving steps">
         {PHASES.map((p, i) => {
-          const state = trace.done ? 'done' : i < phaseIndex ? 'done' : i === phaseIndex ? 'active' : ''
+          const state =
+            trace.done && trace.status !== 'needs_clarification'
+              ? 'done'
+              : i < phaseIndex
+                ? 'done'
+                : i === phaseIndex
+                  ? trace.done
+                    ? 'waiting'
+                    : 'active'
+                  : ''
           return (
-            <div key={p} className={`phase ${state}`}>
+            <div key={p} role="listitem" className={`phase ${state}`} aria-current={state === 'active' || undefined}>
               <span className="dot" />
-              <span>{p}</span>
+              <span>{t(p)}</span>
             </div>
           )
         })}
@@ -32,7 +76,11 @@ export function TracePanel({ trace, onOpenApprovals }) {
       {idle ? (
         <div className="trace-empty">
           <Circle size={26} strokeWidth={1.2} />
-          <p>Send a task to watch the orchestrator understand, plan, delegate, execute and verify it live.</p>
+          <p>
+            {t(
+              'Send a task to watch AAMIR AI receive, understand, clarify, analyze, plan, delegate, execute, verify, deliver and improve — live.',
+            )}
+          </p>
         </div>
       ) : (
         <>
@@ -41,59 +89,129 @@ export function TracePanel({ trace, onOpenApprovals }) {
               {trace.provider}
               {trace.model && trace.model !== 'none' ? ` · ${trace.model}` : ''}
             </span>
-            {trace.done && (
-              <span className={trace.status === 'completed' ? 'ok' : 'bad'}>
-                {trace.status} {trace.durationMs != null && `· ${(trace.durationMs / 1000).toFixed(1)}s`}
-              </span>
-            )}
+            <span className="row" style={{ gap: 6 }}>
+              <StatusChip status={status} />
+              {trace.done && trace.durationMs != null && (
+                <span className="muted">{(trace.durationMs / 1000).toFixed(1)}s</span>
+              )}
+            </span>
           </div>
-          {trace.intent && <p className="trace-intent">{trace.intent}</p>}
 
-          <h4 className="trace-h">
-            Plan {trace.source && <em>via {trace.source}</em>}
-            {trace.parallel && (
-              <span className="chip cyan tiny">
-                <GitFork size={10} /> parallel
-              </span>
-            )}
-          </h4>
-          <ol className="trace-steps">
-            {trace.steps.map((s) => {
-              const Icon = agentIcon(s.agent)
-              return (
-                <li key={s.index} className={s.status}>
-                  <span className="step-icon" style={{ color: agentColor(s.agent), borderColor: agentColor(s.agent) }}>
-                    <Icon size={14} />
+          {trace.safety && (
+            <div className="review revise" role="status">
+              <b>
+                <LifeBuoy size={13} /> {t('Safety notice added')}
+              </b>
+            </div>
+          )}
+
+          {u && (
+            <div className="trace-understanding">
+              {(u.intent || trace.intent) && <p className="trace-intent">{u.intent || trace.intent}</p>}
+              <div className="row wrap" style={{ gap: 6 }}>
+                <span className="chip tiny violet" title={t('Domain')}>
+                  <Target size={10} /> {u.domain}
+                </span>
+                <span
+                  className={`chip tiny ${u.urgency === 'emergency' ? 'red' : u.urgency === 'high' ? 'amber' : ''}`}
+                  title={t('Urgency')}
+                >
+                  {t('Urgency')}: {u.urgency}
+                </span>
+                <span className="chip tiny" title={t('Complexity')}>
+                  {t('Complexity')}: {u.complexity}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {trace.questions?.length > 0 && (
+            <div className="review revise">
+              <b>
+                <HelpCircle size={13} /> {t('Clarifying questions')}
+              </b>
+              <ol>
+                {trace.questions.map((q) => (
+                  <li key={q}>{q}</li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {a && (a.root_cause || a.constraints?.length > 0 || a.dependencies?.length > 0) && (
+            <div className="trace-analysis">
+              {a.root_cause && (
+                <p>
+                  <b>{t('Root cause')}:</b> {a.root_cause}
+                </p>
+              )}
+              {a.constraints?.length > 0 && (
+                <p>
+                  <b>{t('Constraints')}:</b> {a.constraints.join(' · ')}
+                </p>
+              )}
+              {a.dependencies?.length > 0 && (
+                <p>
+                  <b>{t('Dependencies')}:</b> {a.dependencies.join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
+
+          {!(trace.done && trace.status === 'needs_clarification') && (
+            <>
+              <h4 className="trace-h">
+                {t('Plan')} {trace.source && <em>via {trace.source}</em>}
+                {trace.parallel && (
+                  <span className="chip cyan tiny">
+                    <GitFork size={10} /> {t('parallel')}
                   </span>
-                  <div>
-                    <b>
-                      {s.agent}
-                      {s.id && <em className="step-id"> {s.id}</em>}
-                    </b>
-                    <p>{s.task}</p>
-                    {s.dependsOn?.length > 0 && <small className="muted">after {s.dependsOn.join(', ')}</small>}
-                  </div>
-                  <span className="step-state">
-                    {s.status === 'running' ? (
-                      <Loader2 size={14} className="spin" />
-                    ) : s.status === 'done' ? (
-                      <CheckCircle2 size={14} />
-                    ) : null}
-                  </span>
-                </li>
-              )
-            })}
-            {trace.steps.length === 0 && (
-              <li className="queued">
-                <p>Planning…</p>
-              </li>
-            )}
-          </ol>
+                )}
+              </h4>
+              <ol className="trace-steps">
+                {trace.steps.map((s) => {
+                  const Icon = agentIcon(s.agent)
+                  return (
+                    <li key={s.index} className={s.status}>
+                      <span
+                        className="step-icon"
+                        style={{ color: agentColor(s.agent), borderColor: agentColor(s.agent) }}
+                      >
+                        <Icon size={14} />
+                      </span>
+                      <div>
+                        <b>
+                          {s.agent}
+                          {s.id && <em className="step-id"> {s.id}</em>}
+                        </b>
+                        <p>{s.task}</p>
+                        <span className="row wrap" style={{ gap: 6, marginTop: 4 }}>
+                          <StatusChip status={s.status} />
+                          {s.dependsOn?.length > 0 && (
+                            <small className="muted">after {s.dependsOn.join(', ')}</small>
+                          )}
+                          {s.ms != null && <small className="muted">{(s.ms / 1000).toFixed(1)}s</small>}
+                        </span>
+                      </div>
+                      <span className="step-state" aria-hidden="true">
+                        <StepIcon status={s.status} />
+                      </span>
+                    </li>
+                  )
+                })}
+                {trace.steps.length === 0 && (
+                  <li className="pending">
+                    <p>{t('Orchestrator is planning…')}</p>
+                  </li>
+                )}
+              </ol>
+            </>
+          )}
 
           {trace.review && (
             <div className={`review ${trace.review.verdict}`}>
               <b>
-                <ShieldCheck size={13} /> QA review: {trace.review.verdict}
+                <ShieldCheck size={13} /> {t('QA review')}: {trace.review.verdict}
               </b>
               {trace.review.issues.length > 0 && (
                 <ul>
@@ -115,36 +233,36 @@ export function TracePanel({ trace, onOpenApprovals }) {
           )}
 
           <h4 className="trace-h">
-            Tool calls <em>{trace.tools.length}</em>
+            {t('Tool calls')} <em>{trace.tools.length}</em>
           </h4>
           <div className="trace-tools">
-            {trace.tools.length === 0 && <p className="muted small">No tools used yet.</p>}
-            {trace.tools.map((t) => (
-              <div key={t.key} className={`tool-row ${t.status}`}>
+            {trace.tools.length === 0 && <p className="muted small">{t('No tools used yet.')}</p>}
+            {trace.tools.map((tool) => (
+              <div key={tool.key} className={`tool-row ${tool.status}`}>
                 <span className="tool-ico">
-                  {t.status === 'running' && <Loader2 size={13} className="spin" />}
-                  {t.status === 'ok' && <Wrench size={13} />}
-                  {t.status === 'failed' && <XCircle size={13} />}
-                  {t.status === 'approval' && <ShieldAlert size={13} />}
-                  {t.status === 'denied' && <Ban size={13} />}
+                  {tool.status === 'running' && <Loader2 size={13} className="spin" />}
+                  {tool.status === 'ok' && <Wrench size={13} />}
+                  {tool.status === 'failed' && <XCircle size={13} />}
+                  {tool.status === 'approval' && <ShieldAlert size={13} />}
+                  {tool.status === 'denied' && <Ban size={13} />}
                 </span>
                 <div className="tool-main">
                   <div>
-                    <b>{t.tool}</b>{' '}
+                    <b>{tool.tool}</b>{' '}
                     <span className="muted">
-                      by {t.agent}
-                      {t.ms != null && ` · ${t.ms} ms`}
+                      by {tool.agent}
+                      {tool.ms != null && ` · ${tool.ms} ms`}
                     </span>
                   </div>
-                  {t.args && Object.keys(t.args).length > 0 && (
-                    <code className="tool-args">{JSON.stringify(t.args)}</code>
+                  {tool.args && Object.keys(tool.args).length > 0 && (
+                    <code className="tool-args">{JSON.stringify(tool.args)}</code>
                   )}
-                  {t.status === 'approval' && (
+                  {tool.status === 'approval' && (
                     <button className="link-btn" onClick={onOpenApprovals}>
-                      <AlertTriangle size={12} /> Review in Approvals
+                      <AlertTriangle size={12} /> {t('Review in Approvals')}
                     </button>
                   )}
-                  {t.preview && <pre className="tool-out">{t.preview}</pre>}
+                  {tool.preview && <pre className="tool-out">{tool.preview}</pre>}
                 </div>
               </div>
             ))}

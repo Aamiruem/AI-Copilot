@@ -85,6 +85,7 @@ class ProfileUpdate(BaseModel):
 class AdminUserUpdate(BaseModel):
     role: str | None = Field(default=None, pattern="^(super_admin|admin|developer|operator|user)$")
     is_active: bool | None = None
+    reset_mfa: bool = False  # lost phone and recovery codes: turn two-step verification off for this user
 
 
 # ------------------------------------------------------------------ jobs

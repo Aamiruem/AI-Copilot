@@ -1,4 +1,43 @@
-export const PHASES = ['understand', 'plan', 'delegate', 'execute', 'verify']
+// The 10-step problem-solving engine, as streamed by the backend (see backend/app/agents/orchestrator.py).
+export const PHASES = [
+  'receive',
+  'understand',
+  'clarify',
+  'analyze',
+  'plan',
+  'delegate',
+  'execute',
+  'verify',
+  'deliver',
+  'improve',
+]
+
+// Live task status shown to the user: Pending, Planning, Running, Waiting for approval, Completed, Failed.
+export const STATUS_LABEL = {
+  pending: 'Pending',
+  planning: 'Planning',
+  running: 'Running',
+  approval: 'Waiting for approval',
+  completed: 'Completed',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  needs_input: 'Needs your input',
+}
+
+/** Overall status of a run from its trace. */
+export function runStatus(t) {
+  if (!t.runId) return null
+  if (t.done) {
+    if (t.status === 'needs_clarification') return 'needs_input'
+    if (t.status === 'failed' || t.status === 'cancelled') return t.status
+    return t.pendingApprovals > 0 ? 'approval' : 'completed'
+  }
+  if (t.steps.some((s) => s.status === 'approval')) return 'approval'
+  if (t.steps.some((s) => s.status === 'running')) return 'running'
+  if (['receive', 'understand', 'clarify', 'analyze', 'plan'].includes(t.phase)) return 'planning'
+  return t.phase ? 'running' : 'pending'
+}
+
 export function describeEvent(e) {
   const d = e.data || {}
   switch (e.type) {
@@ -7,6 +46,14 @@ export function describeEvent(e) {
         text: `Run started · ${d.provider}${d.model && d.model !== 'none' ? ` (${d.model})` : ''}`,
         tone: 'blue',
       }
+    case 'understanding':
+      return { text: `Understood: ${d.domain} · ${d.urgency} urgency · ${d.complexity}`, tone: 'violet' }
+    case 'clarify':
+      return { text: `Asked ${d.questions?.length || 0} clarifying question(s)`, tone: 'amber' }
+    case 'analysis':
+      return { text: `Root cause: ${d.root_cause || '—'}`, tone: 'violet' }
+    case 'safety':
+      return { text: 'Safety notice added (emergency / crisis information)', tone: 'red' }
     case 'plan':
       return { text: `Plan via ${d.source}: ${(d.steps || []).map((s) => s.agent).join(' → ')}`, tone: 'violet' }
     case 'step_started':
@@ -31,7 +78,7 @@ export function describeEvent(e) {
     case 'final':
       return {
         text: `Run ${d.status}${d.duration_ms != null ? ` · ${(d.duration_ms / 1000).toFixed(1)} s` : ''}`,
-        tone: d.status === 'completed' ? 'green' : 'red',
+        tone: d.status === 'completed' ? 'green' : d.status === 'needs_clarification' ? 'amber' : 'red',
       }
     case 'error':
       return { text: `Error: ${d.message}`, tone: 'red' }
@@ -41,14 +88,24 @@ export function describeEvent(e) {
       return { text: e.type, tone: 'blue' }
   }
 }
+
 export const emptyTrace = () => ({ steps: [], tools: [], done: false })
+
 export function reduceTrace(t, e) {
   const d = e.data || {}
   switch (e.type) {
     case 'run_started':
-      return { ...emptyTrace(), runId: e.run_id, provider: d.provider, model: d.model, phase: 'understand' }
+      return { ...emptyTrace(), runId: e.run_id, provider: d.provider, model: d.model, phase: 'receive' }
     case 'phase':
       return { ...t, phase: d.phase }
+    case 'understanding':
+      return { ...t, understanding: d }
+    case 'clarify':
+      return { ...t, questions: d.questions || [] }
+    case 'analysis':
+      return { ...t, analysis: d }
+    case 'safety':
+      return { ...t, safety: d.kind }
     case 'plan':
       return {
         ...t,
@@ -61,7 +118,7 @@ export function reduceTrace(t, e) {
           agent: s.agent,
           task: s.task,
           dependsOn: s.depends_on || [],
-          status: 'queued',
+          status: 'pending',
         })),
       }
     case 'step_started':
@@ -69,7 +126,11 @@ export function reduceTrace(t, e) {
     case 'step_completed':
       return {
         ...t,
-        steps: t.steps.map((s) => (s.index === d.index ? { ...s, status: 'done', preview: d.preview } : s)),
+        steps: t.steps.map((s) =>
+          s.index === d.index
+            ? { ...s, status: s.waitingApproval ? 'approval' : 'completed', preview: d.preview, ms: d.ms }
+            : s,
+        ),
       }
     case 'tool_call':
       return {
@@ -92,6 +153,11 @@ export function reduceTrace(t, e) {
     case 'approval_required':
       return {
         ...t,
+        steps: t.steps.map((s) =>
+          s.id === d.step_id || (!d.step_id && s.agent === d.agent && s.status === 'running')
+            ? { ...s, waitingApproval: true }
+            : s,
+        ),
         tools: [
           ...t.tools,
           {
@@ -110,8 +176,25 @@ export function reduceTrace(t, e) {
       return { ...t, messages: [...(t.messages || []), d].slice(-60) }
     case 'review':
       return { ...t, review: d }
+    case 'error':
+      return { ...t, error: d.message }
     case 'final':
-      return { ...t, done: true, status: d.status, durationMs: d.duration_ms, usage: d.usage, phase: 'verify' }
+      return {
+        ...t,
+        done: true,
+        status: d.status,
+        durationMs: d.duration_ms,
+        usage: d.usage,
+        pendingApprovals: d.pending_approvals?.length || 0,
+        phase: d.status === 'needs_clarification' ? 'clarify' : 'improve',
+        steps: t.steps.map((s) =>
+          d.status === 'failed' && s.status !== 'completed'
+            ? { ...s, status: 'failed' }
+            : d.status === 'cancelled' && s.status !== 'completed'
+              ? { ...s, status: 'cancelled' }
+              : s,
+        ),
+      }
     default:
       return t
   }

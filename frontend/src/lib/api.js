@@ -97,12 +97,51 @@ export async function freshAccessToken() {
   return session.accessToken
 }
 
-/** Returns { user } when signed in, or { verification } when a one-time code must be entered first. */
-async function authPost(path, body) {
-  const data = await request(path, { method: 'POST', json: body, auth: false })
+/**
+ * Returns { user } when signed in, { verification } when a one-time code must be entered first,
+ * or { mfa } when two-step verification is on (then call verifyMfa with mfa.mfa_token).
+ */
+function adoptAuthResult(data) {
   if (data?.verification_required) return { verification: data }
+  if (data?.mfa_required) return { mfa: data }
   setSession(data)
   return { user: data.user }
+}
+
+async function authPost(path, body) {
+  return adoptAuthResult(await request(path, { method: 'POST', json: body, auth: false }))
+}
+
+/** Second sign-in step: a 6-digit authenticator code or a recovery code. */
+export async function verifyMfa(mfaToken, code) {
+  const data = await request('/api/auth/mfa/verify', { method: 'POST', json: { mfa_token: mfaToken, code }, auth: false })
+  setSession(data)
+  return data.user
+}
+
+// --------------------------------------------------------- Google sign-in
+/** Where the browser goes to start "Continue with Google" (the API redirects to Google, then back here). */
+export function googleSignInUrl() {
+  const back = `${window.location.origin}${window.location.pathname}`
+  return `${getApiBase()}/api/auth/oauth/google/start?return_to=${encodeURIComponent(back)}`
+}
+
+/**
+ * After Google redirects back, the URL fragment carries a one-time ticket (or an error). Exchange it and
+ * remove it from the address bar. Returns null when there is nothing to do.
+ */
+export async function consumeOAuthRedirect() {
+  const hash = window.location.hash.replace(/^#/, '')
+  if (!/(^|&)oauth_(ticket|error)=/.test(hash)) return null
+  const params = new URLSearchParams(hash)
+  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  if (params.get('oauth_error')) return { error: params.get('oauth_error') }
+  const data = await request('/api/auth/oauth/exchange', {
+    method: 'POST',
+    json: { ticket: params.get('oauth_ticket') },
+    auth: false,
+  })
+  return adoptAuthResult(data)
 }
 
 export const login = (email, password) => authPost('/api/auth/login', { email, password })
@@ -114,7 +153,8 @@ export const sendCode = (purpose, channel, destination) =>
 export const resendCode = (challengeId) =>
   request('/api/auth/otp/resend', { method: 'POST', json: { challenge_id: challengeId }, auth: false })
 
-/** Verify a code. Signs in when the server returns a session; returns the response either way. */
+/** Verify a code. Signs in when the server returns a session; returns the response either way
+ * (check `mfa_required` when two-step verification is on). */
 export async function verifyCode(challengeId, code, newPassword) {
   const json = { challenge_id: challengeId, code }
   if (newPassword) json.new_password = newPassword
@@ -184,6 +224,25 @@ async function request(path, { json, form, auth = true, retry = true, headers, .
 
 export const api = (path, init) => request(path, init)
 
+/** Authenticated download (e.g. conversation export). Saves the file through a temporary link. */
+export async function download(path, filename) {
+  const go = async (retry) => {
+    const res = await fetch(`${getApiBase()}${path}`, {
+      headers: session.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {},
+    })
+    if (res.status === 401 && retry && (await refreshSession())) return go(false)
+    if (!res.ok) throw new ApiError(`Download failed (HTTP ${res.status}).`, res.status)
+    return res.blob()
+  }
+  const blob = await go(true)
+  const url = URL.createObjectURL(blob)
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename })
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
 export async function checkHealth() {
   try {
     const res = await fetch(`${getApiBase()}/health`)
@@ -199,23 +258,27 @@ function wsUrl(path) {
 }
 
 /**
- * Run a chat task with live event streaming over WebSocket.
+ * Run a chat task with live event streaming over WebSocket: orchestration events plus `token` events
+ * carrying the answer as it is written. Pass an AbortSignal to stop the run (its partial answer is kept).
  * Falls back to the REST endpoint (events replayed at the end) if the socket cannot connect.
  */
-export async function streamChat(body, onEvent) {
+export async function streamChat(body, onEvent, { signal } = {}) {
   const token = await freshAccessToken()
   return new Promise((resolve, reject) => {
     let ready = false
     let settled = false
+    let runId = null
     const fallback = async () => {
       if (settled) return
       settled = true
+      const controller = new AbortController()
+      signal?.addEventListener('abort', () => controller.abort(), { once: true })
       try {
-        const r = await api('/api/chat', { method: 'POST', json: body })
+        const r = await api('/api/chat', { method: 'POST', json: body, signal: controller.signal })
         r.events.forEach(onEvent)
         resolve(r.events[r.events.length - 1])
       } catch (e) {
-        reject(e)
+        reject(signal?.aborted ? new ApiError('Stopped.', 499) : e)
       }
     }
     let ws
@@ -225,15 +288,30 @@ export async function streamChat(body, onEvent) {
       void fallback()
       return
     }
+    signal?.addEventListener(
+      'abort',
+      () => {
+        if (ws?.readyState === 1) ws.send(JSON.stringify({ type: 'stop' }))
+        else if (runId) void api(`/api/runs/${runId}/cancel`, { method: 'POST' }).catch(() => {})
+      },
+      { once: true },
+    )
     ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token }))
     ws.onmessage = (msg) => {
       const ev = JSON.parse(msg.data)
       if (ev.type === 'ready') {
         ready = true
+        if (signal?.aborted) {
+          settled = true
+          ws.close()
+          reject(new ApiError('Stopped.', 499))
+          return
+        }
         ws.send(JSON.stringify({ type: 'chat', ...body }))
         return
       }
       if (ev.type === 'pong') return
+      if (ev.run_id) runId = ev.run_id
       if (ev.type === 'error' && !ev.run_id) {
         settled = true
         ws.close()

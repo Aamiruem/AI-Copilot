@@ -14,6 +14,7 @@ os.environ.update({
     "AUTO_APPROVE_TOOLS": "",
     "RATE_LIMIT_PER_MINUTE": "1000",
     "AUTH_RATE_LIMIT_PER_MINUTE": "1000",
+    "MFA_ATTEMPTS_PER_MINUTE": "1000",
     "SEARCH_PROVIDER": "none",
     "ALLOW_REGISTRATION": "true",
     "JOB_MAX_CONCURRENCY": "2",

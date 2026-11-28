@@ -228,9 +228,14 @@ def admin_update_user(user_id: str, req: AdminUserUpdate, admin: User = Depends(
         target.is_active = req.is_active
         if not req.is_active:
             revoke_all_for_user(db, target.id)
+    if req.reset_mfa:
+        if target.id == admin.id:
+            raise HTTPException(400, "Turn off your own two-step verification from your Profile.")
+        target.mfa_enabled, target.mfa_secret, target.mfa_recovery, target.mfa_last_step = False, "", "[]", 0
+        revoke_all_for_user(db, target.id)
     db.commit()
-    record(db, "admin.user_updated", f"target={target.id}; role={target.role}; active={target.is_active}",
-           actor=admin.email, user_id=admin.id)
+    record(db, "admin.user_updated", f"target={target.id}; role={target.role}; active={target.is_active}"
+           + ("; mfa_reset" if req.reset_mfa else ""), actor=admin.email, user_id=admin.id)
     return user_dict(target)
 
 

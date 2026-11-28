@@ -1,0 +1,250 @@
+// Interface language (English / Hindi). Strings are keyed by their English text, so anything not yet
+// translated simply shows in English. The chosen language is also sent with chat requests, so agents
+// answer in it, and used for voice input and read-aloud.
+import { useSyncExternalStore } from 'react'
+
+const KEY = 'aamir.lang'
+export const LANGUAGES = [
+  { id: 'en', label: 'English', speech: 'en-IN' },
+  { id: 'hi', label: 'हिन्दी', speech: 'hi-IN' },
+]
+
+const HI = {
+  // navigation and shell
+  Workspace: 'वर्कस्पेस',
+  Dashboard: 'डैशबोर्ड',
+  'AI Chat': 'एआई चैट',
+  'Knowledge Base': 'नॉलेज बेस',
+  Memory: 'मेमोरी',
+  'Agents & automation': 'एजेंट और ऑटोमेशन',
+  'AI Agents': 'एआई एजेंट',
+  'Agent Builder': 'एजेंट बिल्डर',
+  Automation: 'ऑटोमेशन',
+  Approvals: 'अनुमोदन',
+  Reminders: 'रिमाइंडर',
+  Platform: 'प्लेटफ़ॉर्म',
+  'AI Models': 'एआई मॉडल',
+  'MCP Servers': 'MCP सर्वर',
+  Integrations: 'इंटीग्रेशन',
+  'Social Media': 'सोशल मीडिया',
+  Analytics: 'एनालिटिक्स',
+  Notifications: 'सूचनाएँ',
+  Account: 'खाता',
+  Settings: 'सेटिंग्स',
+  'Help & Support': 'सहायता',
+  Profile: 'प्रोफ़ाइल',
+  'Activity log': 'गतिविधि लॉग',
+  Admin: 'एडमिन',
+  Home: 'होम',
+  Soon: 'जल्द',
+  'Search or ask anything…': 'कुछ भी खोजें या पूछें…',
+  'System online': 'सिस्टम ऑनलाइन',
+  Connecting: 'कनेक्ट हो रहा है',
+  'Backend offline': 'बैकएंड ऑफ़लाइन',
+  'Light theme': 'लाइट थीम',
+  'Dark theme': 'डार्क थीम',
+  'Open menu': 'मेनू खोलें',
+  'Close menu': 'मेनू बंद करें',
+  'Loading your workspace…': 'आपका वर्कस्पेस लोड हो रहा है…',
+
+  // chat workspace
+  Agent: 'एजेंट',
+  'Auto — orchestrator decides': 'ऑटो — ऑर्केस्ट्रेटर तय करेगा',
+  'Plans and delegates to the best specialists.': 'योजना बनाकर सबसे सही विशेषज्ञ एजेंटों को काम सौंपता है।',
+  New: 'नई चैट',
+  'Universal problem solver': 'यूनिवर्सल प्रॉब्लम सॉल्वर',
+  'What problem should we solve today?': 'आज हम कौन-सी समस्या हल करें?',
+  'Describe your goal or problem. AAMIR AI understands it, asks only what it must, plans the work, hands it to specialist agents, checks the result and asks before anything risky.':
+    'अपना लक्ष्य या समस्या बताइए। AAMIR AI उसे समझता है, केवल ज़रूरी सवाल पूछता है, काम की योजना बनाता है, विशेषज्ञ एजेंटों को सौंपता है, नतीजे की जाँच करता है और किसी भी जोखिम भरे काम से पहले आपसे पूछता है।',
+  'Describe your problem or task…': 'अपनी समस्या या काम लिखिए…',
+  'Listening…': 'सुन रहा हूँ…',
+  'Risky actions require your approval': 'जोखिम भरे काम आपकी अनुमति से ही होंगे',
+  'Speak replies aloud': 'जवाब बोलकर सुनाएँ',
+  'Voice input': 'आवाज़ से लिखें',
+  'Voice input not supported in this browser': 'इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है',
+  Send: 'भेजें',
+  Stop: 'रोकें',
+  'Live trace': 'लाइव ट्रेस',
+  History: 'इतिहास',
+  'No saved conversations yet.': 'अभी कोई सहेजी गई बातचीत नहीं है।',
+  'Delete conversation': 'बातचीत हटाएँ',
+  Copy: 'कॉपी करें',
+  'Copied to clipboard': 'क्लिपबोर्ड पर कॉपी हो गया',
+  Regenerate: 'फिर से बनाएँ',
+  Helpful: 'उपयोगी',
+  'Not helpful': 'उपयोगी नहीं',
+  'What could be better? (optional)': 'क्या बेहतर हो सकता है? (वैकल्पिक)',
+  'Save note': 'नोट सहेजें',
+  'Thanks — future answers will take this into account.': 'धन्यवाद — आगे के जवाबों में इसका ध्यान रखा जाएगा।',
+  Export: 'एक्सपोर्ट',
+  'Markdown (.md)': 'मार्कडाउन (.md)',
+  'JSON (.json)': 'JSON (.json)',
+  'Print / save as PDF': 'प्रिंट / PDF के रूप में सहेजें',
+  'Writing the answer…': 'जवाब लिखा जा रहा है…',
+  'Reviewing and combining results…': 'नतीजों की जाँच और संयोजन हो रहा है…',
+  'Orchestrator is planning…': 'ऑर्केस्ट्रेटर योजना बना रहा है…',
+  '{agent} is working…': '{agent} काम कर रहा है…',
+  '{n} agents working in parallel: {list}…': '{n} एजेंट साथ-साथ काम कर रहे हैं: {list}…',
+  'Stopped. The partial answer was saved.': 'रोक दिया गया। अधूरा जवाब सहेज लिया गया है।',
+  'Answer the questions above to continue.': 'आगे बढ़ने के लिए ऊपर दिए सवालों के जवाब दीजिए।',
+
+  // starters
+  'Fix my resume': 'मेरा रिज़्यूमे सुधारें',
+  'Explain a medical report': 'मेडिकल रिपोर्ट समझाएँ',
+  'Plan my budget': 'मेरा बजट बनाएँ',
+  'Start a business': 'व्यवसाय शुरू करें',
+  'Build an app': 'ऐप बनाएँ',
+  'Learn a skill': 'नई स्किल सीखें',
+  'Understand a contract': 'अनुबंध समझें',
+  'Create content': 'कंटेंट बनाएँ',
+
+  // problem-solving pipeline
+  receive: 'प्राप्त',
+  understand: 'समझना',
+  clarify: 'स्पष्टीकरण',
+  analyze: 'विश्लेषण',
+  plan: 'योजना',
+  delegate: 'सौंपना',
+  execute: 'कार्य',
+  verify: 'जाँच',
+  deliver: 'प्रस्तुति',
+  improve: 'सुधार',
+  Pending: 'प्रतीक्षा में',
+  Planning: 'योजना बन रही है',
+  Running: 'चल रहा है',
+  'Waiting for approval': 'अनुमति की प्रतीक्षा',
+  Completed: 'पूरा हुआ',
+  Failed: 'विफल',
+  Cancelled: 'रोका गया',
+  'Needs your input': 'आपकी जानकारी चाहिए',
+  Plan: 'योजना',
+  'Tool calls': 'टूल कॉल',
+  'No tools used yet.': 'अभी तक कोई टूल इस्तेमाल नहीं हुआ।',
+  'Review in Approvals': 'अनुमोदन में देखें',
+  Understanding: 'समझ',
+  Domain: 'क्षेत्र',
+  Urgency: 'तात्कालिकता',
+  Complexity: 'जटिलता',
+  'Root cause': 'मूल कारण',
+  Constraints: 'सीमाएँ',
+  Dependencies: 'निर्भरताएँ',
+  'Clarifying questions': 'स्पष्टीकरण के सवाल',
+  'QA review': 'गुणवत्ता जाँच',
+  parallel: 'समानांतर',
+  'Safety notice added': 'सुरक्षा सूचना जोड़ी गई',
+  'Send a task to watch AAMIR AI receive, understand, clarify, analyze, plan, delegate, execute, verify, deliver and improve — live.':
+    'कोई काम भेजिए और देखिए कि AAMIR AI उसे कैसे प्राप्त करता है, समझता है, स्पष्ट करता है, विश्लेषण करता है, योजना बनाता है, सौंपता है, पूरा करता है, जाँचता है, प्रस्तुत करता है और सुधारता है — लाइव।',
+
+  // sign-in
+  'Sign in': 'साइन इन करें',
+  'Create your account': 'अपना खाता बनाएँ',
+  'Sign in with a code': 'कोड से साइन इन करें',
+  'Reset your password': 'पासवर्ड रीसेट करें',
+  'Enter your code': 'अपना कोड दर्ज करें',
+  'Two-step verification': 'दो-चरणीय सत्यापन',
+  'Create the Super Admin account': 'सुपर एडमिन खाता बनाएँ',
+  'Welcome back. Sign in to your workspace.': 'फिर से स्वागत है। अपने वर्कस्पेस में साइन इन करें।',
+  'We will send a one-time code. No password needed.': 'हम एक वन-टाइम कोड भेजेंगे। पासवर्ड की ज़रूरत नहीं।',
+  'Enter the 6-digit code from your authenticator app.': 'अपने ऑथेंटिकेटर ऐप से 6 अंकों का कोड दर्ज करें।',
+  'Enter one of the recovery codes you saved.': 'अपने सहेजे हुए रिकवरी कोड में से एक दर्ज करें।',
+  'Use a recovery code instead': 'इसके बजाय रिकवरी कोड इस्तेमाल करें',
+  'Use the authenticator app': 'ऑथेंटिकेटर ऐप इस्तेमाल करें',
+  'Authenticator code': 'ऑथेंटिकेटर कोड',
+  'Recovery code': 'रिकवरी कोड',
+  Verify: 'सत्यापित करें',
+  'Continue with Google': 'Google के साथ जारी रखें',
+  or: 'या',
+  Name: 'नाम',
+  Email: 'ईमेल',
+  Password: 'पासवर्ड',
+  'Forgot password?': 'पासवर्ड भूल गए?',
+  'Create account': 'खाता बनाएँ',
+  'Sign in with a one-time code': 'वन-टाइम कोड से साइन इन करें',
+  'Send code': 'कोड भेजें',
+  'Back to sign in': 'साइन इन पर वापस जाएँ',
+  'New here?': 'नए हैं?',
+  'Create an account': 'खाता बनाइए',
+  'Already have an account?': 'पहले से खाता है?',
+  'At least 10 characters, mixing letters and numbers.': 'कम से कम 10 अक्षर, जिनमें अक्षर और अंक दोनों हों।',
+  'Your AI problem-solving team.': 'आपकी एआई समस्या-समाधान टीम।',
+  'Understand, plan, delegate, verify and deliver — with your approval on anything risky.':
+    'समझना, योजना बनाना, काम सौंपना, जाँचना और प्रस्तुत करना — हर जोखिम भरे काम पर आपकी अनुमति के साथ।',
+  'Signing you in…': 'साइन इन हो रहा है…',
+
+  // consent + analytics
+  'Privacy & analytics': 'गोपनीयता और एनालिटिक्स',
+  'With your permission we use Google Analytics to see which features are used, so we can improve them. No chat content is ever sent.':
+    'आपकी अनुमति से हम Google Analytics का उपयोग करते हैं ताकि पता चले कि कौन-सी सुविधाएँ इस्तेमाल होती हैं और हम उन्हें बेहतर बना सकें। चैट की कोई सामग्री कभी नहीं भेजी जाती।',
+  Accept: 'स्वीकार करें',
+  Decline: 'अस्वीकार करें',
+  'Usage analytics': 'उपयोग एनालिटिक्स',
+  Allowed: 'अनुमति है',
+  'Not allowed': 'अनुमति नहीं',
+
+  // settings
+  Language: 'भाषा',
+  'Interface language and the language agents answer in.': 'इंटरफ़ेस की भाषा और वह भाषा जिसमें एजेंट जवाब देंगे।',
+  Appearance: 'रूप-रंग',
+  Theme: 'थीम',
+
+  // profile: MFA
+  'Set up two-step verification': 'दो-चरणीय सत्यापन सेट करें',
+  'Turn off two-step verification': 'दो-चरणीय सत्यापन बंद करें',
+  'New recovery codes': 'नए रिकवरी कोड',
+  'Save these recovery codes somewhere safe. Each works once if you lose your phone. They will not be shown again.':
+    'इन रिकवरी कोड को किसी सुरक्षित जगह सहेज लें। फ़ोन खो जाने पर हर कोड एक बार काम करेगा। ये दोबारा नहीं दिखाए जाएँगे।',
+  'I have saved them': 'मैंने इन्हें सहेज लिया है',
+  On: 'चालू',
+  Off: 'बंद',
+}
+
+const DICTS = { hi: HI }
+
+function initial() {
+  try {
+    const saved = localStorage.getItem(KEY)
+    if (saved && LANGUAGES.some((l) => l.id === saved)) return saved
+  } catch {
+    /* storage unavailable */
+  }
+  return typeof navigator !== 'undefined' && /^hi\b/i.test(navigator.language || '') ? 'hi' : 'en'
+}
+
+let current = initial()
+const listeners = new Set()
+if (typeof document !== 'undefined') document.documentElement.lang = current
+
+export function getLang() {
+  return current
+}
+
+export function setLang(lang) {
+  if (!LANGUAGES.some((l) => l.id === lang) || lang === current) return
+  current = lang
+  try {
+    localStorage.setItem(KEY, lang)
+  } catch {
+    /* storage unavailable: lasts until reload */
+  }
+  document.documentElement.lang = lang
+  listeners.forEach((fn) => fn())
+}
+
+/** Translate an English string; {placeholders} are filled from `vars`. */
+export function t(text, vars) {
+  let out = DICTS[current]?.[text] ?? text
+  if (vars) for (const [k, v] of Object.entries(vars)) out = out.replaceAll(`{${k}}`, String(v))
+  return out
+}
+
+/** Re-render on language change and get the translator: const { t, lang } = useI18n() */
+export function useI18n() {
+  const lang = useSyncExternalStore(
+    (fn) => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+    () => current,
+  )
+  return { t, lang, speechLang: LANGUAGES.find((l) => l.id === lang)?.speech || 'en-IN' }
+}

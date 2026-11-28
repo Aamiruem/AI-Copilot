@@ -123,6 +123,16 @@ class Settings(BaseSettings):
     whatsapp_app_secret: str = ""  # verifies webhook signatures
     whatsapp_verify_token: str = ""  # webhook subscription handshake
 
+    # --- Sign in with Google (OpenID Connect) ---------------------------------
+    # Create an OAuth client (type "Web application") in Google Cloud Console > APIs & Services > Credentials.
+    # Authorised redirect URI: <PUBLIC_API_URL>/api/auth/oauth/google/callback
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    oauth_redirect_base: str = ""  # defaults to PUBLIC_API_URL (the API's public base URL)
+
+    # --- Multi-factor authentication ------------------------------------------
+    mfa_attempts_per_minute: int = 5  # per account, on top of the per-IP sign-in limit
+
     # --- MCP (Model Context Protocol) client connections ---------------------
     # stdio servers start a local process, so only admins can add them and only allow-listed launchers run.
     # MCP_ALLOW_STDIO unset = allowed in development, blocked in production unless explicitly enabled.

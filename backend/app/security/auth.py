@@ -63,14 +63,25 @@ def create_access_token(user: User) -> str:
     return jwt.encode(payload, _require_secret(), algorithm=ALGORITHM)
 
 
-def decode_access_token(token: str) -> dict:
+def decode_access_token(token: str, typ: str = "access") -> dict:
     try:
         payload = jwt.decode(token, _require_secret(), algorithms=[ALGORITHM], options={"require": ["exp", "sub"]})
     except jwt.PyJWTError as exc:
         raise AuthError("Invalid or expired token.") from exc
-    if payload.get("typ") != "access":
+    if payload.get("typ") != typ:
         raise AuthError("Wrong token type.")
     return payload
+
+
+MFA_TOKEN_MINUTES = 5
+
+
+def create_mfa_token(user: User, method: str) -> str:
+    """Short-lived proof that the first factor succeeded. It is NOT an access token (typ differs)."""
+    now = datetime.now(UTC)
+    payload = {"sub": user.id, "typ": "mfa", "amr": method, "iat": now,
+               "exp": now + timedelta(minutes=MFA_TOKEN_MINUTES)}
+    return jwt.encode(payload, _require_secret(), algorithm=ALGORITHM)
 
 
 def _hash_token(token: str) -> str:

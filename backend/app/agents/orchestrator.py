@@ -1,4 +1,12 @@
-"""Central orchestrator: Understand -> Plan -> Delegate -> Execute (parallel) -> Review -> Synthesise.
+"""Central orchestrator: the 10-step problem-solving engine.
+
+  receive -> understand -> clarify -> analyze -> plan -> delegate -> execute -> verify -> deliver -> improve
+
+One planner call returns the understanding (intent, domain, urgency, complexity), any clarifying questions that
+only the user can answer, a root-cause analysis (constraints, dependencies) and the execution plan. If essential
+information is missing the run stops at *clarify* and asks; otherwise it continues. A deterministic safety check
+(agents/safety.py) adds emergency / crisis information regardless of what the model does. Feedback the user gave
+on earlier answers is fed into every specialist (*improve*).
 
 The plan is a small dependency graph. Steps whose prerequisites are satisfied run *concurrently*
 (bounded by MAX_PARALLEL_AGENTS), each specialist with its own database session and least-privilege
@@ -25,18 +33,47 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import SessionLocal
 from ..llm import LLMError, LLMProvider, LLMResult, ToolCall
-from ..models import AgentConfig, AgentMessage, Memory, dumps
+from ..models import AgentConfig, AgentMessage, Memory, MessageFeedback, dumps
 from ..security.policy import agent_may_use, needs_approval
 from ..services import approvals as approval_service
 from ..services.audit import record
 from ..tools import REGISTRY, ToolContext, ToolError, invoke
+from . import safety
 from .registry import AGENTS, AgentSpec
 from .router import route
 
 log = logging.getLogger("copilot.orchestrator")
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
+TokenSink = Callable[[str, bool], Awaitable[None]]  # (text delta, reset) — streamed answer tokens, not persisted
 ProviderFactory = Callable[[str | None], LLMProvider]
+
+PHASES = ("receive", "understand", "clarify", "analyze", "plan", "delegate", "execute", "verify", "deliver", "improve")
+LANGUAGES = {"hi": "Hindi (Devanagari script)", "en": "English"}
+URGENCY = {"low", "normal", "high", "emergency"}
+COMPLEXITY = {"simple", "moderate", "complex"}
+CLARIFY_HEADER = "Before I start, I need a few details so the solution fits your situation:"
+
+
+def _clean_list(value: Any, limit: int, size: int) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(v).strip()[:size] for v in value if str(v).strip()][:limit]
+
+
+def parse_understanding(data: dict) -> dict[str, Any]:
+    """Validate the planner's understanding/analysis fields (model output is untrusted)."""
+    analysis = data.get("analysis") if isinstance(data.get("analysis"), dict) else {}
+    return {
+        "intent": str(data.get("intent", ""))[:300],
+        "domain": str(data.get("domain", "general"))[:40] or "general",
+        "urgency": data.get("urgency") if data.get("urgency") in URGENCY else "normal",
+        "complexity": data.get("complexity") if data.get("complexity") in COMPLEXITY else "simple",
+        "clarify": _clean_list(data.get("clarify"), 3, 300),
+        "analysis": {"root_cause": str(analysis.get("root_cause", ""))[:600],
+                     "constraints": _clean_list(analysis.get("constraints"), 6, 200),
+                     "dependencies": _clean_list(analysis.get("dependencies"), 6, 200)},
+    }
 
 
 @dataclass
@@ -60,6 +97,8 @@ class RunOutcome:
     error: str = ""
     usage: dict[str, int] = field(default_factory=lambda: {"prompt_tokens": 0, "completion_tokens": 0})
     review: dict[str, Any] | None = None
+    understanding: dict[str, Any] | None = None
+    safety: dict[str, Any] | None = None
 
 
 def _preview(value: Any, limit: int = 300) -> Any:
@@ -117,8 +156,12 @@ def normalize_plan(raw_steps: list, enabled: set[str], default_task: str, limit:
 class Orchestrator:
     def __init__(self, provider: LLMProvider, db: Session, emit: Emit, *, run_id: str, conversation_id: str | None,
                  user_id: str | None = None, provider_factory: ProviderFactory | None = None,
-                 session_factory: Callable[[], Session] = SessionLocal):
+                 session_factory: Callable[[], Session] = SessionLocal, language: str | None = None,
+                 on_token: TokenSink | None = None):
         self.provider = provider
+        self.language = language if language in LANGUAGES else None
+        self.on_token = on_token
+        self.understanding: dict[str, Any] = {}
         self.provider_factory = provider_factory
         self.session_factory = session_factory
         self.user_id = user_id
@@ -135,6 +178,26 @@ class Orchestrator:
         self.enabled = {a for a in AGENTS if configs.get(a) is None or configs[a].enabled}
         self.memories = ([m.content for m in db.query(Memory).filter(Memory.user_id == user_id)
                           .order_by(Memory.created_at).limit(50)] if user_id else [])
+        # improve: the user's recent written feedback on answers steers future answers
+        self.feedback = ([(f.rating, f.agent, f.comment) for f in db.query(MessageFeedback)
+                          .filter(MessageFeedback.user_id == user_id, MessageFeedback.comment != "")
+                          .order_by(MessageFeedback.updated_at.desc()).limit(8)] if user_id else [])
+
+    def guidance(self) -> str:
+        """Per-user instructions appended to every specialist and the synthesiser."""
+        parts = []
+        if self.memories:
+            parts.append("The user's saved preferences and standing instructions (from their Memory settings):\n"
+                         + "\n".join(f"- {m}" for m in self.memories))
+        if self.feedback:
+            parts.append("Feedback this user gave on earlier answers. Repeat what they liked and avoid what they "
+                         "disliked:\n" + "\n".join(
+                             f"- {'liked' if r > 0 else 'disliked'} ({AGENTS[a].name if a in AGENTS else 'answer'}): "
+                             f"{c[:300]}" for r, a, c in self.feedback))
+        if self.language:
+            parts.append(f"Write your answer in {LANGUAGES[self.language]}, unless the user explicitly asks for "
+                         "another language. Keep code, commands and proper nouns unchanged.")
+        return "\n\n".join(parts)
 
     # ---------------------------------------------------------- utilities
     def provider_for(self, agent: AgentSpec) -> LLMProvider:
@@ -143,8 +206,22 @@ class Orchestrator:
             return self.provider_factory(cfg.model)
         return self.provider
 
-    async def complete(self, provider: LLMProvider, messages: list[dict], tools: list[dict] | None = None) -> LLMResult:
-        result = await provider.complete(messages, tools)
+    async def complete(self, provider: LLMProvider, messages: list[dict], tools: list[dict] | None = None,
+                       stream: bool = False) -> LLMResult:
+        """One model call. With stream=True (and a token sink + a streaming provider) answer text is forwarded
+        token by token; if the model then decides to call tools instead, the streamed preamble is reset."""
+        if stream and self.on_token and getattr(provider, "supports_streaming", False):
+            async def delta(text: str) -> None:
+                await self.on_token(text, False)
+
+            async def reset() -> None:
+                await self.on_token("", True)
+
+            result = await provider.stream(messages, tools, delta, reset)
+            if result.tool_calls:
+                await self.on_token("", True)
+        else:
+            result = await provider.complete(messages, tools)
         usage = getattr(result, "usage", None) or {}
         self.usage["prompt_tokens"] += int(usage.get("prompt_tokens", 0))
         self.usage["completion_tokens"] += int(usage.get("completion_tokens", 0))
@@ -162,11 +239,37 @@ class Orchestrator:
 
     # ----------------------------------------------------------------- run
     async def run(self, message: str, requested_agent: str = "auto",
-                  history: list[dict[str, str]] | None = None) -> RunOutcome:
+                  history: list[dict[str, str]] | None = None, allow_clarify: bool = True) -> RunOutcome:
         history = history or []
+        await self.emit("phase", {"phase": "receive", "chars": len(message)})
+        alert = safety.check(message)
+        if alert:
+            await self.emit("safety", {"kind": alert["kind"]})
+            allow_clarify = False  # never hold back an urgent answer behind questions
+
         await self.emit("phase", {"phase": "understand"})
-        await self.emit("phase", {"phase": "plan"})
         plan, source, intent = await self.plan(message, requested_agent, history)
+        u = self.understanding
+        if alert:
+            u["urgency"] = "emergency"
+        await self.emit("understanding", {k: u.get(k) for k in ("intent", "domain", "urgency", "complexity")})
+
+        await self.emit("phase", {"phase": "clarify", "questions": len(u.get("clarify") or [])})
+        if allow_clarify and u.get("clarify"):
+            questions = u["clarify"]
+            await self.emit("clarify", {"questions": questions})
+            response = CLARIFY_HEADER + "\n\n" + "\n".join(f"{i}. {q}" for i, q in enumerate(questions, 1)) + (
+                "\n\nReply with whatever you know (\"not sure\" is fine) and I'll take it from there.")
+            await self.emit("phase", {"phase": "deliver"})
+            return RunOutcome(response=response, primary_agent="orchestrator", agents=[], plan=plan,
+                              status="needs_clarification", usage=self.usage, understanding=u)
+
+        await self.emit("phase", {"phase": "analyze"})
+        analysis = u.get("analysis") or {}
+        if any(analysis.values()):
+            await self.emit("analysis", analysis)
+
+        await self.emit("phase", {"phase": "plan"})
         waves = self._waves(plan)
         await self.emit("plan", {"steps": plan, "source": source, "intent": intent,
                                  "parallel": any(len(w) > 1 for w in waves), "waves": [[s["id"] for s in w] for w in waves]})
@@ -187,17 +290,25 @@ class Orchestrator:
         except LLMError as exc:
             await self.emit("error", {"message": str(exc)})
             return RunOutcome(
-                response=f"⚠️ The language model request failed: {exc}\n\nNo further actions were taken.",
+                response=(f"{alert['notice']}\n\n" if alert else "")
+                + f"⚠️ The language model request failed: {exc}\n\nNo further actions were taken.",
                 primary_agent=plan[0]["agent"], agents=[s["agent"] for s in plan], plan=plan, status="failed",
-                tool_calls=self.tool_calls, pending_approvals=self.pending, error=str(exc), usage=self.usage)
+                tool_calls=self.tool_calls, pending_approvals=self.pending, error=str(exc), usage=self.usage,
+                understanding=u, safety=alert)
 
         ordered = [results[s["id"]] for s in plan]
         await self.emit("phase", {"phase": "verify"})
         review = await self.review(message, ordered)
+        await self.emit("phase", {"phase": "deliver"})
         response = await self.synthesize(message, ordered, review)
+        if alert:
+            response = f"{alert['notice']}\n\n{response}"
+        await self.emit("phase", {"phase": "improve", "feedback_notes": len(self.feedback),
+                                  "memories": len(self.memories)})
         return RunOutcome(response=response, primary_agent=ordered[-1].agent if ordered else "general",
                           agents=list(dict.fromkeys(r.agent for r in ordered)), plan=plan,
-                          tool_calls=self.tool_calls, pending_approvals=self.pending, usage=self.usage, review=review)
+                          tool_calls=self.tool_calls, pending_approvals=self.pending, usage=self.usage, review=review,
+                          understanding=u, safety=alert)
 
     @staticmethod
     def _waves(plan: list[dict]) -> list[list[dict]]:
@@ -227,7 +338,8 @@ class Orchestrator:
             started = time.perf_counter()
             deps = [results[d] for d in step["depends_on"]]
             with self.session_factory() as step_db:
-                output = await self.execute_step(agent, step["task"], original, history, deps, total, step_db)
+                output = await self.execute_step(agent, step["task"], original, history, deps, total, step_db,
+                                                 step_id=step["id"])
             ms = round((time.perf_counter() - started) * 1000)
             tokens = {k: self.usage[k] - before[k] for k in self.usage}
             await self.message(task_id=step["id"], source=agent.id, target="orchestrator", kind="result",
@@ -238,8 +350,12 @@ class Orchestrator:
 
     # ---------------------------------------------------------------- plan
     async def plan(self, message: str, requested: str, history: list[dict]) -> tuple[list[dict], str, str]:
-        single = lambda agent_id, src, why: ([{"id": "s1", "agent": agent_id, "task": message, "depends_on": []}],  # noqa: E731
-                                             src, why)
+        """Understand + clarify + analyze + plan in one model call. Returns (steps, source, intent); the full
+        understanding (domain, urgency, complexity, clarify questions, analysis) is stored on self.understanding."""
+        def single(agent_id: str, src: str, why: str) -> tuple[list[dict], str, str]:
+            self.understanding = parse_understanding({"intent": why, "domain": agent_id})
+            return [{"id": "s1", "agent": agent_id, "task": message, "depends_on": []}], src, why
+
         if requested in AGENTS:
             if requested in self.enabled:
                 return single(requested, "user", "User selected a specific agent.")
@@ -252,13 +368,21 @@ class Orchestrator:
                            for a in AGENTS.values() if a.id in self.enabled)
         recent = "\n".join(f"{m['role']}: {m['content'][:300]}" for m in history[-4:])
         prompt = (
-            "You are the central orchestrator of a multi-agent system. Decompose the user's request into the minimum "
-            f"number of steps (1 to {settings.max_plan_steps}). Most requests need exactly ONE step. Use several steps "
-            "only when different specialists are genuinely needed. Steps with no depends_on run IN PARALLEL; add "
-            "depends_on (ids of earlier steps) only when a step needs another step's output. Each task must be a "
-            "self-contained instruction.\n\nAgents:\n" + roster +
-            '\n\nReply with JSON only: {"intent": "<one sentence>", "steps": [{"id": "s1", "agent": "<id>", '
-            '"task": "<instruction>", "depends_on": []}]}'
+            "You are the Master Orchestrator of a multi-agent problem-solving system.\n"
+            "1. UNDERSTAND the request: intent, domain, urgency and complexity.\n"
+            "2. CLARIFY: list questions ONLY when the answer depends on information that only the user has and no "
+            "reasonable default exists (for example their country for a legal question, or the target role for a "
+            "resume). If you can proceed by stating assumptions, do so and leave clarify empty. At most 3 questions. "
+            "Never ask when the conversation already contains the answers.\n"
+            "3. ANALYZE the underlying problem: likely root cause, constraints and dependencies (short phrases).\n"
+            f"4. PLAN the minimum number of steps (1 to {settings.max_plan_steps}). Most requests need exactly ONE "
+            "step. Use several steps only when different specialists are genuinely needed. Steps with no depends_on "
+            "run IN PARALLEL; add depends_on (ids of earlier steps) only when a step needs another step's output. "
+            "Each task must be a self-contained instruction.\n\nAgents:\n" + roster +
+            '\n\nReply with JSON only: {"intent": "<one sentence>", "domain": "<one word>", '
+            '"urgency": "low|normal|high|emergency", "complexity": "simple|moderate|complex", "clarify": [], '
+            '"analysis": {"root_cause": "", "constraints": [], "dependencies": []}, '
+            '"steps": [{"id": "s1", "agent": "<id>", "task": "<instruction>", "depends_on": []}]}'
         )
         user = (f"Recent conversation:\n{recent}\n\n" if recent else "") + f"User request:\n{message}"
         try:
@@ -267,14 +391,15 @@ class Orchestrator:
             data = extract_json(reply.content) or {}
             steps = normalize_plan(data.get("steps", []), self.enabled, message, settings.max_plan_steps)
             if steps:
-                return steps, "planner", str(data.get("intent", ""))[:300]
+                self.understanding = parse_understanding(data)
+                return steps, "planner", self.understanding["intent"]
         except LLMError as exc:
             log.warning("Planner failed, using router: %s", exc)
         return single(route(message, enabled=self.enabled).id, "router", "Planner unavailable; keyword routing used.")
 
     # -------------------------------------------------------------- execute
     async def execute_step(self, agent: AgentSpec, task: str, original: str, history: list[dict],
-                           deps: list[StepResult], total_steps: int, step_db: Session) -> str:
+                           deps: list[StepResult], total_steps: int, step_db: Session, step_id: str = "") -> str:
         if not self.provider.available:
             tools = ", ".join(agent.tools) or "none"
             return (f"**{agent.name}** was selected for this request.\n\n"
@@ -287,9 +412,8 @@ class Orchestrator:
         system = agent.system_prompt
         if agent.status != "available":
             system += "\n\nThis agent is RESTRICTED: you have no tools; give guidance only."
-        if self.memories:
-            system += ("\n\nThe user's saved preferences and standing instructions (from their Memory settings):\n"
-                       + "\n".join(f"- {m}" for m in self.memories))
+        if guidance := self.guidance():
+            system += "\n\n" + guidance
         messages: list[dict] = [{"role": "system", "content": system}]
         messages += [{"role": m["role"], "content": m["content"]} for m in history[-settings.history_messages:]]
         if total_steps == 1 and task == original:
@@ -302,21 +426,23 @@ class Orchestrator:
         messages.append({"role": "user", "content": user})
 
         specs = [REGISTRY[n].spec() for n in agent.tools if n in REGISTRY]
+        stream = total_steps == 1  # a lone specialist's answer IS the final answer, so stream it live
         for _ in range(settings.max_tool_iterations):
-            result = await self.complete(provider, messages, specs or None)
+            result = await self.complete(provider, messages, specs or None, stream=stream)
             if not result.tool_calls:
                 return result.content.strip() or "(no response)"
             messages.append({"role": "assistant", "content": result.content, "tool_calls": result.tool_calls})
             for call in result.tool_calls:
-                output = await self.call_tool(agent, call, step_db)
+                output = await self.call_tool(agent, call, step_db, step_id=step_id)
                 messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": output})
 
         messages.append({"role": "user", "content": "Tool budget reached. Do not call more tools. "
                                                     "Give your best final answer from the results above."})
-        result = await self.complete(provider, messages, specs or None)
+        result = await self.complete(provider, messages, specs or None, stream=stream)
         return result.content.strip() or "Stopped after reaching the tool-call limit."
 
-    async def call_tool(self, agent: AgentSpec, call: ToolCall, step_db: Session | None = None) -> str:
+    async def call_tool(self, agent: AgentSpec, call: ToolCall, step_db: Session | None = None,
+                        step_id: str = "") -> str:
         self.tool_calls += 1
         tool = REGISTRY.get(call.name)
         args = call.arguments if isinstance(call.arguments, dict) else {}
@@ -334,7 +460,7 @@ class Orchestrator:
                                                agent=agent.id, run_id=self.run_id, conversation_id=self.conversation_id,
                                                reason=f"{tool.risk} action requested by {agent.name}")
             self.pending.append(approval.id)
-            await self.emit("approval_required", {"approval_id": approval.id, "agent": agent.id,
+            await self.emit("approval_required", {"approval_id": approval.id, "agent": agent.id, "step_id": step_id,
                                                   "tool": tool.name, "risk": tool.risk, "args": _preview(args)})
             return (f"PENDING_APPROVAL (id {approval.id}): '{tool.name}' is a {tool.risk} action and requires human "
                     "approval. It has NOT been executed. Tell the user to review it in the Approvals panel; "
@@ -361,8 +487,10 @@ class Orchestrator:
 
     # -------------------------------------------------------- review + synthesis
     async def review(self, original: str, results: list[StepResult]) -> dict[str, Any] | None:
-        """QA reviewer checks multi-agent output for gaps, contradictions and errors (no tools: read-only review)."""
-        if (len(results) < 2 or not self.provider.available or not settings.enable_qa_review
+        """QA reviewer checks multi-agent (or complex single-agent) output for gaps, contradictions and errors.
+        Read-only: the reviewer gets no tools."""
+        worth_reviewing = len(results) >= 2 or (results and self.understanding.get("complexity") == "complex")
+        if (not worth_reviewing or not self.provider.available or not settings.enable_qa_review
                 or "testing" not in self.enabled):
             return None
         reviewer = AGENTS["testing"]
@@ -393,6 +521,10 @@ class Orchestrator:
         if len(results) == 1 or not self.provider.available:
             answer = results[-1].output if len(results) == 1 else "\n\n".join(
                 f"### {AGENTS[r.agent].name}\n{r.output}" for r in results)
+            if len(results) == 1 and review and review["verdict"] == "revise" and review["issues"]:
+                # the answer was already streamed, so QA findings are attached rather than silently rewritten
+                answer += "\n\n---\n**Quality check: points to double-check**\n" + "\n".join(
+                    f"- {i}" for i in review["issues"])
         else:
             joined = "\n\n".join(f"[Step {r.id} — {AGENTS[r.agent].name}]\nTask: {r.task}\n{r.output[:6000]}"
                                  for r in results)
@@ -400,15 +532,18 @@ class Orchestrator:
             if review and review["issues"]:
                 qa = "\n\nQA reviewer issues to resolve or state as limitations:\n" + "\n".join(
                     f"- {i}" for i in review["issues"])
+            system = ("You are the orchestrator's synthesiser. Combine the specialist outputs into ONE coherent final "
+                      "answer to the user's request. Check every part of the request is addressed, resolve conflicts, "
+                      "remove repetition, keep code blocks and citations intact, and never claim an action happened "
+                      "unless a step output confirms it. Mention unresolved gaps briefly. End with clear next steps "
+                      "when the user has something to do.")
+            if guidance := self.guidance():
+                system += "\n\n" + guidance
             try:
                 reply = await self.complete(self.provider, [
-                    {"role": "system", "content":
-                        "You are the orchestrator's synthesiser. Combine the specialist outputs into ONE coherent final "
-                        "answer to the user's request. Check every part of the request is addressed, resolve conflicts, "
-                        "remove repetition, keep code blocks and citations intact, and never claim an action happened "
-                        "unless a step output confirms it. Mention unresolved gaps briefly."},
+                    {"role": "system", "content": system},
                     {"role": "user", "content": f"User request:\n{original}\n\nSpecialist outputs:\n{joined}{qa}"},
-                ])
+                ], stream=True)
                 answer = reply.content.strip() or joined
             except LLMError:
                 answer = joined

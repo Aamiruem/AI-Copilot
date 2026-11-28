@@ -1,4 +1,4 @@
-"""feedback mfa oauth
+"""Message feedback, authenticator-app MFA, Google sign-in and one-time login tickets
 
 Revision ID: 0005
 Revises: 0004
@@ -53,10 +53,10 @@ def upgrade() -> None:
         batch_op.create_index(batch_op.f('ix_message_feedback_user_id'), ['user_id'], unique=False)
 
     with op.batch_alter_table('users', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('mfa_secret', sa.Text(), nullable=False))
-        batch_op.add_column(sa.Column('mfa_enabled', sa.Boolean(), nullable=False))
-        batch_op.add_column(sa.Column('mfa_last_step', sa.Integer(), nullable=False))
-        batch_op.add_column(sa.Column('mfa_recovery', sa.Text(), nullable=False))
+        batch_op.add_column(sa.Column('mfa_secret', sa.Text(), nullable=False, server_default=''))
+        batch_op.add_column(sa.Column('mfa_enabled', sa.Boolean(), nullable=False, server_default=sa.false()))
+        batch_op.add_column(sa.Column('mfa_last_step', sa.Integer(), nullable=False, server_default='0'))
+        batch_op.add_column(sa.Column('mfa_recovery', sa.Text(), nullable=False, server_default='[]'))
         batch_op.add_column(sa.Column('google_sub', sa.String(length=64), nullable=True))
         batch_op.create_index(batch_op.f('ix_users_google_sub'), ['google_sub'], unique=True)
 

@@ -1,5 +1,9 @@
 """Core REST API. Every query is scoped to the authenticated user (tenant isolation)."""
-from fastapi import APIRouter, Depends, HTTPException, Query
+import json
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..agents import AGENTS
@@ -9,9 +13,12 @@ from ..llm import get_provider
 from ..memory.knowledge import index_document
 from ..memory.knowledge import search as knowledge_search
 from ..models import (
-    Approval, Conversation, EmailDraft, KnowledgeDoc, McpServer, Run, RunEvent, Task, User, iso, loads,
+    Approval, Conversation, EmailDraft, KnowledgeDoc, McpServer, Message, MessageFeedback, Run, RunEvent, Task, User,
+    iso, loads, now_utc,
 )
-from ..schemas import ApprovalDecision, ChatRequest, ChatResponse, KnowledgeCreate, TaskCreate, TaskUpdate
+from ..schemas import (
+    ApprovalDecision, ChatRequest, ChatResponse, FeedbackCreate, KnowledgeCreate, TaskCreate, TaskUpdate,
+)
 from ..security.auth import current_user
 from ..security.rbac import has
 from ..security.rate_limit import chat_limiter
@@ -19,6 +26,7 @@ from ..services import approvals as approval_service
 from ..services import metrics
 from ..services.audit import record
 from ..services.chat_service import ConversationNotFound, execute_chat
+from ..services.chat_service import cancel_run as chat_cancel
 from ..tools import REGISTRY
 from ..tools.files import user_root
 from ..tools.productivity import task_dict
@@ -127,9 +135,88 @@ def conversations(user: User = Depends(current_user), db: Session = Depends(get_
 @router.get("/conversations/{conversation_id}")
 def conversation_detail(conversation_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     conv = _owned(db, Conversation, conversation_id, user, "Conversation")
+    ratings = {f.message_id: {"rating": f.rating, "comment": f.comment} for f in
+               db.query(MessageFeedback).filter(MessageFeedback.user_id == user.id,
+                                                MessageFeedback.message_id.in_([m.id for m in conv.messages]))}
     return {"id": conv.id, "title": conv.title,
             "messages": [{"id": m.id, "role": m.role, "content": m.content, "agent": m.agent, "run_id": m.run_id,
-                          "created_at": iso(m.created_at)} for m in conv.messages]}
+                          "created_at": iso(m.created_at), "feedback": ratings.get(m.id)} for m in conv.messages]}
+
+
+@router.get("/conversations/{conversation_id}/export")
+def export_conversation(conversation_id: str, format: str = Query(default="md", pattern="^(md|json)$"),
+                        user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Download a conversation as Markdown or JSON (the user's own data only)."""
+    conv = _owned(db, Conversation, conversation_id, user, "Conversation")
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", conv.title).strip("-")[:60] or "conversation"
+    if format == "json":
+        body = json.dumps({"id": conv.id, "title": conv.title, "exported_at": iso(now_utc()),
+                           "messages": [{"role": m.role, "agent": m.agent, "content": m.content,
+                                         "created_at": iso(m.created_at)} for m in conv.messages]},
+                          ensure_ascii=False, indent=2)
+        media, ext = "application/json", "json"
+    else:
+        names = {a.id: a.name for a in AGENTS.values()}
+        parts = [f"# {conv.title}", f"_Exported from {settings.app_name} on {iso(now_utc())}_", ""]
+        for m in conv.messages:
+            who = "You" if m.role == "user" else names.get(m.agent, "AAMIR AI")
+            parts += [f"## {who} · {iso(m.created_at)}", "", m.content, ""]
+        body, media, ext = "\n".join(parts), "text/markdown; charset=utf-8", "md"
+    record(db, "conversation.exported", f"id={conv.id}; format={format}", actor=user.email, user_id=user.id)
+    return Response(content=body, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="{safe}.{ext}"'})
+
+
+# --------------------------------------------------------------- feedback
+def _owned_message(db: Session, message_id: str, user: User) -> Message:
+    msg = db.get(Message, message_id)
+    if msg is None or msg.role != "assistant" or msg.conversation.user_id != user.id:
+        raise HTTPException(404, "Message not found")
+    return msg
+
+
+@router.put("/messages/{message_id}/feedback")
+def give_feedback(message_id: str, req: FeedbackCreate, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    """Rate an answer (+1 helpful / -1 not helpful) with an optional note. Notes steer the user's future runs."""
+    if req.rating == 0:
+        raise HTTPException(422, "Rating must be 1 (helpful) or -1 (not helpful).")
+    msg = _owned_message(db, message_id, user)
+    fb = db.query(MessageFeedback).filter(MessageFeedback.user_id == user.id,
+                                          MessageFeedback.message_id == msg.id).first()
+    if fb is None:
+        fb = MessageFeedback(user_id=user.id, message_id=msg.id, run_id=msg.run_id, agent=msg.agent)
+        db.add(fb)
+    fb.rating, fb.comment, fb.updated_at = req.rating, req.comment.strip(), now_utc()
+    db.commit()
+    record(db, "feedback.given", f"message={msg.id}; agent={msg.agent}; rating={req.rating}", actor=user.email,
+           user_id=user.id)
+    return {"message_id": msg.id, "rating": fb.rating, "comment": fb.comment}
+
+
+@router.delete("/messages/{message_id}/feedback")
+def remove_feedback(message_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    msg = _owned_message(db, message_id, user)
+    db.query(MessageFeedback).filter(MessageFeedback.user_id == user.id, MessageFeedback.message_id == msg.id).delete()
+    db.commit()
+    return {"message_id": msg.id, "rating": None}
+
+
+@router.get("/feedback/summary")
+def feedback_summary(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Per-agent satisfaction from this user's ratings (admins see everyone's in aggregate, never the notes)."""
+    q = db.query(MessageFeedback.agent, MessageFeedback.rating, func.count(MessageFeedback.id))
+    if not has(user, "users.view"):
+        q = q.filter(MessageFeedback.user_id == user.id)
+    by_agent: dict[str, dict[str, int]] = {}
+    for agent, rating, n in q.group_by(MessageFeedback.agent, MessageFeedback.rating):
+        row = by_agent.setdefault(agent or "orchestrator", {"helpful": 0, "not_helpful": 0})
+        row["helpful" if rating > 0 else "not_helpful"] += n
+    helpful = sum(r["helpful"] for r in by_agent.values())
+    total = helpful + sum(r["not_helpful"] for r in by_agent.values())
+    return {"scope": "all users" if has(user, "users.view") else "you", "total": total, "helpful": helpful,
+            "satisfaction": round(helpful / total, 3) if total else None,
+            "agents": [{"agent": a, **r} for a, r in sorted(by_agent.items(), key=lambda kv: -sum(kv[1].values()))]}
 
 
 @router.delete("/conversations/{conversation_id}")
@@ -139,6 +226,15 @@ def delete_conversation(conversation_id: str, user: User = Depends(current_user)
     db.commit()
     record(db, "conversation.deleted", f"id={conversation_id}", actor=user.email, user_id=user.id)
     return {"deleted": conversation_id}
+
+
+@router.post("/runs/{run_id}/cancel")
+def cancel_run(run_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Stop a chat run in progress (the partial answer is kept). 409 when it has already finished."""
+    run = _owned(db, Run, run_id, user, "Run")
+    if not chat_cancel(run.id, user.id):
+        raise HTTPException(409, f"This run is not in progress (status: {run.status}).")
+    return {"run_id": run.id, "cancelling": True}
 
 
 @router.get("/runs/{run_id}")

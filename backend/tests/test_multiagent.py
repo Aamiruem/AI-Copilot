@@ -27,7 +27,7 @@ class SmartProvider:
         self.systems.append(system)
         self.models_used.append(self.model)
         usage = {"prompt_tokens": 100, "completion_tokens": 20}
-        if "central orchestrator" in system:
+        if "Master Orchestrator" in system:
             return LLMResult(content=json.dumps(self.plan), usage=usage)
         if "reviewing other agents" in system:
             return LLMResult(content='{"verdict": "pass", "issues": []}', usage=usage)

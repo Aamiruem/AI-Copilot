@@ -3,9 +3,12 @@
 Both sockets authenticate with the first message: {"type": "auth", "token": "<access token>"} (within 10 s).
 Tokens are never placed in the URL, so they don't end up in proxy or server logs.
 
-/ws/chat   — run a chat task and stream its orchestration events:
-             client -> {"type": "chat", "message": "...", "agent": "auto", "conversation_id": null}
-             server -> {"type": "<event>", "run_id", "data", "ts"} ... {"type": "final", ...}
+/ws/chat   — run a chat task and stream its orchestration events and answer tokens:
+             client -> {"type": "chat", "message": "...", "agent": "auto", "conversation_id": null,
+                        "regenerate": false, "language": null}
+             client -> {"type": "stop"}            (stops the run in progress; its partial answer is kept)
+             server -> {"type": "<event>", "run_id", "data", "ts"} ... {"type": "token", "data": {"text"}} ...
+                       {"type": "final", ...}
 /ws/events — live per-user feed: job status changes, job run events, notifications.
 """
 import asyncio
@@ -52,22 +55,53 @@ async def _authenticate(ws: WebSocket) -> User | None:
     return user
 
 
+# Runs started from a socket keep going if the browser disconnects (the answer is saved); hold references here.
+_BACKGROUND: set[asyncio.Task] = set()
+
+
+async def _run_chat(ws: WebSocket, req: ChatRequest, user_id: str) -> None:
+    db = SessionLocal()
+    try:
+        await execute_chat(db, req, user_id, sink=ws.send_json)
+    except ConversationNotFound:
+        try:
+            await ws.send_json({"type": "error", "data": {"message": "Conversation not found."}})
+        except (RuntimeError, WebSocketDisconnect):
+            pass
+    except asyncio.CancelledError:
+        pass  # stopped by the user: execute_chat already saved the partial answer and sent "final"
+    except Exception:  # noqa: BLE001
+        log.exception("Chat run failed")
+    finally:
+        db.close()
+
+
 @router.websocket("/ws/chat")
 async def chat_socket(ws: WebSocket):
     user = await _authenticate(ws)
     if user is None:
         return
+    current: asyncio.Task | None = None
     try:
         while True:
             payload = await ws.receive_json()
-            if payload.get("type") == "ping":
+            kind = payload.get("type")
+            if kind == "ping":
                 await ws.send_json({"type": "pong"})
                 continue
-            if payload.get("type") != "chat":
+            if kind == "stop":
+                if current is not None and not current.done():
+                    current.cancel()
+                continue
+            if kind != "chat":
+                continue
+            if current is not None and not current.done():
+                await ws.send_json({"type": "error", "data": {"message": "A task is already running. Stop it first."}})
                 continue
             try:
                 req = ChatRequest(message=payload.get("message", ""), agent=payload.get("agent") or "auto",
-                                  conversation_id=payload.get("conversation_id"))
+                                  conversation_id=payload.get("conversation_id"),
+                                  regenerate=bool(payload.get("regenerate")), language=payload.get("language"))
             except ValidationError:
                 await ws.send_json({"type": "error", "data": {"message": "Invalid chat request."}})
                 continue
@@ -77,13 +111,9 @@ async def chat_socket(ws: WebSocket):
             if not chat_limiter.allow(f"user:{user.id}"):
                 await ws.send_json({"type": "error", "data": {"message": "Rate limit exceeded."}})
                 continue
-            db = SessionLocal()
-            try:
-                await execute_chat(db, req, user.id, sink=ws.send_json)
-            except ConversationNotFound:
-                await ws.send_json({"type": "error", "data": {"message": "Conversation not found."}})
-            finally:
-                db.close()
+            current = asyncio.create_task(_run_chat(ws, req, user.id), name="ws-chat")
+            _BACKGROUND.add(current)
+            current.add_done_callback(_BACKGROUND.discard)
     except WebSocketDisconnect:
         return
     except Exception:  # noqa: BLE001

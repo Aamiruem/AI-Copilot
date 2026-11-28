@@ -5,7 +5,7 @@ import pytest
 from conftest import ScriptedProvider, call, text
 
 from app.agents import AGENTS, Orchestrator
-from app.agents.orchestrator import extract_json
+from app.agents.orchestrator import PHASES, extract_json
 from app.config import settings
 from app.models import Approval
 from app.services import chat_service
@@ -48,7 +48,7 @@ async def test_planner_dependent_steps_tools_review_and_synthesis(db):
     assert (user_root(None) / "area.py").exists()
     kinds = rec.kinds()
     assert kinds.index("plan") < kinds.index("tool_call") < kinds.index("tool_result") < kinds.index("review")
-    assert [d["phase"] for k, d in rec.events if k == "phase"] == ["understand", "plan", "delegate", "execute", "verify"]
+    assert [d["phase"] for k, d in rec.events if k == "phase"] == list(PHASES)  # the full 10-step engine
     # the dependent step receives its prerequisite's output as context
     assert "Formula: area" in provider.calls[2]["messages"][-1]["content"]
     # QA issues are passed to the synthesiser

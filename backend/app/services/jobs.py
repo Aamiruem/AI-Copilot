@@ -216,7 +216,7 @@ class JobManager:
             try:
                 resp = await asyncio.wait_for(
                     execute_chat(db, ChatRequest(message=prompt[:12000], agent=job.agent), job.user_id,
-                                 sink=forward, title=job.title),
+                                 sink=forward, title=job.title, interactive=False),
                     timeout=settings.job_timeout_seconds)
             except asyncio.CancelledError:
                 db.rollback()

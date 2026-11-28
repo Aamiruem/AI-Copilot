@@ -8,17 +8,27 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     conversation_id: str | None = Field(default=None, max_length=36)
     agent: str = Field(default="auto", max_length=50)
+    # Replace the conversation's last exchange (same question, new answer) instead of appending a new one.
+    regenerate: bool = False
+    # Preferred answer language; None = answer in the language the user writes in.
+    language: str | None = Field(default=None, pattern="^(en|hi)$")
 
 
 class ChatResponse(BaseModel):
     conversation_id: str
     run_id: str
+    message_id: str = ""
     response: str
     agent: str
     agents: list[str]
     status: str
     pending_approvals: list[str] = []
     events: list[dict[str, Any]] = []
+
+
+class FeedbackCreate(BaseModel):
+    rating: int = Field(ge=-1, le=1)
+    comment: str = Field(default="", max_length=1000)
 
 
 class ApprovalDecision(BaseModel):

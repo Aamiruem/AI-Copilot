@@ -7,6 +7,7 @@ import httpx
 import pytest
 from conftest import make_user
 
+from app.agents import AGENTS
 from app.config import settings
 from app.llm import providers
 from app.llm.providers import AnthropicProvider, FallbackProvider, LLMError, OpenAICompatibleProvider, embed
@@ -198,7 +199,7 @@ def test_agent_center_and_admin_config(client, user, db):
     from app.models import AgentConfig, User
 
     center = client.get("/api/agent-center", headers=user["headers"]).json()
-    assert len(center) == 21 and all({"state", "runs", "tools", "model"} <= set(a) for a in center)
+    assert len(center) == len(AGENTS) == 27 and all({"state", "runs", "tools", "model"} <= set(a) for a in center)
     assert client.patch("/api/admin/agents/seo", headers=user["headers"], json={"enabled": False}).status_code == 403
     db.get(User, user["user"]["id"]).role = "admin"
     db.commit()

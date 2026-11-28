@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -82,6 +83,64 @@ async def post_json(url: str, headers: dict, body: dict, label: str) -> dict:
     raise LLMError(last)
 
 
+Delta = Callable[[str], Awaitable[None]]
+Reset = Callable[[], Awaitable[None]]
+
+
+class StreamRejected(LLMError):
+    """The endpoint refused a streaming request (e.g. an unknown parameter); a plain completion may still work."""
+
+
+async def stream_events(url: str, headers: dict, body: dict, label: str) -> AsyncIterator[dict]:
+    """POST a streaming request and yield each Server-Sent Event's JSON `data` payload.
+
+    Transient failures (network, 429, 5xx) are retried with backoff, but only *before* the first event arrives:
+    once tokens have been forwarded to the user a retry would duplicate them.
+    """
+    attempts = max(1, settings.llm_max_retries + 1)
+    last = ""
+    started = False
+    for attempt in range(attempts):
+        retry_after = None
+        try:
+            async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds, transport=TRANSPORT) as client:
+                async with client.stream("POST", url, headers=headers, json=body) as resp:
+                    if resp.status_code >= 400:
+                        text = (await resp.aread()).decode(errors="replace")[:300]
+                        last = f"{label} returned HTTP {resp.status_code}: {text}"
+                        if resp.status_code in (400, 404, 405, 415, 422):
+                            raise StreamRejected(last)
+                        if resp.status_code not in RETRY_STATUS:
+                            raise LLMError(last)
+                        retry_after = resp.headers.get("retry-after", "")
+                    else:
+                        async for line in resp.aiter_lines():
+                            line = line.strip()
+                            if not line.startswith("data:"):
+                                continue
+                            payload = line[5:].strip()
+                            if payload == "[DONE]":
+                                return
+                            try:
+                                event = json.loads(payload)
+                            except ValueError:
+                                continue
+                            if isinstance(event, dict):
+                                started = True
+                                yield event
+                        return
+        except httpx.HTTPError as exc:
+            if started:  # the connection dropped mid-answer: retrying would repeat tokens already shown
+                raise LLMError(f"{label} stream interrupted ({type(exc).__name__})") from exc
+            last = f"{label} unreachable ({type(exc).__name__})"
+        if attempt < attempts - 1:
+            delay = min(10.0, 0.5 * 2 ** attempt)
+            if retry_after and retry_after.replace(".", "", 1).isdigit():
+                delay = min(10.0, float(retry_after))
+            await asyncio.sleep(delay)
+    raise LLMError(last)
+
+
 class DemoProvider:
     """Used when no model is configured. The orchestrator detects `available = False`."""
 
@@ -108,6 +167,7 @@ class OpenAICompatibleProvider:
 
     name = "openai"
     available = True
+    supports_streaming = True
 
     def __init__(self, base_url: str, api_key: str, model: str):
         self.base_url = base_url.rstrip("/")
@@ -134,7 +194,7 @@ class OpenAICompatibleProvider:
                 out.append({"role": m["role"], "content": m["content"]})
         return out
 
-    async def complete(self, messages, tools=None) -> LLMResult:
+    def _request(self, messages, tools) -> tuple[dict, dict]:
         body: dict[str, Any] = {
             "model": self.model,
             "messages": self._convert(messages),
@@ -146,6 +206,41 @@ class OpenAICompatibleProvider:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        return body, headers
+
+    async def stream(self, messages, tools, on_delta: Delta, on_reset: Reset | None = None) -> LLMResult:
+        body, headers = self._request(messages, tools)
+        body.update(stream=True, stream_options={"include_usage": True})
+        text: list[str] = []
+        calls: dict[int, dict[str, str]] = {}
+        usage: dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0}
+        try:
+            async for event in stream_events(f"{self.base_url}/chat/completions", headers, body,
+                                             f"Model endpoint {self.base_url}"):
+                if event.get("usage"):
+                    usage = {"prompt_tokens": int(event["usage"].get("prompt_tokens") or 0),
+                             "completion_tokens": int(event["usage"].get("completion_tokens") or 0)}
+                for choice in event.get("choices") or []:
+                    delta = choice.get("delta") or {}
+                    if delta.get("content"):
+                        text.append(delta["content"])
+                        await on_delta(delta["content"])
+                    for tc in delta.get("tool_calls") or []:
+                        slot = calls.setdefault(int(tc.get("index", 0)), {"id": "", "name": "", "arguments": ""})
+                        fn = tc.get("function") or {}
+                        slot["id"] = tc.get("id") or slot["id"]
+                        slot["name"] += fn.get("name") or ""
+                        slot["arguments"] += fn.get("arguments") or ""
+        except StreamRejected:
+            if text:
+                raise
+            return await self.complete(messages, tools)  # endpoint without streaming support
+        tool_calls = [ToolCall(id=c["id"] or f"call_{i}", name=c["name"], arguments=_parse_args(c["arguments"]))
+                      for i, c in sorted(calls.items()) if c["name"]]
+        return LLMResult(content="".join(text), tool_calls=tool_calls, model=self.model, usage=usage)
+
+    async def complete(self, messages, tools=None) -> LLMResult:
+        body, headers = self._request(messages, tools)
         data = await post_json(f"{self.base_url}/chat/completions", headers, body, f"Model endpoint {self.base_url}")
         try:
             msg = data["choices"][0]["message"]
@@ -167,6 +262,7 @@ class AnthropicProvider:
 
     name = "anthropic"
     available = True
+    supports_streaming = True
 
     def __init__(self, base_url: str, api_key: str, model: str):
         self.base_url = base_url.rstrip("/")
@@ -202,7 +298,7 @@ class AnthropicProvider:
                 push("user", [{"type": "tool_result", "tool_use_id": m["tool_call_id"], "content": m["content"]}])
         return "\n\n".join(system_parts), out
 
-    async def complete(self, messages, tools=None) -> LLMResult:
+    def _request(self, messages, tools) -> tuple[dict, dict]:
         system, converted = self._convert(messages)
         body: dict[str, Any] = {"model": self.model, "max_tokens": settings.llm_max_tokens, "messages": converted}
         if system:
@@ -212,6 +308,45 @@ class AnthropicProvider:
                 {"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools
             ]
         headers = {"x-api-key": self.api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+        return body, headers
+
+    async def stream(self, messages, tools, on_delta: Delta, on_reset: Reset | None = None) -> LLMResult:
+        body, headers = self._request(messages, tools)
+        body["stream"] = True
+        text: list[str] = []
+        blocks: dict[int, dict[str, str]] = {}
+        usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        async for event in stream_events(f"{self.base_url}/messages", headers, body, "Anthropic API"):
+            kind = event.get("type")
+            if kind == "message_start":
+                u = (event.get("message") or {}).get("usage") or {}
+                usage["prompt_tokens"] = int(u.get("input_tokens") or 0)
+                usage["completion_tokens"] = int(u.get("output_tokens") or 0)
+            elif kind == "content_block_start":
+                block = event.get("content_block") or {}
+                if block.get("type") == "tool_use":
+                    blocks[int(event.get("index", 0))] = {"id": block.get("id", ""), "name": block.get("name", ""),
+                                                          "json": ""}
+            elif kind == "content_block_delta":
+                delta = event.get("delta") or {}
+                if delta.get("type") == "text_delta" and delta.get("text"):
+                    text.append(delta["text"])
+                    await on_delta(delta["text"])
+                elif delta.get("type") == "input_json_delta":
+                    slot = blocks.get(int(event.get("index", 0)))
+                    if slot is not None:
+                        slot["json"] += delta.get("partial_json") or ""
+            elif kind == "message_delta":
+                u = event.get("usage") or {}
+                usage["completion_tokens"] = int(u.get("output_tokens") or usage["completion_tokens"])
+            elif kind == "error":
+                raise LLMError(f"Anthropic API stream error: {str(event.get('error'))[:300]}")
+        calls = [ToolCall(id=b["id"], name=b["name"], arguments=_parse_args(b["json"] or "{}"))
+                 for _, b in sorted(blocks.items()) if b["name"]]
+        return LLMResult(content="".join(text), tool_calls=calls, model=self.model, usage=usage)
+
+    async def complete(self, messages, tools=None) -> LLMResult:
+        body, headers = self._request(messages, tools)
         data = await post_json(f"{self.base_url}/messages", headers, body, "Anthropic API")
         blocks = data.get("content", []) or []
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
@@ -233,6 +368,28 @@ class FallbackProvider:
         self.name = f"{primary.name}+fallback"
         self.model = primary.model
         self.fallbacks_used = 0
+        self.supports_streaming = getattr(primary, "supports_streaming", False)
+
+    async def stream(self, messages, tools, on_delta: Delta, on_reset: Reset | None = None) -> LLMResult:
+        emitted = False
+
+        async def track(text: str) -> None:
+            nonlocal emitted
+            emitted = True
+            await on_delta(text)
+
+        try:
+            return await self.primary.stream(messages, tools, track, on_reset)
+        except LLMError as primary_error:
+            self.fallbacks_used += 1
+            if emitted and on_reset:
+                await on_reset()  # discard the primary model's partial answer before the fallback starts
+            try:
+                if getattr(self.fallback, "supports_streaming", False):
+                    return await self.fallback.stream(messages, tools, on_delta, on_reset)
+                return await self.fallback.complete(messages, tools)
+            except LLMError as fallback_error:
+                raise LLMError(f"Primary failed ({primary_error}); fallback failed ({fallback_error}).") from None
 
     async def complete(self, messages, tools=None) -> LLMResult:
         try:

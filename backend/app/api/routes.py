@@ -8,7 +8,9 @@ from ..db import get_db
 from ..llm import get_provider
 from ..memory.knowledge import index_document
 from ..memory.knowledge import search as knowledge_search
-from ..models import Approval, Conversation, EmailDraft, KnowledgeDoc, Run, RunEvent, Task, User, iso, loads
+from ..models import (
+    Approval, Conversation, EmailDraft, KnowledgeDoc, McpServer, Run, RunEvent, Task, User, iso, loads,
+)
 from ..schemas import ApprovalDecision, ChatRequest, ChatResponse, KnowledgeCreate, TaskCreate, TaskUpdate
 from ..security.auth import current_user
 from ..security.rate_limit import chat_limiter
@@ -41,7 +43,48 @@ def system_info(user: User = Depends(current_user)):
         "smtp_configured": bool(settings.smtp_host and settings.smtp_from),
         "max_plan_steps": settings.max_plan_steps, "max_tool_iterations": settings.max_tool_iterations,
         "job_concurrency": settings.job_max_concurrency,
+        "model_settings": {
+            "temperature": settings.llm_temperature, "max_tokens": settings.llm_max_tokens,
+            "timeout_seconds": settings.llm_timeout_seconds, "max_retries": settings.llm_max_retries,
+            "fallback_provider": settings.llm_fallback_provider, "fallback_model": settings.llm_fallback_model,
+            "embedding_model": settings.embedding_model,
+            "cost_input_per_1k": settings.llm_cost_input_per_1k, "cost_output_per_1k": settings.llm_cost_output_per_1k,
+            "base_url": settings.llm_base_url if user.role == "admin" and settings.llm_provider != "demo" else "",
+        },
     }
+
+
+@router.get("/integrations")
+def integrations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Real connection status of every external integration (never returns secrets)."""
+    provider = get_provider()
+    servers = [s for s in db.query(McpServer).all() if s.visibility == "all" or user.role == "admin"]
+    online = sum(1 for s in servers if s.status == "online")
+    search_ok = settings.search_provider == "duckduckgo" or (
+        settings.search_provider == "tavily" and bool(settings.tavily_api_key))
+    def item(key, name, category, connected, detail, setup, view=""):
+        return {"key": key, "name": name, "category": category, "connected": connected, "detail": detail,
+                "setup": setup, "view": view}
+    return [
+        item("llm", "Language model", "AI", provider.available,
+             f"{provider.name} · {provider.model}" if provider.available else "Demo mode: no model configured",
+             "Set LLM_PROVIDER, LLM_BASE_URL, LLM_API_KEY and LLM_MODEL in backend/.env.", "models"),
+        item("llm_fallback", "Fallback model", "AI", bool(settings.llm_fallback_provider),
+             f"{settings.llm_fallback_provider} · {settings.llm_fallback_model}" if settings.llm_fallback_provider
+             else "Not configured", "Set LLM_FALLBACK_PROVIDER, LLM_FALLBACK_BASE_URL, LLM_FALLBACK_MODEL.", "models"),
+        item("embeddings", "Embeddings (semantic search)", "AI", bool(settings.embedding_model),
+             settings.embedding_model or "Keyword search only",
+             "Set EMBEDDING_MODEL (e.g. nomic-embed-text with Ollama, text-embedding-3-small with OpenAI).",
+             "knowledge"),
+        item("web_search", "Web search", "Data", search_ok,
+             settings.search_provider if search_ok else f"{settings.search_provider}: not configured",
+             "SEARCH_PROVIDER=duckduckgo (no key) or tavily with TAVILY_API_KEY."),
+        item("email", "Email (SMTP)", "Communication", bool(settings.smtp_host and settings.smtp_from),
+             settings.smtp_host or "Not configured",
+             "Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM. Sending always needs approval."),
+        item("mcp", "MCP servers", "Tools", online > 0, f"{online} of {len(servers)} online" if servers
+             else "No servers connected", "Add servers on the MCP Servers page (admin).", "mcp"),
+    ]
 
 
 @router.get("/agents")

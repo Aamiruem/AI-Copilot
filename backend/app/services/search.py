@@ -85,8 +85,8 @@ def parse(query: str, types: list[str] | None = None, status: str | None = None,
 
     hinted: list[str] = []
     for w in words:
-        if f.status is None and w in STATUS_WORDS:
-            f.status = STATUS_WORDS[w]
+        if w in STATUS_WORDS:  # status words filter; they are never search terms ("why they failed")
+            f.status = f.status or STATUS_WORDS[w]
             continue
         if w in TYPE_WORDS:
             hinted += [t for t in TYPE_WORDS[w] if t not in hinted]
@@ -213,6 +213,14 @@ async def _knowledge(db: Session, user: User, f: Filters, limit: int) -> tuple[l
         seen.add(h.doc_id)
         out.append(Result("knowledge", h.doc_id, h.title, _snippet(h.text, f.terms), VIEW["knowledge"],
                           created_at=iso(doc.created_at), score=float(h.score)))
+    # Title/substring matches complement ranked retrieval (e.g. "invoice" -> "Invoice policy", "Invoices ...").
+    extra = db.query(KnowledgeDoc).filter(KnowledgeDoc.user_id == user.id,
+                                          _like([KnowledgeDoc.title, KnowledgeDoc.content], f.terms))
+    for doc in extra.order_by(KnowledgeDoc.created_at.desc()).limit(limit):
+        if doc.id not in seen and _in_window(f, doc.created_at):
+            seen.add(doc.id)
+            out.append(Result("knowledge", doc.id, doc.title, _snippet(doc.content, f.terms), VIEW["knowledge"],
+                              created_at=iso(doc.created_at), score=_score(f, doc.title, doc.content)))
     return out, mode
 
 

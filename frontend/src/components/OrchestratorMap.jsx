@@ -26,12 +26,12 @@ export function OrchestratorMap({ agents, active = new Set(), live = null, onSel
     <svg className="orch-map" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Orchestrator and specialist agents">
       <defs>
         <radialGradient id="hubGlow">
-          <stop offset="0" stopColor="#22d3ee" stopOpacity="0.35" />
-          <stop offset="1" stopColor="#22d3ee" stopOpacity="0" />
+          <stop offset="0" style={{ stopColor: 'var(--accent)', stopOpacity: 0.35 }} />
+          <stop offset="1" style={{ stopColor: 'var(--accent)', stopOpacity: 0 }} />
         </radialGradient>
         <linearGradient id="hubFill" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#0f1d38" />
-          <stop offset="1" stopColor="#1a1442" />
+          <stop offset="0" style={{ stopColor: 'var(--panel-solid)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--bg-2)' }} />
         </linearGradient>
       </defs>
 
@@ -62,7 +62,7 @@ export function OrchestratorMap({ agents, active = new Set(), live = null, onSel
           cy={CY}
           r={78}
           fill="none"
-          stroke="#22d3ee"
+          style={{ stroke: 'var(--cyan)' }}
           strokeOpacity="0.5"
           strokeWidth="1.5"
           strokeDasharray="4 10"
@@ -74,7 +74,7 @@ export function OrchestratorMap({ agents, active = new Set(), live = null, onSel
           cy={CY}
           r={90}
           fill="none"
-          stroke="#a78bfa"
+          style={{ stroke: 'var(--violet)' }}
           strokeOpacity="0.35"
           strokeWidth="1"
           strokeDasharray="30 14"
@@ -87,7 +87,7 @@ export function OrchestratorMap({ agents, active = new Set(), live = null, onSel
         height={112}
         rx={20}
         fill="url(#hubFill)"
-        stroke="#22d3ee"
+        style={{ stroke: 'var(--cyan)' }}
         strokeOpacity="0.8"
         strokeWidth="1.5"
       />
@@ -115,16 +115,18 @@ export function OrchestratorMap({ agents, active = new Set(), live = null, onSel
               width={NODE_W}
               height={NODE_H}
               rx={10}
-              fill="#0b1326"
+              style={{ fill: 'var(--panel-solid)' }}
               stroke={color}
               strokeOpacity={on ? 0.95 : 0.35}
               strokeWidth={on ? 1.6 : 1}
             />
             <Icon x={11} y={11} width={18} height={18} color={color} strokeWidth={1.8} />
-            <text x={36} y={25} className="node-label" fill={on ? '#e6ecf8' : '#9fb0cf'}>
+            <text x={36} y={25} className="node-label" style={{ fill: on ? 'var(--text)' : 'var(--muted)' }}>
               {agent.name.replace(' Agent', '')}
             </text>
-            {agent.status === 'restricted' && <circle cx={NODE_W - 10} cy={10} r={3.5} fill="#fbbf24" />}
+            {agent.status === 'restricted' && (
+              <circle cx={NODE_W - 10} cy={10} r={3.5} style={{ fill: 'var(--amber)' }} />
+            )}
             {on && agent.status !== 'restricted' && (
               <circle cx={NODE_W - 10} cy={10} r={3.5} fill={color} className="blink" />
             )}

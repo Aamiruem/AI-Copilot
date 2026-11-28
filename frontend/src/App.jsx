@@ -1,57 +1,105 @@
 import {
+  BarChart3,
+  Bell,
   BookOpen,
   Bot,
   Brain,
-  Coins,
-  Home as HomeIcon,
+  CheckCircle2,
+  Cpu,
   LayoutDashboard,
+  LifeBuoy,
   ListChecks,
-  ListTodo,
   Loader2,
   Menu,
+  MessageSquare,
+  Moon,
+  Plug,
+  Puzzle,
   ScrollText,
+  Search,
   Settings as SettingsIcon,
+  Share2,
   Shield,
   ShieldCheck,
-  Sparkles,
+  Sun,
   UserRound,
+  Wand2,
+  Workflow,
   X,
+  XCircle,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Notifications } from './components/Notifications'
+import { SearchPalette } from './components/SearchPalette'
 import { api, checkHealth, currentUser, onSessionChange, openEventFeed, restoreSession } from './lib/api'
 import { live } from './lib/live'
+import { getTheme, onThemeChange, setThemeMode } from './lib/theme'
 import { Admin } from './views/Admin'
 import { Agents } from './views/Agents'
+import { Analytics } from './views/Analytics'
 import { Approvals } from './views/Approvals'
 import { Audit } from './views/Audit'
+import { Help } from './views/Help'
 import { Home } from './views/Home'
+import { Integrations } from './views/Integrations'
 import { Jobs } from './views/Jobs'
 import { Knowledge } from './views/Knowledge'
 import { Login } from './views/Login'
+import { Mcp } from './views/Mcp'
 import { Memory } from './views/Memory'
+import { Models } from './views/Models'
+import { NotificationCenter } from './views/NotificationCenter'
 import { Overview } from './views/Overview'
+import { Planned } from './views/Planned'
 import { Profile } from './views/Profile'
 import { Settings } from './views/Settings'
 import { Tasks } from './views/Tasks'
-import { Usage } from './views/Usage'
 import { Workspace } from './views/Workspace'
 
-const NAV = [
-  { id: 'home', label: 'Home', icon: HomeIcon },
-  { id: 'overview', label: 'Command Center', icon: LayoutDashboard },
-  { id: 'workspace', label: 'AI Workspace', icon: Sparkles },
-  { id: 'jobs', label: 'Task Manager', icon: ListTodo },
-  { id: 'agents', label: 'Agent Center', icon: Bot },
-  { id: 'approvals', label: 'Approvals', icon: ShieldCheck },
-  { id: 'tasks', label: 'Reminders', icon: ListChecks },
-  { id: 'knowledge', label: 'Knowledge (RAG)', icon: BookOpen },
-  { id: 'memory', label: 'Memory', icon: Brain },
-  { id: 'usage', label: 'Usage & Costs', icon: Coins },
-  { id: 'audit', label: 'Activity log', icon: ScrollText },
-  { id: 'settings', label: 'Settings', icon: SettingsIcon },
-  { id: 'admin', label: 'Admin', icon: Shield, admin: true },
+// Sidebar: the 15 primary sections, grouped, plus approvals/reminders/memory/activity/admin.
+const NAV_GROUPS = [
+  {
+    label: 'Workspace',
+    items: [
+      { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, hint: 'Live system overview and analytics' },
+      { id: 'workspace', label: 'AI Chat', icon: MessageSquare, hint: 'Chat with the multi-agent orchestrator' },
+      { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen, hint: 'Upload and search documents (RAG)' },
+      { id: 'memory', label: 'Memory', icon: Brain, hint: 'Long-term memory you approved' },
+    ],
+  },
+  {
+    label: 'Agents & automation',
+    items: [
+      { id: 'agents', label: 'AI Agents', icon: Bot, hint: 'Specialist agents, status and tools' },
+      { id: 'builder', label: 'Agent Builder', icon: Wand2, hint: 'Create custom agents (planned)', soon: true },
+      { id: 'jobs', label: 'Automation', icon: Workflow, hint: 'Background tasks: queue, priorities, retries' },
+      { id: 'approvals', label: 'Approvals', icon: ShieldCheck, hint: 'Sensitive actions waiting for you' },
+      { id: 'tasks', label: 'Reminders', icon: ListChecks, hint: 'Tasks and reminders' },
+    ],
+  },
+  {
+    label: 'Platform',
+    items: [
+      { id: 'models', label: 'AI Models', icon: Cpu, hint: 'Language models and per-agent models' },
+      { id: 'mcp', label: 'MCP Servers', icon: Plug, hint: 'Model Context Protocol connections and tools' },
+      { id: 'integrations', label: 'Integrations', icon: Puzzle, hint: 'Connection status of external services' },
+      { id: 'social', label: 'Social Media', icon: Share2, hint: 'Unified social inbox (planned)', soon: true },
+      { id: 'analytics', label: 'Analytics', icon: BarChart3, hint: 'Performance, usage and costs' },
+      { id: 'notifications', label: 'Notifications', icon: Bell, hint: 'Alerts and notification preferences' },
+    ],
+  },
+  {
+    label: 'Account',
+    items: [
+      { id: 'settings', label: 'Settings', icon: SettingsIcon, hint: 'Appearance and connection' },
+      { id: 'help', label: 'Help & Support', icon: LifeBuoy, hint: 'Guides, shortcuts and diagnostics' },
+      { id: 'profile', label: 'Profile', icon: UserRound, hint: 'Your account and data' },
+      { id: 'audit', label: 'Activity log', icon: ScrollText, hint: 'Audit trail of actions' },
+      { id: 'admin', label: 'Admin', icon: Shield, hint: 'Users and system administration', admin: true },
+    ],
+  },
 ]
+const LEGACY = { home: 'Home', usage: 'Analytics' }
 const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
 
 export default function App() {
@@ -74,8 +122,37 @@ export default function App() {
   return user ? <Shell user={user} setUser={setUser} /> : <Login />
 }
 
+function Toaster() {
+  const [items, setItems] = useState([])
+  useEffect(
+    () =>
+      live.on('toast', ({ data }) => {
+        setItems((list) => [...list, data].slice(-3))
+        setTimeout(() => setItems((list) => list.filter((t) => t.id !== data.id)), data.tone === 'err' ? 7000 : 3500)
+      }),
+    [],
+  )
+  return (
+    <div className="app-toasts" aria-live="polite">
+      {items.map((t) => (
+        <div key={t.id} className={`app-toast ${t.tone}`} role={t.tone === 'err' ? 'alert' : 'status'}>
+          {t.tone === 'ok' ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+          <span>{t.text}</span>
+          <button
+            className="icon-btn"
+            aria-label="Dismiss"
+            onClick={() => setItems((l) => l.filter((x) => x.id !== t.id))}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function Shell({ user, setUser }) {
-  const [view, setView] = useState('home')
+  const [view, setView] = useState('overview')
   const [health, setHealth] = useState('checking')
   const [feed, setFeed] = useState('offline')
   const [system, setSystem] = useState(null)
@@ -84,7 +161,13 @@ function Shell({ user, setUser }) {
   const [activeJobs, setActiveJobs] = useState(0)
   const [agent, setAgent] = useState('auto')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [conversationToOpen, setConversationToOpen] = useState(null)
+  const [promptToSend, setPromptToSend] = useState(null)
+  const [theme, setTheme] = useState(getTheme())
+  const isAdmin = user.role === 'admin'
+
+  useEffect(() => onThemeChange(setTheme), [])
 
   const refresh = useCallback(async () => {
     const h = await checkHealth()
@@ -121,11 +204,26 @@ function Shell({ user, setUser }) {
     }
   }, [refresh])
 
-  const go = (v) => {
-    setView(v)
+  useEffect(() => {
+    const onKey = (e) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearchOpen((o) => !o)
+      } else if (e.key === '/' && !typing) {
+        e.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const go = useCallback((v) => {
+    setView(v === 'usage' ? 'analytics' : v)
     setMenuOpen(false)
     window.scrollTo({ top: 0 })
-  }
+  }, [])
   const pickAgent = (id) => {
     setAgent(id)
     go('workspace')
@@ -134,29 +232,61 @@ function Shell({ user, setUser }) {
     setConversationToOpen(id)
     go('workspace')
   }
-  const nav = NAV.filter((n) => !n.admin || user.role === 'admin')
-  const title = [...nav, { id: 'profile', label: 'Profile' }].find((n) => n.id === view)?.label
+  const askAI = (question) => {
+    setAgent('auto')
+    setPromptToSend(`Search my workspace records and answer with references: ${question}`)
+    go('workspace')
+  }
+
+  const groups = useMemo(
+    () =>
+      NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.admin || isAdmin) })).filter(
+        (g) => g.items.length,
+      ),
+    [isAdmin],
+  )
+  const pages = useMemo(
+    () => [
+      { id: 'home', label: 'Home', icon: LayoutDashboard, hint: 'Product tour' },
+      ...groups.flatMap((g) => g.items),
+    ],
+    [groups],
+  )
+  const title = pages.find((n) => n.id === view)?.label || LEGACY[view]
 
   return (
     <div className="app">
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
         <div className="brand">
-          <div className="brand-mark">AI</div>
+          <button className="brand-mark" aria-label="Home" onClick={() => go('home')}>
+            AI
+          </button>
           <div>
             <b>AAMIR AI</b>
-            <small>COPILOT STUDIO</small>
+            <small>AGENTIC PLATFORM</small>
           </div>
           <button className="icon-btn mobile-only" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
             <X size={18} />
           </button>
         </div>
-        <nav>
-          {nav.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`nav ${view === id ? 'on' : ''}`} onClick={() => go(id)}>
-              <Icon size={17} /> <span>{label}</span>
-              {id === 'approvals' && pending > 0 && <em className="badge">{pending}</em>}
-              {id === 'jobs' && activeJobs > 0 && <em className="badge cyan">{activeJobs}</em>}
-            </button>
+        <nav aria-label="Main">
+          {groups.map((g) => (
+            <div key={g.label} className="nav-group">
+              <div className="nav-group-label">{g.label}</div>
+              {g.items.map(({ id, label, icon: Icon, soon }) => (
+                <button
+                  key={id}
+                  className={`nav ${view === id ? 'on' : ''}`}
+                  aria-current={view === id ? 'page' : undefined}
+                  onClick={() => go(id)}
+                >
+                  <Icon size={17} /> <span>{label}</span>
+                  {soon && <em className="soon">Soon</em>}
+                  {id === 'approvals' && pending > 0 && <em className="badge">{pending}</em>}
+                  {id === 'jobs' && activeJobs > 0 && <em className="badge cyan">{activeJobs}</em>}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="status-card">
@@ -173,7 +303,7 @@ function Shell({ user, setUser }) {
           <span className="avatar-sm">{(user.name || user.email)[0].toUpperCase()}</span>
           <span className="user-chip-text">
             <b>{user.name || user.email.split('@')[0]}</b>
-            <small>{user.role === 'admin' ? 'Administrator' : user.email}</small>
+            <small>{isAdmin ? 'Administrator' : user.email}</small>
           </span>
           <UserRound size={15} />
         </button>
@@ -186,8 +316,13 @@ function Shell({ user, setUser }) {
             <Menu size={19} />
           </button>
           <span className="crumb">
-            Copilot <i>/</i> {title}
+            Aamir AI <i>/</i> {title}
           </span>
+          <button className="search-trigger" onClick={() => setSearchOpen(true)} aria-label="Search (Ctrl+K)">
+            <Search size={15} />
+            <span>Search or ask anything…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
           <div className="topbar-right">
             <span className={`pill ${health}`}>
               <span className={`led ${health}`} />
@@ -195,14 +330,22 @@ function Shell({ user, setUser }) {
                 {health === 'online' ? 'System online' : health === 'checking' ? 'Connecting' : 'Backend offline'}
               </span>
             </span>
+            <button
+              className="icon-btn"
+              aria-label={theme.resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
+              onClick={() => setThemeMode(theme.resolved === 'dark' ? 'light' : 'dark')}
+            >
+              {theme.resolved === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
             <Notifications go={go} />
           </div>
         </header>
 
         {health === 'offline' && (
           <div className="banner">
-            Cannot reach the backend. Start it with <code>uvicorn app.main:app --reload</code> in /backend, or change
-            the server URL in Settings.
+            Cannot reach the backend. Start it with <code>python main.py</code> in backend/app (or{' '}
+            <code>start-dev.ps1</code>), or change the server URL in Settings.
             <button className="btn ghost sm" onClick={() => go('settings')}>
               Settings
             </button>
@@ -220,23 +363,42 @@ function Shell({ user, setUser }) {
               visible={view === 'workspace'}
               conversationToOpen={conversationToOpen}
               onConversationOpened={() => setConversationToOpen(null)}
+              promptToSend={promptToSend}
+              onPromptSent={() => setPromptToSend(null)}
               onOpenApprovals={() => go('approvals')}
               onRunFinished={() => void refresh()}
             />
           </div>
           {view === 'jobs' && <Jobs agents={agents} openConversation={openConversation} />}
-          {view === 'agents' && <Agents pickAgent={pickAgent} isAdmin={user.role === 'admin'} />}
+          {view === 'agents' && <Agents pickAgent={pickAgent} isAdmin={isAdmin} />}
+          {view === 'builder' && <Planned module="builder" go={go} />}
           {view === 'approvals' && <Approvals onChange={() => void refresh()} />}
           {view === 'tasks' && <Tasks />}
           {view === 'knowledge' && <Knowledge />}
           {view === 'memory' && <Memory />}
-          {view === 'usage' && <Usage />}
+          {view === 'models' && <Models system={system} isAdmin={isAdmin} />}
+          {view === 'mcp' && <Mcp isAdmin={isAdmin} />}
+          {view === 'integrations' && <Integrations go={go} />}
+          {view === 'social' && <Planned module="social" go={go} />}
+          {view === 'analytics' && <Analytics />}
+          {view === 'notifications' && <NotificationCenter go={go} />}
           {view === 'audit' && <Audit />}
-          {view === 'settings' && <Settings system={system} onSaved={() => void refresh()} />}
+          {view === 'settings' && <Settings system={system} onSaved={() => void refresh()} go={go} />}
+          {view === 'help' && <Help go={go} system={system} user={user} />}
           {view === 'profile' && <Profile me={user} onUpdated={setUser} />}
-          {view === 'admin' && user.role === 'admin' && <Admin me={user} />}
+          {view === 'admin' && isAdmin && <Admin me={user} />}
         </div>
       </main>
+
+      <SearchPalette
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        pages={pages}
+        go={go}
+        openConversation={openConversation}
+        askAI={askAI}
+      />
+      <Toaster />
     </div>
   )
 }

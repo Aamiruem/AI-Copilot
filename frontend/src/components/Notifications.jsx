@@ -1,12 +1,17 @@
-import { Bell, CheckCheck, CheckCircle2, ShieldAlert, X, XCircle } from 'lucide-react'
+import { Bell, CheckCheck, CheckCircle2, PlugZap, ShieldAlert, X, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
 import { live } from '../lib/live'
 
-const ICON = { 'job.completed': CheckCircle2, 'job.failed': XCircle, 'approval.required': ShieldAlert }
-const TONE = { 'job.completed': 'green', 'job.failed': 'red', 'approval.required': 'amber' }
+const ICON = {
+  'job.completed': CheckCircle2,
+  'job.failed': XCircle,
+  'approval.required': ShieldAlert,
+  'mcp.offline': PlugZap,
+}
+const TONE = { 'job.completed': 'green', 'job.failed': 'red', 'approval.required': 'amber', 'mcp.offline': 'red' }
 
 /** Bell + dropdown notification center, plus transient toasts for new notifications. */
 export function Notifications({ go }) {
@@ -14,6 +19,9 @@ export function Notifications({ go }) {
   const [open, setOpen] = useState(false)
   const [toasts, setToasts] = useState([])
   const panelRef = useRef(null)
+  const browserAlerts = useRef(true)
+  const goRef = useRef(go)
+  goRef.current = go
 
   const load = useCallback(() => {
     api('/api/notifications')
@@ -22,12 +30,41 @@ export function Notifications({ go }) {
   }, [])
 
   useEffect(() => {
+    const loadPrefs = () =>
+      api('/api/notifications/preferences')
+        .then((p) => (browserAlerts.current = p.browser))
+        .catch(() => {})
     load()
-    return live.on('notification', ({ data }) => {
+    loadPrefs()
+    const offChanged = live.on('notifications-changed', load)
+    const offPrefs = live.on('notification-prefs', loadPrefs)
+    const offNew = live.on('notification', ({ data }) => {
       setItems((list) => [data, ...list].slice(0, 100))
       setToasts((t) => [...t, data].slice(-4))
       setTimeout(() => setToasts((t) => t.filter((x) => x.id !== data.id)), 6000)
+      // OS-level alert only when the tab is in the background and the user allowed it
+      if (
+        browserAlerts.current &&
+        document.hidden &&
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          const alert = new Notification(data.title, { body: data.body, tag: data.id })
+          alert.onclick = () => {
+            window.focus()
+            if (data.link) goRef.current(data.link)
+          }
+        } catch {
+          /* some platforms only allow notifications from a service worker */
+        }
+      }
     })
+    return () => {
+      offChanged()
+      offPrefs()
+      offNew()
+    }
   }, [load])
 
   useEffect(() => {
@@ -100,7 +137,22 @@ export function Notifications({ go }) {
               </button>
             </div>
             <div className="notif-list">
-              {items.length === 0 ? <p className="muted small pad">You're all caught up.</p> : items.map((n) => row(n))}
+              {items.length === 0 ? (
+                <p className="muted small pad">You're all caught up.</p>
+              ) : (
+                items.slice(0, 20).map((n) => row(n))
+              )}
+            </div>
+            <div className="notif-head" style={{ borderTop: '1px solid var(--line)', borderBottom: 0 }}>
+              <button
+                className="link-btn"
+                onClick={() => {
+                  setOpen(false)
+                  go('notifications')
+                }}
+              >
+                View all & preferences
+              </button>
             </div>
           </div>
         )}

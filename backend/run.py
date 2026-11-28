@@ -7,13 +7,20 @@ The launcher is self-healing, so you never have to set things up by hand:
   2. It installs anything from requirements.txt that is missing (e.g. after a new dependency is added).
   3. It starts uvicorn with auto-reload: uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
+It also refuses to start a second server on a port that is already in use (Windows would otherwise let
+two servers share the port silently, and requests would hang on whichever copy is stuck).
+
 Environment overrides: HOST, PORT, RELOAD=0 to disable auto-reload,
 USE_VENV=0 to run with the current interpreter, SKIP_DEP_CHECK=1 to skip the dependency check.
 """
+import json
 import os
 import re
+import signal
+import socket
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -36,12 +43,42 @@ def ensure_venv() -> None:
     if not VENV_PYTHON.exists():
         print(f"Creating virtual environment in {VENV_DIR} ...")
         subprocess.check_call([sys.executable, "-m", "venv", str(VENV_DIR)])
-    # subprocess (not os.execv) so Ctrl+C and exit codes behave on Windows too.
+    # subprocess (not os.execv) so exit codes behave on Windows too. The child owns Ctrl+C: uvicorn's
+    # auto-reload on Windows sends Ctrl+C to the whole console, and this wrapper must not exit on it
+    # (that would return the prompt while the server keeps running, inviting a duplicate start).
+    child = subprocess.Popen([str(VENV_PYTHON), str(Path(__file__).resolve()), *sys.argv[1:]])
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    sys.exit(child.wait())
+
+
+def port_in_use(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(1.0)
+        return s.connect_ex((host, port)) == 0
+
+
+def existing_server(host: str, port: int) -> dict | None:
+    """Return /health of a server already answering on host:port, or None if it does not answer."""
     try:
-        code = subprocess.call([str(VENV_PYTHON), str(Path(__file__).resolve()), *sys.argv[1:]])
-    except KeyboardInterrupt:
-        code = 0
-    sys.exit(code)
+        with urllib.request.urlopen(f"http://{host}:{port}/health", timeout=4) as res:
+            return json.loads(res.read())
+    except (OSError, ValueError):
+        return None
+
+
+def ensure_port_free(host: str, port: int) -> None:
+    if not port_in_use(host, port):
+        return
+    info = existing_server(host, port)
+    if info and info.get("service"):
+        print(f"{info['service']} is already running at http://{host}:{port} (another window or process).")
+        print("Use that one, or stop it first (Ctrl+C in its window) and start again.")
+        sys.exit(0)
+    find = f"netstat -ano | findstr :{port}" if os.name == "nt" else f"lsof -i :{port}"
+    print(f"Port {port} is already in use by a process that is not answering (possibly a stuck server).")
+    print(f"Close the other server window, or find the process with:  {find}")
+    print("Or start on another port:  PowerShell: $env:PORT=8001 ; bash: PORT=8001  then run again.")
+    sys.exit(1)
 
 
 def _requirement_names(path: Path) -> list[str]:
@@ -92,7 +129,8 @@ def main() -> None:
     host = os.getenv("HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "8000"))
     reload = os.getenv("RELOAD", "1") == "1"
-    print(f"Aamir AI Copilot API -> http://{host}:{port}  (docs: http://{host}:{port}/docs)")
+    ensure_port_free("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
+    print(f"Aamir AI Copilot API -> http://{host}:{port}  (docs: http://{host}:{port}/docs)", flush=True)
     uvicorn.run("app.main:app", host=host, port=port, reload=reload, app_dir=str(BACKEND_DIR),
                 reload_dirs=[str(BACKEND_DIR / "app")] if reload else None)
 

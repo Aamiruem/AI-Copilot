@@ -31,6 +31,8 @@ export function Workspace({
   visible,
   conversationToOpen,
   onConversationOpened,
+  promptToSend,
+  onPromptSent,
 }) {
   const [messages, setMessages] = useState([])
   const [conversationId, setConversationId] = useState(null)
@@ -58,7 +60,7 @@ export function Workspace({
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, busy])
-  async function send(text = input) {
+  async function send(text = input, convId = conversationId) {
     const message = text.trim()
     if (!message || busy) return
     setInput('')
@@ -68,7 +70,7 @@ export function Workspace({
     setTrace({ ...emptyTrace(), phase: 'understand', runId: 'pending' })
     setMessages((m) => [...m, { role: 'user', content: message }])
     try {
-      const final = await streamChat({ message, agent, conversation_id: conversationId }, (ev) =>
+      const final = await streamChat({ message, agent, conversation_id: convId }, (ev) =>
         setTrace((t) => reduceTrace(t, ev)),
       )
       const d = final.data
@@ -95,6 +97,15 @@ export function Workspace({
       setError(e.message)
     }
   }
+  useEffect(() => {
+    // "Ask AI" from universal search: start a fresh conversation with that question
+    if (!promptToSend || busy) return
+    setConversationId(null)
+    setMessages([])
+    onPromptSent?.()
+    void send(promptToSend, null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promptToSend])
   useEffect(() => {
     if (!conversationToOpen) return
     void openConversation(conversationToOpen)

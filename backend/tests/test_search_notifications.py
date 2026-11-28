@@ -103,3 +103,15 @@ def test_notification_delete_clear_and_preferences(client, db):
     other = make_user(client)
     assert client.delete(f"/api/notifications/{db.query(Notification).filter(Notification.user_id == uid).first().id}",
                          headers=other["headers"]).status_code == 404
+
+
+def test_integrations_status_reports_real_configuration_without_secrets(client, db):
+    u = make_user(client)
+    items = client.get("/api/integrations", headers=u["headers"]).json()
+    by_key = {i["key"]: i for i in items}
+    assert {"llm", "llm_fallback", "embeddings", "web_search", "email", "mcp"} <= set(by_key)
+    assert by_key["llm"]["connected"] is False  # tests run in demo mode
+    assert by_key["web_search"]["connected"] is False  # SEARCH_PROVIDER=none in tests
+    assert "test-jwt-secret" not in str(items)
+    system = client.get("/api/system", headers=u["headers"]).json()
+    assert system["model_settings"]["base_url"] == ""  # endpoint hidden from non-admins / demo

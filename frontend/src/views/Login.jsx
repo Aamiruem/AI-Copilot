@@ -135,7 +135,15 @@ export function Login() {
           </button>
         </form>
 
-        {!firstRun && (
+        {!config && (
+          <p className="auth-switch">
+            <span className="muted">Waiting for the server…</span>{' '}
+            <button className="link-btn" onClick={() => void loadConfig()}>
+              Retry connection
+            </button>
+          </p>
+        )}
+        {config && !firstRun && (
           <p className="auth-switch">
             {mode === 'login' ? (
               canRegister ? (

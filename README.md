@@ -1,6 +1,6 @@
 # Aamir AI Copilot
 
-A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or in the cloud**. A central orchestrator plans each request and hands the steps to 13 specialist agents. Agents act through a permission-checked tool layer. Risky actions wait for a person to approve them, and every action is written to an audit log. Each user signs in to a private workspace and can queue many tasks at once; independent tasks run in parallel with live progress.
+A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or in the cloud**. A central orchestrator plans each request and hands the steps to 21 specialist agents; independent agents work in parallel, exchange structured messages, and a QA reviewer checks multi-agent work before the final answer. Agents act through a permission-checked tool layer. Risky actions wait for a person to approve them, and every action is written to an audit log. Each user signs in to a private workspace and can queue many tasks at once; independent tasks run in parallel with live progress.
 
 ```
                     React command center  ·  Electron desktop app
@@ -44,7 +44,13 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
 | **Learning agent** | Tutors you with runnable examples and exercises |
 | **Automation agent** | Breaks workflows into steps, with approval checkpoints |
 | **Security agent** | Defensive only: scans for leaked secrets, injection risks, unsafe deserialization and weak crypto |
-| **Knowledge base** | Stores documents and searches them with BM25 for retrieval-augmented answers |
+| **Parallel multi-agent orchestration** | The planner builds a dependency graph; independent specialists run at the same time (`MAX_PARALLEL_AGENTS`), dependent steps receive their prerequisites' outputs, every hand-off is a structured agent message, and a QA reviewer checks multi-agent output before synthesis |
+| **RAG knowledge base** | Upload PDF, DOCX, XLSX, CSV, TXT, Markdown or HTML. Text is extracted, chunked and embedded; search is hybrid (BM25 + vectors, reciprocal-rank fusion) with numbered citations. Retrieved text is fenced as untrusted data (prompt-injection defence) |
+| **Long-term memory** | Preferences and standing instructions you save are given to every agent; private and deletable |
+| **Agent Center** | Live state, current task, model, runs, success rate and tokens for every agent; admins can disable agents and set a per-agent model |
+| **Usage & costs** | Token usage from provider responses per day and per agent, with cost estimates from your configured prices |
+| **Model layer** | Retries with backoff (429/5xx), optional fallback model, per-agent models, token metering, and a live health check for the chat and embedding models |
+| **More specialists** | RAG, Frontend, Backend, Database, DevOps, QA Reviewer, SEO (real `seo_audit` tool) and NLP agents |
 | **Home page** | Landing page with hero, feature sections, a gallery and a full-screen image viewer |
 | **Command center** | Live orchestrator map, KPIs, activity feed and agent registry |
 
@@ -55,16 +61,16 @@ A multi-agent AI assistant for **web and Windows desktop**. It runs **locally or
 │   ├── app/
 │   │   ├── main.py          app entrypoint, CORS, security headers, job-manager lifecycle
 │   │   ├── api/             auth.py · routes.py · jobs.py (jobs, notifications, admin) · ws.py
-│   │   ├── agents/          orchestrator.py · registry.py (13 agents) · router.py
+│   │   ├── agents/          orchestrator.py · registry.py (21 agents) · router.py
 │   │   ├── tools/           files · python_exec · web · data · productivity · knowledge · security_scan
-│   │   ├── memory/          knowledge-base chunking + BM25 retrieval
+│   │   ├── memory/          ingest.py (file extraction) · knowledge.py (chunking, embeddings, hybrid search)
 │   │   ├── llm/             providers: OpenAI-compatible (incl. Ollama), Anthropic, demo
 │   │   ├── security/        JWT + Argon2 auth · RBAC · rate limiting · tool permission policy
 │   │   ├── services/        chat pipeline · jobs (concurrent queue) · events · notifications · approvals · audit
 │   │   ├── models.py        SQLAlchemy models (every user-owned row has user_id)
 │   │   └── config.py        all settings (from .env)
 │   ├── migrations/          Alembic migrations (applied automatically on startup)
-│   ├── tests/               73 pytest tests (auth, isolation, jobs, API, tools, orchestrator, providers)
+│   ├── tests/               109 pytest tests (auth, isolation, jobs, parallel agents, RAG, providers, API, tools)
 │   └── Dockerfile
 ├── frontend/                React 18 · JavaScript (JSX) · Vite
 │   ├── src/ views/ components/ lib/
@@ -102,7 +108,7 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 Copy-Item .env.example .env                     # then set JWT_SECRET to a long random value:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
-uvicorn app.main:app --reload --port 8000       # applies database migrations on startup
+python run.py                                   # or: uvicorn app.main:app --reload --port 8000 (applies migrations)
 
 # 2. Frontend (new terminal)
 cd frontend
@@ -205,7 +211,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 73 tests
+cd backend; .\.venv\Scripts\python -m pytest -q      # 109 tests
 cd frontend; npm run format:check; npm run build      # formatting + production build
 ```
 
@@ -214,6 +220,7 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 ## Troubleshooting
 
 - **"DLL load failed … Application Control policy has blocked this file".** Windows Smart App Control is blocking a compiled Python extension. `requirements.txt` pins SQLAlchemy 2.0.x, whose compiled speed-ups are optional. If another package gets blocked, reinstall it from source: `pip install --no-binary <pkg> <pkg>`.
+- **`ImportError: attempted relative import with no known parent package`.** Start the server with `python run.py` from `backend/` (running `python app/main.py` now hands off to it automatically), and use the virtual environment's Python.
 - **The UI says "Backend offline".** Check that uvicorn is running on port 8000. The server URL can be changed on the sign-in screen or in **Settings**.
 - **"Server not configured: set JWT_SECRET".** Add a 32+ character `JWT_SECRET` to `backend/.env` and restart the API.
 - **Startup fails with "table already exists".** The database was created before migrations existed. Move `backend/data/copilot.db` aside and restart; a new database is created.
@@ -225,17 +232,20 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 |---|---|
 | Accounts, roles, per-user isolation, privacy deletion | Implemented and tested |
 | Concurrent jobs (priorities, dependencies, cancel/pause/resume/retry, recovery), live events, notifications | Implemented and tested |
-| Orchestrator, 13 agents, tool permission layer, approvals, audit | Implemented and tested |
+| Orchestrator, 21 agents, parallel execution, agent messages, QA review, tool permissions, approvals, audit | Implemented and tested (unit tests + end-to-end against a mock OpenAI-compatible server) |
+| RAG: upload/extraction (PDF, DOCX, XLSX, CSV, TXT, MD, HTML), chunking, hybrid search, citations | Implemented and tested; semantic search needs an embedding model (`EMBEDDING_MODEL`) |
+| Long-term memory, Agent Center, usage and cost metering, retries, fallback, model health check | Implemented and tested |
 | Alembic migrations, SQLite (local) / PostgreSQL (cloud) | Implemented; PostgreSQL path not exercised in local tests |
 | LLM providers (Ollama/OpenAI-compatible, Anthropic) | Implemented; waiting on your model endpoint or API key |
 | Web search (Tavily), email sending (SMTP) | Implemented; waiting on credentials |
 | Docker, Compose, Render, CI | Configuration provided; not deployed from here (Docker isn't installed on this machine) |
+| ML training workspace, computer vision, MFA/OAuth sign-in, Gmail/Calendar/GitHub, browser automation, Redis/Celery workers, Kubernetes/Helm/Terraform, light theme | **Not implemented yet** (see roadmap) |
 
 ## Roadmap
 
 1. MFA (TOTP) and OAuth/OIDC sign-in
 2. Redis-backed workers (Celery/Dramatiq) and Redis pub/sub for multi-machine scale
-3. Document upload pipeline (PDF/DOCX/XLSX extraction) with embeddings and pgvector next to BM25
+3. pgvector/Qdrant storage for very large knowledge bases, a cross-encoder reranker, and OCR for scanned PDFs
 4. ML workspace: dataset upload, training with scikit-learn, metrics and a model registry
 5. Playwright browser automation in a sandbox, with domain allow-lists and screenshots for each approval
 6. Gmail, Google Calendar and GitHub over OAuth

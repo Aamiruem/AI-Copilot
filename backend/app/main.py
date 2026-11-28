@@ -1,5 +1,16 @@
-"""FastAPI application entrypoint:  uvicorn app.main:app --reload"""
-import logging
+"""FastAPI application entrypoint:  uvicorn app.main:app --reload   (or: python run.py)"""
+if __name__ == "__main__" and not __package__:
+    # Run directly as `python main.py`: this module uses package-relative imports, so hand off to the
+    # launcher, which starts the server the proper way (uvicorn app.main:app).
+    import runpy
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    runpy.run_path(str(Path(__file__).resolve().parents[1] / "run.py"), run_name="__main__")
+    raise SystemExit(0)
+
+import logging  # noqa: E402
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request

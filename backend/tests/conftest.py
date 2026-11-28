@@ -17,6 +17,7 @@ os.environ.update({
     "SEARCH_PROVIDER": "none",
     "ALLOW_REGISTRATION": "true",
     "JOB_MAX_CONCURRENCY": "2",
+    "MCP_HEALTH_INTERVAL_SECONDS": "0",
 })
 
 import pytest  # noqa: E402

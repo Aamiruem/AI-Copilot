@@ -1,11 +1,9 @@
 """Scheduling (tasks/reminders) and email tools."""
 import re
-import smtplib
-from email.message import EmailMessage
 
-from ..config import settings
 from ..models import EmailDraft, Task, iso
 from ..security.policy import EXTERNAL, WRITE
+from ..services import mailer
 from .base import ToolError, register, schema
 
 EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[A-Za-z]{2,}$")
@@ -70,20 +68,10 @@ def draft_email(ctx, to: str, subject: str, body: str) -> str:
                  ["to", "subject", "body"]), risk=EXTERNAL, requires_approval=True, category="email")
 def send_email(ctx, to: str, subject: str, body: str) -> str:
     recipients = _recipients(to)
-    if not (settings.smtp_host and settings.smtp_from):
-        raise ToolError("SMTP is not configured (set SMTP_HOST, SMTP_FROM, SMTP_USER, SMTP_PASSWORD).")
-    msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = settings.smtp_from, ", ".join(recipients), subject
-    msg.set_content(body)
     try:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=30) as smtp:
-            if settings.smtp_use_tls:
-                smtp.starttls()
-            if settings.smtp_user:
-                smtp.login(settings.smtp_user, settings.smtp_password)
-            smtp.send_message(msg)
-    except (smtplib.SMTPException, OSError) as exc:
-        raise ToolError(f"SMTP error: {type(exc).__name__}: {exc}") from exc
+        mailer.send(recipients, subject, body)
+    except mailer.MailError as exc:
+        raise ToolError(str(exc)) from exc
     ctx.db.add(EmailDraft(user_id=ctx.user_id, to=to, subject=subject, body=body, status="sent"))
     ctx.db.commit()
     return f"Email sent to {', '.join(recipients)}."

@@ -18,12 +18,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api.auth import router as auth_router
 from .api.jobs import router as jobs_router
+from .api.mcp import router as mcp_router
 from .api.platform import router as platform_router
 from .api.routes import router as api_router
+from .api.search import router as search_router
 from .api.ws import router as ws_router
 from .config import settings
 from .db import init_db
 from .llm import get_provider
+from .mcp.service import monitor as mcp_monitor
 from .services.jobs import manager as job_manager
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -31,7 +34,7 @@ log = logging.getLogger("copilot")
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(_app: FastAPI):
     init_db()
     _ = settings.workspace_path  # ensure the sandbox exists
     provider = get_provider()
@@ -40,9 +43,11 @@ async def lifespan(_: FastAPI):
     if not settings.auth_configured:
         log.warning("JWT_SECRET is not set (32+ chars): sign-in and protected endpoints return 503 until it is.")
     await job_manager.start()
+    await mcp_monitor.start()
     try:
         yield
     finally:
+        await mcp_monitor.stop()
         await job_manager.stop()  # graceful shutdown: running jobs go back to the queue
 
 
@@ -52,7 +57,7 @@ app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=li
             redoc_url=None)
 
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=False,
-                allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization"])
+                allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization"])
 
 
 @app.middleware("http")
@@ -78,4 +83,6 @@ app.include_router(auth_router)
 app.include_router(api_router)
 app.include_router(jobs_router)
 app.include_router(platform_router)
+app.include_router(mcp_router)
+app.include_router(search_router)
 app.include_router(ws_router)

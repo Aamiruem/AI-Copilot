@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -276,3 +276,83 @@ class AgentMessage(Base):
     priority: Mapped[int] = mapped_column(Integer, default=5)
     status: Mapped[str] = mapped_column(String(20), default="sent")  # sent | completed | failed
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+# ---------------------------------------------------------------------- MCP
+class McpServer(Base):
+    """An external MCP server the platform connects to as a client (admin-managed, shared)."""
+
+    __tablename__ = "mcp_servers"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    transport: Mapped[str] = mapped_column(String(10))  # stdio | http
+    command: Mapped[str] = mapped_column(String(300), default="")
+    args: Mapped[str] = mapped_column(Text, default="[]")  # JSON list
+    url: Mapped[str] = mapped_column(String(500), default="")
+    env_enc: Mapped[str] = mapped_column(Text, default="")  # encrypted JSON map
+    headers_enc: Mapped[str] = mapped_column(Text, default="")  # encrypted JSON map
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    visibility: Mapped[str] = mapped_column(String(10), default="all")  # all | admin
+    timeout_seconds: Mapped[int] = mapped_column(Integer, default=30)
+    max_retries: Mapped[int] = mapped_column(Integer, default=1)
+    rate_limit_per_minute: Mapped[int] = mapped_column(Integer, default=60)
+    status: Mapped[str] = mapped_column(String(20), default="unknown")  # unknown | online | offline | error
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    server_info: Mapped[str] = mapped_column(Text, default="{}")  # name, version, capabilities, instructions
+    resources: Mapped[str] = mapped_column(Text, default="[]")  # discovered resources (JSON)
+    prompts: Mapped[str] = mapped_column(Text, default="[]")  # discovered prompt templates (JSON)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    tools: Mapped[list["McpTool"]] = relationship(cascade="all, delete-orphan", order_by="McpTool.name")
+
+
+class McpTool(Base):
+    """A tool discovered on an MCP server. New tools default to approval-required (annotations are untrusted)."""
+
+    __tablename__ = "mcp_tools"
+    __table_args__ = (UniqueConstraint("server_id", "name", name="uq_mcp_tool_server_name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    server_id: Mapped[str] = mapped_column(ForeignKey("mcp_servers.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(String(200), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    input_schema: Mapped[str] = mapped_column(Text, default="{}")
+    annotations: Mapped[str] = mapped_column(Text, default="{}")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    requires_approval: Mapped[bool] = mapped_column(Boolean, default=True)
+    discovered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class McpCallLog(Base):
+    """Every MCP operation (tool call, resource read, prompt fetch) with outcome and timing."""
+
+    __tablename__ = "mcp_call_logs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    server_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    server_name: Mapped[str] = mapped_column(String(80), default="")
+    operation: Mapped[str] = mapped_column(String(20), default="tool")  # tool | resource | prompt | ping | discover
+    target: Mapped[str] = mapped_column(String(300), default="")  # tool name / resource uri / prompt name
+    user_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    actor: Mapped[str] = mapped_column(String(50), default="user")  # user | <agent id> | system
+    arguments: Mapped[str] = mapped_column(Text, default="")  # truncated preview
+    # ok | error | denied | timeout | rate_limited | unreachable
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    output: Mapped[str] = mapped_column(Text, default="")  # truncated preview
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class NotificationPref(Base):
+    """Per-user notification preferences: muted kinds, email-alert kinds, browser alerts."""
+
+    __tablename__ = "notification_prefs"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    muted: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of kind prefixes
+    email: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of kind prefixes
+    browser: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

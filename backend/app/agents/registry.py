@@ -34,7 +34,8 @@ class AgentSpec:
 _AGENTS = [
     AgentSpec("general", "AI Assistant", "Reasoning, explanations and everyday questions",
               "Answer clearly and accurately. Use tools for math, dates, facts from the knowledge base or the web.",
-              ("calculator", "get_datetime", "knowledge_search", "web_search")),
+              ("calculator", "get_datetime", "knowledge_search", "web_search", "search_workspace", "mcp_list_tools",
+               "mcp_call")),
     AgentSpec("coding", "Coding Agent", "Write, debug, test and explain code",
               "You are a senior software engineer. Write secure, idiomatic, tested code. Save files to the workspace "
               "when asked to build something, and run Python to verify behaviour when it helps.",
@@ -91,7 +92,8 @@ _AGENTS = [
     AgentSpec("automation", "Automation Agent", "Multi-step and repetitive workflows",
               "Break workflows into explicit, verifiable steps. Produce scripts or task lists, and stop at approval "
               "checkpoints for anything external or irreversible.",
-              ("create_task", "list_tasks", "list_files", "read_file", "write_file", "run_python", "draft_email"),
+              ("create_task", "list_tasks", "list_files", "read_file", "write_file", "run_python", "draft_email",
+               "mcp_list_tools", "mcp_call", "search_workspace"),
               ("automate", "automation", "workflow", "pipeline", "every day", "repetitive", "batch", "cron")),
     AgentSpec("security", "Security Agent", "Defensive security reviews and vulnerability analysis",
               "You do defensive security only: code review, secret detection, hardening guidance and threat "

@@ -325,7 +325,7 @@ class Orchestrator:
             record(self.db, "tool.denied", f"agent={agent.id}; tool={call.name}", actor=agent.id, user_id=self.user_id)
             return f"ERROR: tool '{call.name}' is not available to the {agent.name}."
 
-        if needs_approval(tool):
+        if needs_approval(tool, args):
             key = f"{tool.name}:{json.dumps(args, sort_keys=True)}"
             if key in self._requested:
                 return "PENDING_APPROVAL: this exact action is already waiting for approval. Do not request it again."

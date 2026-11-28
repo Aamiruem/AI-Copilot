@@ -36,6 +36,7 @@ class Tool:
     risk: str = READ
     requires_approval: bool = False
     category: str = "general"
+    approval_check: Callable[[dict[str, Any]], bool] | None = None  # per-call override (see policy)
 
     def spec(self) -> dict[str, Any]:
         return {"name": self.name, "description": self.description, "parameters": self.parameters}

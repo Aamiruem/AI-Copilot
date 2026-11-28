@@ -1,10 +1,28 @@
-"""Persistent notifications, also pushed live over the user's event socket."""
+"""Persistent notifications, pushed live over the user's event socket, filtered by user preferences.
+
+Preferences: muted kinds are not stored at all; email kinds are also sent by email (SMTP, best effort,
+in the background); browser alerts are shown by the web app while it is open.
+"""
+import logging
 import re
+import threading
 
 from sqlalchemy.orm import Session
 
-from ..models import Notification, iso
+from ..models import Notification, NotificationPref, User, iso, loads
+from . import mailer
 from .events import bus
+
+log = logging.getLogger("copilot.notifications")
+
+# Every kind the platform emits, for the preferences screen.
+KINDS = {
+    "approval.required": ("Approval needed", "An agent is waiting for you to approve a sensitive action."),
+    "job.completed": ("Task completed", "A background task finished successfully."),
+    "job.failed": ("Task failed", "A background task failed after all retries."),
+    "mcp.offline": ("MCP server offline", "A connected MCP server stopped responding (administrators)."),
+    "system": ("System updates", "Platform announcements and maintenance notices."),
+}
 
 
 def as_dict(n: Notification) -> dict:
@@ -22,10 +40,39 @@ def plain(text: str, limit: int = 280) -> str:
     return text[: limit - 1] + "…" if len(text) > limit else text
 
 
+def preferences(db: Session, user_id: str) -> dict:
+    pref = db.get(NotificationPref, user_id)
+    return {"muted": loads(pref.muted, []) if pref else [], "email": loads(pref.email, []) if pref else [],
+            "browser": pref.browser if pref else True}
+
+
+def _email_async(to: str, title: str, body: str) -> None:
+    def worker() -> None:
+        try:
+            mailer.send([to], f"[Aamir AI] {title}", f"{title}\n\n{body}\n\n— Aamir AI notifications. "
+                                                     "Change which alerts you receive under Notifications > Preferences.")
+        except mailer.MailError as exc:
+            log.warning("Email alert to user failed: %s", exc)
+
+    threading.Thread(target=worker, name="notify-email", daemon=True).start()
+
+
 def notify(db: Session, user_id: str | None, kind: str, title: str, body: str = "", link: str = "") -> None:
     if not user_id:
+        return
+    prefs = preferences(db, user_id)
+    if kind in prefs["muted"]:
         return
     n = Notification(user_id=user_id, kind=kind, title=title[:200], body=plain(body), link=link)
     db.add(n)
     db.commit()
     bus.publish(user_id, {"type": "notification", "data": as_dict(n)})
+    if kind in prefs["email"] and mailer.configured():
+        user = db.get(User, user_id)
+        if user is not None:
+            _email_async(user.email, n.title, n.body)
+
+
+def notify_admins(db: Session, kind: str, title: str, body: str = "", link: str = "") -> None:
+    for admin in db.query(User).filter(User.role == "admin", User.is_active.is_(True)).all():
+        notify(db, admin.id, kind, title, body, link)

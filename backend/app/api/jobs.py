@@ -5,6 +5,7 @@ import sys
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
@@ -12,13 +13,15 @@ from ..agents import AGENTS
 from ..config import settings
 from ..db import get_db
 from ..llm import get_provider
-from ..models import AuditEvent, Job, Notification, Run, User
+from ..models import AuditEvent, Job, Notification, NotificationPref, Run, User, dumps, now_utc
 from ..schemas import AdminUserUpdate, JobAction, JobBatchCreate, JobCreate, JobPriority
 from ..security.auth import current_user, require_admin, revoke_all_for_user
 from ..services.audit import as_dict as audit_dict
 from ..services.audit import record
 from ..services.events import bus
 from ..services.jobs import JobError, job_dict, manager
+from ..services import mailer
+from ..services.notifications import KINDS, preferences
 from ..services.notifications import as_dict as notification_dict
 from .auth import user_dict
 
@@ -133,6 +136,50 @@ def read_all(user: User = Depends(current_user), db: Session = Depends(get_db)):
         .update({"read": True})
     db.commit()
     return {"updated": n}
+
+
+class NotificationPrefs(BaseModel):
+    muted: list[str] = Field(default_factory=list, max_length=50)
+    email: list[str] = Field(default_factory=list, max_length=50)
+    browser: bool = True
+
+
+@router.get("/notifications/preferences")
+def get_preferences(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return {**preferences(db, user.id), "email_available": mailer.configured(), "email_to": user.email,
+            "kinds": [{"kind": k, "label": label, "description": desc} for k, (label, desc) in KINDS.items()]}
+
+
+@router.put("/notifications/preferences")
+def set_preferences(req: NotificationPrefs, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    unknown = sorted((set(req.muted) | set(req.email)) - set(KINDS))
+    if unknown:
+        raise HTTPException(422, f"Unknown notification kinds: {', '.join(unknown)}")
+    pref = db.get(NotificationPref, user.id) or NotificationPref(user_id=user.id)
+    pref.muted, pref.email, pref.browser = dumps(sorted(set(req.muted))), dumps(sorted(set(req.email))), req.browser
+    pref.updated_at = now_utc()
+    db.add(pref)
+    db.commit()
+    return get_preferences(user, db)
+
+
+@router.delete("/notifications")
+def clear_notifications(read_only: bool = True, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    q = db.query(Notification).filter(Notification.user_id == user.id)
+    if read_only:
+        q = q.filter(Notification.read.is_(True))
+    deleted = q.delete(synchronize_session=False)
+    db.commit()
+    return {"deleted": deleted}
+
+
+@router.delete("/notifications/{notification_id}", status_code=204)
+def delete_notification(notification_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    n = db.get(Notification, notification_id)
+    if not n or n.user_id != user.id:
+        raise HTTPException(404, "Notification not found")
+    db.delete(n)
+    db.commit()
 
 
 @router.post("/notifications/{notification_id}/read")

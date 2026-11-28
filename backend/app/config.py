@@ -93,6 +93,15 @@ class Settings(BaseSettings):
     search_provider: str = "duckduckgo"  # duckduckgo | tavily | none
     tavily_api_key: str = ""
 
+    # --- MCP (Model Context Protocol) client connections ---------------------
+    # stdio servers start a local process, so only admins can add them and only allow-listed launchers run.
+    # MCP_ALLOW_STDIO unset = allowed in development, blocked in production unless explicitly enabled.
+    mcp_allow_stdio: bool | None = None
+    mcp_allowed_commands: str = "npx,uvx,uv,node,python,python3,py,docker,deno,bunx"
+    mcp_health_interval_seconds: int = 300  # background health checks of enabled servers (0 = off)
+    # Key for encrypting stored secrets (MCP env vars / headers). Defaults to a key derived from JWT_SECRET.
+    secrets_key: str = ""
+
     # --- Email (send_email tool, always approval-gated) ---------------------
     smtp_host: str = ""
     smtp_port: int = 587
@@ -126,6 +135,14 @@ class Settings(BaseSettings):
     @cached_property
     def web_allowed_domain_list(self) -> list[str]:
         return [d.lower() for d in _csv(self.web_allowed_domains)]
+
+    @property
+    def mcp_stdio_allowed(self) -> bool:
+        return self.mcp_allow_stdio if self.mcp_allow_stdio is not None else self.environment != "production"
+
+    @cached_property
+    def mcp_allowed_command_set(self) -> set[str]:
+        return {c.lower() for c in _csv(self.mcp_allowed_commands)}
 
     @property
     def auth_configured(self) -> bool:

@@ -33,8 +33,10 @@ async function ensureBackend() {
     : path.join(BACKEND_DIR, '.venv', 'bin', 'python')
   if (!fs.existsSync(python)) return // backend not installed locally; UI will show "offline"
   const port = new URL(API_URL).port || '8000'
-  backend = spawn(python, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', port], {
+  // run.py installs any missing requirements first, then starts uvicorn (no reload for the desktop shell).
+  backend = spawn(python, [path.join(BACKEND_DIR, 'run.py')], {
     cwd: BACKEND_DIR, stdio: 'ignore', windowsHide: true,
+    env: { ...process.env, HOST: '127.0.0.1', PORT: port, RELOAD: '0' },
   })
   for (let i = 0; i < 60 && !(await healthy()); i++) await new Promise((r) => setTimeout(r, 250))
 }

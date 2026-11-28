@@ -21,7 +21,7 @@ Push-Location "$root\frontend"
 if (-not (Test-Path "node_modules")) { npm install }
 Pop-Location
 
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$root\backend'; .\.venv\Scripts\python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$root\backend'; .\.venv\Scripts\python run.py"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$root\frontend'; npm run dev"
 Start-Sleep -Seconds 4
 Start-Process "http://127.0.0.1:5173"

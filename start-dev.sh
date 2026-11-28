@@ -26,7 +26,7 @@ cd "$ROOT/frontend"
 [ -d node_modules ] || npm install
 
 cd "$ROOT/backend"
-.venv/bin/python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 &
+.venv/bin/python run.py &  # run.py installs any missing requirements, then starts uvicorn with reload
 API_PID=$!
 cd "$ROOT/frontend"
 npm run dev &

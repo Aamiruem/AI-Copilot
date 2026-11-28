@@ -2,17 +2,25 @@
 from functools import cached_property
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BACKEND_DIR / "data"
 
 PLACEHOLDER_KEYS = {"", "change-me", "replace-with-a-long-random-secret"}
-
+SQLITE_PREFIX = "sqlite:///"
 
 
 def _csv(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def _anchor(path: str) -> Path:
+    """Relative paths in settings/.env mean "relative to backend/", never to whatever folder the server
+    happened to be started from (otherwise the sandbox and database silently move around)."""
+    p = Path(path).expanduser()
+    return (p if p.is_absolute() else BACKEND_DIR / p).resolve()
 
 
 class Settings(BaseSettings):
@@ -93,6 +101,20 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_use_tls: bool = True
 
+    @field_validator("workspace_dir")
+    @classmethod
+    def _anchor_workspace(cls, value: str) -> str:
+        return str(_anchor(value or str(DATA_DIR / "workspace")))
+
+    @field_validator("database_url")
+    @classmethod
+    def _anchor_sqlite_file(cls, value: str) -> str:
+        if value.startswith(SQLITE_PREFIX):
+            file = value[len(SQLITE_PREFIX):]
+            if file and file != ":memory:" and not file.startswith("file:"):
+                return SQLITE_PREFIX + _anchor(file).as_posix()
+        return value
+
     @cached_property
     def cors_origin_list(self) -> list[str]:
         return _csv(self.cors_origins)
@@ -111,7 +133,7 @@ class Settings(BaseSettings):
 
     @property
     def workspace_path(self) -> Path:
-        path = Path(self.workspace_dir).resolve()
+        path = Path(self.workspace_dir)
         path.mkdir(parents=True, exist_ok=True)
         return path
 

@@ -14,8 +14,11 @@ COPY migrations ./migrations
 RUN useradd --create-home --uid 10001 copilot && mkdir -p /app/data/workspace && chown -R copilot /app/data
 USER copilot
 
-ENV DATABASE_URL=sqlite:////app/data/copilot.db WORKSPACE_DIR=/app/data/workspace
+ENV DATABASE_URL=sqlite:////app/data/copilot.db WORKSPACE_DIR=/app/data/workspace PORT=8000 \
+    FORWARDED_ALLOW_IPS=*
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+  CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/health')"
+# Listens on $PORT (Render/Railway/Fly set it). FORWARDED_ALLOW_IPS=* trusts the platform's TLS proxy for the
+# real client IP (used by rate limits); only safe because the container is reachable solely through that proxy.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --proxy-headers"]

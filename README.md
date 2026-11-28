@@ -249,10 +249,21 @@ Review the generated file before you commit it. The tests apply every migration 
 
 **Local (Docker):** run `docker compose up --build`. The web UI is at http://localhost:8080 and the API at http://localhost:8000; data is stored in PostgreSQL. To run a local model in Docker, add `--profile ollama`. Put `JWT_SECRET` in `backend/.env` first.
 
-**Cloud (Render):** push the repo, then in Render choose **New → Blueprint** and use `render.yaml`. This creates the API (Docker), the static web app and PostgreSQL, and generates a `JWT_SECRET` for you. After the first deploy:
-1. Set `CORS_ORIGINS` and `VITE_API_BASE` to the real URLs.
-2. Create the first (admin) account.
-3. Add your model key.
+**Cloud (Render), going live:**
+
+1. Sign in at [render.com](https://render.com) with GitHub and give Render access to this repository.
+2. Choose **New → Blueprint**, pick the repository, then **Apply**. `render.yaml` creates `orchestria-api` (Docker), `orchestria-web` (static site with security headers) and the `orchestria-db` PostgreSQL database. It also generates `JWT_SECRET` and `SECRETS_KEY`.
+3. When the deploys finish, open `https://orchestria-web.onrender.com` and create the first account. It becomes the **Super Admin**. Then set `ALLOW_REGISTRATION=false` on the API if sign-up should be closed.
+4. On the API service's **Environment** tab, add your model (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and SMTP settings. Email verification is required only when SMTP is set.
+5. If Render assigned different URLs because a name was taken, update `VITE_API_BASE` (web) and `CORS_ORIGINS` / `PUBLIC_API_URL` (API) to the real URLs, then redeploy.
+
+**Automatic deploys:** every push to `main` runs GitHub CI (lint, 142 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
+
+**Free-plan limits:**
+
+- Free web services sleep after about 15 minutes idle, so the first request then takes up to a minute.
+- Free PostgreSQL databases expire after 30 days unless upgraded.
+- The container disk is temporary, so uploaded workspace files are lost on each redeploy. Add a Render disk, or move to a paid plan, for real use.
 
 The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Container Apps, AWS ECS). `postgres://` URLs are normalized automatically.
 

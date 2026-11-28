@@ -1,13 +1,24 @@
-import { Activity, ArrowRight, CheckCircle2, Clock3, Cpu, ShieldAlert, Wrench, Zap } from 'lucide-react'
+import {
+  Activity,
+  ArrowRight,
+  Bot,
+  BrainCircuit,
+  CheckCircle2,
+  Clock3,
+  Cpu,
+  ListTodo,
+  ShieldAlert,
+  Sparkles,
+  Wrench,
+  Zap,
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { PageHero } from '../components/Media'
 import { OrchestratorMap } from '../components/OrchestratorMap'
-import { IMAGES } from '../lib/images'
 import { Sparkline } from '../components/Sparkline'
 import { api } from '../lib/api'
 import { agentColor, timeAgo } from '../lib/agents'
 import { describeEvent } from '../lib/events'
-export function Overview({ agents, system, go, pickAgent }) {
+export function Overview({ agents, system, go, pickAgent, user, pending = 0 }) {
   const [m, setM] = useState(null)
   const [err, setErr] = useState('')
   useEffect(() => {
@@ -42,86 +53,87 @@ export function Overview({ agents, system, go, pickAgent }) {
   const usageMax = Math.max(1, ...Object.values(m?.agent_usage || {}))
   return (
     <div className="page">
-      <PageHero
-        image={IMAGES.workflowCenter}
-        eyebrow={
-          <>
-            <span className="pulse" /> Autonomous workflow · live
-          </>
-        }
-        title="Command Center"
-        sub={`One orchestrator, ${agents.length} specialist agents, every action gated and audited.`}
-      >
-        <button className="btn primary" onClick={() => go('workspace')}>
-          New task <ArrowRight size={16} />
-        </button>
-      </PageHero>
+      <DashHero agents={agents} system={system} go={go} user={user} pending={m?.pending_approvals ?? pending} />
 
       {err && <div className="alert">{err}</div>}
 
       <section className="kpis">
         <Kpi
-          icon={<Zap size={16} />}
-          label="Runs · 24h"
+          icon={Zap}
+          tone="blue"
+          label="Runs (24h)"
           value={m?.runs_24h ?? '—'}
-          foot={`${m?.runs_total ?? 0} all-time`}
+          foot={m ? (m.runs_total ? `${m.runs_total} all-time` : 'No runs yet') : 'Loading…'}
         >
-          <Sparkline data={m?.runs_series || []} color="#22d3ee" />
+          <Sparkline data={m?.runs_series || []} color="var(--accent)" />
         </Kpi>
         <Kpi
-          icon={<CheckCircle2 size={16} />}
+          icon={CheckCircle2}
+          tone="green"
           label="Success rate"
           value={m?.success_rate != null ? `${m.success_rate}%` : '—'}
-          foot="completed / finished runs"
-          tone="green"
+          foot={m?.success_rate != null ? 'completed of finished runs' : 'Shown after the first run'}
         />
         <Kpi
-          icon={<Wrench size={16} />}
-          label="Tool calls · 24h"
-          value={m?.tool_calls_24h ?? '—'}
-          foot="through the permission layer"
+          icon={Wrench}
           tone="violet"
+          label="Tool calls (24h)"
+          value={m?.tool_calls_24h ?? '—'}
+          foot="checked by the permission layer"
         />
         <Kpi
-          icon={<Clock3 size={16} />}
+          icon={Clock3}
+          tone="cyan"
           label="Avg run time"
           value={m?.avg_duration_ms != null ? `${(m.avg_duration_ms / 1000).toFixed(1)}s` : '—'}
-          foot="understand → verify"
-          tone="blue"
+          foot={m?.avg_duration_ms != null ? 'request to verified answer' : 'Shown after the first run'}
         />
-        <button className="kpi kpi-btn" onClick={() => go('approvals')}>
-          <div className="kpi-top">
-            <span className="kpi-ico amber">
-              <ShieldAlert size={16} />
-            </span>
-            Pending approvals
-          </div>
-          <div className="kpi-val">{m?.pending_approvals ?? '—'}</div>
-          <div className="kpi-foot">review gated actions →</div>
-        </button>
+        <Kpi
+          icon={ShieldAlert}
+          tone="amber"
+          label="Pending approvals"
+          value={m?.pending_approvals ?? '—'}
+          foot={m?.pending_approvals ? 'Review gated actions →' : 'Nothing waiting'}
+          onClick={() => go('approvals')}
+        />
       </section>
 
       <section className="grid-main">
         <div className="panel map-panel">
           <div className="panel-head">
-            <h3>Multi-agent orchestration</h3>
-            <span className="chip cyan">LIVE · {agents.length} AGENTS</span>
+            <div>
+              <h3>Multi-agent orchestration</h3>
+              <p className="panel-sub">Click an agent to start a task with it.</p>
+            </div>
+            <span className="live-pill">
+              <span className="pulse" /> Live · {agents.length} agents
+            </span>
           </div>
           <OrchestratorMap agents={agents} active={active} live={live} onSelect={pickAgent} />
-          <p className="map-hint">
-            Click an agent to start a task with it. Lit connections were used in the last 10 minutes.
-          </p>
+          <p className="map-hint">Highlighted connections were used in the last 10 minutes.</p>
         </div>
 
         <div className="panel feed-panel">
           <div className="panel-head">
-            <h3>Live activity</h3>
-            <Activity size={15} className="muted" />
+            <div>
+              <h3>Live activity</h3>
+              <p className="panel-sub">Agent steps, tool calls and approvals</p>
+            </div>
+            <Activity size={16} className="muted" />
           </div>
+          {m && (m.recent_events || []).length === 0 && (
+            <div className="feed-empty">
+              <span className="feed-empty-ico">
+                <Sparkles size={20} />
+              </span>
+              <b>No activity yet</b>
+              <small>Everything your agents do appears here in real time.</small>
+              <button className="btn primary sm" onClick={() => go('workspace')}>
+                Start a task <ArrowRight size={14} />
+              </button>
+            </div>
+          )}
           <ul className="feed">
-            {(m?.recent_events || []).length === 0 && (
-              <li className="muted small">No activity yet — run your first task.</li>
-            )}
             {(m?.recent_events || []).map((e) => {
               const { text, tone } = describeEvent(e)
               return (
@@ -141,7 +153,10 @@ export function Overview({ agents, system, go, pickAgent }) {
       <section className="grid-3">
         <div className="panel">
           <div className="panel-head">
-            <h3>Agent registry</h3>
+            <div>
+              <h3>Agent registry</h3>
+              <p className="panel-sub">Runs per agent</p>
+            </div>
             <button className="link-btn" onClick={() => go('agents')}>
               All agents →
             </button>
@@ -174,7 +189,10 @@ export function Overview({ agents, system, go, pickAgent }) {
 
         <div className="panel">
           <div className="panel-head">
-            <h3>Execution pipeline</h3>
+            <div>
+              <h3>Execution pipeline</h3>
+              <p className="panel-sub">How every request is handled</p>
+            </div>
           </div>
           <ol className="pipeline-list">
             {[
@@ -197,8 +215,11 @@ export function Overview({ agents, system, go, pickAgent }) {
 
         <div className="panel">
           <div className="panel-head">
-            <h3>System</h3>
-            <Cpu size={15} className="muted" />
+            <div>
+              <h3>System</h3>
+              <p className="panel-sub">Live configuration</p>
+            </div>
+            <Cpu size={16} className="muted" />
           </div>
           <dl className="sys">
             <dt>Model provider</dt>
@@ -223,7 +244,7 @@ export function Overview({ agents, system, go, pickAgent }) {
             </dd>
           </dl>
           {system && !system.model_available && (
-            <button className="btn ghost full" onClick={() => go('settings')}>
+            <button className="btn ghost full" onClick={() => go('models')}>
               Connect a model →
             </button>
           )}
@@ -232,16 +253,78 @@ export function Overview({ agents, system, go, pickAgent }) {
     </div>
   )
 }
-function Kpi({ icon, label, value, foot, tone = 'cyan', children }) {
+function Kpi({ icon: Icon, tone, label, value, foot, onClick, children }) {
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <div className="kpi">
+    <Tag className={`kpi t-${tone} ${onClick ? 'kpi-btn' : ''}`} onClick={onClick}>
       <div className="kpi-top">
-        <span className={`kpi-ico ${tone}`}>{icon}</span>
-        {label}
+        <span className="kpi-ico">
+          <Icon size={17} />
+        </span>
+        <span className="kpi-label">{label}</span>
       </div>
       <div className="kpi-val">{value}</div>
       {children}
       <div className="kpi-foot">{foot}</div>
-    </div>
+    </Tag>
+  )
+}
+
+function greeting() {
+  const h = new Date().getHours()
+  return h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+/** Dashboard header: greeting, real system status chips and the primary actions (no stock imagery). */
+function DashHero({ agents, system, go, user, pending }) {
+  const first = (user?.name || user?.email?.split('@')[0] || '').split(' ')[0]
+  const ready = agents.filter((a) => a.status !== 'restricted').length
+  const model = system
+    ? system.model_available
+      ? `${system.provider} · ${system.model}`
+      : 'Demo mode · connect a model'
+    : 'Checking model…'
+  return (
+    <header className="dash-hero">
+      <div className="dash-hero-art" aria-hidden="true">
+        <span className="ring r1" />
+        <span className="ring r2" />
+        <span className="ring r3" />
+        <span className="core">
+          <BrainCircuit size={30} />
+        </span>
+      </div>
+      <div className="dash-hero-main">
+        <div className="eyebrow">
+          <span className="pulse" /> {greeting()}
+          {first ? `, ${first}` : ''}
+        </div>
+        <h1>Command Center</h1>
+        <p className="sub">
+          One orchestrator and {agents.length} specialist agents. Risky actions wait for your approval, and everything
+          is audited.
+        </p>
+        <div className="dash-status">
+          <button className={`status-chip ${system?.model_available ? 'ok' : 'warn'}`} onClick={() => go('models')}>
+            <BrainCircuit size={14} /> {model}
+          </button>
+          <button className="status-chip ok" onClick={() => go('agents')}>
+            <Bot size={14} /> {ready} agents ready
+          </button>
+          <button className={`status-chip ${pending ? 'warn' : 'ok'}`} onClick={() => go('approvals')}>
+            <ShieldAlert size={14} />{' '}
+            {pending ? `${pending} approval${pending === 1 ? '' : 's'} waiting` : 'No approvals waiting'}
+          </button>
+        </div>
+      </div>
+      <div className="dash-hero-actions">
+        <button className="btn primary lg" onClick={() => go('workspace')}>
+          <Sparkles size={16} /> New task
+        </button>
+        <button className="btn ghost" onClick={() => go('jobs')}>
+          <ListTodo size={15} /> Run in background
+        </button>
+      </div>
+    </header>
   )
 }

@@ -354,7 +354,9 @@ function Shell({ user, setUser }) {
 
         <div className="content">
           {view === 'home' && <Home go={go} agentsCount={agents.length} />}
-          {view === 'overview' && <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} />}
+          {view === 'overview' && (
+            <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
+          )}
           <div hidden={view !== 'workspace'} className="workspace-host">
             <Workspace
               agents={agents}

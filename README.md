@@ -157,6 +157,28 @@ POST /api/jobs/batch
 
 The queue runs in-process on asyncio, with its state in the database. To scale across many machines, the executor can move to Celery or Dramatiq workers on Redis; the `JobManager` interface is deliberately small to allow that.
 
+## MCP servers (Model Context Protocol)
+
+Admins connect external MCP servers on the **MCP Servers** page. The client uses the official `mcp` Python SDK and supports both transports:
+
+- **stdio:** the backend starts a local process, e.g. `npx -y @modelcontextprotocol/server-filesystem C:/data`. Only launchers listed in `MCP_ALLOWED_COMMANDS` may run. stdio is off in production unless `MCP_ALLOW_STDIO=true`.
+- **Streamable HTTP:** a remote server URL plus optional headers (https required in production).
+
+What you get:
+
+- **Discovery** of tools, resources and prompt templates ("Discover tools"). Re-running discovery keeps each tool's permission settings.
+- **Permissions:** per-server visibility (all users or admins only), and per-tool *enabled* and *agents need approval* switches. New tools always start approval-required, because tool annotations from a server are untrusted.
+- **Execution:** arguments are validated against the tool's JSON Schema before anything is sent. Each server has its own timeout, retries with backoff (connection failures only, never a call that may have run) and a per-minute rate limit.
+- **Logs and health:** every discovery, call, resource read and prompt fetch is logged with status and timing. A background monitor pings enabled servers every `MCP_HEALTH_INTERVAL_SECONDS` and alerts admins when one goes offline.
+- **Secrets:** env vars and headers are encrypted at rest (Fernet; key from `SECRETS_KEY` or derived from `JWT_SECRET`). The API only ever returns their names.
+- **Agents** reach MCP through two tools, `mcp_list_tools` and `mcp_call` (AI Assistant and Automation Agent), which use the same permission, approval and logging path.
+
+Note: each stdio operation starts the server process, so the first call to a Python- or Node-based server can take several seconds. HTTP servers avoid that cost.
+
+## Universal search
+
+Press **Ctrl+K** (⌘K) or use the top search bar. It searches conversations, background tasks (including failure errors), reminders, documents (hybrid keyword + semantic search), memories, agents and MCP tools. It understands simple filters in plain language ("failed tasks from yesterday", "pricing documents last week"). **Ask AI** hands the question to the orchestrator, which uses the `search_workspace` tool and cites results as `[type:id]`.
+
 ## Database migrations
 
 The schema is managed by **Alembic** (`backend/migrations/`), and the API runs `alembic upgrade head` automatically on startup. After changing `app/models.py`:
@@ -188,6 +210,7 @@ Review the generated file before you commit it. The tests apply every migration 
   - Python runs in a separate isolated-mode interpreter with a minimal environment and a timeout.
   - SQL connections are opened read-only.
   - Web tools block loopback, private, link-local and metadata IP addresses, including after redirects.
+- **MCP.** Only admins can add, change or remove servers. stdio launchers are allow-listed, and server secrets are encrypted at rest and never returned. Every MCP tool call is validated against its schema, rate-limited, logged, and approval-gated for agents unless an admin relaxes that tool.
 - **Abuse limits.** Rate limiting is applied per user and per IP. Tool loops, plan length, concurrency and job runtime are all bounded.
 - **Audit.** Sign-ins, failed logins, runs, tool calls, denials, approvals, job actions and admin changes are all recorded.
 - **Headers and CORS.** `nosniff`, `DENY` framing, `no-referrer`, and HSTS in production. CORS only allows exact origins.
@@ -211,7 +234,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 109 tests
+cd backend; .\.venv\Scripts\python -m pytest -q      # 127 tests (MCP tests run a real MCP server)
 cd frontend; npm run format:check; npm run build      # formatting + production build
 ```
 
@@ -221,6 +244,7 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 
 - **"DLL load failed … Application Control policy has blocked this file".** Windows Smart App Control is blocking a compiled Python extension. `requirements.txt` pins SQLAlchemy 2.0.x, whose compiled speed-ups are optional. If another package gets blocked, reinstall it from source: `pip install --no-binary <pkg> <pkg>`.
 - **`ImportError: attempted relative import with no known parent package`.** Start the server with `python run.py` from `backend/` (running `python app/main.py` now hands off to it automatically), and use the virtual environment's Python.
+- **Requests hang, or two servers are running.** On Windows, two servers can bind the same port without an error, and requests then go to whichever copy is stuck. `python run.py` now refuses to start when the port is taken and tells you what is there. Close the other server window, or find it with `netstat -ano | findstr :8000`.
 - **The UI says "Backend offline".** Check that uvicorn is running on port 8000. The server URL can be changed on the sign-in screen or in **Settings**.
 - **"Server not configured: set JWT_SECRET".** Add a 32+ character `JWT_SECRET` to `backend/.env` and restart the API.
 - **Startup fails with "table already exists".** The database was created before migrations existed. Move `backend/data/copilot.db` aside and restart; a new database is created.
@@ -238,8 +262,11 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 | Alembic migrations, SQLite (local) / PostgreSQL (cloud) | Implemented; PostgreSQL path not exercised in local tests |
 | LLM providers (Ollama/OpenAI-compatible, Anthropic) | Implemented; waiting on your model endpoint or API key |
 | Web search (Tavily), email sending (SMTP) | Implemented; waiting on credentials |
+| MCP client: stdio + Streamable HTTP, discovery, per-tool permissions, schema validation, encrypted secrets, rate limits, retries, logs, health monitor, agent tools | Implemented and tested against a real MCP server (both transports) |
+| Universal search (Ctrl+K) with natural-language filters, Ask AI, voice search | Implemented and tested |
+| Design system: dark/light/system themes, custom accent, 15-section navigation, notification center with preferences (mute, email, browser alerts) | Implemented; verified in a browser at desktop and phone widths |
 | Docker, Compose, Render, CI | Configuration provided; not deployed from here (Docker isn't installed on this machine) |
-| ML training workspace, computer vision, MFA/OAuth sign-in, Gmail/Calendar/GitHub, browser automation, Redis/Celery workers, Kubernetes/Helm/Terraform, light theme | **Not implemented yet** (see roadmap) |
+| Agent Builder, visual workflow builder, social media, Google (GA4/Search Console), voice/telephony, ML training workspace, computer vision, MFA/OAuth sign-in, Redis/Celery workers | **Not implemented yet** (see roadmap). Gmail, Calendar and GitHub can already be connected through their MCP servers |
 
 ## Roadmap
 
@@ -250,4 +277,6 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 5. Playwright browser automation in a sandbox, with domain allow-lists and screenshots for each approval
 6. Gmail, Google Calendar and GitHub over OAuth
 7. Container-per-run code execution (gVisor/Firecracker) so `run_python` can be auto-approved safely
-8. Streaming tokens from the model, a light theme, and SEO/prerendering for the public pages
+8. Streaming tokens from the model, and SEO/prerendering for the public pages
+9. Agent Builder and a visual drag-and-drop workflow builder (next phase)
+10. Social media (official APIs), Google Analytics 4 / Search Console, voice and telephony

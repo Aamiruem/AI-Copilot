@@ -187,7 +187,7 @@ async def refresh(db: Session, server: McpServer, *, user_id: str | None, actor:
     server.server_info = dumps(data["server"])
     server.resources, server.prompts = dumps(data["resources"]), dumps(data["prompts"])
     server.updated_at = now_utc()
-    _mark(db, server, "online", latency=ms)
+    _mark(db, server, "online")  # latency_ms is set only by pings
     _log(db, server, "discover", server.name, user_id=user_id, actor=actor, status="ok", ms=ms,
          output=f"{len(data['tools'])} tools, {len(data['resources'])} resources, {len(data['prompts'])} prompts")
     db.refresh(server)
@@ -251,7 +251,7 @@ async def call(db: Session, server: McpServer, tool_name: str, arguments: dict, 
     _log(db, server, "tool", tool_name, user_id=user_id, actor=actor, status="error" if result["is_error"] else "ok",
          ms=ms, arguments=arguments, output=text, error=text if result["is_error"] else "")
     if server.status != "online":
-        _mark(db, server, "online", latency=ms)
+        _mark(db, server, "online")  # latency_ms is set only by pings
     return {**result, "text": text, "ms": ms}
 
 

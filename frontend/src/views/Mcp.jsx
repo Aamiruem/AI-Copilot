@@ -320,7 +320,7 @@ function ServerGrid({ servers, isAdmin, onOpen, onAdd }) {
             <span>
               <MessageSquareQuote size={12} /> {s.prompt_count} prompts
             </span>
-            {s.status === 'online' && <span>{s.latency_ms} ms</span>}
+            {s.status === 'online' && s.latency_ms > 0 && <span>ping {s.latency_ms} ms</span>}
             {!s.enabled && <span className="amber-t">disabled</span>}
             {s.visibility === 'admin' && (
               <span>

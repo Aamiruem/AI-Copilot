@@ -97,14 +97,34 @@ export async function freshAccessToken() {
   return session.accessToken
 }
 
+/** Returns { user } when signed in, or { verification } when a one-time code must be entered first. */
 async function authPost(path, body) {
   const data = await request(path, { method: 'POST', json: body, auth: false })
+  if (data?.verification_required) return { verification: data }
   setSession(data)
-  return data.user
+  return { user: data.user }
 }
 
 export const login = (email, password) => authPost('/api/auth/login', { email, password })
 export const register = (email, password, name) => authPost('/api/auth/register', { email, password, name })
+
+// One-time codes: sign in with a code, password reset, email/phone verification.
+export const sendCode = (purpose, channel, destination) =>
+  request('/api/auth/otp/send', { method: 'POST', json: { purpose, channel, destination }, auth: false })
+export const resendCode = (challengeId) =>
+  request('/api/auth/otp/resend', { method: 'POST', json: { challenge_id: challengeId }, auth: false })
+
+/** Verify a code. Signs in when the server returns a session; returns the response either way. */
+export async function verifyCode(challengeId, code, newPassword) {
+  const json = { challenge_id: challengeId, code }
+  if (newPassword) json.new_password = newPassword
+  const data = await request('/api/auth/otp/verify', { method: 'POST', json, auth: false })
+  if (data?.access_token) setSession(data)
+  return data
+}
+
+/** Role-based permission check (the server enforces the same rules). */
+export const can = (user, permission) => Boolean(user?.permissions?.includes(permission))
 
 export async function logout() {
   const token = storageGet(REFRESH_KEY)

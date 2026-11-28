@@ -138,6 +138,7 @@ async def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bea
 
 
 async def require_admin(user: User = Depends(current_user)) -> User:
-    if user.role != "admin":
+    """Administrator-level access (Super Admin or Admin). Prefer rbac.require(<permission>) for new code."""
+    if user.role not in ("super_admin", "admin"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Administrator role required.")
     return user

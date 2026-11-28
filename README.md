@@ -157,6 +157,32 @@ POST /api/jobs/batch
 
 The queue runs in-process on asyncio, with its state in the database. To scale across many machines, the executor can move to Celery or Dramatiq workers on Redis; the `JobManager` interface is deliberately small to allow that.
 
+## Sign-in, verification and one-time codes
+
+- **Email verification.** New accounts verify their email with a one-time code before they get a session. In development without SMTP, the code is written to the backend log (look for `DEV ONLY`). That console provider is refused in production, so a deployment needs `SMTP_*` settings. Accounts that existed before this feature count as verified.
+- **Sign in with a code** (no password) and **forgot password**, by email, SMS or WhatsApp. SMS and WhatsApp go to a phone number the user has verified in **Profile → Mobile number**.
+- **Providers:** SMTP for email, **Twilio** or **MSG91** for SMS, and the **WhatsApp Business Cloud API** (an approved authentication template) for WhatsApp. All settings are in `backend/.env.example`.
+- **Protections:**
+  - Codes come from a CSPRNG and only an HMAC of each code is stored.
+  - Codes expire (10 minutes by default) and work once. Five wrong guesses lock a code; resending doesn't reset the count.
+  - There's a 60-second resend cooldown and a limit of 5 codes per address per hour, plus per-IP rate limits.
+  - Sign-in and reset responses never reveal whether an account exists.
+- **Delivery status** is taken from the provider's response and updated by signed webhooks: Twilio `X-Twilio-Signature`, and Meta `X-Hub-Signature-256` plus the verify-token handshake. Set `PUBLIC_API_URL` to enable them. A failed delivery is shown as a failure with the provider's own error, never as a success.
+
+What depends on your accounts: email needs an SMTP account. SMS needs a Twilio or MSG91 account, and sending to Indian numbers needs DLT registration of the sender and template. WhatsApp needs a Meta Business account, a verified WhatsApp number and an approved authentication template. The integrations are tested against each provider's documented request format with mocked responses; they have **not** been run against live accounts.
+
+### Roles
+
+| Role | Can do |
+|---|---|
+| **Super Admin** | Everything, including granting or removing Admin and Super Admin. The first account and the earliest existing admin get this role. |
+| **Admin** | Manage users (non-admin roles, enable/disable), system status and the full audit log, agents, models and MCP |
+| **Developer** | MCP servers and tool permissions, per-agent models and model checks, agents |
+| **Agent Operator** | Enable or disable agents |
+| **User** | Use the platform with their own private data |
+
+Every rule is enforced on the server (`backend/app/security/rbac.py`). The UI hides only what your role can't use. Nobody can change their own role or disable their own account.
+
 ## MCP servers (Model Context Protocol)
 
 Admins connect external MCP servers on the **MCP Servers** page. The client uses the official `mcp` Python SDK and supports both transports:
@@ -198,9 +224,10 @@ Review the generated file before you commit it. The tests apply every migration 
   - Access tokens are HS256 JWTs signed with `JWT_SECRET` and expire after 15 minutes.
   - Refresh tokens are random, stored only as SHA-256 hashes, and **rotated on every use**. Replaying an old refresh token revokes the whole session family.
   - Sign-in and registration are rate-limited.
+  - Email verification and one-time codes (email, SMS, WhatsApp) are described under *Sign-in, verification and one-time codes*.
   - WebSockets authenticate with the first message, so tokens never appear in URLs or logs.
 - **Authorization.**
-  - Two roles: `admin` and `user`. Admin endpoints return 403 to everyone else.
+  - Five roles (Super Admin, Admin, Developer, Agent Operator, User) with a permission matrix enforced on every endpoint (see *Roles*).
   - Every user-owned row carries a `user_id`, and every query filters on it. Another user's IDs return 404.
   - Each user gets a separate sandbox folder: `WORKSPACE_DIR/users/<id>`.
 - **Least privilege.** Each agent can only call the tools on its own allow-list. Any other call is denied and logged.
@@ -216,7 +243,7 @@ Review the generated file before you commit it. The tests apply every migration 
 - **Headers and CORS.** `nosniff`, `DENY` framing, `no-referrer`, and HSTS in production. CORS only allows exact origins.
 - **Desktop.** The Electron renderer has context isolation, runs sandboxed, has no Node integration, and is blocked from opening new windows or navigating away.
 
-> ⚠️ Before a public launch, also put the API behind HTTPS and keep `JWT_SECRET` and model keys in a secrets manager. Set `ALLOW_REGISTRATION=false` if sign-up should be closed. MFA and OAuth sign-in are not implemented yet (see the roadmap).
+> ⚠️ Before a public launch, also put the API behind HTTPS and keep `JWT_SECRET` and model keys in a secrets manager. Set `ALLOW_REGISTRATION=false` if sign-up should be closed. Authenticator-app MFA and OAuth sign-in are not implemented yet (see the roadmap).
 
 ## Deployment
 
@@ -234,7 +261,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 127 tests (MCP tests run a real MCP server)
+cd backend; .\.venv\Scripts\python -m pytest -q      # 142 tests (MCP tests run a real MCP server)
 cd frontend; npm run format:check; npm run build      # formatting + production build
 ```
 
@@ -262,6 +289,8 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 | Alembic migrations, SQLite (local) / PostgreSQL (cloud) | Implemented; PostgreSQL path not exercised in local tests |
 | LLM providers (Ollama/OpenAI-compatible, Anthropic) | Implemented; waiting on your model endpoint or API key |
 | Web search (Tavily), email sending (SMTP) | Implemented; waiting on credentials |
+| Email verification, sign in with a code, password reset by code, phone verification; Twilio, MSG91 and WhatsApp Cloud API delivery with signed status webhooks | Implemented and tested (provider APIs against mocked responses; live delivery waits on your provider accounts) |
+| Five-role RBAC (Super Admin, Admin, Developer, Agent Operator, User) | Implemented and tested |
 | MCP client: stdio + Streamable HTTP, discovery, per-tool permissions, schema validation, encrypted secrets, rate limits, retries, logs, health monitor, agent tools | Implemented and tested against a real MCP server (both transports) |
 | Universal search (Ctrl+K) with natural-language filters, Ask AI, voice search | Implemented and tested |
 | Design system: dark/light/system themes, custom accent, 15-section navigation, notification center with preferences (mute, email, browser alerts) | Implemented; verified in a browser at desktop and phone widths |
@@ -270,7 +299,7 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 
 ## Roadmap
 
-1. MFA (TOTP) and OAuth/OIDC sign-in
+1. Authenticator-app MFA (TOTP) and OAuth/OIDC sign-in (Google)
 2. Redis-backed workers (Celery/Dramatiq) and Redis pub/sub for multi-machine scale
 3. pgvector/Qdrant storage for very large knowledge bases, a cross-encoder reranker, and OCR for scanned PDFs
 4. ML workspace: dataset upload, training with scikit-learn, metrics and a model registry

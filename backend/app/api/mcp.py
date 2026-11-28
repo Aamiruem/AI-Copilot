@@ -13,7 +13,8 @@ from ..mcp import service
 from ..mcp.client import McpError
 from ..mcp.service import McpDenied
 from ..models import McpCallLog, McpServer, McpTool, User, dumps, now_utc
-from ..security.auth import current_user, require_admin
+from ..security.auth import current_user
+from ..security.rbac import has, require
 from ..security.secrets import SecretsError, decrypt_map, encrypt_map
 from ..services.audit import record
 
@@ -136,19 +137,19 @@ def _merge_secrets(stored_token: str, incoming: dict[str, str]) -> str:
 @router.get("/config")
 def mcp_config(user: User = Depends(current_user)):
     return {"stdio_allowed": settings.mcp_stdio_allowed, "allowed_commands": sorted(settings.mcp_allowed_command_set),
-            "health_interval_seconds": settings.mcp_health_interval_seconds, "is_admin": user.role == "admin",
+            "health_interval_seconds": settings.mcp_health_interval_seconds, "is_admin": has(user, "mcp.manage"),
             "transports": ["stdio", "http"] if settings.mcp_stdio_allowed else ["http"]}
 
 
 @router.get("/servers")
 def list_servers(user: User = Depends(current_user), db: Session = Depends(get_db)):
     servers = db.query(McpServer).order_by(McpServer.name).all()
-    admin = user.role == "admin"
+    admin = has(user, "mcp.manage")
     return [service.server_dict(s, admin=admin) for s in servers if service.can_see(s, user)]
 
 
 @router.post("/servers", status_code=201)
-def create_server(req: ServerCreate, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def create_server(req: ServerCreate, admin: User = Depends(require("mcp.manage")), db: Session = Depends(get_db)):
     try:
         service.validate_target(req.transport, req.command, req.url)
         server = McpServer(name=req.name.strip(), description=req.description, transport=req.transport,
@@ -177,11 +178,11 @@ def create_server(req: ServerCreate, admin: User = Depends(require_admin), db: S
 
 @router.get("/servers/{server_id}")
 def get_server(server_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return service.server_dict(_server(db, server_id, user), detail=True, admin=user.role == "admin")
+    return service.server_dict(_server(db, server_id, user), detail=True, admin=has(user, "mcp.manage"))
 
 
 @router.patch("/servers/{server_id}")
-def update_server(server_id: str, req: ServerUpdate, admin: User = Depends(require_admin),
+def update_server(server_id: str, req: ServerUpdate, admin: User = Depends(require("mcp.manage")),
                   db: Session = Depends(get_db)):
     server = _server(db, server_id, admin)
     changes = req.model_dump(exclude_unset=True)
@@ -216,7 +217,7 @@ def update_server(server_id: str, req: ServerUpdate, admin: User = Depends(requi
 
 
 @router.delete("/servers/{server_id}", status_code=204)
-def delete_server(server_id: str, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def delete_server(server_id: str, admin: User = Depends(require("mcp.manage")), db: Session = Depends(get_db)):
     server = _server(db, server_id, admin)
     name = server.name
     db.delete(server)
@@ -225,7 +226,7 @@ def delete_server(server_id: str, admin: User = Depends(require_admin), db: Sess
 
 
 @router.post("/servers/{server_id}/refresh")
-async def refresh_server(server_id: str, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+async def refresh_server(server_id: str, admin: User = Depends(require("mcp.manage")), db: Session = Depends(get_db)):
     server = _server(db, server_id, admin)
     try:
         summary = await service.refresh(db, server, user_id=admin.id)
@@ -240,11 +241,11 @@ async def refresh_server(server_id: str, admin: User = Depends(require_admin), d
 async def ping_server(server_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     server = _server(db, server_id, user)
     result = await service.check_health(db, server, user_id=user.id, actor="user")
-    return {**result, "server": service.server_dict(server, admin=user.role == "admin")}
+    return {**result, "server": service.server_dict(server, admin=has(user, "mcp.manage"))}
 
 
 @router.post("/health-check")
-async def check_all(admin: User = Depends(require_admin)):
+async def check_all(admin: User = Depends(require("mcp.manage"))):
     checked = await service.monitor.run_once()
     return {"checked": checked}
 
@@ -262,7 +263,7 @@ def list_tools(user: User = Depends(current_user), db: Session = Depends(get_db)
 
 
 @router.patch("/tools/{tool_id}")
-def update_tool(tool_id: str, req: ToolUpdate, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def update_tool(tool_id: str, req: ToolUpdate, admin: User = Depends(require("mcp.manage")), db: Session = Depends(get_db)):
     tool = db.get(McpTool, tool_id)
     if tool is None:
         raise HTTPException(404, "Tool not found.")
@@ -318,7 +319,7 @@ def logs(server_id: str | None = None, status: str | None = Query(default=None, 
          limit: int = Query(default=100, ge=1, le=500), user: User = Depends(current_user),
          db: Session = Depends(get_db)):
     q = db.query(McpCallLog)
-    if user.role != "admin":
+    if not has(user, "mcp.manage"):
         q = q.filter(McpCallLog.user_id == user.id)
     if server_id:
         q = q.filter(McpCallLog.server_id == server_id)

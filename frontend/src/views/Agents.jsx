@@ -7,7 +7,7 @@ import { IMAGES } from '../lib/images'
 import { live } from '../lib/live'
 
 /** Agent Center: live state, model, stats and tool permissions for every agent; admins can configure. */
-export function Agents({ pickAgent, isAdmin }) {
+export function Agents({ pickAgent, isAdmin, canEditModel = isAdmin }) {
   const [agents, setAgents] = useState([])
   const [tools, setTools] = useState([])
   const [drafts, setDrafts] = useState({})
@@ -134,23 +134,25 @@ export function Agents({ pickAgent, isAdmin }) {
                     />
                     <span>{a.enabled ? 'Enabled' : 'Disabled'}</span>
                   </label>
-                  <form
-                    className="search-row"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      void configure(a, { model: draft ?? a.model_override })
-                    }}
-                  >
-                    <input
-                      value={draft ?? a.model_override}
-                      placeholder="default model"
-                      onChange={(e) => setDrafts((d) => ({ ...d, [a.id]: e.target.value }))}
-                      aria-label={`Model override for ${a.name}`}
-                    />
-                    <button className="btn ghost sm" disabled={draft === undefined} aria-label="Save model">
-                      <Save size={13} />
-                    </button>
-                  </form>
+                  {canEditModel && (
+                    <form
+                      className="search-row"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        void configure(a, { model: draft ?? a.model_override })
+                      }}
+                    >
+                      <input
+                        value={draft ?? a.model_override}
+                        placeholder="default model"
+                        onChange={(e) => setDrafts((d) => ({ ...d, [a.id]: e.target.value }))}
+                        aria-label={`Model override for ${a.name}`}
+                      />
+                      <button className="btn ghost sm" disabled={draft === undefined} aria-label="Save model">
+                        <Save size={13} />
+                      </button>
+                    </form>
+                  )}
                 </div>
               )}
               <button className="btn ghost sm" disabled={!a.enabled} onClick={() => pickAgent(a.id)}>

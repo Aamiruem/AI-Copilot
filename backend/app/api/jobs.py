@@ -15,7 +15,9 @@ from ..db import get_db
 from ..llm import get_provider
 from ..models import AuditEvent, Job, Notification, NotificationPref, Run, User, dumps, now_utc
 from ..schemas import AdminUserUpdate, JobAction, JobBatchCreate, JobCreate, JobPriority
-from ..security.auth import current_user, require_admin, revoke_all_for_user
+from ..security import otp
+from ..security.auth import current_user, revoke_all_for_user
+from ..security.rbac import PRIVILEGED, ROLE_LABELS, ROLES, assignable_roles, has, permissions_for, require
 from ..services.audit import as_dict as audit_dict
 from ..services.audit import record
 from ..services.events import bus
@@ -193,19 +195,33 @@ def read_one(notification_id: str, user: User = Depends(current_user), db: Sessi
 
 
 # ------------------------------------------------------------------ admin
-@router.get("/admin/users", dependencies=[Depends(require_admin)])
+@router.get("/admin/users", dependencies=[Depends(require("users.view"))])
 def admin_users(db: Session = Depends(get_db)):
     return [user_dict(u) for u in db.query(User).order_by(User.created_at).all()]
 
 
+@router.get("/admin/roles")
+def admin_roles(user: User = Depends(require("users.view"))):
+    return {"roles": [{"id": r, "label": ROLE_LABELS[r], "permissions": permissions_for(r)} for r in ROLES],
+            "assignable": assignable_roles(user)}
+
+
 @router.patch("/admin/users/{user_id}")
-def admin_update_user(user_id: str, req: AdminUserUpdate, admin: User = Depends(require_admin),
+def admin_update_user(user_id: str, req: AdminUserUpdate, admin: User = Depends(require("users.manage")),
                       db: Session = Depends(get_db)):
     target = db.get(User, user_id)
     if not target:
         raise HTTPException(404, "User not found")
-    if target.id == admin.id and (req.role == "user" or req.is_active is False):
-        raise HTTPException(400, "You cannot demote or disable your own account.")
+    if target.id == admin.id and ((req.role is not None and req.role != admin.role) or req.is_active is False):
+        raise HTTPException(400, "You cannot change your own role or disable your own account.")
+    touches_privileged = target.role in PRIVILEGED or (req.role is not None and req.role in PRIVILEGED)
+    if touches_privileged and not has(admin, "roles.assign_privileged"):
+        raise HTTPException(403, "Only a Super Admin can change administrators or grant admin roles.")
+    if target.role == "super_admin" and (req.is_active is False or (req.role and req.role != "super_admin")):
+        others = db.query(User).filter(User.role == "super_admin", User.is_active.is_(True),
+                                       User.id != target.id).count()
+        if others == 0:
+            raise HTTPException(400, "At least one active Super Admin must remain.")
     if req.role is not None:
         target.role = req.role
     if req.is_active is not None:
@@ -218,7 +234,7 @@ def admin_update_user(user_id: str, req: AdminUserUpdate, admin: User = Depends(
     return user_dict(target)
 
 
-@router.get("/admin/system", dependencies=[Depends(require_admin)])
+@router.get("/admin/system", dependencies=[Depends(require("system.view"))])
 def admin_system(db: Session = Depends(get_db)):
     t0 = time.perf_counter()
     try:
@@ -240,9 +256,10 @@ def admin_system(db: Session = Depends(get_db)):
         "runtime": {"python": sys.version.split()[0], "platform": platform.platform(), "pid": os.getpid(),
                     "cpu_count": os.cpu_count()},
         "environment": settings.environment,
+        "otp_delivery_7d": otp.stats(db),
     }
 
 
-@router.get("/admin/audit", dependencies=[Depends(require_admin)])
+@router.get("/admin/audit", dependencies=[Depends(require("system.view"))])
 def admin_audit(limit: int = Query(default=200, ge=1, le=1000), db: Session = Depends(get_db)):
     return [audit_dict(e) for e in db.query(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit)]

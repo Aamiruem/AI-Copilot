@@ -50,8 +50,11 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(120), default="")
     password_hash: Mapped[str] = mapped_column(String(255))
-    role: Mapped[str] = mapped_column(String(20), default="user")  # user | admin
+    role: Mapped[str] = mapped_column(String(20), default="user")  # see security/rbac.py ROLES
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    phone: Mapped[str | None] = mapped_column(String(20), unique=True, index=True, nullable=True)  # E.164
+    phone_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -356,3 +359,28 @@ class NotificationPref(Base):
     email: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of kind prefixes
     browser: Mapped[bool] = mapped_column(Boolean, default=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class OtpChallenge(Base):
+    """One-time-code challenge. Only an HMAC of the code is stored; codes expire and lock after N attempts."""
+
+    __tablename__ = "otp_challenges"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True,
+                                                nullable=True)  # None = unknown account (sent nothing)
+    purpose: Mapped[str] = mapped_column(String(20))  # verify_email | login | reset_password | verify_phone
+    channel: Mapped[str] = mapped_column(String(10))  # email | sms | whatsapp
+    destination: Mapped[str] = mapped_column(String(320), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    sends: Mapped[int] = mapped_column(Integer, default=1)
+    last_sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # queued | sent | delivered | read | failed | suppressed (unknown account: nothing sent) | console (dev)
+    delivery_status: Mapped[str] = mapped_column(String(20), default="queued")
+    provider: Mapped[str] = mapped_column(String(30), default="")
+    provider_message_id: Mapped[str] = mapped_column(String(120), default="", index=True)
+    provider_error: Mapped[str] = mapped_column(Text, default="")
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)

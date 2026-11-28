@@ -1,6 +1,8 @@
-import { KeyRound, LogOut, Save, Trash2, UserRound } from 'lucide-react'
-import { useState } from 'react'
-import { adoptSession, api, logout } from '../lib/api'
+import { BadgeCheck, KeyRound, Loader2, LogOut, Save, Smartphone, Trash2, UserRound } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CodeEntry } from '../components/CodeEntry'
+import { adoptSession, api, logout, verifyCode } from '../lib/api'
+import { toast } from '../lib/toast'
 
 export function Profile({ me, onUpdated }) {
   const [name, setName] = useState(me.name || '')
@@ -61,7 +63,16 @@ export function Profile({ me, onUpdated }) {
           </div>
           <h1>Profile & privacy</h1>
           <p className="sub">
-            Signed in as <b>{me.email}</b> · {me.role === 'admin' ? 'Administrator' : 'User'}
+            Signed in as <b>{me.email}</b> · {me.role_label || me.role}{' '}
+            {me.email_verified ? (
+              <span className="state on" style={{ marginLeft: 4 }}>
+                <BadgeCheck size={12} /> email verified
+              </span>
+            ) : (
+              <span className="state off" style={{ marginLeft: 4 }}>
+                email not verified
+              </span>
+            )}
           </p>
         </div>
         <button className="btn ghost" onClick={() => void logout()}>
@@ -82,6 +93,8 @@ export function Profile({ me, onUpdated }) {
           <Save size={15} /> Save
         </button>
       </form>
+
+      <PhonePanel me={me} onUpdated={onUpdated} />
 
       <form className="panel stack" onSubmit={changePassword}>
         <div className="panel-head">
@@ -140,5 +153,129 @@ export function Profile({ me, onUpdated }) {
         )}
       </div>
     </div>
+  )
+}
+
+function PhonePanel({ me, onUpdated }) {
+  const [channels, setChannels] = useState(null)
+  const [phone, setPhone] = useState('')
+  const [channel, setChannel] = useState('sms')
+  const [challenge, setChallenge] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    api('/api/auth/config', { auth: false })
+      .then((c) => {
+        setChannels(c.otp_channels)
+        if (!c.otp_channels.sms && c.otp_channels.whatsapp) setChannel('whatsapp')
+      })
+      .catch(() => setChannels({}))
+  }, [])
+
+  async function start(e) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      setChallenge(await api('/api/auth/me/phone', { method: 'POST', json: { phone, channel } }))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onVerify(code) {
+    const r = await verifyCode(challenge.challenge_id, code)
+    onUpdated(r.user)
+    setChallenge(null)
+    setPhone('')
+    toast.ok('Mobile number verified')
+  }
+
+  async function remove() {
+    setBusy(true)
+    try {
+      onUpdated(await api('/api/auth/me/phone', { method: 'DELETE' }))
+      toast.ok('Mobile number removed')
+    } catch (err) {
+      toast.err(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const available = ['sms', 'whatsapp'].filter((c) => channels?.[c])
+  return (
+    <section className="panel stack">
+      <div className="panel-head">
+        <h3>
+          <Smartphone size={15} /> Mobile number
+        </h3>
+        {me.phone_verified && (
+          <span className="state on">
+            <BadgeCheck size={12} /> verified
+          </span>
+        )}
+      </div>
+      {me.phone_verified ? (
+        <div className="row between">
+          <span className="mono">{me.phone}</span>
+          <button className="btn ghost sm" onClick={() => void remove()} disabled={busy}>
+            <Trash2 size={14} /> Remove
+          </button>
+        </div>
+      ) : null}
+      {channels === null ? (
+        <div className="skeleton" style={{ height: 60 }} />
+      ) : available.length === 0 ? (
+        <p className="muted small" style={{ margin: 0 }}>
+          SMS and WhatsApp codes are not configured on this server yet, so a number cannot be verified. An administrator
+          can add Twilio, MSG91 or WhatsApp Cloud API credentials in backend/.env.
+        </p>
+      ) : challenge ? (
+        <>
+          <CodeEntry challenge={challenge} onChallenge={setChallenge} onVerify={onVerify} submitLabel="Verify number" />
+          <button className="btn ghost" onClick={() => setChallenge(null)}>
+            Cancel
+          </button>
+        </>
+      ) : (
+        <form className="stack" onSubmit={start}>
+          <p className="muted small" style={{ margin: 0 }}>
+            {me.phone_verified
+              ? 'Replace it with a new number:'
+              : 'Add a number to sign in or reset your password by code.'}
+          </p>
+          <div className="row">
+            <input
+              type="tel"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              autoComplete="tel"
+              aria-label="Mobile number"
+              style={{ flex: 1, minWidth: 180 }}
+            />
+            {available.length > 1 && (
+              <select value={channel} onChange={(e) => setChannel(e.target.value)} aria-label="Send code by">
+                <option value="sms">SMS</option>
+                <option value="whatsapp">WhatsApp</option>
+              </select>
+            )}
+            <button className="btn primary" disabled={busy || !phone.trim()}>
+              {busy ? <Loader2 size={15} className="spin" /> : <Smartphone size={15} />} Send code
+            </button>
+          </div>
+          {error && (
+            <div className="alert" role="alert">
+              {error}
+            </div>
+          )}
+        </form>
+      )}
+    </section>
   )
 }

@@ -1154,13 +1154,15 @@ function ServerForm({ mode, server, config, onClose, onSaved }) {
           <span>Name *</span>
           <input required value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="github" />
         </label>
-        <label className="field">
-          <span>Transport</span>
-          <div className="seg">
+        <div className="field">
+          <span id="mcp-transport-label">Transport</span>
+          <div className="seg" role="radiogroup" aria-labelledby="mcp-transport-label">
             {transports.map((t) => (
               <button
                 type="button"
                 key={t}
+                role="radio"
+                aria-checked={form.transport === t}
                 className={form.transport === t ? 'on' : ''}
                 onClick={() => set({ transport: t })}
               >
@@ -1168,7 +1170,7 @@ function ServerForm({ mode, server, config, onClose, onSaved }) {
               </button>
             ))}
           </div>
-        </label>
+        </div>
         <label className="field full">
           <span>Description</span>
           <input value={form.description} onChange={(e) => set({ description: e.target.value })} />

@@ -22,6 +22,7 @@ from .api.mcp import router as mcp_router
 from .api.platform import router as platform_router
 from .api.routes import router as api_router
 from .api.search import router as search_router
+from .api.webhooks import router as webhooks_router
 from .api.ws import router as ws_router
 from .config import settings
 from .db import init_db
@@ -85,4 +86,5 @@ app.include_router(jobs_router)
 app.include_router(platform_router)
 app.include_router(mcp_router)
 app.include_router(search_router)
+app.include_router(webhooks_router)
 app.include_router(ws_router)

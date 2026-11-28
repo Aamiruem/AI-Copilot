@@ -14,7 +14,8 @@ from ..llm import embeddings_enabled, health_check
 from ..memory.ingest import SUPPORTED, IngestError, extract_text
 from ..memory.knowledge import hybrid_search, index_document
 from ..models import AgentConfig, AgentMessage, Job, KnowledgeDoc, Memory, Run, User, iso, loads, now_utc
-from ..security.auth import current_user, require_admin
+from ..security.auth import current_user
+from ..security.rbac import has, require
 from ..services.audit import record
 
 router = APIRouter(prefix="/api", tags=["platform"])
@@ -157,8 +158,12 @@ def agent_center(user: User = Depends(current_user), db: Session = Depends(get_d
 
 
 @router.patch("/admin/agents/{agent_id}")
-def configure_agent(agent_id: str, req: AgentConfigUpdate, admin: User = Depends(require_admin),
+def configure_agent(agent_id: str, req: AgentConfigUpdate, admin: User = Depends(current_user),
                     db: Session = Depends(get_db)):
+    if req.enabled is not None and not has(admin, "agents.manage"):
+        raise HTTPException(403, "Your role does not allow this (agents.manage).")
+    if req.model is not None and not has(admin, "models.manage"):
+        raise HTTPException(403, "Your role does not allow this (models.manage).")
     if agent_id not in AGENTS:
         raise HTTPException(404, "Unknown agent")
     if agent_id == "general" and req.enabled is False:
@@ -176,7 +181,7 @@ def configure_agent(agent_id: str, req: AgentConfigUpdate, admin: User = Depends
     return {"agent_id": agent_id, "enabled": cfg.enabled, "model": cfg.model}
 
 
-@router.post("/admin/llm-health", dependencies=[Depends(require_admin)])
+@router.post("/admin/llm-health", dependencies=[Depends(require("models.manage"))])
 async def llm_health():
     """Real round-trip to the chat and embedding models (uses a few tokens)."""
     return await health_check()

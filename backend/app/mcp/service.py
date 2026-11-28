@@ -74,7 +74,9 @@ def endpoint(server: McpServer) -> Endpoint:
 
 
 def can_see(server: McpServer, user: User | None) -> bool:
-    return server.visibility == "all" or (user is not None and user.role == "admin")
+    from ..security.rbac import has
+
+    return server.visibility == "all" or has(user, "mcp.manage")
 
 
 # ----------------------------------------------------------- rate limiting
@@ -204,7 +206,8 @@ async def check_health(db: Session, server: McpServer, *, user_id: str | None = 
         status = "offline" if isinstance(exc, McpError) and exc.retryable else "error"
         _mark(db, server, status, str(exc))
         if previous == "online":  # alert on the transition only, not on every failed check
-            notify_admins(db, "mcp.offline", f"MCP server offline: {server.name}", str(exc), link="mcp")
+            notify_admins(db, "mcp.offline", f"MCP server offline: {server.name}", str(exc), link="mcp",
+                          permission="mcp.manage")
         return {"status": status, "error": str(exc)}
     _mark(db, server, "online", latency=latency)
     return {"status": "online", "latency_ms": latency}

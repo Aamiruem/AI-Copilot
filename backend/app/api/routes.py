@@ -13,6 +13,7 @@ from ..models import (
 )
 from ..schemas import ApprovalDecision, ChatRequest, ChatResponse, KnowledgeCreate, TaskCreate, TaskUpdate
 from ..security.auth import current_user
+from ..security.rbac import has
 from ..security.rate_limit import chat_limiter
 from ..services import approvals as approval_service
 from ..services import metrics
@@ -49,7 +50,7 @@ def system_info(user: User = Depends(current_user)):
             "fallback_provider": settings.llm_fallback_provider, "fallback_model": settings.llm_fallback_model,
             "embedding_model": settings.embedding_model,
             "cost_input_per_1k": settings.llm_cost_input_per_1k, "cost_output_per_1k": settings.llm_cost_output_per_1k,
-            "base_url": settings.llm_base_url if user.role == "admin" and settings.llm_provider != "demo" else "",
+            "base_url": settings.llm_base_url if has(user, "models.manage") and settings.llm_provider != "demo" else "",
         },
     }
 
@@ -58,7 +59,7 @@ def system_info(user: User = Depends(current_user)):
 def integrations(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Real connection status of every external integration (never returns secrets)."""
     provider = get_provider()
-    servers = [s for s in db.query(McpServer).all() if s.visibility == "all" or user.role == "admin"]
+    servers = [s for s in db.query(McpServer).all() if s.visibility == "all" or has(user, "mcp.manage")]
     online = sum(1 for s in servers if s.status == "online")
     search_ok = settings.search_provider == "duckduckgo" or (
         settings.search_provider == "tavily" and bool(settings.tavily_api_key))

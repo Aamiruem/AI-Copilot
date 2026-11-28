@@ -73,7 +73,7 @@ class ProfileUpdate(BaseModel):
 
 
 class AdminUserUpdate(BaseModel):
-    role: str | None = Field(default=None, pattern="^(user|admin)$")
+    role: str | None = Field(default=None, pattern="^(super_admin|admin|developer|operator|user)$")
     is_active: bool | None = None
 
 

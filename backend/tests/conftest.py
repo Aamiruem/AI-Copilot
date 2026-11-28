@@ -18,6 +18,8 @@ os.environ.update({
     "ALLOW_REGISTRATION": "true",
     "JOB_MAX_CONCURRENCY": "2",
     "MCP_HEALTH_INTERVAL_SECONDS": "0",
+    "REQUIRE_VERIFICATION": "false",  # OTP tests switch it on explicitly
+    "EMAIL_OTP_PROVIDER": "console",
 })
 
 import pytest  # noqa: E402

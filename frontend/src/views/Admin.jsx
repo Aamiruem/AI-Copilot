@@ -2,6 +2,7 @@ import { Activity, Cpu, Database, HeartPulse, Loader2, RefreshCw, Server, Shield
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
+import { toast } from '../lib/toast'
 
 function uptime(s) {
   const d = Math.floor(s / 86400)
@@ -17,6 +18,13 @@ export function Admin({ me }) {
   const [error, setError] = useState('')
   const [health, setHealth] = useState(null)
   const [checking, setChecking] = useState(false)
+  const [roles, setRoles] = useState({ roles: [], assignable: [] })
+
+  useEffect(() => {
+    api('/api/admin/roles')
+      .then(setRoles)
+      .catch((e) => setError(e.message))
+  }, [])
 
   async function checkModels() {
     setChecking(true)
@@ -50,8 +58,9 @@ export function Admin({ me }) {
     try {
       const updated = await api(`/api/admin/users/${u.id}`, { method: 'PATCH', json: patch })
       setUsers((list) => list.map((x) => (x.id === u.id ? updated : x)))
+      toast.ok(`${updated.email}: ${patch.role ? updated.role_label : updated.is_active ? 'enabled' : 'disabled'}`)
     } catch (e) {
-      setError(e.message)
+      toast.err(e)
     }
   }
 
@@ -189,21 +198,33 @@ export function Admin({ me }) {
                     <td>
                       <select
                         value={u.role}
-                        disabled={self}
-                        title={self ? 'You cannot change your own role' : undefined}
+                        disabled={self || !roles.assignable.includes(u.role)}
+                        title={
+                          self
+                            ? 'You cannot change your own role'
+                            : !roles.assignable.includes(u.role)
+                              ? 'Only a Super Admin can change administrators'
+                              : undefined
+                        }
                         onChange={(e) => void updateUser(u, { role: e.target.value })}
                         aria-label={`Role for ${u.email}`}
                       >
-                        <option value="user">User</option>
-                        <option value="admin">Admin</option>
+                        {roles.roles
+                          .filter((r) => r.id === u.role || roles.assignable.includes(r.id))
+                          .map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.label}
+                            </option>
+                          ))}
                       </select>
+                      {!u.email_verified && <div className="amber-t small">email not verified</div>}
                     </td>
                     <td>
                       <label className="switch" title={self ? 'You cannot disable your own account' : undefined}>
                         <input
                           type="checkbox"
                           checked={u.is_active}
-                          disabled={self}
+                          disabled={self || !roles.assignable.includes(u.role)}
                           onChange={(e) => void updateUser(u, { is_active: e.target.checked })}
                         />
                         <span>{u.is_active ? 'Active' : 'Disabled'}</span>
@@ -217,6 +238,48 @@ export function Admin({ me }) {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head">
+          <h3>One-time code delivery (7 days)</h3>
+          <span className="muted small">from provider responses and signed webhooks</span>
+        </div>
+        {!sys ? (
+          <div className="skeleton" style={{ height: 60 }} />
+        ) : Object.keys(sys.otp_delivery_7d || {}).length === 0 ? (
+          <p className="muted small">No codes sent in the last 7 days.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Channel</th>
+                  <th>Outcomes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(sys.otp_delivery_7d).map(([channel, statuses]) => (
+                  <tr key={channel}>
+                    <td>{channel}</td>
+                    <td>
+                      {Object.entries(statuses).map(([st, n]) => (
+                        <span
+                          key={st}
+                          className={`state ${st === 'failed' ? 'bad' : st === 'suppressed' ? '' : 'on'}`}
+                          style={{ marginLeft: 0, marginRight: 6 }}
+                          title={st === 'suppressed' ? 'Requested for an unknown account: nothing was sent' : undefined}
+                        >
+                          {st} {n}
+                        </span>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="panel">

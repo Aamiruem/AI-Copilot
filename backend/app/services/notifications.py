@@ -73,6 +73,11 @@ def notify(db: Session, user_id: str | None, kind: str, title: str, body: str = 
             _email_async(user.email, n.title, n.body)
 
 
-def notify_admins(db: Session, kind: str, title: str, body: str = "", link: str = "") -> None:
-    for admin in db.query(User).filter(User.role == "admin", User.is_active.is_(True)).all():
+def notify_admins(db: Session, kind: str, title: str, body: str = "", link: str = "",
+                  permission: str = "system.view") -> None:
+    """Notify every active user whose role holds `permission`."""
+    from ..security.rbac import PERMISSIONS
+
+    roles = PERMISSIONS.get(permission, set())
+    for admin in db.query(User).filter(User.role.in_(roles), User.is_active.is_(True)).all():
         notify(db, admin.id, kind, title, body, link)

@@ -31,7 +31,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Notifications } from './components/Notifications'
 import { SearchPalette } from './components/SearchPalette'
-import { api, checkHealth, currentUser, onSessionChange, openEventFeed, restoreSession } from './lib/api'
+import { api, can, checkHealth, currentUser, onSessionChange, openEventFeed, restoreSession } from './lib/api'
 import { live } from './lib/live'
 import { getTheme, onThemeChange, setThemeMode } from './lib/theme'
 import { Admin } from './views/Admin'
@@ -95,7 +95,7 @@ const NAV_GROUPS = [
       { id: 'help', label: 'Help & Support', icon: LifeBuoy, hint: 'Guides, shortcuts and diagnostics' },
       { id: 'profile', label: 'Profile', icon: UserRound, hint: 'Your account and data' },
       { id: 'audit', label: 'Activity log', icon: ScrollText, hint: 'Audit trail of actions' },
-      { id: 'admin', label: 'Admin', icon: Shield, hint: 'Users and system administration', admin: true },
+      { id: 'admin', label: 'Admin', icon: Shield, hint: 'Users and system administration', permission: 'users.view' },
     ],
   },
 ]
@@ -165,7 +165,7 @@ function Shell({ user, setUser }) {
   const [conversationToOpen, setConversationToOpen] = useState(null)
   const [promptToSend, setPromptToSend] = useState(null)
   const [theme, setTheme] = useState(getTheme())
-  const isAdmin = user.role === 'admin'
+  const allowed = useCallback((permission) => can(user, permission), [user])
 
   useEffect(() => onThemeChange(setTheme), [])
 
@@ -240,10 +240,10 @@ function Shell({ user, setUser }) {
 
   const groups = useMemo(
     () =>
-      NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.admin || isAdmin) })).filter(
+      NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.permission || allowed(n.permission)) })).filter(
         (g) => g.items.length,
       ),
-    [isAdmin],
+    [allowed],
   )
   const pages = useMemo(
     () => [
@@ -303,7 +303,7 @@ function Shell({ user, setUser }) {
           <span className="avatar-sm">{(user.name || user.email)[0].toUpperCase()}</span>
           <span className="user-chip-text">
             <b>{user.name || user.email.split('@')[0]}</b>
-            <small>{isAdmin ? 'Administrator' : user.email}</small>
+            <small>{user.role === 'user' ? user.email : user.role_label}</small>
           </span>
           <UserRound size={15} />
         </button>
@@ -370,14 +370,16 @@ function Shell({ user, setUser }) {
             />
           </div>
           {view === 'jobs' && <Jobs agents={agents} openConversation={openConversation} />}
-          {view === 'agents' && <Agents pickAgent={pickAgent} isAdmin={isAdmin} />}
+          {view === 'agents' && (
+            <Agents pickAgent={pickAgent} isAdmin={allowed('agents.manage')} canEditModel={allowed('models.manage')} />
+          )}
           {view === 'builder' && <Planned module="builder" go={go} />}
           {view === 'approvals' && <Approvals onChange={() => void refresh()} />}
           {view === 'tasks' && <Tasks />}
           {view === 'knowledge' && <Knowledge />}
           {view === 'memory' && <Memory />}
-          {view === 'models' && <Models system={system} isAdmin={isAdmin} />}
-          {view === 'mcp' && <Mcp isAdmin={isAdmin} />}
+          {view === 'models' && <Models system={system} isAdmin={allowed('models.manage')} />}
+          {view === 'mcp' && <Mcp isAdmin={allowed('mcp.manage')} />}
           {view === 'integrations' && <Integrations go={go} />}
           {view === 'social' && <Planned module="social" go={go} />}
           {view === 'analytics' && <Analytics />}
@@ -386,7 +388,7 @@ function Shell({ user, setUser }) {
           {view === 'settings' && <Settings system={system} onSaved={() => void refresh()} go={go} />}
           {view === 'help' && <Help go={go} system={system} user={user} />}
           {view === 'profile' && <Profile me={user} onUpdated={setUser} />}
-          {view === 'admin' && isAdmin && <Admin me={user} />}
+          {view === 'admin' && allowed('users.view') && <Admin me={user} />}
         </div>
       </main>
 

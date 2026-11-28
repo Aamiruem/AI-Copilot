@@ -93,6 +93,36 @@ class Settings(BaseSettings):
     search_provider: str = "duckduckgo"  # duckduckgo | tavily | none
     tavily_api_key: str = ""
 
+    # --- Account verification and one-time codes (OTP) -----------------------
+    # auto = email verification is required whenever an email channel exists (SMTP, or the dev console)
+    require_verification: str = "auto"  # auto | true | false
+    otp_length: int = 6
+    otp_ttl_seconds: int = 600
+    otp_max_attempts: int = 5
+    otp_resend_seconds: int = 60
+    otp_max_sends_per_hour: int = 5  # per destination (email address / phone number)
+    # Email codes: smtp (needs SMTP_*), console (development only: code goes to the server log), none
+    email_otp_provider: str = "auto"  # auto | smtp | console | none
+    default_country_code: str = ""  # e.g. +91: lets users type 10-digit local numbers
+    public_api_url: str = ""  # public https URL of this API, for provider delivery-status webhooks
+    # SMS: twilio | msg91 | "" (disabled)
+    sms_provider: str = ""
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_from_number: str = ""  # or use a Messaging Service:
+    twilio_messaging_service_sid: str = ""
+    msg91_auth_key: str = ""
+    msg91_otp_template_id: str = ""
+    # WhatsApp Business Cloud API (Meta). Needs an approved AUTHENTICATION template with one {{1}} code variable.
+    whatsapp_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_otp_template: str = ""
+    whatsapp_template_language: str = "en_US"
+    whatsapp_otp_copy_button: bool = True  # authentication templates have a copy-code button
+    whatsapp_api_version: str = "v21.0"
+    whatsapp_app_secret: str = ""  # verifies webhook signatures
+    whatsapp_verify_token: str = ""  # webhook subscription handshake
+
     # --- MCP (Model Context Protocol) client connections ---------------------
     # stdio servers start a local process, so only admins can add them and only allow-listed launchers run.
     # MCP_ALLOW_STDIO unset = allowed in development, blocked in production unless explicitly enabled.

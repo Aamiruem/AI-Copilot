@@ -3712,3 +3712,130 @@ button.brand-mark {
   font: inherit;
   font-weight: 700;
 }
+
+/* ======================================================================
+   Theme refinement: clearer surfaces, contrast and hierarchy in both themes
+   (light: solid white cards on a tinted page; dark: raised cards; both: calmer hero art)
+   ====================================================================== */
+
+/* ---- Dark: slightly raised cards with a soft top highlight; calmer hero art ---- */
+:root:not([data-theme='light']) .panel,
+:root:not([data-theme='light']) .kpi {
+  background: linear-gradient(180deg, rgb(24 33 58 / 0.78), rgb(17 24 43 / 0.78));
+  border-color: rgb(var(--tint-rgb) / 0.14);
+  box-shadow:
+    0 12px 36px rgb(0 0 0 / 0.28),
+    inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+:root:not([data-theme='light']) .page-hero-img {
+  opacity: 0.55;
+}
+:root:not([data-theme='light']) .page-hero-scrim {
+  background: linear-gradient(90deg, rgb(11 16 32 / 0.97) 0%, rgb(11 16 32 / 0.88) 48%, rgb(11 16 32 / 0.45) 100%),
+    linear-gradient(0deg, rgb(11 16 32 / 0.75), transparent 65%);
+}
+
+/* ---- Light: tinted page, solid white cards, crisp borders, layered shadows ---- */
+:root[data-theme='light'] {
+  --bg: #eef2f7;
+  --bg-2: #e6ebf3;
+  --panel: #ffffff;
+  --panel-solid: #ffffff;
+  --line: rgb(15 23 42 / 0.09);
+  --line-2: rgb(15 23 42 / 0.16);
+  --muted: #475569;
+  --dim: #5b6b82;
+  --shadow-k: 0.45;
+}
+:root[data-theme='light'] body {
+  background: radial-gradient(1000px 520px at 85% -10%, rgb(var(--accent-2-rgb) / 0.07), transparent 60%),
+    radial-gradient(900px 500px at 0% 100%, rgb(var(--accent-rgb) / 0.05), transparent 60%), var(--bg);
+}
+:root[data-theme='light'] .panel,
+:root[data-theme='light'] .kpi {
+  background: #ffffff;
+  border-color: rgb(15 23 42 / 0.08);
+  backdrop-filter: none;
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.05),
+    0 6px 20px rgb(15 23 42 / 0.06);
+}
+:root[data-theme='light'] .lift:hover,
+:root[data-theme='light'] .kpi-btn:hover {
+  box-shadow:
+    0 2px 4px rgb(15 23 42 / 0.06),
+    0 14px 32px rgb(15 23 42 / 0.1);
+}
+:root[data-theme='light'] .sidebar {
+  background: #ffffff;
+  border-right-color: rgb(15 23 42 / 0.08);
+}
+:root[data-theme='light'] .topbar {
+  background: rgb(255 255 255 / 0.85);
+  border-bottom-color: rgb(15 23 42 / 0.08);
+}
+:root[data-theme='light'] .nav {
+  color: #334155;
+}
+:root[data-theme='light'] .nav:hover:not(.on) {
+  background: rgb(var(--accent-rgb) / 0.06);
+  color: var(--text);
+}
+:root[data-theme='light'] .nav.on {
+  background: rgb(var(--accent-rgb) / 0.1);
+  border-color: rgb(var(--accent-rgb) / 0.25);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: #0f172a;
+}
+:root[data-theme='light'] .nav-group-label {
+  color: #64748b;
+}
+:root[data-theme='light'] .kpi-val {
+  color: #0f172a;
+}
+
+/* Hero banner in light mode: clean brand panel; the illustration is only a faint texture on the right */
+:root[data-theme='light'] .page-hero {
+  background: #ffffff;
+  border-color: rgb(15 23 42 / 0.08);
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.05),
+    0 10px 30px rgb(15 23 42 / 0.07);
+}
+:root[data-theme='light'] .page-hero-img {
+  opacity: 0.16;
+  filter: grayscale(0.4) blur(1px);
+}
+:root[data-theme='light'] .page-hero-scrim {
+  background: linear-gradient(90deg, #ffffff 0%, rgb(255 255 255 / 0.97) 50%, rgb(255 255 255 / 0.55) 100%),
+    linear-gradient(120deg, transparent 55%, rgb(var(--accent-2-rgb) / 0.1) 100%);
+}
+
+/* Orchestration map: visible links and node outlines on white */
+:root[data-theme='light'] .orch-map path[stroke-opacity='0.13'] {
+  stroke-opacity: 0.38;
+}
+:root[data-theme='light'] .orch-node rect {
+  stroke-opacity: 0.75;
+  filter: drop-shadow(0 1px 2px rgb(15 23 42 / 0.08));
+}
+:root[data-theme='light'] .hub-ring circle {
+  stroke-opacity: 0.7;
+}
+
+/* Inputs and code blocks keep clear edges in light mode */
+:root[data-theme='light'] input,
+:root[data-theme='light'] select,
+:root[data-theme='light'] textarea {
+  border-color: rgb(15 23 42 / 0.18);
+}
+:root[data-theme='light'] input:focus,
+:root[data-theme='light'] select:focus,
+:root[data-theme='light'] textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.15);
+}
+:root[data-theme='light'] .pre,
+:root[data-theme='light'] pre {
+  border-color: rgb(15 23 42 / 0.1);
+}

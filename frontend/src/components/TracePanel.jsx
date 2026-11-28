@@ -187,9 +187,7 @@ export function TracePanel({ trace, onOpenApprovals }) {
                         <p>{s.task}</p>
                         <span className="row wrap" style={{ gap: 6, marginTop: 4 }}>
                           <StatusChip status={s.status} />
-                          {s.dependsOn?.length > 0 && (
-                            <small className="muted">after {s.dependsOn.join(', ')}</small>
-                          )}
+                          {s.dependsOn?.length > 0 && <small className="muted">after {s.dependsOn.join(', ')}</small>}
                           {s.ms != null && <small className="muted">{(s.ms / 1000).toFixed(1)}s</small>}
                         </span>
                       </div>

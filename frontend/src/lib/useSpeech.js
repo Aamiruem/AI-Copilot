@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 /** Voice assistant: speech-to-text (Web Speech API) and text-to-speech (speechSynthesis). */
-export function useSpeech(onTranscript) {
+export function useSpeech(onTranscript, lang) {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
   const sttSupported = Boolean(Recognition)
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -15,7 +15,7 @@ export function useSpeech(onTranscript) {
   const start = useCallback(() => {
     if (!Recognition) return
     const rec = new Recognition()
-    rec.lang = navigator.language || 'en-US'
+    rec.lang = lang || navigator.language || 'en-US'
     rec.interimResults = true
     rec.continuous = false
     rec.onresult = (e) => {
@@ -32,7 +32,7 @@ export function useSpeech(onTranscript) {
     recRef.current = rec
     rec.start()
     setListening(true)
-  }, [Recognition])
+  }, [Recognition, lang])
   const speak = useCallback(
     (markdown) => {
       if (!ttsSupported) return
@@ -42,9 +42,11 @@ export function useSpeech(onTranscript) {
         .replace(/\[(.*?)\]\(.*?\)/g, '$1')
         .slice(0, 1500)
       window.speechSynthesis.cancel()
-      window.speechSynthesis.speak(new SpeechSynthesisUtterance(plain))
+      const utterance = new SpeechSynthesisUtterance(plain)
+      if (lang) utterance.lang = lang
+      window.speechSynthesis.speak(utterance)
     },
-    [ttsSupported],
+    [ttsSupported, lang],
   )
   const silence = useCallback(() => {
     if (ttsSupported) window.speechSynthesis.cancel()

@@ -1,7 +1,20 @@
-import { ArrowRight, CheckCircle2, Monitor, Moon, Palette, PlugZap, Sun, XCircle } from 'lucide-react'
+import {
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  Languages,
+  Monitor,
+  Moon,
+  Palette,
+  PlugZap,
+  Sun,
+  XCircle,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { analyticsConfigured, setConsent, useConsent } from '../lib/analytics'
 import { checkHealth, getApiBase, setApiBase } from '../lib/api'
 import { BRAND } from '../lib/brand'
+import { LANGUAGES, setLang, useI18n } from '../lib/i18n'
 import { ACCENTS, getTheme, onThemeChange, setAccent, setThemeMode } from '../lib/theme'
 
 export function Settings({ system, onSaved, go }) {
@@ -9,6 +22,8 @@ export function Settings({ system, onSaved, go }) {
   const [result, setResult] = useState(null)
   const [testing, setTesting] = useState(false)
   const [theme, setTheme] = useState(getTheme())
+  const { t, lang } = useI18n()
+  const consent = useConsent()
   useEffect(() => onThemeChange(setTheme), [])
 
   async function save(e) {
@@ -38,11 +53,36 @@ export function Settings({ system, onSaved, go }) {
       <section className="panel stack">
         <div className="panel-head">
           <h3>
-            <Palette size={16} /> Appearance
+            <Languages size={16} /> {t('Language')}
+          </h3>
+        </div>
+        <p className="muted" style={{ margin: 0 }}>
+          {t('Interface language and the language agents answer in.')} Voice input and read-aloud follow it too.
+        </p>
+        <div className="seg" role="radiogroup" aria-label={t('Language')}>
+          {LANGUAGES.map((l) => (
+            <button
+              key={l.id}
+              role="radio"
+              aria-checked={lang === l.id}
+              className={lang === l.id ? 'on' : ''}
+              onClick={() => setLang(l.id)}
+              lang={l.id}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="panel stack">
+        <div className="panel-head">
+          <h3>
+            <Palette size={16} /> {t('Appearance')}
           </h3>
         </div>
         <div className="field">
-          <span>Theme</span>
+          <span>{t('Theme')}</span>
           <div className="seg" role="radiogroup" aria-label="Theme">
             {[
               ['dark', 'Dark', Moon],
@@ -119,6 +159,41 @@ export function Settings({ system, onSaved, go }) {
           </div>
         )}
       </form>
+
+      <section className="panel stack">
+        <div className="panel-head">
+          <h3>
+            <BarChart3 size={16} /> {t('Privacy & analytics')}
+          </h3>
+          {analyticsConfigured && (
+            <span className={`state ${consent === 'granted' ? 'on' : 'off'}`}>
+              {consent === 'granted' ? t('Allowed') : t('Not allowed')}
+            </span>
+          )}
+        </div>
+        {analyticsConfigured ? (
+          <>
+            <p className="muted" style={{ margin: 0 }}>
+              {t(
+                'With your permission we use Google Analytics to see which features are used, so we can improve them. No chat content is ever sent.',
+              )}{' '}
+              Google's script is only loaded after you allow it.
+            </p>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={consent === 'granted'}
+                onChange={(e) => setConsent(e.target.checked ? 'granted' : 'denied')}
+              />
+              <span>{t('Usage analytics')}</span>
+            </label>
+          </>
+        ) : (
+          <p className="muted" style={{ margin: 0 }}>
+            Usage analytics are not configured for this deployment, so nothing is sent to any analytics service.
+          </p>
+        )}
+      </section>
 
       <section className="panel stack">
         <div className="panel-head">

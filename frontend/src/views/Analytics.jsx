@@ -43,6 +43,7 @@ export function Analytics() {
         {[
           ['ops', 'Operations'],
           ['usage', 'Usage & costs'],
+          ['quality', 'Answer quality'],
         ].map(([id, label]) => (
           <button
             key={id}
@@ -55,7 +56,7 @@ export function Analytics() {
           </button>
         ))}
       </div>
-      {tab === 'ops' ? <Operations /> : <Usage />}
+      {tab === 'ops' ? <Operations /> : tab === 'usage' ? <Usage /> : <Quality />}
     </div>
   )
 }
@@ -271,6 +272,60 @@ function Stat({ label, value, foot }) {
         {value ?? <span className="skeleton" style={{ display: 'block', height: 26, width: 70 }} />}
       </div>
       <div className="kpi-foot">{foot}</div>
+    </div>
+  )
+}
+
+/** Satisfaction from thumbs up/down on answers. Users see their own; admins the aggregate (never the notes). */
+function Quality() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api('/api/feedback/summary')
+      .then(setData)
+      .catch((e) => setError(e.message))
+  }, [])
+  if (error) return <div className="alert">{error}</div>
+  if (!data) return <div className="skeleton" style={{ height: 160 }} />
+  const max = Math.max(1, ...data.agents.map((a) => a.helpful + a.not_helpful))
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <h3>Answer quality</h3>
+        <span className="muted small">ratings from {data.scope}</span>
+      </div>
+      {data.total === 0 ? (
+        <p className="muted">
+          No ratings yet. Use the thumbs up / down under any answer in AI Chat. Notes you add are given to the agents in
+          your future runs, so answers adapt to you.
+        </p>
+      ) : (
+        <>
+          <p style={{ margin: '0 0 12px' }}>
+            <b>{Math.round(data.satisfaction * 100)}%</b> of {data.total} rated answers were helpful.
+          </p>
+          <ul className="registry">
+            {data.agents.map((a) => {
+              const total = a.helpful + a.not_helpful
+              return (
+                <li key={a.agent}>
+                  <div className="reg-body">
+                    <div className="reg-row">
+                      <b>{a.agent}</b>
+                      <span>
+                        {a.helpful} helpful · {a.not_helpful} not helpful
+                      </span>
+                    </div>
+                    <div className="bar" title={`${Math.round((a.helpful / total) * 100)}% helpful`}>
+                      <i style={{ width: `${(total / max) * 100}%`, background: agentColor(a.agent) }} />
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
     </div>
   )
 }

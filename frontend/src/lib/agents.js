@@ -2,6 +2,12 @@ import {
   BarChart3,
   BrainCircuit,
   Boxes,
+  Briefcase,
+  Building2,
+  HeartPulse,
+  PenTool,
+  Scale,
+  Wallet,
   CalendarClock,
   Code2,
   Database,
@@ -43,6 +49,12 @@ export const AGENT_ICONS = {
   testing: FlaskConical,
   seo: TrendingUp,
   nlp: Languages,
+  career: Briefcase,
+  business: Building2,
+  health: HeartPulse,
+  finance: Wallet,
+  legal: Scale,
+  content: PenTool,
 }
 const PALETTE = ['#22d3ee', '#a78bfa', '#60a5fa', '#fbbf24', '#34d399', '#f472b6']
 const ORDER = Object.keys(AGENT_ICONS)

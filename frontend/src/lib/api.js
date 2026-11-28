@@ -114,7 +114,11 @@ async function authPost(path, body) {
 
 /** Second sign-in step: a 6-digit authenticator code or a recovery code. */
 export async function verifyMfa(mfaToken, code) {
-  const data = await request('/api/auth/mfa/verify', { method: 'POST', json: { mfa_token: mfaToken, code }, auth: false })
+  const data = await request('/api/auth/mfa/verify', {
+    method: 'POST',
+    json: { mfa_token: mfaToken, code },
+    auth: false,
+  })
   setSession(data)
   return data.user
 }

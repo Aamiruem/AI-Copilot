@@ -54,11 +54,21 @@ export function Admin({ me }) {
     return () => clearInterval(t)
   }, [load])
 
+  const [confirmReset, setConfirmReset] = useState(null)
+
   async function updateUser(u, patch) {
     try {
       const updated = await api(`/api/admin/users/${u.id}`, { method: 'PATCH', json: patch })
       setUsers((list) => list.map((x) => (x.id === u.id ? updated : x)))
-      toast.ok(`${updated.email}: ${patch.role ? updated.role_label : updated.is_active ? 'enabled' : 'disabled'}`)
+      setConfirmReset(null)
+      const what = patch.reset_mfa
+        ? 'two-step verification reset'
+        : patch.role
+          ? updated.role_label
+          : updated.is_active
+            ? 'enabled'
+            : 'disabled'
+      toast.ok(`${updated.email}: ${what}`)
     } catch (e) {
       toast.err(e)
     }
@@ -229,6 +239,34 @@ export function Admin({ me }) {
                         />
                         <span>{u.is_active ? 'Active' : 'Disabled'}</span>
                       </label>
+                      {u.mfa_enabled && (
+                        <div className="row" style={{ gap: 6, marginTop: 4 }}>
+                          <span className="chip tiny green">2FA on</span>
+                          {!self &&
+                            roles.assignable.includes(u.role) &&
+                            (confirmReset === u.id ? (
+                              <>
+                                <button
+                                  className="link-btn red-t"
+                                  onClick={() => void updateUser(u, { reset_mfa: true })}
+                                >
+                                  Confirm reset
+                                </button>
+                                <button className="link-btn" onClick={() => setConfirmReset(null)}>
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                className="link-btn"
+                                title="For a user who lost their phone and recovery codes. Signs them out everywhere."
+                                onClick={() => setConfirmReset(u.id)}
+                              >
+                                Reset 2FA
+                              </button>
+                            ))}
+                        </div>
+                      )}
                     </td>
                     <td className="muted">{u.last_login_at ? timeAgo(u.last_login_at) : 'never'}</td>
                     <td className="muted">{new Date(u.created_at).toLocaleDateString()}</td>

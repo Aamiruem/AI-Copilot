@@ -1,6 +1,7 @@
 import { BadgeCheck, KeyRound, Loader2, LogOut, Save, Smartphone, Trash2, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CodeEntry } from '../components/CodeEntry'
+import { MfaPanel } from '../components/MfaPanel'
 import { adoptSession, api, logout, verifyCode } from '../lib/api'
 import { toast } from '../lib/toast'
 
@@ -73,6 +74,11 @@ export function Profile({ me, onUpdated }) {
                 email not verified
               </span>
             )}
+            {me.google_linked && (
+              <span className="state on" style={{ marginLeft: 4 }}>
+                Google connected
+              </span>
+            )}
           </p>
         </div>
         <button className="btn ghost" onClick={() => void logout()}>
@@ -94,14 +100,22 @@ export function Profile({ me, onUpdated }) {
         </button>
       </form>
 
+      <MfaPanel me={me} onUpdated={onUpdated} />
+
       <PhonePanel me={me} onUpdated={onUpdated} />
 
       <form className="panel stack" onSubmit={changePassword}>
         <div className="panel-head">
           <h3>
-            <KeyRound size={15} /> Change password
+            <KeyRound size={15} /> {me.has_password ? 'Change password' : 'Password'}
           </h3>
         </div>
+        {!me.has_password && (
+          <p className="muted" style={{ margin: 0 }}>
+            You sign in with Google, so this account has no password. To add one, sign out and use{' '}
+            <b>Forgot password?</b> on the sign-in page (it needs a configured email or SMS provider).
+          </p>
+        )}
         <label className="field">
           Current password
           <input

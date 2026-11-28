@@ -29,11 +29,14 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ConsentBanner } from './components/ConsentBanner'
 import { Logo } from './components/Logo'
 import { Notifications } from './components/Notifications'
 import { SearchPalette } from './components/SearchPalette'
 import { api, can, checkHealth, currentUser, onSessionChange, openEventFeed, restoreSession } from './lib/api'
+import { trackPage } from './lib/analytics'
 import { BRAND } from './lib/brand'
+import { useI18n } from './lib/i18n'
 import { live } from './lib/live'
 import { getTheme, onThemeChange, setThemeMode } from './lib/theme'
 import { Admin } from './views/Admin'
@@ -107,6 +110,7 @@ const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
 export default function App() {
   const [user, setUser] = useState(currentUser())
   const [booting, setBooting] = useState(true)
+  const { t } = useI18n()
 
   useEffect(() => {
     const off = onSessionChange(setUser)
@@ -117,11 +121,16 @@ export default function App() {
   if (booting) {
     return (
       <div className="boot">
-        <Loader2 size={22} className="spin" /> Loading your workspace…
+        <Loader2 size={22} className="spin" /> {t('Loading your workspace…')}
       </div>
     )
   }
-  return user ? <Shell user={user} setUser={setUser} /> : <Login />
+  return (
+    <>
+      {user ? <Shell user={user} setUser={setUser} /> : <Login />}
+      <ConsentBanner />
+    </>
+  )
 }
 
 function Toaster() {
@@ -167,6 +176,7 @@ function Shell({ user, setUser }) {
   const [conversationToOpen, setConversationToOpen] = useState(null)
   const [promptToSend, setPromptToSend] = useState(null)
   const [theme, setTheme] = useState(getTheme())
+  const { t, lang } = useI18n()
   const allowed = useCallback((permission) => can(user, permission), [user])
 
   useEffect(() => onThemeChange(setTheme), [])
@@ -242,26 +252,32 @@ function Shell({ user, setUser }) {
 
   const groups = useMemo(
     () =>
-      NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => !n.permission || allowed(n.permission)) })).filter(
-        (g) => g.items.length,
-      ),
-    [allowed],
+      NAV_GROUPS.map((g) => ({
+        ...g,
+        label: t(g.label),
+        items: g.items.filter((n) => !n.permission || allowed(n.permission)).map((n) => ({ ...n, label: t(n.label) })),
+      })).filter((g) => g.items.length),
+    [allowed, lang], // eslint-disable-line react-hooks/exhaustive-deps -- t is stable; lang drives re-translation
   )
   const pages = useMemo(
     () => [
-      { id: 'home', label: 'Home', icon: LayoutDashboard, hint: 'Product tour' },
+      { id: 'home', label: t('Home'), icon: LayoutDashboard, hint: 'Product tour' },
       ...groups.flatMap((g) => g.items),
     ],
-    [groups],
+    [groups, lang], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const title = pages.find((n) => n.id === view)?.label || LEGACY[view]
+  useEffect(() => {
+    document.title = `${title ? `${title} · ` : ''}${BRAND.name} — ${BRAND.fullTagline}`
+    trackPage(view, title) // no-op unless the visitor accepted analytics
+  }, [view, title])
 
   return (
     <div className="app">
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
           <Logo onClick={() => go('home')} />
-          <button className="icon-btn mobile-only" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
+          <button className="icon-btn mobile-only" aria-label={t('Close menu')} onClick={() => setMenuOpen(false)}>
             <X size={18} />
           </button>
         </div>
@@ -277,7 +293,7 @@ function Shell({ user, setUser }) {
                   onClick={() => go(id)}
                 >
                   <Icon size={17} /> <span>{label}</span>
-                  {soon && <em className="soon">Soon</em>}
+                  {soon && <em className="soon">{t('Soon')}</em>}
                   {id === 'approvals' && pending > 0 && <em className="badge">{pending}</em>}
                   {id === 'jobs' && activeJobs > 0 && <em className="badge cyan">{activeJobs}</em>}
                 </button>
@@ -308,7 +324,7 @@ function Shell({ user, setUser }) {
 
       <main className="main">
         <header className="topbar">
-          <button className="icon-btn mobile-only" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
+          <button className="icon-btn mobile-only" aria-label={t('Open menu')} onClick={() => setMenuOpen(true)}>
             <Menu size={19} />
           </button>
           <span className="crumb">
@@ -316,20 +332,24 @@ function Shell({ user, setUser }) {
           </span>
           <button className="search-trigger" onClick={() => setSearchOpen(true)} aria-label="Search (Ctrl+K)">
             <Search size={15} />
-            <span>Search or ask anything…</span>
+            <span>{t('Search or ask anything…')}</span>
             <kbd>Ctrl K</kbd>
           </button>
           <div className="topbar-right">
             <span className={`pill ${health}`}>
               <span className={`led ${health}`} />
               <span>
-                {health === 'online' ? 'System online' : health === 'checking' ? 'Connecting' : 'Backend offline'}
+                {health === 'online'
+                  ? t('System online')
+                  : health === 'checking'
+                    ? t('Connecting')
+                    : t('Backend offline')}
               </span>
             </span>
             <button
               className="icon-btn"
-              aria-label={theme.resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              title={theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
+              aria-label={theme.resolved === 'dark' ? t('Light theme') : t('Dark theme')}
+              title={theme.resolved === 'dark' ? t('Light theme') : t('Dark theme')}
               onClick={() => setThemeMode(theme.resolved === 'dark' ? 'light' : 'dark')}
             >
               {theme.resolved === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
@@ -340,7 +360,7 @@ function Shell({ user, setUser }) {
 
         {health === 'offline' && (
           <div className="banner">
-            Cannot reach the backend. Start it with <code>python main.py</code> in backend/app (or{' '}
+            Cannot reach the backend. Start it with <code>python run.py</code> in backend/ (or{' '}
             <code>start-dev.ps1</code>), or change the server URL in Settings.
             <button className="btn ghost sm" onClick={() => go('settings')}>
               Settings

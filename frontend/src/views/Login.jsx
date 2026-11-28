@@ -2,7 +2,9 @@ import {
   ArrowLeft,
   ArrowRight,
   KeyRound,
+  Languages,
   Loader2,
+  LockKeyhole,
   Mail,
   MessageCircle,
   Server,
@@ -13,7 +15,19 @@ import { useEffect, useState } from 'react'
 import { CodeEntry } from '../components/CodeEntry'
 import { Logo } from '../components/Logo'
 import { ResponsiveImage } from '../components/Media'
-import { api, getApiBase, login, register, sendCode, setApiBase, verifyCode } from '../lib/api'
+import {
+  api,
+  consumeOAuthRedirect,
+  getApiBase,
+  googleSignInUrl,
+  login,
+  register,
+  sendCode,
+  setApiBase,
+  verifyCode,
+  verifyMfa,
+} from '../lib/api'
+import { LANGUAGES, setLang, useI18n } from '../lib/i18n'
 import { IMAGES } from '../lib/images'
 
 const CHANNELS = [
@@ -28,10 +42,38 @@ const TITLES = {
   code: 'Sign in with a code',
   forgot: 'Reset your password',
   verify: 'Enter your code',
+  mfa: 'Two-step verification',
+  oauth: 'Sign in',
+}
+const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
+const hasOAuthReturn = () => typeof window !== 'undefined' && /oauth_(ticket|error)=/.test(window.location.hash)
+
+function GoogleMark() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        fill="#FFC107"
+        d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z"
+      />
+      <path
+        fill="#FF3D00"
+        d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.3-.4-3.5z"
+      />
+    </svg>
+  )
 }
 
 export function Login() {
-  const [mode, setMode] = useState('login') // login | register | code | forgot | verify
+  const { t, lang } = useI18n()
+  const [mode, setMode] = useState(hasOAuthReturn() ? 'oauth' : 'login') // login|register|code|forgot|verify|mfa|oauth
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -39,6 +81,9 @@ export function Login() {
   const [phone, setPhone] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [challenge, setChallenge] = useState(null)
+  const [mfa, setMfa] = useState(null)
+  const [mfaRecovery, setMfaRecovery] = useState(false)
+  const [mfaCode, setMfaCode] = useState('')
   const [back, setBack] = useState('login')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -51,12 +96,26 @@ export function Login() {
       .then((c) => {
         setConfig(c)
         setError('')
-        if (!c.has_users) setMode('register')
+        if (!c.has_users) setMode((m) => (m === 'login' ? 'register' : m))
       })
       .catch((e) => setError(e.message))
 
   useEffect(() => {
     void loadConfig()
+    // returning from "Continue with Google": exchange the one-time ticket from the URL fragment
+    consumeOAuthRedirect()
+      .then((r) => {
+        if (!r) return
+        if (r.error) {
+          setError(r.error)
+          setMode('login')
+        } else if (r.mfa) needMfa(r.mfa)
+      })
+      .catch((e) => {
+        setError(e.message)
+        setMode('login')
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function go(next) {
@@ -74,6 +133,13 @@ export function Login() {
     go('verify')
   }
 
+  function needMfa(data) {
+    setMfa(data)
+    setMfaCode('')
+    setMfaRecovery(false)
+    go('mfa')
+  }
+
   async function submitPassword(e) {
     e.preventDefault()
     setBusy(true)
@@ -81,6 +147,7 @@ export function Login() {
     try {
       const r = mode === 'login' ? await login(email, password) : await register(email, password, name)
       if (r.verification) needCode(r.verification, mode)
+      else if (r.mfa) needMfa(r.mfa)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -108,7 +175,27 @@ export function Login() {
 
   async function onVerify(code) {
     // a successful verification that returns a session signs in (App re-renders into the workspace)
-    await verifyCode(challenge.challenge_id, code, challenge.purpose === 'reset_password' ? newPassword : undefined)
+    const data = await verifyCode(
+      challenge.challenge_id,
+      code,
+      challenge.purpose === 'reset_password' ? newPassword : undefined,
+    )
+    if (data?.mfa_required) needMfa(data)
+  }
+
+  async function submitMfa(e) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await verifyMfa(mfa.mfa_token, mfaCode.trim())
+    } catch (err) {
+      setError(err.message)
+      if (err.status === 401) setTimeout(() => go('login'), 1500) // the 5-minute sign-in attempt expired
+      setMfaCode('')
+    } finally {
+      setBusy(false)
+    }
   }
 
   function saveServer(e) {
@@ -123,17 +210,22 @@ export function Login() {
   const channels = CHANNELS.filter((c) => config?.otp_channels?.[c.id])
   const codeLogin = channels.length > 0
   const isReset = challenge?.purpose === 'reset_password'
+  const google = config?.google_enabled && !isDesktop && (mode === 'login' || mode === 'register')
 
   const subtitle = {
-    login: 'Welcome back. Sign in to your workspace.',
+    login: t('Welcome back. Sign in to your workspace.'),
     register: firstRun
       ? 'This is a new installation. The first account becomes the Super Admin.'
       : config?.verification_required
         ? 'We will email you a code to verify your address.'
         : 'Your conversations, files and memory stay private to your account.',
-    code: 'We will send a one-time code. No password needed.',
+    code: t('We will send a one-time code. No password needed.'),
     forgot: 'Get a one-time code, then choose a new password. Other sessions will be signed out.',
     verify: isReset ? 'Enter the code and your new password.' : 'Check your messages for the code.',
+    mfa: mfaRecovery
+      ? t('Enter one of the recovery codes you saved.')
+      : t('Enter the 6-digit code from your authenticator app.'),
+    oauth: t('Signing you in…'),
   }[mode]
 
   return (
@@ -142,17 +234,30 @@ export function Login() {
         <ResponsiveImage image={IMAGES.commandHub} sizes="50vw" eager />
         <div className="auth-visual-text">
           <div className="eyebrow">
-            <span className="pulse" /> Multi-agent AI platform
+            <span className="pulse" /> {t('Universal problem solver')}
           </div>
-          <h2>Your AI team, orchestrated.</h2>
-          <p>Plan, delegate and run many tasks at once — with approval gates on anything risky.</p>
+          <h2>{t('Your AI problem-solving team.')}</h2>
+          <p>{t('Understand, plan, delegate, verify and deliver — with your approval on anything risky.')}</p>
         </div>
       </div>
 
       <main className="auth-panel">
-        <Logo size={44} />
+        <div className="row between">
+          <Logo size={44} />
+          <label className="lang-pick">
+            <Languages size={14} aria-hidden="true" />
+            <span className="sr-only">{t('Language')}</span>
+            <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t('Language')}>
+              {LANGUAGES.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
 
-        <h1>{firstRun && mode === 'register' ? 'Create the Super Admin account' : TITLES[mode]}</h1>
+        <h1>{firstRun && mode === 'register' ? t('Create the Super Admin account') : t(TITLES[mode])}</h1>
         <p className="sub">{subtitle}</p>
 
         {config && !config.auth_configured && (
@@ -168,16 +273,33 @@ export function Login() {
           </div>
         )}
 
+        {mode === 'oauth' && (
+          <p className="muted row" style={{ gap: 8 }}>
+            <Loader2 size={16} className="spin" /> {t('Signing you in…')}
+          </p>
+        )}
+
+        {google && (
+          <>
+            <a className="btn ghost lg google-btn" href={googleSignInUrl()}>
+              <GoogleMark /> {t('Continue with Google')}
+            </a>
+            <div className="divider" role="separator">
+              <span>{t('or')}</span>
+            </div>
+          </>
+        )}
+
         {(mode === 'login' || mode === 'register') && (
           <form className="stack" onSubmit={submitPassword}>
             {mode === 'register' && (
               <label className="field">
-                Name
+                {t('Name')}
                 <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={120} />
               </label>
             )}
             <label className="field">
-              Email
+              {t('Email')}
               <input
                 type="email"
                 required
@@ -191,11 +313,11 @@ export function Login() {
               {/* the button stays outside the <label>: a label names its first labelable child */}
               <span className="row between">
                 <label htmlFor="login-password">
-                  <KeyRound size={13} /> Password
+                  <KeyRound size={13} /> {t('Password')}
                 </label>
                 {mode === 'login' && codeLogin && (
                   <button type="button" className="link-btn" onClick={() => go('forgot')}>
-                    Forgot password?
+                    {t('Forgot password?')}
                   </button>
                 )}
               </span>
@@ -209,7 +331,7 @@ export function Login() {
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               />
               {mode === 'register' && (
-                <small className="muted">At least 10 characters, mixing letters and numbers.</small>
+                <small className="muted">{t('At least 10 characters, mixing letters and numbers.')}</small>
               )}
             </div>
             {error && (
@@ -219,11 +341,11 @@ export function Login() {
             )}
             <button className="btn primary lg" disabled={busy || !config}>
               {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />}
-              {mode === 'login' ? 'Sign in' : firstRun ? 'Create Super Admin account' : 'Create account'}
+              {mode === 'login' ? t('Sign in') : firstRun ? t('Create the Super Admin account') : t('Create account')}
             </button>
             {mode === 'login' && codeLogin && (
               <button type="button" className="btn ghost" onClick={() => go('code')}>
-                <Mail size={15} /> Sign in with a one-time code
+                <Mail size={15} /> {t('Sign in with a one-time code')}
               </button>
             )}
           </form>
@@ -249,7 +371,7 @@ export function Login() {
             )}
             {channel === 'email' ? (
               <label className="field">
-                Email
+                {t('Email')}
                 <input
                   type="email"
                   required
@@ -281,10 +403,10 @@ export function Login() {
               </div>
             )}
             <button className="btn primary lg" disabled={busy}>
-              {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />} Send code
+              {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />} {t('Send code')}
             </button>
             <button type="button" className="btn ghost" onClick={() => go('login')}>
-              <ArrowLeft size={15} /> Back to sign in
+              <ArrowLeft size={15} /> {t('Back to sign in')}
             </button>
           </form>
         )}
@@ -311,7 +433,7 @@ export function Login() {
                     onChange={(e) => setNewPassword(e.target.value)}
                     autoComplete="new-password"
                   />
-                  <small className="muted">At least 10 characters, mixing letters and numbers.</small>
+                  <small className="muted">{t('At least 10 characters, mixing letters and numbers.')}</small>
                 </label>
               )}
             </CodeEntry>
@@ -319,6 +441,52 @@ export function Login() {
               <ArrowLeft size={15} /> Use a different address
             </button>
           </>
+        )}
+
+        {mode === 'mfa' && mfa && (
+          <form className="stack" onSubmit={submitMfa}>
+            <label className="field">
+              <span>
+                <LockKeyhole size={13} /> {mfaRecovery ? t('Recovery code') : t('Authenticator code')}
+              </span>
+              <input
+                key={mfaRecovery ? 'recovery' : 'totp'}
+                className="mono"
+                style={{ fontSize: 20, letterSpacing: mfaRecovery ? '0.12em' : '0.4em', textAlign: 'center' }}
+                inputMode={mfaRecovery ? 'text' : 'numeric'}
+                autoComplete="one-time-code"
+                maxLength={mfaRecovery ? 20 : 6}
+                required
+                autoFocus
+                value={mfaCode}
+                onChange={(e) =>
+                  setMfaCode(mfaRecovery ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))
+                }
+              />
+            </label>
+            {error && (
+              <div className="alert" role="alert">
+                {error}
+              </div>
+            )}
+            <button className="btn primary lg" disabled={busy || (!mfaRecovery && mfaCode.length !== 6)}>
+              {busy ? <Loader2 size={16} className="spin" /> : <ShieldCheck size={16} />} {t('Verify')}
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => {
+                setMfaRecovery(!mfaRecovery)
+                setMfaCode('')
+                setError('')
+              }}
+            >
+              {mfaRecovery ? t('Use the authenticator app') : t('Use a recovery code instead')}
+            </button>
+            <button type="button" className="link-btn" onClick={() => go('login')}>
+              <ArrowLeft size={13} /> {t('Back to sign in')}
+            </button>
+          </form>
         )}
 
         {!config && (
@@ -334,9 +502,9 @@ export function Login() {
             {mode === 'login' ? (
               canRegister ? (
                 <>
-                  New here?{' '}
+                  {t('New here?')}{' '}
                   <button className="link-btn" onClick={() => go('register')}>
-                    Create an account
+                    {t('Create an account')}
                   </button>
                 </>
               ) : (
@@ -344,9 +512,9 @@ export function Login() {
               )
             ) : (
               <>
-                Already have an account?{' '}
+                {t('Already have an account?')}{' '}
                 <button className="link-btn" onClick={() => go('login')}>
-                  Sign in
+                  {t('Sign in')}
                 </button>
               </>
             )}
@@ -355,7 +523,7 @@ export function Login() {
 
         <div className="auth-foot">
           <span className="muted small">
-            <ShieldCheck size={13} /> Argon2 passwords · one-time codes · rotating sessions
+            <ShieldCheck size={13} /> Argon2 · two-step verification · rotating sessions
           </span>
           <button className="link-btn" onClick={() => setShowServer(!showServer)}>
             <Server size={12} /> Server

@@ -238,7 +238,7 @@ function ToolOutput({ tool, out }) {
         <div className="cy-row">
           <span
             className="cy-big"
-            style={{ color: ['#f43f5e', '#fb923c', '#facc15', '#34d399', '#22d3ee'][out.score] }}
+            style={{ color: ['#f43f5e', '#fb923c', '#facc15', '#22e58b', '#4f8cff'][out.score] }}
           >
             {out.label}
           </span>
@@ -296,7 +296,7 @@ function ToolOutput({ tool, out }) {
         <div className="cy-row" style={{ marginBottom: 8 }}>
           <span
             className="cy-big"
-            style={{ color: out.summary.risk >= 50 ? '#f43f5e' : out.summary.risk >= 20 ? '#facc15' : '#34d399' }}
+            style={{ color: out.summary.risk >= 50 ? '#f43f5e' : out.summary.risk >= 20 ? '#facc15' : '#22e58b' }}
           >
             {out.summary.risk}
           </span>

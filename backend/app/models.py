@@ -1078,6 +1078,7 @@ class CyberFinding(Base):
     remediation: Mapped[str] = mapped_column(Text, default="")
     reproduce: Mapped[str] = mapped_column(Text, default="")
     attack: Mapped[str] = mapped_column(String(120), default="")  # MITRE ATT&CK technique ids, comma separated
+    cves: Mapped[str] = mapped_column(String(400), default="")  # linked CVE ids, comma separated
     status: Mapped[str] = mapped_column(String(14), default="open")  # open | accepted | fixed | false_positive
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
 
@@ -1104,3 +1105,59 @@ class CyberProgress(Base):
     item: Mapped[str] = mapped_column(String(60))  # lesson:<id> | ctf:<id>
     points: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CyberDevice(Base):
+    """An enrolled device. Enrollment needs the owner to run the visible AAMIR AI agent with a one-time token
+    (or, for the API server itself, an explicit "enroll this server"). The agent only REPORTS inventory and
+    health; the server never sends it commands."""
+
+    __tablename__ = "cyber_devices"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(20), default="computer")  # computer|server|vm|network|iot|mobile
+    owner: Mapped[str] = mapped_column(String(160), default="")
+    consent: Mapped[str] = mapped_column(Text, default="")  # who consented, when, to what
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)  # pending|enrolled|revoked
+    token_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    source: Mapped[str] = mapped_column(String(12), default="agent")  # agent | server
+    hostname: Mapped[str] = mapped_column(String(255), default="")
+    os: Mapped[str] = mapped_column(String(120), default="")
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    mac: Mapped[str] = mapped_column(String(40), default="")
+    agent_version: Mapped[str] = mapped_column(String(20), default="")
+    interval: Mapped[int] = mapped_column(Integer, default=60)
+    telemetry: Mapped[str] = mapped_column(Text, default="{}")  # latest report
+    history: Mapped[str] = mapped_column(Text, default="[]")  # [{t, cpu, mem, disk}] last 120 samples
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CyberIncident(Base):
+    """Incident lifecycle: detect -> analyse -> contain -> respond -> recover -> closed."""
+
+    __tablename__ = "cyber_incidents"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    title: Mapped[str] = mapped_column(String(200))
+    severity: Mapped[str] = mapped_column(String(10), default="medium")
+    stage: Mapped[str] = mapped_column(String(10), default="detect", index=True)
+    playbook: Mapped[str] = mapped_column(String(30), default="generic")
+    checklist: Mapped[str] = mapped_column(Text, default="[]")  # [{stage, text, done}]
+    timeline: Mapped[str] = mapped_column(Text, default="[]")  # [{t, actor, kind, text}]
+    finding_ids: Mapped[str] = mapped_column(Text, default="[]")
+    assignee: Mapped[str] = mapped_column(String(160), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CyberCve(Base):
+    """Cache of CVE records fetched from the NVD API (refreshed after a week)."""
+
+    __tablename__ = "cyber_cves"
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)  # CVE-YYYY-NNNN
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

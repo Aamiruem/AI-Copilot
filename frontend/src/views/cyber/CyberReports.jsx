@@ -133,7 +133,7 @@ export function CyberReports({ go, initialAssessment }) {
                 className="cy-item click"
                 key={a.id}
                 onClick={() => setSel(a.id)}
-                style={sel === a.id ? { background: 'rgba(34,211,238,.08)' } : undefined}
+                style={sel === a.id ? { background: 'rgba(79,140,255,.08)' } : undefined}
               >
                 <div className="grow">
                   <div className="t">{a.title}</div>

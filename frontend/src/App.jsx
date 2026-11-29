@@ -1,5 +1,10 @@
 import {
   Activity,
+  Bug,
+  Library,
+  MonitorSmartphone,
+  Siren,
+  Waypoints,
   BookOpenCheck,
   Crosshair,
   FileWarning,
@@ -104,6 +109,11 @@ import { CommandCenter } from './views/control/CommandCenter'
 import { CyberAcademy } from './views/cyber/CyberAcademy'
 import { CyberControl } from './views/cyber/CyberControl'
 import { CyberDashboard } from './views/cyber/CyberDashboard'
+import { CyberDevices } from './views/cyber/CyberDevices'
+import { CyberIncidents } from './views/cyber/CyberIncidents'
+import { CyberLibrary } from './views/cyber/CyberLibrary'
+import { CyberNetworkMap } from './views/cyber/CyberNetworkMap'
+import { CyberVulns } from './views/cyber/CyberVulns'
 import { CyberLab } from './views/cyber/CyberLab'
 import { CyberReports } from './views/cyber/CyberReports'
 import { CyberSoc } from './views/cyber/CyberSoc'
@@ -177,6 +187,15 @@ const NAV_GROUPS = [
         hint: 'Topology, incidents, posture and live alerts',
       },
       { id: 'cyber-hack', label: '⚡ HACK', icon: Zap, hint: 'Authorized security assessments with live control' },
+      { id: 'cyber-network', label: 'Network map', icon: Waypoints, hint: 'Force-directed map and device list' },
+      {
+        id: 'cyber-devices',
+        label: 'Devices',
+        icon: MonitorSmartphone,
+        hint: 'Consent-based device enrollment and health',
+      },
+      { id: 'cyber-vulns', label: 'Vulnerabilities', icon: Bug, hint: 'Findings, CVE/CVSS (NVD) and CISA KEV' },
+      { id: 'cyber-incidents', label: 'Incidents', icon: Siren, hint: 'Detect → contain → recover with playbooks' },
       { id: 'cyber-soc', label: 'SOC monitor', icon: Activity, hint: 'Live host, network and sign-in monitoring' },
       { id: 'cyber-targets', label: 'Targets & scope', icon: Crosshair, hint: 'Authorize what may be tested' },
       { id: 'cyber-tools', label: 'Tool center', icon: Wrench, hint: 'Security tools with real install status' },
@@ -185,6 +204,12 @@ const NAV_GROUPS = [
         label: 'Security terminal',
         icon: SquareTerminal,
         hint: 'Sandboxed allowlisted terminal',
+      },
+      {
+        id: 'cyber-library',
+        label: 'Command library',
+        icon: Library,
+        hint: 'Syntax, parameters, risk and permissions',
       },
       { id: 'cyber-lab', label: 'Lab center', icon: FlaskRound, hint: 'Practice containers and analysis toolkit' },
       { id: 'cyber-academy', label: 'Academy & intel', icon: BookOpenCheck, hint: 'Lessons, CTF, MITRE ATT&CK' },
@@ -542,7 +567,7 @@ function Shell({ user, setUser }) {
   const [supportCall, setSupportCall] = useState(null)
   const [cyberTarget, setCyberTarget] = useState(null)
   const go = useCallback((v, target) => {
-    if (v === 'cyber-hack' || v === 'cyber-reports') setCyberTarget(target ?? null)
+    if (['cyber-hack', 'cyber-reports', 'cyber-devices', 'cyber-incidents'].includes(v)) setCyberTarget(target ?? null)
     if (v === 'support-issues') setSupportIssue(target ?? null)
     if (v === 'social-posts') setSocialTarget(target ?? null)
     if (v === 'travel-search' || v === 'travel-bookings') setTravelTarget(target ?? null)
@@ -734,6 +759,13 @@ function Shell({ user, setUser }) {
           {view === 'cyber' && <CyberDashboard go={go} />}
           {view === 'cyber-hack' && <HackCenter go={go} initialAssessment={cyberTarget} />}
           {view === 'cyber-soc' && <CyberSoc go={go} />}
+          {view === 'cyber-network' && <CyberNetworkMap go={go} />}
+          {view === 'cyber-devices' && <CyberDevices key={cyberTarget || 'all'} go={go} initialDevice={cyberTarget} />}
+          {view === 'cyber-vulns' && <CyberVulns go={go} />}
+          {view === 'cyber-incidents' && (
+            <CyberIncidents key={cyberTarget || 'all'} go={go} initialIncident={cyberTarget} />
+          )}
+          {view === 'cyber-library' && <CyberLibrary go={go} />}
           {view === 'cyber-targets' && <CyberTargets go={go} />}
           {view === 'cyber-tools' && <CyberTools go={go} />}
           {view === 'cyber-terminal' && <CyberTerminal go={go} />}

@@ -192,7 +192,9 @@ def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not _host_visible(user):
         snap = monitor.redact(snap)
     cats = Counter(f.category for f in open_f if f.severity != "info")
+    extra = _overview_extra(db, user, findings, open_f, targets)
     return {
+        **extra,
         "counts": {s: counts.get(s, 0) for s in order},
         "open_total": len(open_f),
         "alerts_by_day": [{"day": d, **{s: per_day[d].get(s, 0) for s in order}} for d in days],
@@ -229,6 +231,78 @@ def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
         },
         "auth": {"failed_24h": snap["auth"]["failed_24h"], "success_24h": snap["auth"]["success_24h"]},
         "week_findings": sum(1 for f in findings if f.created_at and (f.created_at.replace(tzinfo=f.created_at.tzinfo or UTC) >= since)),
+    }
+
+
+def _overview_extra(db: Session, user: User, findings: list, open_f: list, targets: list) -> dict:
+    """Asset summary, 30-day discovery trend, top hosts/IPs by findings, incident pipeline, risk score, systems."""
+    from ..cyber import devices as dev
+    from ..cyber import incidents as inc_mod
+    from ..models import CyberDevice, CyberIncident
+
+    devices = db.query(CyberDevice).filter(CyberDevice.user_id == user.id, CyberDevice.status != "revoked").all()
+    incidents = db.query(CyberIncident).filter(CyberIncident.user_id == user.id).all()
+    kinds = {t.id: t.kind for t in targets}
+    hosts: dict[str, str] = {}
+    for t in targets:
+        for h in loads(t.hosts, []):
+            if "/" not in h:
+                hosts[h] = t.kind
+    for f in findings:
+        if f.check == "asset":
+            hosts.setdefault(f.host, "private")
+    services = {
+        (f.host, ln.split("/tcp")[0].rsplit(":", 1)[-1])
+        for f in findings
+        if f.check == "ports" and "open TCP port" in f.title
+        for ln in f.evidence.splitlines()
+        if "/tcp open" in ln
+    }
+    vuln_hosts = {f.host for f in open_f if f.severity in ("critical", "high")}
+    total = len(hosts) + len(devices) + len(services)
+    days = [(datetime.now(UTC) - timedelta(days=29 - i)).date().isoformat() for i in range(30)]
+    trend = {d: {"assets": set(), "findings": 0} for d in days}
+    for f in findings:
+        d = iso(f.created_at)[:10]
+        if d in trend:
+            trend[d]["assets"].add(f.host)
+            trend[d]["findings"] += f.severity != "info"
+    for d_ in devices:
+        d = iso(d_.created_at)[:10]
+        if d in trend:
+            trend[d]["assets"].add(f"device:{d_.id}")
+    per_host = Counter(f.host for f in open_f if f.severity != "info")
+    ip_re = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$|:")
+    weights = {"critical": 10, "high": 6, "medium": 3, "low": 1}
+    risk = min(100, round(sum(weights.get(f.severity, 0) for f in open_f)))
+    stages = Counter(i.stage for i in incidents)
+    return {
+        "asset_summary": {
+            "total": total,
+            "internal": sum(1 for k in hosts.values() if k in ("loopback", "private")) + len(devices),
+            "external": sum(1 for k in hosts.values() if k == "public"),
+            "vulnerable": len(vuln_hosts),
+            "services": len(services),
+            "devices": len(devices),
+            "available": sum(dev.online(d) for d in devices),
+            "kinds": dict(Counter(kinds.values())),
+        },
+        "discovery_trend": [{"day": d, "assets": len(trend[d]["assets"]), "findings": trend[d]["findings"]} for d in days],
+        "top_domains": [{"host": h, "count": n} for h, n in per_host.most_common() if not ip_re.search(h)][:5],
+        "top_ips": [{"host": h, "count": n} for h, n in per_host.most_common() if ip_re.search(h)][:5],
+        "incident_pipeline": {s: stages.get(s, 0) for s in inc_mod.STAGES},
+        "active_incidents": [
+            inc_mod.as_dict(i) for i in sorted(incidents, key=lambda x: x.created_at, reverse=True) if i.stage != "closed"
+        ][:5],
+        "risk": {"score": risk, **{s: sum(1 for f in open_f if f.severity == s) for s in ("critical", "high", "medium", "low")}},
+        "systems": {
+            "devices": len(devices),
+            "online": sum(dev.online(d) for d in devices),
+            "hosts": len(hosts),
+            "services": len(services),
+            "targets": len(targets),
+            "accounts": db.query(User).count() if has(user, "users.view") else 1,
+        },
     }
 
 

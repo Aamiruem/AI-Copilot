@@ -1188,6 +1188,11 @@ COMMANDS = {
 }
 
 # pasted-log analysis (the text branch of Digital Forensics) is not a separate menu entry but has its own label
-ASSESSMENT_BY_ID["logs"] = {"id": "logs", "label": "Log Analysis (forensic timeline)", "needs": "text", "agent": "linux",
-                            "desc": "Failed logins, brute force, privilege use and attack signatures in pasted logs.",
-                            "tools": ["log analyzer"]}
+ASSESSMENT_BY_ID["logs"] = {
+    "id": "logs",
+    "label": "Log Analysis (forensic timeline)",
+    "needs": "text",
+    "agent": "linux",
+    "desc": "Failed logins, brute force, privilege use and attack signatures in pasted logs.",
+    "tools": ["log analyzer"],
+}

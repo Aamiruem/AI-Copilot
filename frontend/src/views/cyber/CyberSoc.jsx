@@ -24,7 +24,7 @@ export function CyberSoc({ go }) {
             <Panel title="Server health" icon={Cpu}>
               <div className="cy-row" style={{ justifyContent: 'space-around' }}>
                 <div style={{ textAlign: 'center' }}>
-                  <Ring value={m.health.cpu} color="#22d3ee" label="CPU" />
+                  <Ring value={m.health.cpu} color="#4f8cff" label="CPU" />
                   <small className="cy-dim">CPU</small>
                 </div>
                 <div style={{ textAlign: 'center' }}>
@@ -32,7 +32,7 @@ export function CyberSoc({ go }) {
                   <small className="cy-dim">Memory</small>
                 </div>
                 <div style={{ textAlign: 'center' }}>
-                  <Ring value={m.health.disk} color="#34d399" label="Disk" />
+                  <Ring value={m.health.disk} color="#22e58b" label="Disk" />
                   <small className="cy-dim">Disk</small>
                 </div>
               </div>
@@ -267,7 +267,7 @@ function TrafficChart({ history }) {
       .join(' ')
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" aria-label="Traffic history">
-      <path d={line('rx')} fill="none" stroke="#22d3ee" strokeWidth="2" />
+      <path d={line('rx')} fill="none" stroke="#4f8cff" strokeWidth="2" />
       <path d={line('tx')} fill="none" stroke="#a78bfa" strokeWidth="2" />
     </svg>
   )

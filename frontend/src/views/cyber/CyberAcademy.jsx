@@ -140,7 +140,7 @@ export function CyberAcademy({ go }) {
                 {data.lessons.map((l) => (
                   <div key={l.id}>
                     <div className="cy-item click" onClick={() => setLesson(lesson === l.id ? null : l.id)}>
-                      {l.done ? <CheckCircle2 size={16} color="#34d399" /> : <BookOpen size={16} className="cy-dim" />}
+                      {l.done ? <CheckCircle2 size={16} color="#22e58b" /> : <BookOpen size={16} className="cy-dim" />}
                       <div className="grow">
                         <div className="t">{l.title}</div>
                         <div className="s">
@@ -194,7 +194,7 @@ export function CyberAcademy({ go }) {
             {(data?.ctf || []).map((c) => (
               <div className="finding" key={c.id}>
                 <div className="cy-row">
-                  {c.solved ? <CheckCircle2 size={15} color="#34d399" /> : <Flag size={15} className="cy-dim" />}
+                  {c.solved ? <CheckCircle2 size={15} color="#22e58b" /> : <Flag size={15} className="cy-dim" />}
                   <b style={{ flex: 1 }}>{c.title}</b>
                   <span className="tag">{c.category}</span>
                   <span className="mono cy-small">{c.points} pts</span>

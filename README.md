@@ -37,6 +37,8 @@ A multi-agent AI platform for **web and Windows desktop** that helps people solv
 | **Accounts** | Registration and sign-in with Argon2 password hashing, 15-minute access tokens and rotating refresh tokens. **Two-step verification** with any authenticator app (TOTP + 10 recovery codes) and **Sign in with Google** (OpenID Connect + PKCE). The first account becomes admin. Each user's data is private to them. |
 | **Customer support** | Problem detection from messages and system events, priority rules, consent-checked AI phone calls (Twilio) in Indian English and Hindi, browser test calls, evidence-based resolution, human handover, follow-ups and CSAT (see *Customer support*). |
 | **Automation & knowledge** | Workflow builder with schedules, parallel steps and approval checkpoints; Knowledge Ask with Web Search / Thinking / Deep Search; hands-free voice mode; agent performance charts. |
+| **Public website** | Home, features, AI solutions, pricing, about, blog (admin-managed), docs, contact form (saved + admin inbox), privacy, terms and 404, each with its own URL, title, canonical link and structured data. |
+| **ML Studio** | Train scikit-learn models on published datasets or your CSV, with held-out metrics vs a baseline, explained predictions, history and versions. |
 | **SEO & analytics** | Metadata, Open Graph / Twitter cards, JSON-LD, canonical URL, `robots.txt` and `sitemap.xml` generated at build time. Optional Google Analytics 4 that loads only after the visitor accepts, and Search Console verification. |
 | **Task Manager** | Queue many tasks at once. Independent tasks run **in parallel** (with a concurrency limit); chained tasks wait for their prerequisites and receive their results. Priorities, pause, resume, cancel and retry are supported, and the queue survives restarts. |
 | **Live updates & notifications** | A per-user WebSocket pushes job status, run progress and notifications. The bell and toasts show completed or failed tasks and approval requests. |
@@ -192,6 +194,52 @@ What depends on your accounts: email needs an SMTP account. SMS needs a Twilio o
 | **User** | Use the platform with their own private data |
 
 Every rule is enforced on the server (`backend/app/security/rbac.py`). The UI hides only what your role can't use. Nobody can change their own role or disable their own account.
+
+## Public website
+
+Visitors who aren't signed in see a public website instead of the sign-in screen.
+
+- **Pages:** `/` (home), `/features`, `/solutions`, `/pricing`, `/about`, `/blog` (search, tag filter, pagination), `/blog/<slug>`, `/docs`, `/contact`, `/privacy`, `/terms`, and a real 404 page.
+- **Sign-in pages:** `/login`, `/register`, `/forgot-password` and `/reset-password`.
+- **The app:** lives under `/app/<section>`, so every section has its own address and Back/Forward works. The desktop app still opens straight into the app.
+- **Live numbers:** marketing pages show real counts from `GET /api/site/facts` (agents, tools, languages), never hard-coded numbers.
+- **SEO:** every page sets its own title, description, canonical URL and Open Graph tags. Inner pages also carry breadcrumb JSON-LD, and blog articles carry `BlogPosting` JSON-LD. Error pages are `noindex` with no canonical URL.
+- **Sitemap:** the build writes `sitemap.xml` with every public page (when `VITE_SITE_URL` is set). `robots.txt` keeps crawlers out of `/app`.
+- **Contact form:** saved in the database, with a hidden honeypot field against bots and 5 messages per minute per network. Only a one-way hash of the sender's IP address is stored. Users with the `content.manage` permission (Admin, Super Admin) are notified.
+- **Website content (in-app, admins):**
+  - Write Markdown blog posts with a preview, then publish or unpublish them. Drafts are never public.
+  - Work through the contact inbox: new → read → replied → archived.
+  - New installations start with one published, factual introduction post.
+- **Review the legal pages first:** *Privacy* and *Terms* describe what this software actually stores. Check them against your own business before publishing; they are not legal advice.
+
+## ML Studio (machine learning)
+
+**ML Studio** in the sidebar trains real scikit-learn models.
+
+- **Data:** four published datasets with citations (Wisconsin breast cancer, diabetes progression, wine, iris), or your own CSV of up to 5 MB and 50,000 rows. The medical datasets are marked educational only.
+- **Explore before training:** column types, missing values and distributions.
+- **Pipeline:**
+  - Missing values are filled (median for numbers, most frequent for categories).
+  - Numbers are scaled, and text categories are one-hot encoded.
+  - Algorithms: logistic or linear regression, ridge, random forest, gradient boosting.
+- **Honest evaluation:**
+  - Metrics are measured on a 20% held-out test split the model never saw, plus 5-fold cross-validation.
+  - They are shown next to a naive baseline: always guess the most common class, or always predict the average. The UI warns when a model doesn't beat the baseline.
+  - Classification shows accuracy, precision, recall, F1, ROC AUC and a confusion matrix. Regression shows R², MAE and RMSE.
+  - Permutation importance shows which inputs matter most.
+- **Predictions:**
+  - Inputs are validated, and each result comes with a per-input "what if this were typical" explanation and confidence scores.
+  - You are warned about inputs outside the training range or categories never seen in training.
+  - Every prediction is kept in a history.
+- **Versions and monitoring:** **Retrain** creates a new version with the same settings. Each model shows how many predictions it made and how often inputs looked unusual.
+- **Windows note:** Windows *Smart App Control* can block newly released NumPy/SciPy builds (`DLL load failed … Application Control policy`). Established builds worked here (NumPy 2.3, SciPy 1.16, scikit-learn 1.7). If ML Studio reports that scikit-learn is unusable, install those versions. Linux, Docker and CI are not affected.
+
+## Weather tool (free API)
+
+The AI Assistant and the Personal Assistant can call `get_weather` (current conditions and a 3-day forecast) through **Open-Meteo**, which needs no API key.
+
+- Results are cached for 15 minutes, failures are reported clearly, and every answer credits Open-Meteo (CC BY 4.0).
+- **Licence:** Open-Meteo is free only for **non-commercial use** (under 10,000 calls a day). For commercial use, set `OPEN_METEO_API_KEY` from a paid plan, or set `WEATHER_ENABLED=false`.
 
 ## Customer support: problem detection and AI voice resolution
 
@@ -386,7 +434,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 
 ```powershell
 cd backend; .\.venv\Scripts\python -m pytest -q      # 224 tests (MCP tests run a real MCP server)
-cd frontend; npm run format:check; npm run build      # formatting + production build
+cd frontend; npm run format:check; npm test; npm run build   # formatting + Vitest + production build
 ```
 
 CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and both Docker image builds.
@@ -423,6 +471,8 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 | Authenticator-app MFA with recovery codes; Sign in with Google (OIDC + PKCE) | Implemented and tested (Google against mocked token responses; live sign-in waits on your Google OAuth client) |
 | English / Hindi interface and answers; SEO metadata, sitemap, robots; consent-gated GA4 | Implemented; Hindi covers navigation, sign-in, chat, the live trace, settings and MFA, and other pages are still English |
 | Customer support: detection, priorities, consent, Twilio voice calls (signed webhooks), browser test calls, escalation, follow-up; workflows; Knowledge Ask; voice mode; agent charts | Implemented and tested (Twilio against mocked API responses and signed webhooks; live calls wait on your Twilio account and number) |
+| Public website + blog/contact admin, ML Studio, Open-Meteo weather tool, Vitest frontend tests | Implemented and tested (backend pytest, Vitest, and a browser check of every public page, the contact form, ML training and the admin inbox) |
+| Live deployment | **Not deployed.** The Render URLs in `render.yaml` returned "Not Found" on 2026-11-29: apply the Blueprint in your Render account (see *Deployment*) |
 | Agent Builder, Exotel / SIP telephony, WhatsApp and social inboxes (live), billing, voice/telephony, OCR / image understanding, ML training workspace, Redis/Celery workers | **Not implemented yet** (see roadmap). Gmail, Calendar and GitHub can already be connected through their MCP servers |
 
 ## Roadmap

@@ -522,6 +522,12 @@ function ModelDetail({ id, onChanged, onDeleted, onOpen }) {
               <p className="small muted" style={{ margin: '6px 0 2px' }}>
                 {result.explanation_note}
               </p>
+              {result.explanation.every((e) => e.effect === 0) && (
+                <p className="small muted" style={{ margin: 0 }}>
+                  Every input is at a typical value, so no single input moves the result. Change an input to see its
+                  effect.
+                </p>
+              )}
               <ul className="small">
                 {result.explanation.map((e) => (
                   <li key={e.feature}>

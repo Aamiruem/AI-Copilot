@@ -24,7 +24,9 @@ export function useSeo({ title, description, path = '/', jsonLd, noindex = false
     setMeta('name', 'twitter:title', full)
     setMeta('name', 'twitter:description', description || BRAND.description)
     setMeta('name', 'robots', noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large')
-    if (SITE) {
+    if (noindex)
+      document.head.querySelector('link[rel="canonical"]')?.remove() // error pages have no canonical
+    else if (SITE) {
       let link = document.head.querySelector('link[rel="canonical"]')
       if (!link) {
         link = document.createElement('link')

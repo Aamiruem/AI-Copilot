@@ -6158,3 +6158,30 @@ textarea:focus-visible {
 .inbox-item .btn {
   text-decoration: none;
 }
+
+/* fixes: the sidebar's global nav column rule must not affect the website header; link buttons have no underline */
+.site-nav {
+  flex-direction: row;
+  align-items: center;
+}
+@media (max-width: 1000px) {
+  .site-nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+a.btn,
+a.btn:hover {
+  text-decoration: none;
+}
+.site-brand b {
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .site-brand small {
+    display: none;
+  }
+  .site-header-row {
+    gap: 10px;
+  }
+}

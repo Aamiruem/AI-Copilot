@@ -24,6 +24,7 @@ from .api.platform import router as platform_router
 from .api.routes import router as api_router
 from .api.search import router as search_router
 from .api.site import router as site_router
+from .api.social import router as social_router
 from .api.webhooks import router as webhooks_router
 from .api.support import router as support_router
 from .api.voice import router as voice_router
@@ -35,6 +36,7 @@ from .llm import get_provider
 from .mcp.service import monitor as mcp_monitor
 from .services.jobs import manager as job_manager
 from .services.workflows import scheduler as workflow_scheduler
+from .social.service import worker as social_worker
 from .support.service import worker as support_worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -58,9 +60,13 @@ async def lifespan(_app: FastAPI):
     if settings.support_worker_seconds > 0:
         support_worker.interval = settings.support_worker_seconds
         await support_worker.start()
+    if settings.social_worker_seconds > 0:
+        social_worker.interval = settings.social_worker_seconds
+        await social_worker.start()
     try:
         yield
     finally:
+        await social_worker.stop()
         await support_worker.stop()
         await workflow_scheduler.stop()
         await mcp_monitor.stop()
@@ -103,6 +109,7 @@ app.include_router(mcp_router)
 app.include_router(ml_router)
 app.include_router(search_router)
 app.include_router(site_router)
+app.include_router(social_router)
 app.include_router(webhooks_router)
 app.include_router(workflows_router)
 app.include_router(support_router)

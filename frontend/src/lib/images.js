@@ -86,6 +86,14 @@ export const IMAGES = {
     'AI voice support',
     'Detects customer problems, calls with permission, speaks naturally in English or Hindi and resolves cases with evidence.',
   ),
+  socialStudio: image(
+    'social-studio',
+    1600,
+    900,
+    'Three branded social media graphics made by the studio — a quote card, a four-step RAG tips card and a landscape announcement — above chips for LinkedIn, Instagram, X, Facebook, Threads, Pinterest, Bluesky and YouTube',
+    'Social media studio',
+    'Graphics like these are rendered from your brand colours, then published and verified on each platform.',
+  ),
 }
 
 export const GALLERY = [

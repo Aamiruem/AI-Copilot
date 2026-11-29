@@ -1,5 +1,12 @@
 import {
   BarChart3,
+  CalendarDays,
+  ClipboardCheck,
+  Handshake,
+  LineChart,
+  Link2,
+  Palette,
+  PenSquare,
   FlaskConical,
   Newspaper,
   ClipboardList,
@@ -75,6 +82,14 @@ import { SupportCases } from './views/support/SupportCases'
 import { SupportCustomers } from './views/support/SupportCustomers'
 import { SupportOverview } from './views/support/SupportOverview'
 import { SupportSettings } from './views/support/SupportSettings'
+import { SocialAccounts } from './views/social/SocialAccounts'
+import { SocialAnalytics } from './views/social/SocialAnalytics'
+import { SocialCalendar } from './views/social/SocialCalendar'
+import { SocialCreate } from './views/social/SocialCreate'
+import { SocialLeads } from './views/social/SocialLeads'
+import { SocialOverview } from './views/social/SocialOverview'
+import { SocialPosts } from './views/social/SocialPosts'
+import { SocialSettings } from './views/social/SocialSettings'
 import { Knowledge } from './views/Knowledge'
 import { Login } from './views/Login'
 import { Mcp } from './views/Mcp'
@@ -131,12 +146,44 @@ const NAV_GROUPS = [
     ],
   },
   {
+    label: 'Social media',
+    items: [
+      { id: 'social', label: 'Social overview', icon: Share2, hint: 'Posts, accounts, weekly targets and activity' },
+      {
+        id: 'social-create',
+        label: 'Create content',
+        icon: PenSquare,
+        hint: 'Research, AI writing and branded graphics',
+      },
+      {
+        id: 'social-posts',
+        label: 'Posts & approvals',
+        icon: ClipboardCheck,
+        hint: 'Approve, publish, verify, history',
+      },
+      { id: 'social-calendar', label: 'Content calendar', icon: CalendarDays, hint: 'Scheduled and published posts' },
+      { id: 'social-accounts', label: 'Social accounts', icon: Link2, hint: 'Connect platforms with official APIs' },
+      {
+        id: 'social-analytics',
+        label: 'Social analytics',
+        icon: LineChart,
+        hint: 'Real metrics, reports and insights',
+      },
+      { id: 'social-leads', label: 'Leads', icon: Handshake, hint: 'Enquiries from social media and reply drafts' },
+      {
+        id: 'social-settings',
+        label: 'Brand & automation',
+        icon: Palette,
+        hint: 'Brand facts, approval mode, autopilot',
+      },
+    ],
+  },
+  {
     label: 'Platform',
     items: [
       { id: 'models', label: 'AI Models', icon: Cpu, hint: 'Language models and per-agent models' },
       { id: 'mcp', label: 'MCP Servers', icon: Plug, hint: 'Model Context Protocol connections and tools' },
       { id: 'integrations', label: 'Integrations', icon: Puzzle, hint: 'Connection status of external services' },
-      { id: 'social', label: 'Social Media', icon: Share2, hint: 'Unified social inbox (planned)', soon: true },
       { id: 'analytics', label: 'Analytics', icon: BarChart3, hint: 'Performance, usage and costs' },
       { id: 'notifications', label: 'Notifications', icon: Bell, hint: 'Alerts and notification preferences' },
     ],
@@ -392,9 +439,11 @@ function Shell({ user, setUser }) {
   }, [])
 
   const [supportIssue, setSupportIssue] = useState(null)
+  const [socialTarget, setSocialTarget] = useState(null)
   const [supportCall, setSupportCall] = useState(null)
   const go = useCallback((v, target) => {
     if (v === 'support-issues') setSupportIssue(target ?? null)
+    if (v === 'social-posts') setSocialTarget(target ?? null)
     if (v === 'support-calls' && target !== undefined) setSupportCall(target)
     navigate(`/app/${v === 'usage' ? 'analytics' : v}`)
     setMenuOpen(false)
@@ -564,7 +613,7 @@ function Shell({ user, setUser }) {
           {view === 'support-settings' && <SupportSettings />}
           {view === 'ml' && <MlStudio />}
           {view === 'admin-content' && allowed('content.manage') && <SiteContent />}
-           {view === 'agents' && (
+          {view === 'agents' && (
             <Agents pickAgent={pickAgent} isAdmin={allowed('agents.manage')} canEditModel={allowed('models.manage')} />
           )}
           {view === 'builder' && <Planned module="builder" go={go} />}
@@ -575,7 +624,14 @@ function Shell({ user, setUser }) {
           {view === 'models' && <Models system={system} isAdmin={allowed('models.manage')} />}
           {view === 'mcp' && <Mcp isAdmin={allowed('mcp.manage')} />}
           {view === 'integrations' && <Integrations go={go} />}
-          {view === 'social' && <Planned module="social" go={go} />}
+          {view === 'social' && <SocialOverview go={go} />}
+          {view === 'social-create' && <SocialCreate go={go} />}
+          {view === 'social-posts' && <SocialPosts initialStatus={socialTarget} />}
+          {view === 'social-calendar' && <SocialCalendar />}
+          {view === 'social-accounts' && <SocialAccounts />}
+          {view === 'social-analytics' && <SocialAnalytics />}
+          {view === 'social-leads' && <SocialLeads />}
+          {view === 'social-settings' && <SocialSettings />}
           {view === 'analytics' && <Analytics />}
           {view === 'notifications' && <NotificationCenter go={go} />}
           {view === 'audit' && <Audit />}

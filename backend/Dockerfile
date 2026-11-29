@@ -3,6 +3,10 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 
+# Fonts for the social media graphics (Latin + Devanagari). Without them Pillow falls back to a plain font.
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-lohit-deva \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt requirements-postgres.txt ./
 RUN pip install -r requirements-postgres.txt
 

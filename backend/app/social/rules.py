@@ -174,7 +174,8 @@ _RISKS: list[tuple[str, str, re.Pattern]] = [
                 re.I)),
     ("claim", "States an achievement, client, award, ranking or certification: confirm it is true and listed "
               "in your brand facts.",
-     re.compile(r"\b(award(ed|s)?|certified|certification|clients?|customers? (like|including)|trusted by|"
+     re.compile(r"\b(award(ed|s)?|certified|certification|(our|happy|satisfied|many|\d+\+?) (clients|customers)|"
+                r"(clients|customers) (like|including|such as)|trusted by|"
                 r"#1\b|number one|best in|leading|top[- ]rated|revenue|raised \$?\d|featured in|partnered with)\b",
                 re.I)),
     ("news", "Time-sensitive news: confirm the date and source before publishing.",

@@ -296,6 +296,38 @@ The AI Assistant and the Personal Assistant can call `get_weather` (current cond
 
 These controls help you follow DPDP and TRAI rules, but they don't replace legal advice for your use case.
 
+## Social media studio
+
+**Social media** in the sidebar runs the whole loop: create, design, review, schedule, publish, verify, analyse.
+
+- **Brand & automation:** the brand profile is the only source of facts the AI may use. It never invents clients, awards, numbers or certifications. Choose a mode:
+  - **Approval:** every post waits for you.
+  - **Semi-automatic:** chosen categories go out on their own.
+  - **Autopilot:** routine posts go out on their own.
+
+  In every mode, posts that mention prices, guarantees, claims, politics or religion, personal contact details or news wait for a person.
+- **Create content:**
+  - Research a topic (web search, with sources) or get ideas from your content pillars.
+  - Write a separate post per platform with AI, or write by hand. A live checker shows character limits (X counts links as 23), hashtag limits, missing images or alt text, generic phrases and risk flags.
+  - Design branded graphics (posters, tips cards, quotes, carousels with a PDF for LinkedIn) at each platform's size.
+- **Platforms (official APIs only):** LinkedIn, X, Facebook Pages, Instagram (professional accounts), Threads, Pinterest and Bluesky. Connect them on *Social accounts* with tokens from each developer portal. Tokens are verified, then stored encrypted.
+  - **YouTube:** the studio writes the title, description, tags and thumbnail. You upload the video and paste its URL, and the studio checks it publicly.
+  - **Sandbox:** a test platform that runs the full workflow without posting anywhere.
+- **Verification:**
+  - A post is **SUCCESS** only after it was read back from the platform with matching text, or after you confirmed it by its URL, which is recorded as a manual confirmation.
+  - The other statuses are **SCHEDULED**, **PENDING**, **FAILED** and **VERIFICATION REQUIRED**.
+  - LinkedIn does not let ordinary apps read posts back, so LinkedIn posts need a one-click confirmation.
+- **Reliability:**
+  - A post with a platform ID is never published twice.
+  - A timeout while creating a post is never retried automatically, because the post may already exist.
+  - Rate limits and connection failures are retried a bounded number of times (`SOCIAL_MAX_RETRIES`).
+  - Expired tokens mark the account and notify you. X and Pinterest tokens renew themselves when client credentials are set.
+- **Calendar, analytics, leads:**
+  - The calendar shows posts per day, with posting times and a minimum gap between posts on one account.
+  - Analytics shows only numbers the platforms reported (Sandbox posts are excluded), plus weekly/monthly reports and a CSV export.
+  - Leads tracks enquiries, with reply drafts that never promise prices or dates. Replies are never sent automatically.
+- **Public images:** Instagram and Threads download images from `PUBLIC_API_URL/api/social/public-media/<token>/…`, so set `PUBLIC_API_URL` to the API's public https address.
+
 ## Automation workflows
 
 **Automation → Workflows** runs agent steps on a trigger: manual, every N minutes (at least 15), or daily at a local time.
@@ -423,7 +455,7 @@ The button opens Render with this repository's `render.yaml` already selected. T
 4. On the API service's **Environment** tab, add your model (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and SMTP settings. Email verification is required only when SMTP is set.
 5. If Render assigned different URLs because a name was taken, update `VITE_API_BASE` (web) and `CORS_ORIGINS` / `PUBLIC_API_URL` (API) to the real URLs, then redeploy.
 
-**Automatic deploys:** every push to `main` runs GitHub CI (lint, 235 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
+**Automatic deploys:** every push to `main` runs GitHub CI (lint, 259 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
 
 **Free-plan limits:**
 
@@ -459,7 +491,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 235 tests (MCP tests run a real MCP server)
+cd backend; .\.venv\Scripts\python -m pytest -q      # 259 tests (MCP tests run a real MCP server)
 cd frontend; npm run format:check; npm test; npm run build   # formatting + Vitest + production build
 ```
 

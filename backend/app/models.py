@@ -574,3 +574,74 @@ class SupportSettings(Base):
     ingest_key_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
     priority_rules: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{keyword, category, priority}]
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ============================================================ public website content
+class BlogPost(Base):
+    """A blog article written by an admin. Only published posts are visible to the public."""
+
+    __tablename__ = "blog_posts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    summary: Mapped[str] = mapped_column(String(400), default="")
+    body: Mapped[str] = mapped_column(Text, default="")  # Markdown
+    tags: Mapped[str] = mapped_column(String(300), default="")  # comma-separated
+    status: Mapped[str] = mapped_column(String(12), default="draft", index=True)  # draft | published
+    author_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"),
+                                                  nullable=True)
+    author_name: Mapped[str] = mapped_column(String(120), default="")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class ContactMessage(Base):
+    """A message sent through the public contact form (read by admins in the inbox)."""
+
+    __tablename__ = "contact_messages"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    company: Mapped[str] = mapped_column(String(160), default="")
+    topic: Mapped[str] = mapped_column(String(40), default="general")  # general | sales | support | partnership
+    message: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), default="new", index=True)  # new | read | replied | archived
+    ip_hash: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+# ============================================================ machine learning studio
+class MlModel(Base):
+    """One trained model version: dataset, algorithm, honest evaluation metrics and the saved artifact."""
+
+    __tablename__ = "ml_models"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    dataset: Mapped[str] = mapped_column(String(200))  # builtin:<id> or upload:<file>
+    task: Mapped[str] = mapped_column(String(16))  # classification | regression
+    algorithm: Mapped[str] = mapped_column(String(40))
+    target: Mapped[str] = mapped_column(String(120))
+    features: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{name, type, stats}]
+    params: Mapped[str] = mapped_column(Text, default="{}")
+    metrics: Mapped[str] = mapped_column(Text, default="{}")  # measured on a held-out test split
+    eda: Mapped[str] = mapped_column(Text, default="{}")  # exploratory data summary
+    artifact: Mapped[str] = mapped_column(String(300), default="")  # path to the joblib file
+    status: Mapped[str] = mapped_column(String(12), default="training", index=True)  # training | ready | failed
+    error: Mapped[str] = mapped_column(Text, default="")
+    rows: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class MlPrediction(Base):
+    """A prediction made with a model version, with the inputs and the explanation shown to the user."""
+
+    __tablename__ = "ml_predictions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    model_id: Mapped[str] = mapped_column(String(36), ForeignKey("ml_models.id", ondelete="CASCADE"), index=True)
+    inputs: Mapped[str] = mapped_column(Text, default="{}")
+    output: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)

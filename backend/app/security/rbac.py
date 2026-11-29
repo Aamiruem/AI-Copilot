@@ -21,6 +21,7 @@ PERMISSIONS: dict[str, set[str]] = {
     "agents.manage": {"super_admin", "admin", "developer", "operator"},  # enable / disable agents
     "models.manage": {"super_admin", "admin", "developer"},  # per-agent models, live model checks
     "mcp.manage": {"super_admin", "admin", "developer"},  # MCP servers, tool permissions, all MCP logs
+    "content.manage": {"super_admin", "admin"},  # blog posts and the contact inbox of the public website
 }
 
 

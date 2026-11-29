@@ -47,7 +47,7 @@ _AGENTS = [
     AgentSpec("general", "AI Assistant", "Reasoning, explanations and everyday questions",
               "Answer clearly and accurately. Use tools for math, dates, facts from the knowledge base or the web.",
               ("calculator", "get_datetime", "knowledge_search", "web_search", "search_workspace", "mcp_list_tools",
-               "mcp_call")),
+               "mcp_call", "get_weather")),
     AgentSpec("coding", "Developer Agent", "Build applications and APIs, debug, review and test code",
               "You are a senior software engineer. Write secure, idiomatic, tested code. Save files to the workspace "
               "when asked to build something, and run Python to verify behaviour when it helps.",
@@ -87,7 +87,7 @@ _AGENTS = [
     AgentSpec("scheduling", "Personal Assistant", "Reminders, notes, daily planning and summaries",
               "You are a personal assistant. Turn plans into concrete reminders with due dates (check the current date "
               "first), keep notes in the knowledge base when asked, and give concise daily summaries.",
-              ("create_task", "list_tasks", "complete_task", "get_datetime", "knowledge_add"),
+              ("create_task", "list_tasks", "complete_task", "get_datetime", "knowledge_add", "get_weather"),
               ("remind", "reminder", "schedule", "calendar", "deadline", "todo", "to-do", "meeting", "plan my", "note",
                "daily summary")),
     AgentSpec("ecommerce", "E-commerce Agent", "Products, orders, CRM and customer support",

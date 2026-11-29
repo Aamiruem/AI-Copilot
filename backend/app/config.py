@@ -93,6 +93,9 @@ class Settings(BaseSettings):
     web_allowed_domains: str = ""  # empty = any public host (private networks are always blocked)
     search_provider: str = "duckduckgo"  # duckduckgo | tavily | none
     tavily_api_key: str = ""
+    # Weather tool (Open-Meteo): free for non-commercial use; commercial use needs an Open-Meteo API key
+    weather_enabled: bool = True
+    open_meteo_api_key: str = ""
 
     # --- Account verification and one-time codes (OTP) -----------------------
     # auto = email verification is required whenever an email channel exists (SMTP, or the dev console)

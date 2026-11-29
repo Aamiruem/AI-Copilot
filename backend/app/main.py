@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api.auth import router as auth_router
 from .api.control import router as control_router
+from .api.cyber import router as cyber_router
 from .api.jobs import router as jobs_router
 from .api.mcp import router as mcp_router
 from .api.ml import router as ml_router
@@ -54,6 +55,9 @@ async def lifespan(_app: FastAPI):
 
     with SessionLocal() as db:
         control.load_state(db)
+        from .cyber import runner as cyber_runner
+
+        cyber_runner.recover(db)  # assessments interrupted by a restart become retryable "failed" runs
         load_custom_agents(db)
     _ = settings.workspace_path  # ensure the sandbox exists
     provider = get_provider()
@@ -112,6 +116,7 @@ def health():
 
 app.include_router(auth_router)
 app.include_router(control_router)
+app.include_router(cyber_router)
 app.include_router(api_router)
 app.include_router(jobs_router)
 app.include_router(platform_router)

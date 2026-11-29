@@ -111,6 +111,9 @@ def emergency_stop(db: Session, actor: str, reason: str) -> dict:
                 cancelled += 1
             except Exception:  # noqa: BLE001
                 log.exception("Could not cancel job %s during emergency stop", job_id)
+    from ..cyber import runner as cyber_runner  # security assessments stop too
+
+    cancelled += cyber_runner.halt_all(None, "emergency")
     log.warning("EMERGENCY STOP by %s: %s (%s running job(s) cancelled)", actor, reason, cancelled)
     return {**halt_state(), "cancelled_running": cancelled}
 

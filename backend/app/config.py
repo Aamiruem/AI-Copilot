@@ -144,6 +144,13 @@ class Settings(BaseSettings):
     # --- Social media studio ----------------------------------------------------
     # Accounts are connected with tokens from each platform's developer portal (stored encrypted).
     social_worker_seconds: int = 60  # scheduled publishing, verification retries, metrics refresh (0 = off)
+
+    # --- Cyber Command (authorized security testing) ---------------------------
+    # Loopback targets (this machine) are auto-authorized only when this is on. Turn it OFF on a shared/hosted
+    # server, otherwise users could probe the server's own internal ports.
+    cyber_allow_local_targets: bool = True
+    cyber_max_concurrent: int = 3  # assessments running at once per installation
+    cyber_lab_runtime: str = "docker"  # container CLI used for practice labs (labs need it installed)
     social_max_retries: int = 3  # automatic retries for failures that are safe to retry
     meta_graph_version: str = "v23.0"  # Facebook / Instagram Graph API version
     linkedin_api_version: str = ""  # YYYYMM; empty = two months ago (LinkedIn supports roughly a year back)

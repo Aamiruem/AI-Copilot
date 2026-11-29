@@ -1,4 +1,14 @@
 import {
+  Activity,
+  BookOpenCheck,
+  Crosshair,
+  FileWarning,
+  FlaskRound,
+  Radar,
+  ShieldHalf,
+  SquareTerminal,
+  Wrench,
+  Zap,
   BarChart3,
   Command as CommandIcon,
   Gauge,
@@ -91,6 +101,16 @@ import { SupportCustomers } from './views/support/SupportCustomers'
 import { SupportOverview } from './views/support/SupportOverview'
 import { SupportSettings } from './views/support/SupportSettings'
 import { CommandCenter } from './views/control/CommandCenter'
+import { CyberAcademy } from './views/cyber/CyberAcademy'
+import { CyberControl } from './views/cyber/CyberControl'
+import { CyberDashboard } from './views/cyber/CyberDashboard'
+import { CyberLab } from './views/cyber/CyberLab'
+import { CyberReports } from './views/cyber/CyberReports'
+import { CyberSoc } from './views/cyber/CyberSoc'
+import { CyberTargets } from './views/cyber/CyberTargets'
+import { CyberTerminal } from './views/cyber/CyberTerminal'
+import { CyberTools } from './views/cyber/CyberTools'
+import { HackCenter } from './views/cyber/HackCenter'
 import { ControlCenter } from './views/control/ControlCenter'
 import { SocialAccounts } from './views/social/SocialAccounts'
 import { TravelBookings } from './views/travel/TravelBookings'
@@ -145,6 +165,31 @@ const NAV_GROUPS = [
       { id: 'ml', label: 'ML Studio', icon: FlaskConical, hint: 'Train, evaluate and use machine-learning models' },
       { id: 'approvals', label: 'Approvals', icon: ShieldCheck, hint: 'Sensitive actions waiting for you' },
       { id: 'tasks', label: 'Reminders', icon: ListChecks, hint: 'Tasks and reminders' },
+    ],
+  },
+  {
+    label: 'Cyber Command',
+    items: [
+      {
+        id: 'cyber',
+        label: 'Security command',
+        icon: ShieldHalf,
+        hint: 'Topology, incidents, posture and live alerts',
+      },
+      { id: 'cyber-hack', label: '⚡ HACK', icon: Zap, hint: 'Authorized security assessments with live control' },
+      { id: 'cyber-soc', label: 'SOC monitor', icon: Activity, hint: 'Live host, network and sign-in monitoring' },
+      { id: 'cyber-targets', label: 'Targets & scope', icon: Crosshair, hint: 'Authorize what may be tested' },
+      { id: 'cyber-tools', label: 'Tool center', icon: Wrench, hint: 'Security tools with real install status' },
+      {
+        id: 'cyber-terminal',
+        label: 'Security terminal',
+        icon: SquareTerminal,
+        hint: 'Sandboxed allowlisted terminal',
+      },
+      { id: 'cyber-lab', label: 'Lab center', icon: FlaskRound, hint: 'Practice containers and analysis toolkit' },
+      { id: 'cyber-academy', label: 'Academy & intel', icon: BookOpenCheck, hint: 'Lessons, CTF, MITRE ATT&CK' },
+      { id: 'cyber-reports', label: 'Security reports', icon: FileWarning, hint: 'Findings, evidence and exports' },
+      { id: 'cyber-control', label: 'Cyber control', icon: Radar, hint: 'Agents, jobs, policy, emergency stop' },
     ],
   },
   {
@@ -260,7 +305,7 @@ const NAV_GROUPS = [
   },
 ]
 // sidebar colours for items without their own page entry
-const NAV_HUES = { workspace: 'violet', overview: 'blue' }
+const NAV_HUES = { workspace: 'violet', overview: 'blue', 'cyber-hack': 'rose' }
 const LEGACY = { home: 'Home', usage: 'Analytics' }
 const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
 
@@ -495,7 +540,9 @@ function Shell({ user, setUser }) {
   const [socialTarget, setSocialTarget] = useState(null)
   const [travelTarget, setTravelTarget] = useState(null)
   const [supportCall, setSupportCall] = useState(null)
+  const [cyberTarget, setCyberTarget] = useState(null)
   const go = useCallback((v, target) => {
+    if (v === 'cyber-hack' || v === 'cyber-reports') setCyberTarget(target ?? null)
     if (v === 'support-issues') setSupportIssue(target ?? null)
     if (v === 'social-posts') setSocialTarget(target ?? null)
     if (v === 'travel-search' || v === 'travel-bookings') setTravelTarget(target ?? null)
@@ -608,6 +655,9 @@ function Shell({ user, setUser }) {
             <kbd>Ctrl K</kbd>
           </button>
           <div className="topbar-right">
+            <button className="hack-top" onClick={() => go('cyber-hack')} title="Open the HACK execution center">
+              <Zap size={14} /> HACK
+            </button>
             <span className={`pill ${health}`}>
               <span className={`led ${health}`} />
               <span>
@@ -681,6 +731,18 @@ function Shell({ user, setUser }) {
           {view === 'models' && <Models system={system} isAdmin={allowed('models.manage')} />}
           {view === 'mcp' && <Mcp isAdmin={allowed('mcp.manage')} />}
           {view === 'integrations' && <Integrations go={go} />}
+          {view === 'cyber' && <CyberDashboard go={go} />}
+          {view === 'cyber-hack' && <HackCenter go={go} initialAssessment={cyberTarget} />}
+          {view === 'cyber-soc' && <CyberSoc go={go} />}
+          {view === 'cyber-targets' && <CyberTargets go={go} />}
+          {view === 'cyber-tools' && <CyberTools go={go} />}
+          {view === 'cyber-terminal' && <CyberTerminal go={go} />}
+          {view === 'cyber-lab' && <CyberLab go={go} />}
+          {view === 'cyber-academy' && <CyberAcademy go={go} />}
+          {view === 'cyber-reports' && (
+            <CyberReports key={cyberTarget || 'all'} go={go} initialAssessment={cyberTarget} />
+          )}
+          {view === 'cyber-control' && <CyberControl go={go} />}
           {view === 'travel' && <TravelOverview go={go} />}
           {view === 'travel-search' && <TravelSearch go={go} initialCategory={travelTarget} />}
           {view === 'travel-compare' && <TravelCompare />}

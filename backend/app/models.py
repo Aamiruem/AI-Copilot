@@ -1005,3 +1005,102 @@ class CustomAgent(Base):
     created_by: Mapped[str] = mapped_column(String(320), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ============================================================ cyber command (authorized security testing)
+class CyberTarget(Base):
+    """An authorized scope: the hosts a user may test. Nothing outside `hosts` is ever contacted.
+    status: pending_verification | pending_approval | approved | revoked."""
+
+    __tablename__ = "cyber_targets"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120))
+    owner: Mapped[str] = mapped_column(String(160), default="")  # the person / organisation that owns the target
+    kind: Mapped[str] = mapped_column(String(12), default="public")  # loopback | private | public
+    hosts: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of hostnames / IPs / CIDRs
+    status: Mapped[str] = mapped_column(String(24), default="pending_verification", index=True)
+    verify_token: Mapped[str] = mapped_column(String(64), default="")
+    verified_by: Mapped[str] = mapped_column(String(40), default="")  # loopback | http_file | admin_approval
+    attestation: Mapped[str] = mapped_column(Text, default="")  # the user's written statement of authorization
+    approved_by: Mapped[str] = mapped_column(String(320), default="")
+    max_intensity: Mapped[str] = mapped_column(String(10), default="normal")  # light | normal | deep
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CyberAssessment(Base):
+    """One run of an assessment against an approved target (or a local analysis with no target).
+    status: queued | running | paused | completed | failed | cancelled | stopped."""
+
+    __tablename__ = "cyber_assessments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    target_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(200), default="")
+    host: Mapped[str] = mapped_column(String(255), default="")
+    params: Mapped[str] = mapped_column(Text, default="{}")
+    intensity: Mapped[str] = mapped_column(String(10), default="normal")
+    time_limit: Mapped[int] = mapped_column(Integer, default=300)  # seconds
+    status: Mapped[str] = mapped_column(String(12), default="queued", index=True)
+    progress: Mapped[float] = mapped_column(Float, default=0.0)
+    step: Mapped[str] = mapped_column(String(200), default="")
+    steps: Mapped[str] = mapped_column(Text, default="[]")  # [{name, status, detail}]
+    log: Mapped[str] = mapped_column(Text, default="[]")  # [{t, level, msg}]
+    tools_used: Mapped[str] = mapped_column(Text, default="[]")
+    risk_score: Mapped[float] = mapped_column(Float, default=0.0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    retest_of: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    agent: Mapped[str] = mapped_column(String(40), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CyberFinding(Base):
+    """A finding with the evidence that produced it and a confidence level. severity: critical|high|medium|low|info."""
+
+    __tablename__ = "cyber_findings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    assessment_id: Mapped[str] = mapped_column(String(36), index=True)
+    host: Mapped[str] = mapped_column(String(255), default="")
+    check: Mapped[str] = mapped_column(String(60))
+    title: Mapped[str] = mapped_column(String(240))
+    severity: Mapped[str] = mapped_column(String(10), index=True)
+    confidence: Mapped[str] = mapped_column(String(10), default="high")  # high | medium | low
+    category: Mapped[str] = mapped_column(String(40), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    evidence: Mapped[str] = mapped_column(Text, default="")
+    impact: Mapped[str] = mapped_column(Text, default="")
+    remediation: Mapped[str] = mapped_column(Text, default="")
+    reproduce: Mapped[str] = mapped_column(Text, default="")
+    attack: Mapped[str] = mapped_column(String(120), default="")  # MITRE ATT&CK technique ids, comma separated
+    status: Mapped[str] = mapped_column(String(14), default="open")  # open | accepted | fixed | false_positive
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CyberEvent(Base):
+    """Security activity timeline: scope changes, scans, findings, emergency stops, monitor alerts."""
+
+    __tablename__ = "cyber_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    level: Mapped[str] = mapped_column(String(10), default="info")  # critical|high|medium|low|info
+    event: Mapped[str] = mapped_column(String(60))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CyberProgress(Base):
+    """Academy progress: completed lessons and solved CTF challenges."""
+
+    __tablename__ = "cyber_progress"
+    __table_args__ = (UniqueConstraint("user_id", "item"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    item: Mapped[str] = mapped_column(String(60))  # lesson:<id> | ctf:<id>
+    points: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

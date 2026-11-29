@@ -7683,3 +7683,29 @@ button.media-card.pick:hover {
     grid-column: 2 / -1;
   }
 }
+
+/* Global ⚡ HACK shortcut in the top bar (opens Cyber Command's execution center) */
+.hack-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(244, 63, 94, 0.7);
+  background: linear-gradient(90deg, #e11d48, #c026d3);
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.45);
+}
+.hack-top:hover {
+  filter: brightness(1.1);
+}
+@media (max-width: 640px) {
+  .hack-top {
+    padding: 6px 8px;
+    letter-spacing: 0.06em;
+  }
+}

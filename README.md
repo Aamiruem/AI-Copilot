@@ -296,6 +296,34 @@ The AI Assistant and the Personal Assistant can call `get_weather` (current cond
 
 These controls help you follow DPDP and TRAI rules, but they don't replace legal advice for your use case.
 
+## Travel & bookings
+
+**Travel & bookings** in the sidebar works through the loop understand → search → compare → authorise → book → verify → track.
+
+- **Flights:**
+  - Live offers come from **Duffel**, a licensed airline booking API, with the airline's total price (fare + taxes), baggage, refund and change rules.
+  - Results are ranked **cheapest / best value / premium / fastest**.
+  - Booking re-checks the live price, then waits for your approval of the exact amount. The booking is CONFIRMED only after the airline PNR and e-ticket numbers are read back.
+  - Cancellation shows the refund quote first, and the refund is tracked.
+  - Set `DUFFEL_ACCESS_TOKEN`. A free `duffel_test_` token works against Duffel's sandbox airline.
+- **Hotels:** Duffel Stays search, rooms, quote, booking and verification. Your Duffel account needs Stays access. Without it, the app opens Booking.com pre-filled.
+- **Trains, cabs, metro, food, shopping:** IRCTC, Uber, Ola, Rapido, Swiggy, Zomato, Amazon, Flipkart and Myntra have no public booking APIs for third-party apps, and the app never scrapes them or automates logins, OTPs or CAPTCHAs. Instead it:
+  - opens their official sites or apps, pre-filled where they support it (Uber/Ola pickup and drop, store searches, Google Maps transit);
+  - shows real road distance and time (OpenStreetMap + OSRM);
+  - lets you **record** the PNR or order ID afterwards.
+
+  Rail RAC and waiting-list tickets stay **PENDING**; only CNF counts as confirmed.
+- **Price comparison:** final cost = base + taxes + service fees + booking charges + delivery + optional − discounts, ranked cheapest / best value / premium with the reason for each.
+- **Statuses:** CONFIRMED, PENDING, FAILED, CANCELLED, REFUND PENDING, REFUNDED and VERIFICATION REQUIRED. A timeout while booking is never retried automatically. An offer that is booked, or being booked, can't be booked twice.
+- **Authorisation (Travel settings):**
+  - **Search only**, **Confirm before payment** (default) or **Preauthorized** (within per-booking and monthly limits, chosen providers and categories, refundable only).
+  - Card numbers, CVV, banking passwords and OTPs are never asked for or stored. Traveller identity details are encrypted.
+- **Destinations & trips:**
+  - Research a place: OpenStreetMap location, REST Countries facts, GOV.UK travel advice, Wikivoyage summary, Open-Meteo forecast for the exact coordinates, and official visa links. Visa approval is never claimed.
+  - AI destination suggestions (needs a model).
+  - Day-by-day itineraries, with budget / standard / premium totals calculated from your own figures.
+- **Dashboard:** upcoming bookings, an expense tracker (confirmed bookings are added automatically, refunds subtracted), provider status and an activity log.
+
 ## Social media studio
 
 **Social media** in the sidebar runs the whole loop: create, design, review, schedule, publish, verify, analyse.
@@ -455,7 +483,7 @@ The button opens Render with this repository's `render.yaml` already selected. T
 4. On the API service's **Environment** tab, add your model (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and SMTP settings. Email verification is required only when SMTP is set.
 5. If Render assigned different URLs because a name was taken, update `VITE_API_BASE` (web) and `CORS_ORIGINS` / `PUBLIC_API_URL` (API) to the real URLs, then redeploy.
 
-**Automatic deploys:** every push to `main` runs GitHub CI (lint, 259 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
+**Automatic deploys:** every push to `main` runs GitHub CI (lint, 275 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
 
 **Free-plan limits:**
 
@@ -491,7 +519,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 259 tests (MCP tests run a real MCP server)
+cd backend; .\.venv\Scripts\python -m pytest -q      # 275 tests (MCP tests run a real MCP server)
 cd frontend; npm run format:check; npm test; npm run build   # formatting + Vitest + production build
 ```
 

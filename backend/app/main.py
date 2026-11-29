@@ -27,6 +27,7 @@ from .api.site import router as site_router
 from .api.social import router as social_router
 from .api.webhooks import router as webhooks_router
 from .api.support import router as support_router
+from .api.travel import router as travel_router
 from .api.voice import router as voice_router
 from .api.workflows import router as workflows_router
 from .api.ws import router as ws_router
@@ -113,5 +114,6 @@ app.include_router(social_router)
 app.include_router(webhooks_router)
 app.include_router(workflows_router)
 app.include_router(support_router)
+app.include_router(travel_router)
 app.include_router(voice_router)
 app.include_router(ws_router)

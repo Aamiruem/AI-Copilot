@@ -831,3 +831,135 @@ class SocialSandboxPost(Base):
     media_count: Mapped[int] = mapped_column(Integer, default=0)
     likes: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ============================================================ travel & bookings
+class TravelSettings(Base):
+    """Booking permission level, spending limits and travel preferences (one row per workspace)."""
+
+    __tablename__ = "travel_settings"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    permission: Mapped[str] = mapped_column(String(16), default="confirm")  # search_only | confirm | preauthorized
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    per_booking_limit: Mapped[float] = mapped_column(Float, default=0)  # 0 = no preauthorized purchases
+    monthly_limit: Mapped[float] = mapped_column(Float, default=0)
+    preauthorized_providers: Mapped[str] = mapped_column(Text, default="[]")
+    preauthorized_categories: Mapped[str] = mapped_column(Text, default="[]")
+    preferences: Mapped[str] = mapped_column(Text, default="{}")  # home city, class, diet, hotel needs...
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class TravelTraveler(Base):
+    """A traveller profile entered by the user. Identity details are encrypted at rest; never invented."""
+
+    __tablename__ = "travel_travelers"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    label: Mapped[str] = mapped_column(String(120), default="")  # e.g. "Me", "Mother" (shown in lists)
+    details: Mapped[str] = mapped_column(Text, default="")  # encrypted JSON: names, birth date, gender, email, phone
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class TravelSearch(Base):
+    """A search and its results exactly as the providers returned them (with source and time)."""
+
+    __tablename__ = "travel_searches"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    category: Mapped[str] = mapped_column(String(16), index=True)
+    query: Mapped[str] = mapped_column(Text, default="{}")
+    results: Mapped[str] = mapped_column(Text, default="[]")
+    raw_ref: Mapped[str] = mapped_column(Text, default="{}")  # provider ids needed to book (offer request, passengers)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class TravelBooking(Base):
+    """A booking, order or reservation: made through an API, or recorded by the user after booking elsewhere."""
+
+    __tablename__ = "travel_bookings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    category: Mapped[str] = mapped_column(String(16), index=True)
+    provider: Mapped[str] = mapped_column(String(40), index=True)
+    source: Mapped[str] = mapped_column(String(8), default="api")  # api | manual
+    title: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    reference: Mapped[str] = mapped_column(String(120), default="", index=True)  # PNR / order id shown to people
+    provider_booking_id: Mapped[str] = mapped_column(String(120), default="", index=True)
+    offer_id: Mapped[str] = mapped_column(String(120), default="")
+    search_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(64), unique=True, index=True,
+                                                 default=lambda: uuid.uuid4().hex)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    amount: Mapped[float] = mapped_column(Float, default=0)
+    breakdown: Mapped[str] = mapped_column(Text, default="{}")
+    details: Mapped[str] = mapped_column(Text, default="{}")  # route, dates, items, berth status, policies
+    traveler_ids: Mapped[str] = mapped_column(Text, default="[]")
+    start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    payment_status: Mapped[str] = mapped_column(String(20), default="not_paid")  # not_paid|paid|failed|unknown
+    refund_status: Mapped[str] = mapped_column(String(20), default="")  # "" | pending | refunded
+    refund_amount: Mapped[float] = mapped_column(Float, default=0)
+    verification: Mapped[str] = mapped_column(Text, default="{}")
+    approved_by: Mapped[str] = mapped_column(String(120), default="")
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class TravelComparison(Base):
+    """A saved price comparison: options with every charge, ranked by final payable cost and value."""
+
+    __tablename__ = "travel_comparisons"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    title: Mapped[str] = mapped_column(String(200), default="")
+    category: Mapped[str] = mapped_column(String(16), default="other")
+    options: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class TravelExpense(Base):
+    """An expense: added automatically from a confirmed booking, or entered by hand."""
+
+    __tablename__ = "travel_expenses"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    booking_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    category: Mapped[str] = mapped_column(String(16), default="other")
+    description: Mapped[str] = mapped_column(String(200), default="")
+    amount: Mapped[float] = mapped_column(Float, default=0)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    spent_on: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class TravelItinerary(Base):
+    """A trip plan with day-by-day schedule and budget / standard / premium cost estimates."""
+
+    __tablename__ = "travel_itineraries"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    title: Mapped[str] = mapped_column(String(200), default="")
+    origin: Mapped[str] = mapped_column(String(120), default="")
+    destination: Mapped[str] = mapped_column(String(120), default="")
+    start_date: Mapped[str] = mapped_column(String(10), default="")
+    end_date: Mapped[str] = mapped_column(String(10), default="")
+    travelers: Mapped[int] = mapped_column(Integer, default=1)
+    plan: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class TravelEvent(Base):
+    """Activity log: searches, approvals, booking attempts, verification, cancellations, refunds, errors."""
+
+    __tablename__ = "travel_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    booking_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    level: Mapped[str] = mapped_column(String(8), default="info")
+    event: Mapped[str] = mapped_column(String(60))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)

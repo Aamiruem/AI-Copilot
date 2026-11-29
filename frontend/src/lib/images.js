@@ -94,6 +94,14 @@ export const IMAGES = {
     'Social media studio',
     'Graphics like these are rendered from your brand colours, then published and verified on each platform.',
   ),
+  travelDesk: image(
+    'travel-desk',
+    1600,
+    900,
+    'Travel cards: a Delhi to Mumbai boarding pass marked confirmed after the PNR was verified, a price comparison of cheapest, best value and premium final prices, and a Rajdhani train ticket on the waiting list marked pending, above chips for flights, hotels, trains, cabs, metro, food and shopping',
+    'Travel & bookings',
+    'Real final prices, bookings only with your approval, and a booking is confirmed only when the provider confirms it.',
+  ),
 }
 
 export const GALLERY = [

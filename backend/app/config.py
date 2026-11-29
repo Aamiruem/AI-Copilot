@@ -152,6 +152,12 @@ class Settings(BaseSettings):
     pinterest_client_id: str = ""  # Pinterest app, needed only to refresh expired Pinterest tokens
     pinterest_client_secret: str = ""
 
+    # --- Travel & bookings ------------------------------------------------------
+    # Flights (and hotels with Duffel Stays access) book through Duffel, a licensed travel API. A test token
+    # (duffel_test_...) books against Duffel's sandbox airline; a live token makes real, paid bookings.
+    duffel_access_token: str = ""
+    travel_http_user_agent: str = "AAMIR-AI-travel/1.0 (self-hosted travel assistant)"  # OSM, Wikivoyage policies
+
     # --- Multi-factor authentication ------------------------------------------
     mfa_attempts_per_minute: int = 5  # per account, on top of the per-IP sign-in limit
 

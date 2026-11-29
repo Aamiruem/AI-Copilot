@@ -1,5 +1,11 @@
 import {
   BarChart3,
+  Compass,
+  Plane,
+  ReceiptText,
+  Scale,
+  Search as SearchIcon,
+  SlidersHorizontal,
   CalendarDays,
   ClipboardCheck,
   Handshake,
@@ -83,6 +89,12 @@ import { SupportCustomers } from './views/support/SupportCustomers'
 import { SupportOverview } from './views/support/SupportOverview'
 import { SupportSettings } from './views/support/SupportSettings'
 import { SocialAccounts } from './views/social/SocialAccounts'
+import { TravelBookings } from './views/travel/TravelBookings'
+import { TravelCompare } from './views/travel/TravelCompare'
+import { TravelDestinations } from './views/travel/TravelDestinations'
+import { TravelOverview } from './views/travel/TravelOverview'
+import { TravelSearch } from './views/travel/TravelSearch'
+import { TravelSettings } from './views/travel/TravelSettings'
 import { SocialAnalytics } from './views/social/SocialAnalytics'
 import { SocialCalendar } from './views/social/SocialCalendar'
 import { SocialCreate } from './views/social/SocialCreate'
@@ -142,6 +154,37 @@ const NAV_GROUPS = [
         label: 'Support settings',
         icon: Settings2,
         hint: 'Calling rules, priorities and integrations',
+      },
+    ],
+  },
+  {
+    label: 'Travel & bookings',
+    items: [
+      { id: 'travel', label: 'Travel overview', icon: Plane, hint: 'Trips, bookings, spending and activity' },
+      {
+        id: 'travel-search',
+        label: 'Search & book',
+        icon: SearchIcon,
+        hint: 'Flights, hotels, trains, cabs, food, shopping',
+      },
+      { id: 'travel-compare', label: 'Price comparison', icon: Scale, hint: 'Compare by final payable amount' },
+      {
+        id: 'travel-destinations',
+        label: 'Destinations & trips',
+        icon: Compass,
+        hint: 'Research places, plan itineraries',
+      },
+      {
+        id: 'travel-bookings',
+        label: 'My bookings',
+        icon: ReceiptText,
+        hint: 'Status, verification, cancellations, refunds',
+      },
+      {
+        id: 'travel-settings',
+        label: 'Travel settings',
+        icon: SlidersHorizontal,
+        hint: 'Permission, limits, travellers',
       },
     ],
   },
@@ -440,10 +483,12 @@ function Shell({ user, setUser }) {
 
   const [supportIssue, setSupportIssue] = useState(null)
   const [socialTarget, setSocialTarget] = useState(null)
+  const [travelTarget, setTravelTarget] = useState(null)
   const [supportCall, setSupportCall] = useState(null)
   const go = useCallback((v, target) => {
     if (v === 'support-issues') setSupportIssue(target ?? null)
     if (v === 'social-posts') setSocialTarget(target ?? null)
+    if (v === 'travel-search' || v === 'travel-bookings') setTravelTarget(target ?? null)
     if (v === 'support-calls' && target !== undefined) setSupportCall(target)
     navigate(`/app/${v === 'usage' ? 'analytics' : v}`)
     setMenuOpen(false)
@@ -624,6 +669,12 @@ function Shell({ user, setUser }) {
           {view === 'models' && <Models system={system} isAdmin={allowed('models.manage')} />}
           {view === 'mcp' && <Mcp isAdmin={allowed('mcp.manage')} />}
           {view === 'integrations' && <Integrations go={go} />}
+          {view === 'travel' && <TravelOverview go={go} />}
+          {view === 'travel-search' && <TravelSearch go={go} initialCategory={travelTarget} />}
+          {view === 'travel-compare' && <TravelCompare />}
+          {view === 'travel-destinations' && <TravelDestinations />}
+          {view === 'travel-bookings' && <TravelBookings key={travelTarget || 'all'} initialStatus={travelTarget} />}
+          {view === 'travel-settings' && <TravelSettings />}
           {view === 'social' && <SocialOverview go={go} />}
           {view === 'social-create' && <SocialCreate go={go} />}
           {view === 'social-posts' && <SocialPosts initialStatus={socialTarget} />}

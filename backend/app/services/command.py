@@ -69,8 +69,17 @@ def _verb(t: str) -> str | None:
     first = re.split(r"\W+", low, maxsplit=1)[0] if low else ""
     if first in VERBS:
         return VERBS[first]
-    close = difflib.get_close_matches(first, VERBS.keys(), n=1, cutoff=0.7) if len(first) >= 4 else []
+    # typo tolerance only for short command-like phrases ("stpo", "statsu all"), never for real words or requests
+    if len(first) < 4 or len(low.split()) > 4 or first in COMMON_WORDS:
+        return None
+    close = difflib.get_close_matches(first, VERBS.keys(), n=1, cutoff=0.7)
     return VERBS[close[0]] if close else None
+
+
+COMMON_WORDS = {"start", "stat", "stats", "state", "stay", "store", "story", "stock", "post", "posts", "pass", "past",
+                "paste", "pose", "rose", "resolve", "reset", "rest", "result", "results", "return", "review", "show",
+                "shop", "stack", "step", "stops", "contact", "content", "context", "open", "remove", "rename",
+                "remember", "retire", "write", "plan", "summarise", "summarize"}
 
 
 def _due(text: str, now: datetime, tz_minutes: int) -> tuple[str, str]:

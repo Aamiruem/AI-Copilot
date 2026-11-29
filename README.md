@@ -296,6 +296,38 @@ The AI Assistant and the Personal Assistant can call `get_weather` (current cond
 
 These controls help you follow DPDP and TRAI rules, but they don't replace legal advice for your use case.
 
+## Command Center and Control Center
+
+Two connected pages in the sidebar (under Workspace).
+
+**Command Center**: one command, typed or spoken, becomes a real operation.
+- **Control commands** run on the real task queue, and every one is logged in the execution timeline:
+  - “stop everything” cancels active tasks and the current answer.
+  - “pause all” / “continue the previous task” pause and resume queued work. Continue also retries the last unfinished task, or reopens the last conversation.
+  - “retry failed”, and “what’s running?” for status.
+  - “remind me to … tomorrow at 9 am / in 20 minutes” creates a reminder.
+  - “open the control center” goes to a page.
+  - “… in the background” queues a background task.
+
+  The parser strips the wake word, tolerates typos in short commands (“stpo”) and understands a few Hindi words (रोको, जारी).
+- **Everything else** goes to the multi-agent orchestrator, which plans the work, picks agents and tools, and asks for approval before risky actions. The answer streams in, with the agents involved shown.
+- **Voice** (Web Speech API in Chrome, Edge and Safari):
+  - Push-to-talk (Ctrl+Shift+Space) or hands-free mode with a wake word (default “jarvis”), plus a live transcript.
+  - Spoken replies, which stop the moment you start talking. Choose English (India/US/UK) or Hindi.
+- **Dashboard:** running, queued, completed and failed tasks with per-task controls, the execution timeline, background worker status and recent conversations. Press `/` to focus the command bar and `Esc` to stop.
+
+**Control Center**:
+- **Execution:**
+  - Pause, resume, stop, retry and **restart** (a fresh copy of a finished task) for each task, plus bulk pause / resume / cancel / retry.
+  - **Emergency shutdown** (admins): cancels running tasks for everyone, keeps queued work queued, and blocks the task queue, workflow scheduler, support worker and social publisher until resumed. It stays on after a restart and is logged and notified.
+- **Agents:** start/stop each agent, plus its runs, success rate, tokens and current task. The **Agent Builder** creates custom agents from a role prompt, routing keywords and a subset of existing tools, under the same safety rules and approval gates as the built-in agents.
+- **Automations:** enable, disable or run workflows now.
+- **System:**
+  - Health: database latency, model, and real CPU / memory / disk via psutil. It says so when metrics are unavailable.
+  - **Background worker heartbeats:** a worker is only shown as running if it reported recently.
+  - **Circuit breakers:** LLM calls fail fast after repeated failures, so a configured fallback model takes over; admins can reset them.
+  - Integrations, per-user limits (active and daily background tasks), voice settings, and links to memory, notifications, tool permissions and the system log.
+
 ## Travel & bookings
 
 **Travel & bookings** in the sidebar works through the loop understand → search → compare → authorise → book → verify → track.
@@ -483,7 +515,7 @@ The button opens Render with this repository's `render.yaml` already selected. T
 4. On the API service's **Environment** tab, add your model (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and SMTP settings. Email verification is required only when SMTP is set.
 5. If Render assigned different URLs because a name was taken, update `VITE_API_BASE` (web) and `CORS_ORIGINS` / `PUBLIC_API_URL` (API) to the real URLs, then redeploy.
 
-**Automatic deploys:** every push to `main` runs GitHub CI (lint, 275 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
+**Automatic deploys:** every push to `main` runs GitHub CI (lint, 285 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
 
 **Free-plan limits:**
 
@@ -519,7 +551,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 275 tests (MCP tests run a real MCP server)
+cd backend; .\.venv\Scripts\python -m pytest -q      # 285 tests (MCP tests run a real MCP server)
 cd frontend; npm run format:check; npm test; npm run build   # formatting + Vitest + production build
 ```
 

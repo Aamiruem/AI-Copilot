@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+/**
+ * Voice for the Command Center (Web Speech API; Chrome / Edge / Safari).
+ * - push-to-talk: one utterance, then stops
+ * - hands-free: keeps listening and restarts after silence; only phrases that start with the wake word are sent
+ * - barge-in: as soon as you start speaking, any reply being read aloud stops
+ * Speech is processed by the browser; nothing is recorded by this app.
+ */
+export function useVoiceCommand({ onCommand, lang = 'en-IN', wakeWord = 'jarvis', handsFree = false, rate = 1 }) {
+  const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
+  const sttSupported = Boolean(Recognition)
+  const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
+  const [listening, setListening] = useState(false)
+  const [speaking, setSpeaking] = useState(false)
+  const [interim, setInterim] = useState('')
+  const [error, setError] = useState('')
+  const recRef = useRef(null)
+  const wantRef = useRef(false) // hands-free: keep listening until turned off
+  const cbRef = useRef(onCommand)
+  cbRef.current = onCommand
+  const opts = useRef({ wakeWord, handsFree })
+  opts.current = { wakeWord, handsFree }
+
+  const silence = useCallback(() => {
+    if (ttsSupported) window.speechSynthesis.cancel()
+    setSpeaking(false)
+  }, [ttsSupported])
+
+  const stripWake = (text) => {
+    const w = (opts.current.wakeWord || '').trim().toLowerCase()
+    const t = text.trim()
+    if (!w) return t
+    const re = new RegExp(`^(hey|ok|okay|hi)?\\s*${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[\\s,.!]*`, 'i')
+    return re.test(t) ? t.replace(re, '') || ' ' : null
+  }
+
+  const startRec = useCallback(
+    (continuous) => {
+      if (!Recognition) return
+      try {
+        recRef.current?.abort?.()
+      } catch {
+        /* ignore */
+      }
+      const rec = new Recognition()
+      rec.lang = lang
+      rec.interimResults = true
+      rec.continuous = continuous
+      rec.onspeechstart = () => silence() // barge-in
+      rec.onresult = (e) => {
+        let finalText = ''
+        let interimText = ''
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i]
+          if (r.isFinal) finalText += r[0].transcript
+          else interimText += r[0].transcript
+        }
+        if (interimText) {
+          silence()
+          setInterim(interimText)
+        }
+        if (finalText.trim()) {
+          setInterim('')
+          if (opts.current.handsFree && continuous) {
+            const cmd = stripWake(finalText)
+            if (cmd && cmd.trim()) cbRef.current(cmd.trim(), 'voice')
+            else if (cmd === ' ') cbRef.current('', 'voice') // wake word alone: "I'm listening"
+          } else {
+            cbRef.current(finalText.trim(), 'voice')
+          }
+        }
+      }
+      rec.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          wantRef.current = false
+          setError('Microphone permission was denied. Allow it in the browser to use voice.')
+        } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+          setError(`Voice error: ${e.error}`)
+        }
+      }
+      rec.onend = () => {
+        setListening(false)
+        setInterim('')
+        if (wantRef.current) setTimeout(() => wantRef.current && startRec(true), 250) // keep hands-free alive
+      }
+      recRef.current = rec
+      setError('')
+      try {
+        rec.start()
+        setListening(true)
+      } catch {
+        /* already started */
+      }
+    },
+    [Recognition, lang, silence],
+  )
+
+  const listenOnce = useCallback(() => {
+    wantRef.current = false
+    silence()
+    startRec(false)
+  }, [startRec, silence])
+
+  const stopListening = useCallback(() => {
+    wantRef.current = false
+    try {
+      recRef.current?.stop()
+    } catch {
+      /* ignore */
+    }
+    setListening(false)
+  }, [])
+
+  // hands-free mode follows the setting
+  useEffect(() => {
+    if (handsFree && sttSupported) {
+      wantRef.current = true
+      startRec(true)
+    } else if (!handsFree && wantRef.current) {
+      stopListening()
+    }
+  }, [handsFree, sttSupported, startRec, stopListening])
+
+  useEffect(
+    () => () => {
+      wantRef.current = false
+      recRef.current?.abort?.()
+      if (ttsSupported) window.speechSynthesis.cancel()
+    },
+    [ttsSupported],
+  )
+
+  const speak = useCallback(
+    (markdown) => {
+      if (!ttsSupported || !markdown) return
+      const plain = String(markdown)
+        .replace(/```[\s\S]*?```/g, ' (code omitted) ')
+        .replace(/[`*_#>|]/g, '')
+        .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+        .slice(0, 1500)
+      window.speechSynthesis.cancel()
+      const u = new SpeechSynthesisUtterance(plain)
+      u.lang = lang
+      u.rate = rate
+      u.onstart = () => setSpeaking(true)
+      u.onend = () => setSpeaking(false)
+      u.onerror = () => setSpeaking(false)
+      window.speechSynthesis.speak(u)
+    },
+    [ttsSupported, lang, rate],
+  )
+
+  return { sttSupported, ttsSupported, listening, speaking, interim, error, listenOnce, stopListening, speak, silence }
+}

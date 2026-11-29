@@ -1,5 +1,7 @@
 import {
   BarChart3,
+  Command as CommandIcon,
+  Gauge,
   Compass,
   Plane,
   ReceiptText,
@@ -88,6 +90,8 @@ import { SupportCases } from './views/support/SupportCases'
 import { SupportCustomers } from './views/support/SupportCustomers'
 import { SupportOverview } from './views/support/SupportOverview'
 import { SupportSettings } from './views/support/SupportSettings'
+import { CommandCenter } from './views/control/CommandCenter'
+import { ControlCenter } from './views/control/ControlCenter'
 import { SocialAccounts } from './views/social/SocialAccounts'
 import { TravelBookings } from './views/travel/TravelBookings'
 import { TravelCompare } from './views/travel/TravelCompare'
@@ -109,7 +113,6 @@ import { Memory } from './views/Memory'
 import { Models } from './views/Models'
 import { NotificationCenter } from './views/NotificationCenter'
 import { Overview } from './views/Overview'
-import { Planned } from './views/Planned'
 import { Profile } from './views/Profile'
 import { Settings } from './views/Settings'
 import { Tasks } from './views/Tasks'
@@ -121,6 +124,13 @@ const NAV_GROUPS = [
     label: 'Workspace',
     items: [
       { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, hint: 'Live system overview and analytics' },
+      { id: 'command', label: 'Command Center', icon: CommandIcon, hint: 'Voice or text: one command, real execution' },
+      {
+        id: 'control',
+        label: 'Control Center',
+        icon: Gauge,
+        hint: 'Tasks, agents, automations, health, emergency stop',
+      },
       { id: 'workspace', label: 'AI Chat', icon: MessageSquare, hint: 'Chat with the multi-agent orchestrator' },
       { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen, hint: 'Upload and search documents (RAG)' },
       { id: 'memory', label: 'Memory', icon: Brain, hint: 'Long-term memory you approved' },
@@ -130,7 +140,7 @@ const NAV_GROUPS = [
     label: 'Agents & automation',
     items: [
       { id: 'agents', label: 'AI Agents', icon: Bot, hint: 'Specialist agents, status and tools' },
-      { id: 'builder', label: 'Agent Builder', icon: Wand2, hint: 'Create custom agents (planned)', soon: true },
+      { id: 'builder', label: 'Agent Builder', icon: Wand2, hint: 'Create custom agents with roles and tools' },
       { id: 'jobs', label: 'Automation', icon: Workflow, hint: 'Background tasks: queue, priorities, retries' },
       { id: 'ml', label: 'ML Studio', icon: FlaskConical, hint: 'Train, evaluate and use machine-learning models' },
       { id: 'approvals', label: 'Approvals', icon: ShieldCheck, hint: 'Sensitive actions waiting for you' },
@@ -661,7 +671,9 @@ function Shell({ user, setUser }) {
           {view === 'agents' && (
             <Agents pickAgent={pickAgent} isAdmin={allowed('agents.manage')} canEditModel={allowed('models.manage')} />
           )}
-          {view === 'builder' && <Planned module="builder" go={go} />}
+          {view === 'builder' && <ControlCenter key="builder" go={go} user={user} initialTab="agents" />}
+          {view === 'command' && <CommandCenter go={go} openConversation={openConversation} />}
+          {view === 'control' && <ControlCenter key="control" go={go} user={user} />}
           {view === 'approvals' && <Approvals onChange={() => void refresh()} />}
           {view === 'tasks' && <Tasks />}
           {view === 'knowledge' && <Knowledge />}

@@ -16,6 +16,7 @@ import { checkHealth, getApiBase, setApiBase } from '../lib/api'
 import { BRAND } from '../lib/brand'
 import { LANGUAGES, setLang, useI18n } from '../lib/i18n'
 import { ACCENTS, getTheme, onThemeChange, setAccent, setThemeMode } from '../lib/theme'
+import { PageHeader } from '../components/PageHeader'
 
 export function Settings({ system, onSaved, go }) {
   const [base, setBase] = useState(getApiBase())
@@ -42,13 +43,7 @@ export function Settings({ system, onSaved, go }) {
 
   return (
     <div className="page narrow">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Configuration</div>
-          <h1>Settings</h1>
-          <p className="sub">Appearance and connection settings are stored in this browser or desktop app.</p>
-        </div>
-      </header>
+      <PageHeader id="settings" />
 
       <section className="panel stack">
         <div className="panel-head">

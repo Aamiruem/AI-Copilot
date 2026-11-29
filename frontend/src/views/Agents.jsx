@@ -52,6 +52,7 @@ export function Agents({ pickAgent, isAdmin, canEditModel = isAdmin }) {
   return (
     <div className="page">
       <PageHero
+        id="agents"
         image={IMAGES.agentMetrics}
         eyebrow="Multi-agent control center"
         title={`${agents.length || 27} specialist agents`}

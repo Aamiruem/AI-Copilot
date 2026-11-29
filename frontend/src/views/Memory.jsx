@@ -2,6 +2,7 @@ import { Brain, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
+import { PageHeader } from '../components/PageHeader'
 
 const KINDS = {
   preference: 'Preference',
@@ -41,19 +42,7 @@ export function Memory() {
 
   return (
     <div className="page narrow">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">
-            <Brain size={13} /> Long-term memory
-          </div>
-          <h1>Memory</h1>
-          <p className="sub">
-            Things you want every agent to remember. Only what you save here is stored, it's private to your account,
-            and you can delete it at any time. Conversation history (short-term) and past runs (episodic) are kept
-            separately.
-          </p>
-        </div>
-      </header>
+      <PageHeader id="memory" />
       {error && <div className="alert">{error}</div>}
 
       <form className="panel task-form" onSubmit={add}>

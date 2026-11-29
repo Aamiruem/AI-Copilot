@@ -16,6 +16,7 @@ import { timeAgo } from '../../lib/agents'
 import { live } from '../../lib/live'
 import { toast } from '../../lib/toast'
 import { CALL_LABEL, CALL_TONE, Chip, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, duration } from './shared'
+import { PageHeader } from '../../components/PageHeader'
 
 const FILTERS = [
   ['open', 'Open'],
@@ -47,13 +48,7 @@ export function SupportCases({ issueId, setIssueId, go }) {
   if (issueId) return <CaseDetail id={issueId} onBack={() => setIssueId(null)} go={go} />
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Customer support</div>
-          <h1>Cases</h1>
-          <p className="sub">Every detected problem, highest priority first, with who (or which agent) owns it.</p>
-        </div>
-      </header>
+      <PageHeader id="support-issues" />
       <div className="row between">
         <div className="seg" role="radiogroup" aria-label="Filter cases">
           {FILTERS.map(([id, label]) => (

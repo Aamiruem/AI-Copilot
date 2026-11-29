@@ -11,6 +11,7 @@ export function Automation({ agents, openConversation }) {
   return (
     <div className="page">
       <PageHero
+        id="jobs"
         image={IMAGES.automationPlatform}
         eyebrow="AI automation platform"
         title="Automation center"

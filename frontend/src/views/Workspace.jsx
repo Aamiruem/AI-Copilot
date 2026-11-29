@@ -91,6 +91,7 @@ export function Workspace({
   onConversationOpened,
   promptToSend,
   onPromptSent,
+  draftToFill,
 }) {
   const { t, lang, speechLang } = useI18n()
   const [messages, setMessages] = useState([])
@@ -221,6 +222,10 @@ export function Workspace({
     void send(promptToSend, null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [promptToSend])
+  useEffect(() => {
+    // a page's suggestion card prepared a prompt: put it in the composer for the user to finish and send
+    if (draftToFill?.text) setInput(draftToFill.text)
+  }, [draftToFill])
   useEffect(() => {
     if (!conversationToOpen) return
     void openConversation(conversationToOpen)

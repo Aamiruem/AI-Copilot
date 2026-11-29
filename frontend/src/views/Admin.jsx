@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
 import { toast } from '../lib/toast'
+import { PageHeader } from '../components/PageHeader'
 
 function uptime(s) {
   const d = Math.floor(s / 86400)
@@ -77,18 +78,11 @@ export function Admin({ me }) {
   const jobs = sys?.worker.jobs || {}
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">
-            <Shield size={13} /> Administration
-          </div>
-          <h1>System & users</h1>
-          <p className="sub">Live health of this deployment. Refreshes every 10 seconds.</p>
-        </div>
+      <PageHeader id="admin">
         <button className="btn ghost" onClick={load}>
           <RefreshCw size={15} /> Refresh
         </button>
-      </header>
+      </PageHeader>
       {error && <div className="alert">{error}</div>}
 
       <section className="kpis">

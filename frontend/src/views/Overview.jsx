@@ -18,6 +18,7 @@ import { Sparkline } from '../components/Sparkline'
 import { api } from '../lib/api'
 import { agentColor, timeAgo } from '../lib/agents'
 import { describeEvent } from '../lib/events'
+import { PageHighlights } from '../components/PageHeader'
 export function Overview({ agents, system, go, pickAgent, user, pending = 0 }) {
   const [m, setM] = useState(null)
   const [err, setErr] = useState('')
@@ -55,6 +56,7 @@ export function Overview({ agents, system, go, pickAgent, user, pending = 0 }) {
     <div className="page">
       <DashHero agents={agents} system={system} go={go} user={user} pending={m?.pending_approvals ?? pending} />
 
+      <PageHighlights id="overview" />
       {err && <div className="alert">{err}</div>}
 
       <section className="kpis">

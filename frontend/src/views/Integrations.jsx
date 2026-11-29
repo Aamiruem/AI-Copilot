@@ -2,6 +2,7 @@ import { ArrowRight, BrainCircuit, Globe, Layers, Mail, Plug, RefreshCw, Search 
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { toast } from '../lib/toast'
+import { PageHeader } from '../components/PageHeader'
 
 const ICONS = { llm: BrainCircuit, llm_fallback: Layers, embeddings: Search, web_search: Globe, email: Mail, mcp: Plug }
 
@@ -35,19 +36,11 @@ export function Integrations({ go }) {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Connections</div>
-          <h1>Integrations</h1>
-          <p className="sub">
-            Live status of every external service the platform uses. Credentials live in <code>backend/.env</code> on
-            the server and are never shown here.
-          </p>
-        </div>
+      <PageHeader id="integrations">
         <button className="btn ghost" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={15} className={loading ? 'spin' : ''} /> Refresh
         </button>
-      </header>
+      </PageHeader>
 
       {items && (
         <p className="muted small" style={{ margin: 0 }}>

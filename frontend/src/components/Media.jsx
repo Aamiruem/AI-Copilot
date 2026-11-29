@@ -1,5 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { PAGES } from '../lib/pages'
+import { PageHighlights, PageIcon } from './PageHeader'
 
 /** Responsive, lazy-loaded image with intrinsic size (prevents layout shift). */
 export function ResponsiveImage({ image, sizes = '(max-width: 900px) 100vw, 50vw', eager = false, className = '' }) {
@@ -50,25 +52,29 @@ export function Lightbox({ image, onClose }) {
  * Page header: text on one side, the COMPLETE image on the other (never cropped — it keeps its own aspect
  * ratio). Clicking the image opens it full screen.
  */
-export function PageHero({ image, eyebrow, title, sub, children }) {
+export function PageHero({ id, image, eyebrow, title, sub, children }) {
   const [zoom, setZoom] = useState(false)
   return (
-    <header className="page-hero">
-      <div className="page-hero-body">
-        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1>{title}</h1>
-        {sub && <p className="sub">{sub}</p>}
-        {children && <div className="page-hero-actions">{children}</div>}
-      </div>
-      <button
-        type="button"
-        className="page-hero-figure"
-        onClick={() => setZoom(true)}
-        aria-label={`View full image: ${image.title}`}
-      >
-        <ResponsiveImage image={image} sizes="(max-width: 900px) 100vw, 42vw" eager className="page-hero-img" />
-      </button>
-      <Lightbox image={zoom ? image : null} onClose={() => setZoom(false)} />
-    </header>
+    <>
+      <header className="page-hero" style={id ? { '--hue': PAGES[id]?.hue } : undefined}>
+        <div className="page-hero-body">
+          {id && <PageIcon id={id} size={28} />}
+          {eyebrow && <div className="eyebrow">{eyebrow}</div>}
+          <h1>{title}</h1>
+          {sub && <p className="sub">{sub}</p>}
+          {children && <div className="page-hero-actions">{children}</div>}
+        </div>
+        <button
+          type="button"
+          className="page-hero-figure"
+          onClick={() => setZoom(true)}
+          aria-label={`View full image: ${image.title}`}
+        >
+          <ResponsiveImage image={image} sizes="(max-width: 900px) 100vw, 42vw" eager className="page-hero-img" />
+        </button>
+        <Lightbox image={zoom ? image : null} onClose={() => setZoom(false)} />
+      </header>
+      {id && <PageHighlights id={id} />}
+    </>
   )
 }

@@ -107,6 +107,7 @@ export function Knowledge() {
   return (
     <div className="page">
       <PageHero
+        id="knowledge"
         image={IMAGES.knowledgeRag}
         eyebrow="AI Knowledge RAG"
         title="Knowledge base"

@@ -2,6 +2,7 @@ import { Activity, BrainCircuit, CheckCircle2, Cpu, Layers, Loader2, Save, XCirc
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { toast } from '../lib/toast'
+import { PageHeader } from '../components/PageHeader'
 
 const SETUP = `# backend/.env — pick one provider, then restart the backend
 
@@ -83,21 +84,13 @@ export function Models({ system, isAdmin }) {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Configuration</div>
-          <h1>AI Models</h1>
-          <p className="sub">
-            The language models behind every agent: primary and fallback chat models, embeddings for semantic search,
-            and per-agent model overrides.
-          </p>
-        </div>
+      <PageHeader id="models">
         {isAdmin && (
           <button className="btn primary" onClick={() => void test()} disabled={testing}>
             {testing ? <Loader2 size={15} className="spin" /> : <Activity size={15} />} Test models
           </button>
         )}
-      </header>
+      </PageHeader>
 
       {demo && (
         <div className="banner">

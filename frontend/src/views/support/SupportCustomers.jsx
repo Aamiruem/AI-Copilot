@@ -4,6 +4,7 @@ import { api } from '../../lib/api'
 import { timeAgo } from '../../lib/agents'
 import { toast } from '../../lib/toast'
 import { Chip } from './shared'
+import { PageHeader } from '../../components/PageHeader'
 
 const CHANNELS = [
   ['voice', 'Voice calls'],
@@ -96,14 +97,7 @@ export function SupportCustomers({ openIssue }) {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Customer support</div>
-          <h1>Customers</h1>
-          <p className="sub">
-            Contact details, consent and preferences. Calls are only possible with recorded voice consent.
-          </p>
-        </div>
+      <PageHeader id="support-customers">
         <button
           className="btn primary"
           onClick={() => {
@@ -113,7 +107,7 @@ export function SupportCustomers({ openIssue }) {
         >
           <Plus size={15} /> Add customer
         </button>
-      </header>
+      </PageHeader>
       {error && !form && <div className="alert">{error}</div>}
       <div className="grid-2 case-grid">
         <section className="panel stack">

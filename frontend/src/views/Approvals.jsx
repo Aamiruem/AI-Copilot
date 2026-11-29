@@ -39,6 +39,7 @@ export function Approvals({ onChange }) {
   return (
     <div className="page">
       <PageHero
+        id="approvals"
         image={IMAGES.controlPanel}
         eyebrow="Human in the loop"
         title="Approvals"

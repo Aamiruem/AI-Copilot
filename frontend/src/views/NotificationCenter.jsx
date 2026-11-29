@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
 import { live } from '../lib/live'
 import { toast } from '../lib/toast'
+import { PageHeader } from '../components/PageHeader'
 
 export function NotificationCenter({ go }) {
   const [items, setItems] = useState(null)
@@ -106,14 +107,7 @@ export function NotificationCenter({ go }) {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Alerts</div>
-          <h1>Notifications</h1>
-          <p className="sub">
-            Task results, approvals and system alerts, delivered live. Choose what reaches you and how.
-          </p>
-        </div>
+      <PageHeader id="notifications">
         <div className="row">
           <button className="btn ghost" onClick={() => void clearRead()} disabled={!items?.some((n) => n.read)}>
             <Trash2 size={15} /> Clear read
@@ -122,7 +116,7 @@ export function NotificationCenter({ go }) {
             <CheckCheck size={15} /> Mark all read
           </button>
         </div>
-      </header>
+      </PageHeader>
 
       <div className="grid-main">
         <section className="panel" style={{ padding: 0 }}>

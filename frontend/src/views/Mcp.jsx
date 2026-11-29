@@ -25,6 +25,7 @@ import { createPortal } from 'react-dom'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
 import { toast } from '../lib/toast'
+import { PageHeader } from '../components/PageHeader'
 
 // Official reference servers from the MCP project; they need Node (npx) or uv (uvx) on the backend host.
 const TEMPLATES = [
@@ -165,15 +166,7 @@ export function Mcp({ isAdmin }) {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Model Context Protocol</div>
-          <h1>MCP Servers</h1>
-          <p className="sub">
-            Connect external MCP servers so agents can use their tools, resources and prompts. Every call is
-            permission-checked, rate-limited and logged; new tools need human approval until an admin relaxes them.
-          </p>
-        </div>
+      <PageHeader id="mcp">
         {isAdmin && (
           <div className="row">
             <button className="btn ghost" onClick={() => void checkAll()} disabled={checking || !servers?.length}>
@@ -184,7 +177,7 @@ export function Mcp({ isAdmin }) {
             </button>
           </div>
         )}
-      </header>
+      </PageHeader>
       {error && <div className="alert">{error}</div>}
 
       <section className="kpis three">

@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { agentColor, timeAgo } from '../lib/agents'
 import { toast } from '../lib/toast'
 import { Usage } from './Usage'
+import { PageHeader } from '../components/PageHeader'
 
 const JOB_STATES = ['completed', 'failed', 'running', 'queued', 'paused', 'cancelled']
 const JOB_COLOR = {
@@ -106,18 +107,11 @@ function Operations() {
 
   return (
     <>
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Performance</div>
-          <h1>Analytics</h1>
-          <p className="sub">
-            Real figures from your runs, background tasks and MCP calls. Nothing here is estimated or simulated.
-          </p>
-        </div>
+      <PageHeader id="analytics">
         <button className="btn ghost" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={15} className={loading ? 'spin' : ''} /> Refresh
         </button>
-      </header>
+      </PageHeader>
 
       <section className="kpis three">
         <Stat label="Background tasks" value={jobs ? totalJobs : null} foot={`${jobs?.running_now ?? 0} running now`} />

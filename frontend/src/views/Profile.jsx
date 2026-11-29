@@ -4,6 +4,7 @@ import { CodeEntry } from '../components/CodeEntry'
 import { MfaPanel } from '../components/MfaPanel'
 import { adoptSession, api, logout, verifyCode } from '../lib/api'
 import { toast } from '../lib/toast'
+import { PageHeader } from '../components/PageHeader'
 
 export function Profile({ me, onUpdated }) {
   const [name, setName] = useState(me.name || '')
@@ -57,13 +58,10 @@ export function Profile({ me, onUpdated }) {
 
   return (
     <div className="page narrow">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">
-            <UserRound size={13} /> Account
-          </div>
-          <h1>Profile & privacy</h1>
-          <p className="sub">
+      <PageHeader
+        id="profile"
+        sub={
+          <>
             Signed in as <b>{me.email}</b> · {me.role_label || me.role}{' '}
             {me.email_verified ? (
               <span className="state on" style={{ marginLeft: 4 }}>
@@ -79,12 +77,13 @@ export function Profile({ me, onUpdated }) {
                 Google connected
               </span>
             )}
-          </p>
-        </div>
+          </>
+        }
+      >
         <button className="btn ghost" onClick={() => void logout()}>
           <LogOut size={15} /> Sign out
         </button>
-      </header>
+      </PageHeader>
       {msg && <div className={`result-line ${msg.ok ? 'ok' : 'bad'}`}>{msg.text}</div>}
 
       <form className="panel stack" onSubmit={saveName}>

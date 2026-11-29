@@ -52,6 +52,7 @@ export function SupportOverview({ go, openIssue }) {
   return (
     <div className="page">
       <PageHero
+        id="support"
         image={IMAGES.voiceCallCenter}
         eyebrow="Autonomous customer support"
         title="Customer support"

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { checkHealth, getApiBase } from '../lib/api'
 import { BRAND } from '../lib/brand'
 import { toast } from '../lib/toast'
+import { PageHeader } from '../components/PageHeader'
 
 const STEPS = [
   [
@@ -93,16 +94,11 @@ export function Help({ go, system, user }) {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Support center</div>
-          <h1>Help & Support</h1>
-          <p className="sub">Get started, learn the shortcuts, and collect diagnostics when something goes wrong.</p>
-        </div>
+      <PageHeader id="help">
         <a className="btn ghost" href={`${getApiBase()}/docs`} target="_blank" rel="noreferrer">
           <BookOpen size={15} /> API documentation <ExternalLink size={13} />
         </a>
-      </header>
+      </PageHeader>
 
       <section className="panel">
         <div className="panel-head">

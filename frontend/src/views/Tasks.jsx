@@ -2,6 +2,7 @@ import { CalendarClock, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
+import { PageHeader } from '../components/PageHeader'
 export function Tasks() {
   const [tasks, setTasks] = useState([])
   const [title, setTitle] = useState('')
@@ -41,13 +42,7 @@ export function Tasks() {
   const done = tasks.filter((t) => t.status === 'done')
   return (
     <div className="page narrow">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Scheduling agent</div>
-          <h1>Tasks & reminders</h1>
-          <p className="sub">Add tasks yourself or ask the copilot — e.g. “remind me to send the invoice on Friday”.</p>
-        </div>
-      </header>
+      <PageHeader id="tasks" />
       {error && <div className="alert">{error}</div>}
 
       <form className="panel task-form" onSubmit={add}>

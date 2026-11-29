@@ -5,6 +5,7 @@ import { timeAgo } from '../../lib/agents'
 import { live } from '../../lib/live'
 import { toast } from '../../lib/toast'
 import { CALL_LABEL, CALL_TONE, Chip, duration } from './shared'
+import { PageHeader } from '../../components/PageHeader'
 
 const ACTIVE = ['initiating', 'ringing', 'connected', 'in_conversation', 'on_hold']
 const SPEECH = { en: 'en-IN', hi: 'hi-IN' }
@@ -35,16 +36,7 @@ export function CallCenter({ callId, setCallId }) {
   const history = (calls || []).filter((c) => !active.includes(c))
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Customer support</div>
-          <h1>Voice call center</h1>
-          <p className="sub">
-            Call status comes from the telephony provider: a call shows as connected only when the provider confirms it.
-            Start calls from a case.
-          </p>
-        </div>
-      </header>
+      <PageHeader id="support-calls" />
       {error && <div className="alert">{error}</div>}
       <div className="grid-2 case-grid">
         <section className="panel stack">

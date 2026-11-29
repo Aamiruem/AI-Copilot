@@ -1,4 +1,5 @@
 import { ArrowRight, Construction } from 'lucide-react'
+import { PageHeader } from '../components/PageHeader'
 
 const MODULES = {
   builder: {
@@ -41,13 +42,7 @@ export function Planned({ module, go }) {
   const m = MODULES[module]
   return (
     <div className="page narrow">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">{m.eyebrow} · not built yet</div>
-          <h1>{m.title}</h1>
-          <p className="sub">{m.intro}</p>
-        </div>
-      </header>
+      <PageHeader id={module} />
       <section className="panel">
         <div className="panel-head">
           <h3>

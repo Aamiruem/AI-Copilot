@@ -41,6 +41,7 @@ import { SearchPalette } from './components/SearchPalette'
 import { api, can, checkHealth, currentUser, onSessionChange, openEventFeed, restoreSession } from './lib/api'
 import { trackPage } from './lib/analytics'
 import { BRAND } from './lib/brand'
+import { HUES, PAGES } from './lib/pages'
 import { useI18n } from './lib/i18n'
 import { live } from './lib/live'
 import { getTheme, onThemeChange, setThemeMode } from './lib/theme'
@@ -134,6 +135,8 @@ const NAV_GROUPS = [
     ],
   },
 ]
+// sidebar colours for items without their own page entry
+const NAV_HUES = { workspace: 'violet', overview: 'blue' }
 const LEGACY = { home: 'Home', usage: 'Analytics' }
 const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
 
@@ -205,6 +208,7 @@ function Shell({ user, setUser }) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [conversationToOpen, setConversationToOpen] = useState(null)
   const [promptToSend, setPromptToSend] = useState(null)
+  const [draftToFill, setDraftToFill] = useState(null)
   const [theme, setTheme] = useState(getTheme())
   const { t, lang } = useI18n()
   const allowed = useCallback((permission) => can(user, permission), [user])
@@ -237,12 +241,20 @@ function Shell({ user, setUser }) {
     const t = setInterval(refresh, 15000)
     const close = openEventFeed((ev) => live.emit(ev), setFeed)
     const offJob = live.on('job', () => void refresh())
+    const offNav = live.on('navigate', ({ data }) => go(data.view, data.target))
+    const offCompose = live.on('compose', ({ data }) => {
+      setAgent(data.agent || 'auto')
+      setDraftToFill({ text: data.text, at: Date.now() })
+      go('workspace')
+    })
     const offNotif = live.on('notification', ({ data }) => data.kind === 'approval.required' && void refresh())
     return () => {
       clearInterval(t)
       close()
       offJob()
       offNotif()
+      offNav()
+      offCompose()
     }
   }, [refresh])
 
@@ -325,8 +337,12 @@ function Shell({ user, setUser }) {
                   className={`nav ${view === id ? 'on' : ''}`}
                   aria-current={view === id ? 'page' : undefined}
                   onClick={() => go(id)}
+                  style={{ '--hue': PAGES[id]?.hue || HUES[NAV_HUES[id]] || HUES.blue }}
                 >
-                  <Icon size={17} /> <span>{label}</span>
+                  <span className="nav-ico" aria-hidden="true">
+                    <Icon size={17} />
+                  </span>{' '}
+                  <span>{label}</span>
                   {soon && <em className="soon">{t('Soon')}</em>}
                   {id === 'approvals' && pending > 0 && <em className="badge">{pending}</em>}
                   {id === 'jobs' && activeJobs > 0 && <em className="badge cyan">{activeJobs}</em>}
@@ -416,6 +432,7 @@ function Shell({ user, setUser }) {
               conversationToOpen={conversationToOpen}
               onConversationOpened={() => setConversationToOpen(null)}
               promptToSend={promptToSend}
+              draftToFill={draftToFill}
               onPromptSent={() => setPromptToSend(null)}
               onOpenApprovals={() => go('approvals')}
               onRunFinished={() => void refresh()}

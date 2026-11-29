@@ -2,6 +2,7 @@ import { CheckCircle2, Copy, KeyRound, Loader2, Plus, Save, Settings2, Trash2, X
 import { useEffect, useState } from 'react'
 import { api, getApiBase } from '../../lib/api'
 import { toast } from '../../lib/toast'
+import { PageHeader } from '../../components/PageHeader'
 
 /** Company identity, calling rules (window, attempts, daily cap), escalation line, priority rules, ingestion key. */
 export function SupportSettings() {
@@ -46,15 +47,7 @@ export function SupportSettings() {
   const tel = s.telephony
   return (
     <div className="page narrow">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">
-            <Settings2 size={13} /> Customer support
-          </div>
-          <h1>Support settings</h1>
-          <p className="sub">How the AI introduces your company, when it may call, and how cases are prioritised.</p>
-        </div>
-      </header>
+      <PageHeader id="support-settings" />
 
       <section className="panel stack">
         <div className="panel-head">

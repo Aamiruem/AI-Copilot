@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import { PageHeader } from '../components/PageHeader'
 const TONE = {
   'tool.executed': 'blue',
   'tool.denied': 'red',
@@ -24,21 +25,14 @@ export function Audit() {
   )
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Accountability</div>
-          <h1>Activity log</h1>
-          <p className="sub">
-            Your sign-ins, runs, tool calls, denials and approval decisions, recorded for accountability.
-          </p>
-        </div>
+      <PageHeader id="audit">
         <div className="search-row">
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter…" aria-label="Filter" />
           <button className="btn ghost" onClick={load} aria-label="Refresh">
             <RefreshCw size={15} />
           </button>
         </div>
-      </header>
+      </PageHeader>
       {error && <div className="alert">{error}</div>}
       <div className="panel table-wrap">
         <table className="table">

@@ -217,11 +217,17 @@ class Scheduler:
             await asyncio.gather(self._task, return_exceptions=True)
 
     async def _loop(self) -> None:
+        from . import control
+
         while True:
+            error = ""
             try:
-                await asyncio.to_thread(run_due)
-            except Exception:  # noqa: BLE001
+                if not control.is_halted():
+                    await asyncio.to_thread(run_due)
+            except Exception as exc:  # noqa: BLE001
+                error = str(exc)
                 log.exception("Workflow scheduler error")
+            control.beat("workflows", self.interval, error)
             await asyncio.sleep(self.interval)
 
 

@@ -55,10 +55,24 @@ class LLMProvider(Protocol):
     async def complete(self, messages: list[dict], tools: list[dict] | None = None) -> LLMResult: ...
 
 
+def _breaker(label: str):
+    """Circuit breaker per provider: after repeated transient failures it fails fast for a cool-down period,
+    so a fallback model (if configured) takes over immediately instead of every request waiting on retries."""
+    from ..services.control import CircuitOpen, breaker
+
+    cb = breaker(f"LLM: {label}")
+    try:
+        cb.before()
+    except CircuitOpen as exc:
+        raise LLMError(str(exc)) from exc
+    return cb
+
+
 async def post_json(url: str, headers: dict, body: dict, label: str) -> dict:
     """POST with retries on transient failures. Raises LLMError with a readable message."""
     attempts = max(1, settings.llm_max_retries + 1)
     last = ""
+    cb = _breaker(label)
     for attempt in range(attempts):
         try:
             async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds, transport=TRANSPORT) as client:
@@ -69,9 +83,11 @@ async def post_json(url: str, headers: dict, body: dict, label: str) -> dict:
         if resp is not None:
             if resp.status_code < 400:
                 try:
-                    return resp.json()
+                    data = resp.json()
                 except ValueError as exc:
                     raise LLMError(f"{label} returned invalid JSON.") from exc
+                cb.success()
+                return data
             last = f"{label} returned HTTP {resp.status_code}: {resp.text[:300]}"
             if resp.status_code not in RETRY_STATUS:
                 raise LLMError(last)
@@ -80,6 +96,7 @@ async def post_json(url: str, headers: dict, body: dict, label: str) -> dict:
             if resp is not None and (ra := resp.headers.get("retry-after", "")).replace(".", "", 1).isdigit():
                 delay = min(10.0, float(ra))
             await asyncio.sleep(delay)
+    cb.failure(last)  # only transient failures that survived every retry count towards opening the circuit
     raise LLMError(last)
 
 
@@ -100,6 +117,7 @@ async def stream_events(url: str, headers: dict, body: dict, label: str) -> Asyn
     attempts = max(1, settings.llm_max_retries + 1)
     last = ""
     started = False
+    cb = _breaker(label)
     for attempt in range(attempts):
         retry_after = None
         try:
@@ -120,6 +138,7 @@ async def stream_events(url: str, headers: dict, body: dict, label: str) -> Asyn
                                 continue
                             payload = line[5:].strip()
                             if payload == "[DONE]":
+                                cb.success()
                                 return
                             try:
                                 event = json.loads(payload)
@@ -128,6 +147,7 @@ async def stream_events(url: str, headers: dict, body: dict, label: str) -> Asyn
                             if isinstance(event, dict):
                                 started = True
                                 yield event
+                        cb.success()
                         return
         except httpx.HTTPError as exc:
             if started:  # the connection dropped mid-answer: retrying would repeat tokens already shown
@@ -138,6 +158,7 @@ async def stream_events(url: str, headers: dict, body: dict, label: str) -> Asyn
             if retry_after and retry_after.replace(".", "", 1).isdigit():
                 delay = min(10.0, float(retry_after))
             await asyncio.sleep(delay)
+    cb.failure(last)
     raise LLMError(last)
 
 

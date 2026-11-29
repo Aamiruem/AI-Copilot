@@ -43,6 +43,15 @@ def _check_agent(agent: str) -> None:
         raise HTTPException(400, f"Unknown agent '{agent}'.")
 
 
+def _limits(db: Session, user: User, n: int) -> None:
+    from ..services import control
+
+    try:
+        control.check_job_limits(db, user.id, n)
+    except ValueError as exc:
+        raise HTTPException(429, str(exc)) from exc
+
+
 # ------------------------------------------------------------------- jobs
 @router.get("/jobs")
 def list_jobs(status: str | None = Query(default=None, pattern="^(queued|paused|running|completed|failed|cancelled)$"),
@@ -57,6 +66,7 @@ def list_jobs(status: str | None = Query(default=None, pattern="^(queued|paused|
 @router.post("/jobs", status_code=201)
 def create_job(req: JobCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _check_agent(req.agent)
+    _limits(db, user, 1)
     try:
         job = manager.submit(db, user.id, title=req.title, prompt=req.prompt, agent=req.agent,
                              priority=req.priority, depends_on=req.depends_on)
@@ -72,6 +82,7 @@ def create_jobs(req: JobBatchCreate, user: User = Depends(current_user), db: Ses
     created: list[Job] = []
     for spec in req.jobs:
         _check_agent(spec.agent)
+    _limits(db, user, len(req.jobs))
     for i, spec in enumerate(req.jobs):
         deps = []
         for d in spec.depends_on:

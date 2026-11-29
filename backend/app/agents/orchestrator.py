@@ -173,6 +173,9 @@ class Orchestrator:
         self.pending: list[str] = []
         self.usage = {"prompt_tokens": 0, "completion_tokens": 0}
         self._requested: set[str] = set()
+        from .custom import sync as sync_custom_agents
+
+        sync_custom_agents(db)
         configs = {c.agent_id: c for c in db.query(AgentConfig).all()}
         self.configs = configs
         self.enabled = {a for a in AGENTS if configs.get(a) is None or configs[a].enabled}

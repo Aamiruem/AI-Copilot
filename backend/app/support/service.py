@@ -732,11 +732,17 @@ class Worker:
             await asyncio.gather(self._task, return_exceptions=True)
 
     async def _loop(self) -> None:
+        from ..services import control
+
         while True:
+            error = ""
             try:
-                await run_due_once()
-            except Exception:  # noqa: BLE001
+                if not control.is_halted():
+                    await run_due_once()
+            except Exception as exc:  # noqa: BLE001
+                error = str(exc)
                 log.exception("Support worker error")
+            control.beat("support", self.interval, error)
             await asyncio.sleep(self.interval)
 
 

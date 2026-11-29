@@ -963,3 +963,45 @@ class TravelEvent(Base):
     event: Mapped[str] = mapped_column(String(60))
     detail: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+# ============================================================ command & control center
+class SystemState(Base):
+    """Small persistent key/value state for the whole installation (e.g. the emergency stop switch)."""
+
+    __tablename__ = "system_state"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+    updated_by: Mapped[str] = mapped_column(String(320), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class ControlSettings(Base):
+    """Per-user operational limits and voice preferences for the command center."""
+
+    __tablename__ = "control_settings"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    max_active_jobs: Mapped[int] = mapped_column(Integer, default=20)  # queued + paused + running
+    daily_job_limit: Mapped[int] = mapped_column(Integer, default=100)
+    wake_word: Mapped[str] = mapped_column(String(40), default="jarvis")
+    voice_lang: Mapped[str] = mapped_column(String(10), default="en-IN")
+    speak_replies: Mapped[bool] = mapped_column(Boolean, default=True)
+    hands_free: Mapped[bool] = mapped_column(Boolean, default=False)
+    speech_rate: Mapped[float] = mapped_column(Float, default=1.0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CustomAgent(Base):
+    """An agent created in the Control Center: a role prompt plus a subset of existing tools.
+    It runs inside the same orchestrator, safety rules and approval gates as the built-in agents."""
+
+    __tablename__ = "custom_agents"
+    id: Mapped[str] = mapped_column(String(50), primary_key=True)  # custom-<slug>
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(String(200), default="")
+    prompt: Mapped[str] = mapped_column(Text, default="")
+    tools: Mapped[str] = mapped_column(Text, default="[]")
+    keywords: Mapped[str] = mapped_column(Text, default="[]")
+    created_by: Mapped[str] = mapped_column(String(320), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

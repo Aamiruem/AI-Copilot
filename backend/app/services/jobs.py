@@ -172,6 +172,11 @@ class JobManager:
             self._wake.clear()
 
     def dispatch_once(self) -> int:
+        from . import control
+
+        control.beat("jobs", 2.0)
+        if control.is_halted():  # emergency stop: nothing new starts until operations are resumed
+            return 0
         free = self.concurrency - len(self._running)
         if free <= 0 or self._stopping:
             return 0

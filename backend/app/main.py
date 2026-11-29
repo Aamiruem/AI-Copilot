@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api.auth import router as auth_router
+from .api.control import router as control_router
 from .api.jobs import router as jobs_router
 from .api.mcp import router as mcp_router
 from .api.ml import router as ml_router
@@ -47,6 +48,13 @@ log = logging.getLogger("copilot")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    from .agents.custom import load_all as load_custom_agents
+    from .db import SessionLocal
+    from .services import control
+
+    with SessionLocal() as db:
+        control.load_state(db)
+        load_custom_agents(db)
     _ = settings.workspace_path  # ensure the sandbox exists
     provider = get_provider()
     log.info("%s v%s started | provider=%s model=%s", settings.app_name, settings.app_version,
@@ -103,6 +111,7 @@ def health():
 
 
 app.include_router(auth_router)
+app.include_router(control_router)
 app.include_router(api_router)
 app.include_router(jobs_router)
 app.include_router(platform_router)

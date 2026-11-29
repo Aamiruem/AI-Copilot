@@ -14,3 +14,6 @@ mcp>=1.26,<2
 jsonschema>=4.20,<5
 cryptography>=43
 segno>=1.6,<2
+scikit-learn>=1.5,<2
+numpy>=2.0,<3
+joblib>=1.4,<2

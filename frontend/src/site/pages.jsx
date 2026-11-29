@@ -747,18 +747,24 @@ export function ContactPage() {
                   autoComplete="name"
                 />
               </label>
-              <label className="field">
-                Email
+              <div className="field">
+                <label htmlFor="contact-email">Email</label>
                 <input
+                  id="contact-email"
                   type="email"
                   required
                   value={form.email}
                   onChange={set('email')}
                   autoComplete="email"
                   aria-invalid={form.email !== '' && !emailOk}
+                  aria-describedby="contact-email-error"
                 />
-                {form.email !== '' && !emailOk && <small className="red-t">Enter a valid email address.</small>}
-              </label>
+                {form.email !== '' && !emailOk && (
+                  <small id="contact-email-error" className="red-t" role="alert">
+                    Enter a valid email address.
+                  </small>
+                )}
+              </div>
               <label className="field">
                 Company (optional)
                 <input maxLength={160} value={form.company} onChange={set('company')} autoComplete="organization" />
@@ -773,20 +779,22 @@ export function ContactPage() {
                 </select>
               </label>
             </div>
-            <label className="field">
-              Message
+            <div className="field">
+              <label htmlFor="contact-message">Message</label>
               <textarea
+                id="contact-message"
                 required
                 minLength={10}
                 maxLength={5000}
                 rows={6}
                 value={form.message}
                 onChange={set('message')}
+                aria-describedby="contact-message-hint"
               />
-              <small className="muted">
+              <small id="contact-message-hint" className="muted">
                 {form.message.trim().length < 10 ? 'At least 10 characters.' : `${form.message.length} / 5000`}
               </small>
-            </label>
+            </div>
             {/* honeypot: hidden from people, filled by bots */}
             <label className="sr-only" aria-hidden="true">
               Website

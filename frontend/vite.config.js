@@ -91,5 +91,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), seo(env)],
     base: '/', // absolute paths: public pages live at nested URLs (/blog/...); Electron serves the build at app://copilot/
     server: { port: 5173, host: '127.0.0.1' },
+    test: {
+      environment: 'jsdom',
+      setupFiles: './src/test-setup.js',
+      env: { VITE_API_BASE: 'http://127.0.0.1:8000' },
+    },
   }
 })

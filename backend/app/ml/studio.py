@@ -128,7 +128,8 @@ def builtin_table(name: str) -> Table:
     loader = {"breast_cancer": datasets.load_breast_cancer, "diabetes": datasets.load_diabetes,
               "wine": datasets.load_wine, "iris": datasets.load_iris}[name]
     bunch = loader()
-    target_names = list(getattr(bunch, "target_names", []) or [])
+    names = getattr(bunch, "target_names", None)  # a numpy array (never use it in a boolean context)
+    target_names = [str(n) for n in names] if names is not None else []
     columns = [str(c) for c in bunch.feature_names] + [DATASETS[name]["target"]]
     rows = []
     for x, y in zip(bunch.data.tolist(), bunch.target.tolist(), strict=True):

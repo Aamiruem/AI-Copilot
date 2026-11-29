@@ -1,5 +1,7 @@
 import {
   BarChart3,
+  FlaskConical,
+  Newspaper,
   ClipboardList,
   Headset,
   PhoneCall,
@@ -40,6 +42,8 @@ import { Notifications } from './components/Notifications'
 import { SearchPalette } from './components/SearchPalette'
 import { api, can, checkHealth, currentUser, onSessionChange, openEventFeed, restoreSession } from './lib/api'
 import { trackPage } from './lib/analytics'
+import { navigate, usePath } from './lib/router'
+import { PublicSite } from './site/PublicSite'
 import { BRAND } from './lib/brand'
 import { HUES, PAGES } from './lib/pages'
 import { useI18n } from './lib/i18n'
@@ -54,6 +58,8 @@ import { Help } from './views/Help'
 import { Home } from './views/Home'
 import { Integrations } from './views/Integrations'
 import { Automation } from './views/Automation'
+import { MlStudio } from './views/MlStudio'
+import { SiteContent } from './views/SiteContent'
 import { CallCenter } from './views/support/CallCenter'
 import { SupportCases } from './views/support/SupportCases'
 import { SupportCustomers } from './views/support/SupportCustomers'
@@ -89,6 +95,7 @@ const NAV_GROUPS = [
       { id: 'agents', label: 'AI Agents', icon: Bot, hint: 'Specialist agents, status and tools' },
       { id: 'builder', label: 'Agent Builder', icon: Wand2, hint: 'Create custom agents (planned)', soon: true },
       { id: 'jobs', label: 'Automation', icon: Workflow, hint: 'Background tasks: queue, priorities, retries' },
+      { id: 'ml', label: 'ML Studio', icon: FlaskConical, hint: 'Train, evaluate and use machine-learning models' },
       { id: 'approvals', label: 'Approvals', icon: ShieldCheck, hint: 'Sensitive actions waiting for you' },
       { id: 'tasks', label: 'Reminders', icon: ListChecks, hint: 'Tasks and reminders' },
     ],
@@ -131,6 +138,13 @@ const NAV_GROUPS = [
       { id: 'help', label: 'Help & Support', icon: LifeBuoy, hint: 'Guides, shortcuts and diagnostics' },
       { id: 'profile', label: 'Profile', icon: UserRound, hint: 'Your account and data' },
       { id: 'audit', label: 'Activity log', icon: ScrollText, hint: 'Audit trail of actions' },
+      {
+        id: 'admin-content',
+        label: 'Website content',
+        icon: Newspaper,
+        hint: 'Blog posts and the contact inbox',
+        permission: 'content.manage',
+      },
       { id: 'admin', label: 'Admin', icon: Shield, hint: 'Users and system administration', permission: 'users.view' },
     ],
   },
@@ -139,6 +153,29 @@ const NAV_GROUPS = [
 const NAV_HUES = { workspace: 'violet', overview: 'blue' }
 const LEGACY = { home: 'Home', usage: 'Analytics' }
 const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
+
+const AUTH_ROUTES = {
+  '/login': 'login',
+  '/register': 'register',
+  '/forgot-password': 'forgot',
+  '/reset-password': 'forgot',
+}
+
+function Redirect({ to }) {
+  useEffect(() => navigate(to, { replace: true }), [to])
+  return null
+}
+
+/** Web: public site, sign-in pages and the signed-in app under /app. Desktop: straight into the app. */
+function Routes({ user, setUser }) {
+  const path = usePath()
+  if (isDesktop) return user ? <Shell user={user} setUser={setUser} /> : <Login />
+  if (path === '/app' || path.startsWith('/app/')) {
+    return user ? <Shell user={user} setUser={setUser} /> : <Redirect to="/login" />
+  }
+  if (AUTH_ROUTES[path]) return user ? <Redirect to="/app" /> : <Login key={path} initialMode={AUTH_ROUTES[path]} />
+  return <PublicSite user={user} />
+}
 
 export default function App() {
   const [user, setUser] = useState(currentUser())
@@ -160,7 +197,7 @@ export default function App() {
   }
   return (
     <>
-      {user ? <Shell user={user} setUser={setUser} /> : <Login />}
+      <Routes user={user} setUser={setUser} />
       <ConsentBanner />
     </>
   )
@@ -196,7 +233,8 @@ function Toaster() {
 }
 
 function Shell({ user, setUser }) {
-  const [view, setView] = useState('overview')
+  const path = usePath()
+  const view = isDesktop && !path.startsWith('/app') ? 'overview' : path.split('/')[2] || 'overview'
   const [health, setHealth] = useState('checking')
   const [feed, setFeed] = useState('offline')
   const [system, setSystem] = useState(null)
@@ -278,7 +316,7 @@ function Shell({ user, setUser }) {
   const go = useCallback((v, target) => {
     if (v === 'support-issues') setSupportIssue(target ?? null)
     if (v === 'support-calls' && target !== undefined) setSupportCall(target)
-    setView(v === 'usage' ? 'analytics' : v)
+    navigate(`/app/${v === 'usage' ? 'analytics' : v}`)
     setMenuOpen(false)
     window.scrollTo({ top: 0 })
   }, [])
@@ -444,6 +482,8 @@ function Shell({ user, setUser }) {
           {view === 'support-customers' && <SupportCustomers openIssue={(id) => go('support-issues', id)} />}
           {view === 'support-calls' && <CallCenter callId={supportCall} setCallId={setSupportCall} />}
           {view === 'support-settings' && <SupportSettings />}
+          {view === 'ml' && <MlStudio />}
+          {view === 'admin-content' && allowed('content.manage') && <SiteContent />}
           {view === 'agents' && (
             <Agents pickAgent={pickAgent} isAdmin={allowed('agents.manage')} canEditModel={allowed('models.manage')} />
           )}

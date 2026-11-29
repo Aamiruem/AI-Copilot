@@ -17,7 +17,8 @@ export function PageIcon({ id, size = 26 }) {
 
 function runAction(action) {
   if (!action) return
-  if (action.view) live.emit({ type: 'navigate', data: { view: action.view } })
+  if (action.href) window.open(action.href, '_blank', 'noopener')
+  else if (action.view) live.emit({ type: 'navigate', data: { view: action.view } })
   else live.emit({ type: 'compose', data: { text: action.prompt, agent: action.agent || 'auto' } })
 }
 

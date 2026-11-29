@@ -16,6 +16,7 @@ import csv
 import io
 import json
 import math
+import re
 import statistics
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +24,7 @@ from typing import Any
 
 from ..config import settings
 
+_THOUSANDS = re.compile(r"-?\d{1,3}(,\d{3})+(\.\d+)?")
 MAX_ROWS = 50_000
 MAX_COLUMNS = 60
 DATASETS = {
@@ -81,12 +83,12 @@ def _to_value(raw: str) -> Any:
     raw = (raw or "").strip()
     if raw == "" or raw.lower() in {"na", "n/a", "nan", "null", "none", "?"}:
         return None
+    candidate = raw.replace(",", "") if _THOUSANDS.fullmatch(raw) else raw  # "1,234.5" -> 1234.5
     try:
-        value = float(raw.replace(",", "")) if raw.replace(",", "").replace(".", "", 1).lstrip("-").isdigit() \
-            else float(raw)
-        return value if math.isfinite(value) else None
+        value = float(candidate)
     except ValueError:
         return raw[:100]
+    return value if math.isfinite(value) else None
 
 
 def parse_csv(data: bytes) -> Table:
@@ -233,8 +235,6 @@ def train(user_id: str | None, model_id: str, dataset: str, target: str, algorit
         features.append({"name": name, "kind": kind, "index": i})
     if not features:
         raise MlError("No usable input columns were found.")
-    num = [f for f in features if f["kind"] == "numeric"]
-    cat = [f for f in features if f["kind"] == "categorical"]
 
     def matrix(source_rows):
         X = np.empty((len(source_rows), len(features)), dtype=object)

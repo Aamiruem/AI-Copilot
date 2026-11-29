@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..models import (AgentMessage, Approval, AuditEvent, Conversation, EmailDraft, Job, KnowledgeDoc, LoginTicket, Memory,
-                      MessageFeedback, Notification, Run, RunEvent, SupportCall, SupportCustomer, SupportEvent,
+                      MessageFeedback, MlModel, MlPrediction, Notification, Run, RunEvent, SupportCall, SupportCustomer, SupportEvent,
                       SupportIssue, Task, User, Workflow, iso)
 from ..schemas import LoginRequest, PasswordChange, ProfileUpdate, RefreshRequest, RegisterRequest
 from ..security import mfa, oauth, otp
@@ -302,7 +302,7 @@ def delete_my_data(user: User = Depends(current_user), db: Session = Depends(get
     counts = {}
     for model in (MessageFeedback, Conversation, Run, RunEvent, AgentMessage, Job, Approval, Task, EmailDraft,
                   KnowledgeDoc, Memory, Notification, Workflow, SupportEvent, SupportCall, SupportIssue,
-                  SupportCustomer):
+                  SupportCustomer, MlPrediction, MlModel):
         counts[model.__tablename__] = db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
     db.commit()
     record(db, "privacy.data_deleted", f"user={user.id}; {counts}", actor=user.email, user_id=user.id)

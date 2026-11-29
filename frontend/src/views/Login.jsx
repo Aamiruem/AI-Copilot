@@ -71,9 +71,9 @@ function GoogleMark() {
   )
 }
 
-export function Login() {
+export function Login({ initialMode = 'login' }) {
   const { t, lang } = useI18n()
-  const [mode, setMode] = useState(hasOAuthReturn() ? 'oauth' : 'login') // login|register|code|forgot|verify|mfa|oauth
+  const [mode, setMode] = useState(hasOAuthReturn() ? 'oauth' : initialMode) // login|register|code|forgot|verify|mfa|oauth
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -121,6 +121,9 @@ export function Login() {
   function go(next) {
     setError('')
     setMode(next)
+    // keep the address bar in step with the form (without remounting it)
+    const url = { login: '/login', register: '/register', forgot: '/forgot-password' }[next]
+    if (url && !isDesktop && window.location.pathname !== url) window.history.replaceState(null, '', url)
   }
 
   function needCode(verification, from) {
@@ -521,6 +524,13 @@ export function Login() {
           </p>
         )}
 
+        {!isDesktop && (
+          <p className="auth-switch">
+            <a className="link-btn" href="/">
+              <ArrowLeft size={13} /> Back to the website
+            </a>
+          </p>
+        )}
         <div className="auth-foot">
           <span className="muted small">
             <ShieldCheck size={13} /> Argon2 · two-step verification · rotating sessions

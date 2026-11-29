@@ -1,6 +1,21 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// public pages listed in the sitemap (blog articles are linked from /blog)
+const PUBLIC_ROUTES = [
+  ['/', 'weekly', '1.0'],
+  ['/features', 'monthly', '0.9'],
+  ['/solutions', 'monthly', '0.8'],
+  ['/pricing', 'monthly', '0.8'],
+  ['/blog', 'weekly', '0.7'],
+  ['/docs', 'monthly', '0.7'],
+  ['/about', 'yearly', '0.5'],
+  ['/contact', 'yearly', '0.5'],
+  ['/privacy', 'yearly', '0.3'],
+  ['/terms', 'yearly', '0.3'],
+  ['/register', 'yearly', '0.4'],
+]
+
 const escapeAttr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
 /** Normalised public site URL (https://example.com, no trailing slash), or '' when not configured. */
@@ -47,7 +62,7 @@ function seo(env) {
       return tags.length ? html.replace('</head>', `    ${tags.join('\n    ')}\n  </head>`) : html
     },
     generateBundle() {
-      const robots = ['User-agent: *', 'Allow: /', ...(site ? ['', `Sitemap: ${site}/sitemap.xml`] : []), '']
+      const robots = ['User-agent: *', 'Allow: /', 'Disallow: /app', ...(site ? ['', `Sitemap: ${site}/sitemap.xml`] : []), '']
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots.join('\n') })
       if (site) {
         const today = new Date().toISOString().slice(0, 10)
@@ -57,7 +72,10 @@ function seo(env) {
           source:
             '<?xml version="1.0" encoding="UTF-8"?>\n' +
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-            `  <url><loc>${site}/</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>\n` +
+            PUBLIC_ROUTES.map(
+              ([path, freq, priority]) =>
+                `  <url><loc>${site}${path}</loc><lastmod>${today}</lastmod><changefreq>${freq}</changefreq><priority>${priority}</priority></url>\n`,
+            ).join('') +
             '</urlset>\n',
         })
       } else {
@@ -71,7 +89,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   return {
     plugins: [react(), seo(env)],
-    base: './', // relative asset paths so the build also loads inside the Electron shell (app://)
+    base: '/', // absolute paths: public pages live at nested URLs (/blog/...); Electron serves the build at app://copilot/
     server: { port: 5173, host: '127.0.0.1' },
   }
 })

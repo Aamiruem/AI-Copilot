@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .api.auth import router as auth_router
 from .api.jobs import router as jobs_router
 from .api.mcp import router as mcp_router
+from .api.ml import router as ml_router
 from .api.platform import router as platform_router
 from .api.routes import router as api_router
 from .api.search import router as search_router
@@ -99,6 +100,7 @@ app.include_router(api_router)
 app.include_router(jobs_router)
 app.include_router(platform_router)
 app.include_router(mcp_router)
+app.include_router(ml_router)
 app.include_router(search_router)
 app.include_router(site_router)
 app.include_router(webhooks_router)

@@ -3,6 +3,7 @@ import json
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,7 @@ from ..security.auth import current_user
 from ..security.rbac import has
 from ..security.rate_limit import chat_limiter
 from ..services import approvals as approval_service
+from ..services import knowledge_ask
 from ..services import metrics
 from ..services.audit import record
 from ..services.chat_service import ConversationNotFound, execute_chat
@@ -338,6 +340,26 @@ def delete_knowledge(doc_id: str, user: User = Depends(current_user), db: Sessio
     db.delete(doc)
     db.commit()
     return {"deleted": doc_id}
+
+
+class KnowledgeAsk(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    web: bool = False
+    thinking: bool = False
+    deep: bool = False
+    language: str | None = Field(default=None, pattern="^(en|hi)$")
+
+
+@router.post("/knowledge/ask")
+async def ask_knowledge(req: KnowledgeAsk, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Answer from the user's own documents (optionally + web), with sources, passages and citations."""
+    if not chat_limiter.allow(f"user:{user.id}"):
+        raise HTTPException(429, "Rate limit exceeded. Try again in a minute.")
+    result = await knowledge_ask.ask(db, user.id, req.question.strip(), web=req.web, thinking=req.thinking,
+                                     deep=req.deep, language=req.language)
+    record(db, "knowledge.asked", f"chunks={len(result['chunks'])}; web={req.web}; deep={req.deep}",
+           actor=user.email, user_id=user.id)
+    return result
 
 
 @router.get("/knowledge/search")

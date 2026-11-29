@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     job_max_concurrency: int = 3  # jobs running at the same time (per API process)
     job_max_attempts: int = 2
     job_timeout_seconds: int = 900
+    workflow_scheduler_seconds: int = 30  # how often scheduled workflows are checked (0 = off)
 
     # --- Web tools ----------------------------------------------------------
     web_allowed_domains: str = ""  # empty = any public host (private networks are always blocked)

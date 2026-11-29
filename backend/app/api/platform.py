@@ -199,6 +199,51 @@ def run_messages(run_id: str, user: User = Depends(current_user), db: Session = 
              "priority": m.priority, "status": m.status, "created_at": iso(m.created_at)} for m in rows]
 
 
+@router.get("/agent-metrics")
+def agent_metrics(days: int = Query(default=14, ge=1, le=90), user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    """Control-center metrics from the user's own runs: per-day task throughput, agent efficiency (success %),
+    error rate, collaborative (multi-agent) output, and the agent collaboration network."""
+    now = datetime.now(UTC)
+    since = now - timedelta(days=days)
+    series: dict[str, dict] = {}
+    for i in range(days):
+        day = (now - timedelta(days=days - 1 - i)).date().isoformat()
+        series[day] = {"day": day, "throughput": 0, "completed": 0, "failed": 0, "collaborative": 0}
+    nodes: dict[str, int] = defaultdict(int)
+    edges: dict[tuple[str, str], int] = defaultdict(int)
+    for status, agents, created in (db.query(Run.status, Run.agents, Run.created_at)
+                                    .filter(Run.user_id == user.id, Run.created_at >= since)):
+        created = created if created.tzinfo else created.replace(tzinfo=UTC)
+        d = series.get(created.date().isoformat())
+        names = [a for a in (agents or "").split(",") if a]
+        for a in names:
+            nodes[a] += 1
+        for a, b in zip(names, names[1:], strict=False):  # hand-offs in plan order
+            edges[(a, b)] += 1
+        if d is None or status not in {"completed", "failed"}:
+            continue
+        d["throughput"] += 1
+        d["completed" if status == "completed" else "failed"] += 1
+        if len(names) > 1:
+            d["collaborative"] += 1
+    rows = []
+    for d in series.values():
+        done = d["completed"] + d["failed"]
+        rows.append({**d, "efficiency": round(100 * d["completed"] / done, 1) if done else None,
+                     "error_rate": round(100 * d["failed"] / done, 1) if done else None})
+    total = sum(r["throughput"] for r in rows)
+    failed = sum(r["failed"] for r in rows)
+    return {
+        "days": rows,
+        "totals": {"throughput": total, "collaborative": sum(r["collaborative"] for r in rows),
+                   "efficiency": round(100 * (total - failed) / total, 1) if total else None,
+                   "error_rate": round(100 * failed / total, 1) if total else None},
+        "network": {"nodes": [{"agent": a, "runs": n} for a, n in sorted(nodes.items(), key=lambda kv: -kv[1])],
+                    "edges": [{"source": a, "target": b, "count": n} for (a, b), n in edges.items()]},
+    }
+
+
 @router.get("/usage")
 def usage(days: int = Query(default=14, ge=1, le=90), user: User = Depends(current_user),
           db: Session = Depends(get_db)):

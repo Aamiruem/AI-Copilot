@@ -41,6 +41,7 @@ def job_dict(j: Job) -> dict:
             "status": j.status, "depends_on": loads(j.depends_on, []), "attempts": j.attempts,
             "max_attempts": j.max_attempts, "conversation_id": j.conversation_id, "run_id": j.run_id,
             "result": j.result, "error": j.error, "created_at": iso(j.created_at),
+            "workflow_id": j.workflow_id, "workflow_run": j.workflow_run,
             "started_at": iso(j.started_at), "finished_at": iso(j.finished_at)}
 
 
@@ -277,6 +278,14 @@ class JobManager:
             job.error = error
         db.commit()
         self._publish(job)
+        if job.workflow_run:  # workflow steps report to their workflow (one summary per run, not per step)
+            from .workflows import on_job_finished
+
+            try:
+                on_job_finished(db, job)
+            except Exception:  # noqa: BLE001 - bookkeeping must never break the job manager
+                log.exception("Workflow bookkeeping failed for job %s", job.id)
+            return
         if status == "completed":
             notify(db, job.user_id, "job.completed", f"Task completed: {job.title}", job.result[:280], link="jobs")
         elif status == "failed":

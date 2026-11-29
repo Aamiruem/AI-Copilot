@@ -100,6 +100,14 @@ def _ddg_results(page: str, limit: int) -> list[dict]:
           schema({"query": {"type": "string"}, "max_results": {"type": "integer", "description": "1-8, default 5"}},
                  ["query"]), category="web")
 async def web_search(ctx, query: str, max_results: int = 5) -> str:
+    items = await search_web(query, max_results)
+    if not items:
+        return "No results found (the search provider may be rate-limiting; try again or configure Tavily)."
+    return "\n\n".join(f"{i + 1}. {r['title']}\n   {r['url']}\n   {r['snippet']}" for i, r in enumerate(items))
+
+
+async def search_web(query: str, max_results: int = 5) -> list[dict]:
+    """Structured web results [{title, url, snippet}] from the configured provider. Raises ToolError."""
     limit = max(1, min(int(max_results), 8))
     provider = settings.search_provider.lower()
     try:
@@ -117,6 +125,4 @@ async def web_search(ctx, query: str, max_results: int = 5) -> str:
             raise ToolError("Web search is disabled (SEARCH_PROVIDER=none).")
     except httpx.HTTPError as exc:
         raise ToolError(f"Search failed: {type(exc).__name__}") from exc
-    if not items:
-        return "No results found (the search provider may be rate-limiting; try again or configure Tavily)."
-    return "\n\n".join(f"{i + 1}. {r['title']}\n   {r['url']}\n   {r['snippet']}" for i, r in enumerate(items))
+    return items

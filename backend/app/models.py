@@ -170,6 +170,9 @@ class Job(Base):
     run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     result: Mapped[str] = mapped_column(Text, default="")
     error: Mapped[str] = mapped_column(Text, default="")
+    # set when the job is a step of an automation workflow run
+    workflow_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    workflow_run: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -422,4 +425,29 @@ class MessageFeedback(Base):
     rating: Mapped[int] = mapped_column(Integer)  # 1 = helpful, -1 = not helpful
     comment: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class Workflow(Base):
+    """An automation: a trigger (manual / every N minutes / daily at a local time) and agent steps.
+    Each run becomes a chain of jobs; approval checkpoints are jobs that start paused until a person resumes them."""
+
+    __tablename__ = "workflows"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    trigger: Mapped[str] = mapped_column(String(10), default="manual")  # manual | interval | daily
+    interval_minutes: Mapped[int] = mapped_column(Integer, default=1440)
+    daily_time: Mapped[str] = mapped_column(String(5), default="09:00")  # HH:MM in the user's local time
+    utc_offset_minutes: Mapped[int] = mapped_column(Integer, default=0)  # local time = UTC + offset
+    steps: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{title, prompt, agent, checkpoint, parallel}]
+    notify: Mapped[bool] = mapped_column(Boolean, default=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    last_status: Mapped[str] = mapped_column(String(20), default="")
+    runs_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

@@ -46,6 +46,47 @@ export const IMAGES = {
     'Workflow command center',
     'Routing, approvals, agent health and cost in a single view.',
   ),
+  voiceAssistant: image(
+    'voice-assistant',
+    1600,
+    1600,
+    'A glowing blue voice-assistant orb with a sound wave and the words “Hi, how can I help you…”',
+    'Voice assistant',
+    'Talk to AAMIR AI hands-free: it listens, solves the problem with its agents and answers aloud — in English or Hindi.',
+  ),
+  agentMetrics: image(
+    'agent-metrics',
+    1024,
+    1024,
+    'AI workflow orchestration screen: a network of research, market-analysis, code-generation, writer and reviewer agents beside charts of task throughput, agent efficiency, error rate and collaborative output',
+    'Multi-agent control center',
+    'Specialist agents hand work to each other while throughput, efficiency, error rate and collaboration are measured live.',
+  ),
+  knowledgeRag: image(
+    'knowledge-rag',
+    1024,
+    1024,
+    'AI knowledge search screen: an “ask anything” box with Web Search, Thinking and Deep Search options, a list of source documents, retrieved document chunks and an AI-generated answer with numbered references',
+    'Knowledge search with citations',
+    'Ask your own documents: see the sources, the exact passages used and an answer with numbered references.',
+  ),
+  automationPlatform: image(
+    'automation-platform',
+    1536,
+    1024,
+    'AI automation platform: an AI brain connected to CRM, email campaign, ERP and analytics panels, a workflow of start, decision, data sync, task approval and send-report steps, plus notifications and reports',
+    'Workflow automation',
+    'Triggers, agent steps, approval checkpoints and reports — automated, scheduled and always under your control.',
+  ),
 }
 
-export const GALLERY = [IMAGES.commandHub, IMAGES.orchestration, IMAGES.controlPanel, IMAGES.workflowCenter]
+export const GALLERY = [
+  IMAGES.commandHub,
+  IMAGES.voiceAssistant,
+  IMAGES.agentMetrics,
+  IMAGES.knowledgeRag,
+  IMAGES.automationPlatform,
+  IMAGES.orchestration,
+  IMAGES.controlPanel,
+  IMAGES.workflowCenter,
+]

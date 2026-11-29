@@ -75,6 +75,9 @@ services:
       - key: WHATSAPP_OTP_TEMPLATE
         sync: false
       # Optional: "Continue with Google" (redirect URI: https://orchestria-api.onrender.com/api/auth/oauth/google/callback)
+      # Optional: AI voice calls for customer support (also set TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN above)
+      - key: TWILIO_VOICE_NUMBER
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET

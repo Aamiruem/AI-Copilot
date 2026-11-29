@@ -35,6 +35,8 @@ A multi-agent AI platform for **web and Windows desktop** that helps people solv
 | **Learning from feedback** | Your notes on answers ("too long, use bullet points") are given to every agent in your later runs. *Analytics → Answer quality* shows satisfaction per agent. |
 | **Languages** | English and Hindi interface. With Hindi selected, agents answer in Hindi and voice input / read-aloud use `hi-IN`. Strings not yet translated fall back to English. |
 | **Accounts** | Registration and sign-in with Argon2 password hashing, 15-minute access tokens and rotating refresh tokens. **Two-step verification** with any authenticator app (TOTP + 10 recovery codes) and **Sign in with Google** (OpenID Connect + PKCE). The first account becomes admin. Each user's data is private to them. |
+| **Customer support** | Problem detection from messages and system events, priority rules, consent-checked AI phone calls (Twilio) in Indian English and Hindi, browser test calls, evidence-based resolution, human handover, follow-ups and CSAT (see *Customer support*). |
+| **Automation & knowledge** | Workflow builder with schedules, parallel steps and approval checkpoints; Knowledge Ask with Web Search / Thinking / Deep Search; hands-free voice mode; agent performance charts. |
 | **SEO & analytics** | Metadata, Open Graph / Twitter cards, JSON-LD, canonical URL, `robots.txt` and `sitemap.xml` generated at build time. Optional Google Analytics 4 that loads only after the visitor accepts, and Search Console verification. |
 | **Task Manager** | Queue many tasks at once. Independent tasks run **in parallel** (with a concurrency limit); chained tasks wait for their prerequisites and receive their results. Priorities, pause, resume, cancel and retry are supported, and the queue survives restarts. |
 | **Live updates & notifications** | A per-user WebSocket pushes job status, run progress and notifications. The bell and toasts show completed or failed tasks and approval requests. |
@@ -78,7 +80,7 @@ A multi-agent AI platform for **web and Windows desktop** that helps people solv
 │   │   ├── models.py        SQLAlchemy models (every user-owned row has user_id)
 │   │   └── config.py        all settings (from .env)
 │   ├── migrations/          Alembic migrations (applied automatically on startup)
-│   ├── tests/               191 pytest tests (engine, streaming, MFA, OAuth, auth, isolation, jobs, RAG, API, tools)
+│   ├── tests/               224 pytest tests (support + voice, workflows, engine, streaming, MFA, OAuth, auth, isolation, jobs, RAG, API, tools)
 │   └── Dockerfile
 ├── frontend/                React 18 · JavaScript (JSX) · Vite
 │   ├── src/ views/ components/ lib/
@@ -191,6 +193,81 @@ What depends on your accounts: email needs an SMTP account. SMS needs a Twilio o
 
 Every rule is enforced on the server (`backend/app/security/rbac.py`). The UI hides only what your role can't use. Nobody can change their own role or disable their own account.
 
+## Customer support: problem detection and AI voice resolution
+
+**Customer support** in the sidebar turns AAMIR AI into an AI support team for your business. It detects customer problems, prioritises them, calls customers who gave consent, talks naturally in Indian English or Hindi, and resolves cases with evidence.
+
+**How a case flows.** Every step is written to the case timeline with the agent that did it, so every case has a traceable lifecycle.
+
+1. **Detection.** The Problem Detection Agent reads messages you paste, website forms, WhatsApp or email text, and events from connected systems (`POST /api/support/ingest`, authenticated with the workspace key in `X-Support-Key`).
+   - Rules cover event types (`payment.failed`, `delivery.delayed`, `otp.delivery_failed`, `security.suspicious_login`…) and English, Hindi and Hinglish phrases. A configured model refines the result.
+   - Negative sentiment alone never opens a case. A report about a problem that is already open updates that case and raises its priority.
+2. **Analysis.**
+   - The Sentiment, Customer Intelligence and Root Cause agents add context.
+   - The Research Agent searches your knowledge base for a suggested solution. When nothing relevant is found, it says so.
+   - Priority (critical, high, medium or low) comes from defaults plus your rules in *Support settings*.
+3. **Resolution Agent.** *Investigate* checks your business systems connected through MCP (orders, payments, couriers, CRM). Only lines the tools return are recorded as evidence. Refunds, cancellations and account changes are never performed by this step.
+4. **Voice Calling Agent.**
+   - Before every dial it checks consent: voice consent with a recorded source, not opted out, not on DND, inside the calling window, and under the daily cap.
+   - Calls outside the window are moved to the next window. "No answer" and "busy" are retried up to the configured limit.
+5. **Conversation.**
+   - The agent says it is an AI at the start of every call, asks one question at a time and uses only the case evidence and your knowledge base.
+   - It always honours these phrases, whatever the model says:
+     - "Stop calling me": recorded immediately, and every scheduled call is cancelled.
+     - "I want a human": transfer to your human line, or escalation.
+     - "Call me later" and "I don't want to continue".
+     - "Hindi mein baat karo" (switch to Hindi).
+   - Missing or contradictory policy leads to escalation, never a guess.
+6. **QA and follow-up.**
+   - A case becomes *resolved* only when the customer confirms it on the call (with a 1–5 satisfaction score) or a team member records the evidence.
+   - A call ending never closes a case. *Closed* needs a resolved case and a person.
+   - The Follow-up Agent reminds you 3 days later.
+7. **Human Escalation Agent.** The handover includes:
+   - the customer (with masked number)
+   - a summary and the evidence
+   - the transcript and the actions already tried
+   - the reason for escalating and the recommended next step
+
+**Pages.** *Support overview* (KPIs, the priority queue and a message checker), *Cases*, *Customers* (contact details, consent, opt-out and data deletion), *Call center* (live status, transcripts, summaries) and *Support settings*.
+
+**Test without a phone line.** On any case, *Test call in browser* runs the same conversation engine. Answer by microphone or by typing, and the agent speaks through your speakers. This is how to rehearse calls before buying a number.
+
+**Phone calls (Twilio).**
+
+1. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VOICE_NUMBER` and an **https** `PUBLIC_API_URL`.
+2. For inbound calls, point the number's *A call comes in* webhook to `<PUBLIC_API_URL>/api/voice/twilio/inbound` and enter the number in *Support settings*.
+3. Speech recognition uses Twilio `<Gather input="speech">` in `en-IN` or `hi-IN`. Speech uses neural voices (`VOICE_EN`, `VOICE_HI`).
+4. Every webhook is verified with `X-Twilio-Signature`. A call shows *connected* only when Twilio reports it.
+5. Calling Indian numbers needs India calling on your Twilio account and the applicable TRAI/DLT registrations. Exotel and other Indian providers are not integrated yet; the provider code is isolated in `backend/app/support/telephony.py`.
+
+**Compliance support.**
+- Consent source and timestamp, channels, recording consent, DND and opt-out are stored for each customer.
+- Opt-outs are permanent until fresh consent is recorded.
+- Phone numbers are masked in lists, and viewing a full customer record is written to the audit log.
+- *Delete data* removes a customer's personal data and call transcripts, and anonymises their cases.
+
+These controls help you follow DPDP and TRAI rules, but they don't replace legal advice for your use case.
+
+## Automation workflows
+
+**Automation → Workflows** runs agent steps on a trigger: manual, every N minutes (at least 15), or daily at a local time.
+
+- Steps run in order and receive the previous step's result, or run **in parallel** with the previous step.
+- A step marked **Wait for my approval** starts paused, and the workflow continues only when you approve it in Automation or from the notification.
+- If a step fails, the rest of the run stops, and you get one summary notification for the whole run.
+- Six templates are included: daily briefing, weekly market report, email campaign with approval, support follow-up, SEO monitor and lead qualification.
+- CRM, ERP and email systems connect through MCP servers.
+
+## Knowledge Ask, voice mode and the control center
+
+- **Knowledge Base → Ask your knowledge base** returns the source documents, the exact passages used and an answer with numbered references. Optional toggles:
+  - **Web Search:** live web sources, cited as `[W1]`.
+  - **Thinking:** a short summary of how the answer was reached.
+  - **Deep Search:** the model rewrites the question several ways and reads more passages.
+- **Voice mode** (the waveform button in AI Chat) is a hands-free conversation with the whole agent team. It listens, answers in the chat, reads the answer aloud and listens again, in English or Hindi. It needs Chrome or Edge.
+- **AI Agents** shows task throughput, agent efficiency, error rate and collaborative (multi-agent) output per day, plus which agents hand work to each other. All of it is computed from your own runs.
+- Every product image is shown complete, never cropped. Click a page image to see it full screen.
+
 ## Two-step verification (authenticator apps)
 
 - Users turn it on in **Profile → Two-step verification**: scan the QR code (or type the key) into Google Authenticator, Microsoft Authenticator, Authy, 1Password or similar, then confirm with a code.
@@ -293,7 +370,7 @@ Review the generated file before you commit it. The tests apply every migration 
 4. On the API service's **Environment** tab, add your model (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and SMTP settings. Email verification is required only when SMTP is set.
 5. If Render assigned different URLs because a name was taken, update `VITE_API_BASE` (web) and `CORS_ORIGINS` / `PUBLIC_API_URL` (API) to the real URLs, then redeploy.
 
-**Automatic deploys:** every push to `main` runs GitHub CI (lint, 191 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
+**Automatic deploys:** every push to `main` runs GitHub CI (lint, 224 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
 
 **Free-plan limits:**
 
@@ -308,7 +385,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 191 tests (MCP tests run a real MCP server)
+cd backend; .\.venv\Scripts\python -m pytest -q      # 224 tests (MCP tests run a real MCP server)
 cd frontend; npm run format:check; npm run build      # formatting + production build
 ```
 
@@ -345,7 +422,8 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 | Streaming answers, Stop, Regenerate, Copy, Export (MD/JSON/PDF), feedback that steers later runs | Implemented and tested (backend tests + browser check against a mock streaming model) |
 | Authenticator-app MFA with recovery codes; Sign in with Google (OIDC + PKCE) | Implemented and tested (Google against mocked token responses; live sign-in waits on your Google OAuth client) |
 | English / Hindi interface and answers; SEO metadata, sitemap, robots; consent-gated GA4 | Implemented; Hindi covers navigation, sign-in, chat, the live trace, settings and MFA, and other pages are still English |
-| Agent Builder, visual workflow builder, social media inbox, billing, voice/telephony, OCR / image understanding, ML training workspace, Redis/Celery workers | **Not implemented yet** (see roadmap). Gmail, Calendar and GitHub can already be connected through their MCP servers |
+| Customer support: detection, priorities, consent, Twilio voice calls (signed webhooks), browser test calls, escalation, follow-up; workflows; Knowledge Ask; voice mode; agent charts | Implemented and tested (Twilio against mocked API responses and signed webhooks; live calls wait on your Twilio account and number) |
+| Agent Builder, Exotel / SIP telephony, WhatsApp and social inboxes (live), billing, voice/telephony, OCR / image understanding, ML training workspace, Redis/Celery workers | **Not implemented yet** (see roadmap). Gmail, Calendar and GitHub can already be connected through their MCP servers |
 
 ## Roadmap
 
@@ -358,4 +436,5 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 7. Container-per-run code execution (gVisor/Firecracker) so `run_python` can be auto-approved safely
 8. File and image attachments in chat (OCR, image understanding) and audio transcription
 9. Agent Builder and a visual drag-and-drop workflow builder (next phase)
-10. Social media unified inbox (official APIs), billing and subscriptions, voice and telephony
+10. Social media unified inbox (official APIs), billing and subscriptions
+11. Exotel / SIP telephony, Twilio Media Streams for lower-latency barge-in, and call recording with consent

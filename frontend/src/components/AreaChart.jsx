@@ -91,7 +91,13 @@ export function AreaChart({ title, points, format = (v) => String(v), max: fixed
               </g>
             ))}
             {[0, Math.floor((points.length - 1) / 2), points.length - 1].map((i) => (
-              <text key={i} x={x(i)} y={H - 5} className="chart-axis" textAnchor="middle">
+              <text
+                key={i}
+                x={x(i)}
+                y={H - 5}
+                className="chart-axis"
+                textAnchor={i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}
+              >
                 {points[i]?.label}
               </text>
             ))}

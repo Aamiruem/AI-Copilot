@@ -286,6 +286,12 @@ class JobManager:
             except Exception:  # noqa: BLE001 - bookkeeping must never break the job manager
                 log.exception("Workflow bookkeeping failed for job %s", job.id)
             return
+        try:  # a support case's Resolution Agent investigation records its evidence on the case
+            from ..support.service import on_investigation_finished
+
+            on_investigation_finished(db, job)
+        except Exception:  # noqa: BLE001
+            log.exception("Support bookkeeping failed for job %s", job.id)
         if status == "completed":
             notify(db, job.user_id, "job.completed", f"Task completed: {job.title}", job.result[:280], link="jobs")
         elif status == "failed":

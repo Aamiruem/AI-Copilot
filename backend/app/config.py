@@ -124,6 +124,13 @@ class Settings(BaseSettings):
     whatsapp_app_secret: str = ""  # verifies webhook signatures
     whatsapp_verify_token: str = ""  # webhook subscription handshake
 
+    # --- Customer support voice calls (Twilio Programmable Voice) -------------
+    # Uses TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN above, a voice-capable number and an https PUBLIC_API_URL.
+    twilio_voice_number: str = ""  # defaults to TWILIO_FROM_NUMBER
+    voice_en: str = "Google.en-IN-Neural2-A"  # any Twilio <Say> voice, e.g. Polly.Kajal-Neural
+    voice_hi: str = "Google.hi-IN-Neural2-A"
+    support_worker_seconds: int = 30  # scheduled calls, retries and follow-ups (0 = off)
+
     # --- Sign in with Google (OpenID Connect) ---------------------------------
     # Create an OAuth client (type "Web application") in Google Cloud Console > APIs & Services > Credentials.
     # Authorised redirect URI: <PUBLIC_API_URL>/api/auth/oauth/google/callback

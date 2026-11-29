@@ -451,3 +451,126 @@ class Workflow(Base):
     runs_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ============================================================ customer support (voice resolution system)
+class SupportCustomer(Base):
+    """A customer of the business that owns this workspace (user_id), with consent and contact preferences."""
+
+    __tablename__ = "support_customers"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    external_id: Mapped[str] = mapped_column(String(120), default="", index=True)  # id in the CRM / shop
+    name: Mapped[str] = mapped_column(String(160), default="")
+    phone: Mapped[str] = mapped_column(String(20), default="", index=True)  # E.164
+    email: Mapped[str] = mapped_column(String(320), default="")
+    language: Mapped[str] = mapped_column(String(10), default="en")  # en | hi
+    notes: Mapped[str] = mapped_column(Text, default="")
+    # consent and preferences (DPDP / TRAI: lawful basis, channels, withdrawal, suppression)
+    consent_source: Mapped[str] = mapped_column(String(200), default="")
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    channels: Mapped[str] = mapped_column(Text, default="[]")  # JSON: voice | sms | whatsapp | email
+    recording_consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    dnd: Mapped[bool] = mapped_column(Boolean, default=False)  # number registered on DND / NCPR
+    opted_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    opt_out_reason: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SupportIssue(Base):
+    """A detected customer problem (support case) with a traceable lifecycle (see SupportEvent)."""
+
+    __tablename__ = "support_issues"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    customer_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("support_customers.id", ondelete="SET NULL"),
+                                                    index=True, nullable=True)
+    number: Mapped[int] = mapped_column(Integer, default=0)  # human-friendly case number per workspace
+    category: Mapped[str] = mapped_column(String(40), default="general")
+    title: Mapped[str] = mapped_column(String(200), default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(40), default="manual")  # message | email | whatsapp | event | ...
+    priority: Mapped[str] = mapped_column(String(10), default="medium", index=True)  # critical|high|medium|low
+    urgency: Mapped[str] = mapped_column(String(10), default="normal")
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    sentiment: Mapped[float] = mapped_column(Float, default=0.0)  # -1 (very negative) .. 1
+    sentiment_label: Mapped[str] = mapped_column(String(20), default="neutral")
+    root_cause: Mapped[str] = mapped_column(Text, default="")
+    suggested_solution: Mapped[str] = mapped_column(Text, default="")
+    evidence: Mapped[str] = mapped_column(Text, default="[]")  # JSON: facts from connected systems
+    assigned_agent: Mapped[str] = mapped_column(String(60), default="detection")
+    assignee: Mapped[str] = mapped_column(String(160), default="")  # human representative
+    # new | investigating | contacting | awaiting_customer | resolved | escalated | closed | reopened | dismissed
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)
+    resolution: Mapped[str] = mapped_column(Text, default="")
+    csat: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    handover: Mapped[str] = mapped_column(Text, default="")  # JSON package for the human representative
+    investigation_job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SupportEvent(Base):
+    """One step in an issue's lifecycle: who (which agent or person) did what, with which evidence."""
+
+    __tablename__ = "support_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    issue_id: Mapped[str] = mapped_column(String(36), ForeignKey("support_issues.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(40))
+    actor: Mapped[str] = mapped_column(String(80), default="system")
+    detail: Mapped[str] = mapped_column(Text, default="")
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class SupportCall(Base):
+    """A voice call (Twilio phone call or in-browser test call) with its live state and transcript."""
+
+    __tablename__ = "support_calls"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    customer_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    issue_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    direction: Mapped[str] = mapped_column(String(10), default="outbound")
+    mode: Mapped[str] = mapped_column(String(12), default="phone")  # phone | browser (test call)
+    # waiting|scheduled|initiating|ringing|connected|in_conversation|on_hold|transferred|completed|failed|cancelled
+    status: Mapped[str] = mapped_column(String(20), default="waiting", index=True)
+    provider: Mapped[str] = mapped_column(String(20), default="")
+    provider_sid: Mapped[str] = mapped_column(String(64), default="", index=True)
+    language: Mapped[str] = mapped_column(String(10), default="en")
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempt: Mapped[int] = mapped_column(Integer, default=1)
+    transcript: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{role, text, ts}]
+    state: Mapped[str] = mapped_column(Text, default="{}")  # conversation state machine
+    summary: Mapped[str] = mapped_column(Text, default="")
+    # resolved | unresolved | callback | opted_out | human | no_answer | failed | busy | ended
+    outcome: Mapped[str] = mapped_column(String(20), default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class SupportSettings(Base):
+    """Per-workspace support configuration (company identity, calling rules, escalation, ingestion key)."""
+
+    __tablename__ = "support_settings"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    company_name: Mapped[str] = mapped_column(String(120), default="our company")
+    call_window_start: Mapped[str] = mapped_column(String(5), default="10:00")  # customer's local time
+    call_window_end: Mapped[str] = mapped_column(String(5), default="19:00")
+    utc_offset_minutes: Mapped[int] = mapped_column(Integer, default=330)  # India by default
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3)
+    retry_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    max_calls_per_customer_day: Mapped[int] = mapped_column(Integer, default=2)
+    auto_call: Mapped[bool] = mapped_column(Boolean, default=False)  # call eligible high/critical issues itself
+    human_transfer_number: Mapped[str] = mapped_column(String(20), default="")
+    inbound_number: Mapped[str] = mapped_column(String(20), default="", index=True)
+    ingest_key_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    priority_rules: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{keyword, category, priority}]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

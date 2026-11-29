@@ -412,9 +412,14 @@ Review the generated file before you commit it. The tests apply every migration 
 
 **Cloud (Render), going live:**
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Aamiruem/AI-Copilot)
+
+The button opens Render with this repository's `render.yaml` already selected. The steps it performs:
+
+
 1. Sign in at [render.com](https://render.com) with GitHub and give Render access to this repository.
-2. Choose **New → Blueprint**, pick the repository, then **Apply**. `render.yaml` creates `orchestria-api` (Docker), `orchestria-web` (static site with security headers) and the `orchestria-db` PostgreSQL database. It also generates `JWT_SECRET` and `SECRETS_KEY`.
-3. When the deploys finish, open `https://orchestria-web.onrender.com` and create the first account. It becomes the **Super Admin**. Then set `ALLOW_REGISTRATION=false` on the API if sign-up should be closed.
+2. Choose **New → Blueprint**, pick the repository, then **Apply**. `render.yaml` creates `aamir-ai-api` (Docker), `aamir-ai` (the website, a static site with security headers) and the `aamir-ai-db` PostgreSQL database. It also generates `JWT_SECRET` and `SECRETS_KEY`.
+3. When the deploys finish, open `https://aamir-ai.onrender.com` and create the first account. It becomes the **Super Admin**. Then set `ALLOW_REGISTRATION=false` on the API if sign-up should be closed.
 4. On the API service's **Environment** tab, add your model (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and SMTP settings. Email verification is required only when SMTP is set.
 5. If Render assigned different URLs because a name was taken, update `VITE_API_BASE` (web) and `CORS_ORIGINS` / `PUBLIC_API_URL` (API) to the real URLs, then redeploy.
 
@@ -427,6 +432,27 @@ Review the generated file before you commit it. The tests apply every migration 
 - The container disk is temporary, so uploaded workspace files are lost on each redeploy. Add a Render disk, or move to a paid plan, for real use.
 
 The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Container Apps, AWS ECS). `postgres://` URLs are normalized automatically.
+
+**Custom domain (optional).** The `.onrender.com` addresses are free and already use HTTPS. To use your own domain:
+
+1. **Buy the domain** from any registrar (GoDaddy, Namecheap, Hostinger, Cloudflare Registrar…). On 2026-11-29, `aamir-ai.com`, `aamirai.in`, `aamirai.app` and `aamirai.co.in` were not in the public registries, so they were likely available; `aamirai.com` was taken. Check again at your registrar before paying.
+2. **Add the domain in Render.**
+   - On the website service (`aamir-ai`): **Settings → Custom Domains** → add `www.your-domain` and `your-domain`.
+   - On the API service (`aamir-ai-api`): add `api.your-domain`.
+3. **Create the DNS records** at your registrar. Render shows the exact values:
+
+   | Type | Name | Value |
+   |---|---|---|
+   | CNAME | `www` | `aamir-ai.onrender.com` |
+   | CNAME | `api` | `aamir-ai-api.onrender.com` |
+   | A (or ALIAS/ANAME) | `@` | the IP address Render shows for the root domain |
+
+   Render issues the HTTPS certificates automatically once DNS resolves. That can take minutes or up to a day.
+4. **Point the app at the new addresses,** then redeploy both services:
+   - API service: `CORS_ORIGINS=https://www.your-domain,https://your-domain` and `PUBLIC_API_URL=https://api.your-domain`.
+   - Website service: `VITE_API_BASE=https://api.your-domain` and `VITE_SITE_URL=https://www.your-domain`.
+   - If you use Twilio or Google sign-in, update their callback URLs to the `api.` address.
+5. **Search Console:** add the domain as a property, copy the HTML-tag value into `VITE_GOOGLE_SITE_VERIFICATION`, redeploy, verify, then submit `https://www.your-domain/sitemap.xml`.
 
 **Windows installer:** run `cd desktop && npm run dist`. This builds an NSIS installer with the web UI bundled. Code-sign it before you distribute it.
 
@@ -472,7 +498,7 @@ CI runs on every push: ruff, pytest, the Prettier check, the frontend build, and
 | English / Hindi interface and answers; SEO metadata, sitemap, robots; consent-gated GA4 | Implemented; Hindi covers navigation, sign-in, chat, the live trace, settings and MFA, and other pages are still English |
 | Customer support: detection, priorities, consent, Twilio voice calls (signed webhooks), browser test calls, escalation, follow-up; workflows; Knowledge Ask; voice mode; agent charts | Implemented and tested (Twilio against mocked API responses and signed webhooks; live calls wait on your Twilio account and number) |
 | Public website + blog/contact admin, ML Studio, Open-Meteo weather tool, Vitest frontend tests | Implemented and tested (backend pytest, Vitest, and a browser check of every public page, the contact form, ML training and the admin inbox) |
-| Live deployment | **Not deployed.** The Render URLs in `render.yaml` returned "Not Found" on 2026-11-29: apply the Blueprint in your Render account (see *Deployment*) |
+| Live deployment | **Not deployed yet.** CI (tests + Docker builds) passes on `main`. Use the *Deploy to Render* button (see *Deployment*): the site will be `https://aamir-ai.onrender.com` and the API `https://aamir-ai-api.onrender.com` (both names were free on 2026-11-29) |
 | Agent Builder, Exotel / SIP telephony, WhatsApp and social inboxes (live), billing, voice/telephony, OCR / image understanding, ML training workspace, Redis/Celery workers | **Not implemented yet** (see roadmap). Gmail, Calendar and GitHub can already be connected through their MCP servers |
 
 ## Roadmap

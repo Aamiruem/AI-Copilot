@@ -30,15 +30,18 @@ export function PageHeader({ id, sub, children, cards = true }) {
   return (
     <>
       <header className="page-head fancy" style={{ '--hue': page.hue }}>
-        <div className="page-head-main">
-          <PageIcon id={id} />
-          <div>
-            <div className="eyebrow">{t(page.eyebrow)}</div>
-            <h1>{t(page.title)}</h1>
-            <p className="sub">{sub ?? t(page.sub)}</p>
+        <div className="page-head-left">
+          <div className="page-head-main">
+            <PageIcon id={id} />
+            <div>
+              <div className="eyebrow">{t(page.eyebrow)}</div>
+              <h1>{t(page.title)}</h1>
+              <p className="sub">{sub ?? t(page.sub)}</p>
+            </div>
           </div>
+          {children && <div className="page-head-actions">{children}</div>}
         </div>
-        {children && <div className="page-head-actions">{children}</div>}
+        <HeaderArt id={id} />
       </header>
       {cards && <PageHighlights id={id} />}
     </>
@@ -83,5 +86,35 @@ export function PageHighlights({ id }) {
         )
       })}
     </section>
+  )
+}
+
+/**
+ * Illustration for every page header, in the style of the dashboard's orbit art: the page's own icon at the
+ * centre, orbit rings in its colour, and three chips naming what the page is for (its highlight cards).
+ */
+export function HeaderArt({ id }) {
+  const { t } = useI18n()
+  const page = PAGES[id]
+  if (!page) return null
+  const Icon = page.icon
+  return (
+    <div className="head-art" aria-hidden="true">
+      <span className="ring r1" />
+      <span className="ring r2" />
+      <span className="ring r3" />
+      <span className="core">
+        <Icon size={28} />
+      </span>
+      {(page.cards || []).slice(0, 3).map((c, i) => {
+        const CardIcon = c.icon
+        return (
+          <span key={c.title} className={`sat s${i}`} style={{ '--hue': c.hue }}>
+            <CardIcon size={14} />
+            {t(c.title)}
+          </span>
+        )
+      })}
+    </div>
   )
 }

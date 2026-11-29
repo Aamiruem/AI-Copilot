@@ -40,7 +40,17 @@ import { ConsentBanner } from './components/ConsentBanner'
 import { Logo } from './components/Logo'
 import { Notifications } from './components/Notifications'
 import { SearchPalette } from './components/SearchPalette'
-import { api, can, checkHealth, currentUser, onSessionChange, openEventFeed, restoreSession } from './lib/api'
+import {
+  api,
+  can,
+  checkHealth,
+  currentUser,
+  getApiBase,
+  onSessionChange,
+  openEventFeed,
+  restoreSession,
+  serverUnreachable,
+} from './lib/api'
 import { trackPage } from './lib/analytics'
 import { navigate, usePath } from './lib/router'
 import { PublicSite } from './site/PublicSite'
@@ -180,26 +190,96 @@ function Routes({ user, setUser }) {
 export default function App() {
   const [user, setUser] = useState(currentUser())
   const [booting, setBooting] = useState(true)
+  const [slow, setSlow] = useState(false)
+  const [offline, setOffline] = useState(false)
   const { t } = useI18n()
+
+  const boot = useCallback(() => {
+    setSlow(false)
+    const timer = setTimeout(() => setSlow(true), 4000)
+    // restoreSession always settles (its request times out), so the app can never stay on this screen
+    return restoreSession().finally(() => {
+      clearTimeout(timer)
+      setOffline(serverUnreachable)
+      setBooting(false)
+    })
+  }, [])
 
   useEffect(() => {
     const off = onSessionChange(setUser)
-    restoreSession().finally(() => setBooting(false))
+    void boot()
     return off
-  }, [])
+  }, [boot])
 
   if (booting) {
     return (
-      <div className="boot">
-        <Loader2 size={22} className="spin" /> {t('Loading your workspace…')}
+      <div className="boot" role="status" aria-live="polite">
+        <div className="boot-row">
+          <Loader2 size={22} className="spin" aria-hidden="true" />
+          <span>{t('Loading your workspace…')}</span>
+        </div>
+        {slow && (
+          <div className="boot-slow">
+            <p>{t('Still waiting for the server at {url}. It may be starting up or stuck.', { url: getApiBase() })}</p>
+            <button className="btn" onClick={() => setBooting(false)}>
+              {t('Continue without waiting')}
+            </button>
+          </div>
+        )}
       </div>
     )
   }
   return (
     <>
+      {offline && (
+        <ServerOfflineBanner
+          onRetry={async () => {
+            await restoreSession()
+            setOffline(serverUnreachable || !(await checkHealth()))
+          }}
+          onDismiss={() => setOffline(false)}
+        />
+      )}
       <Routes user={user} setUser={setUser} />
       <ConsentBanner />
     </>
+  )
+}
+
+/** Shown when the API could not be reached at start-up, instead of hanging on the loading screen. */
+function ServerOfflineBanner({ onRetry, onDismiss }) {
+  const { t } = useI18n()
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="server-offline" role="alert">
+      <span>
+        {t(
+          'Cannot reach the AAMIR AI server at {url}. Start the backend (python run.py in the backend folder), then retry.',
+          {
+            url: getApiBase(),
+          },
+        )}
+      </span>
+      <div className="server-offline-actions">
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            try {
+              await onRetry()
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : null} {t('Retry')}
+        </button>
+        <button className="btn ghost" onClick={onDismiss} aria-label={t('Dismiss')}>
+          {t('Dismiss')}
+        </button>
+      </div>
+    </div>
   )
 }
 

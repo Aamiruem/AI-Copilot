@@ -46,6 +46,13 @@ const HI = {
   'Open menu': 'मेनू खोलें',
   'Close menu': 'मेनू बंद करें',
   'Loading your workspace…': 'आपका वर्कस्पेस लोड हो रहा है…',
+  'Still waiting for the server at {url}. It may be starting up or stuck.':
+    '{url} पर सर्वर का इंतज़ार है। हो सकता है वह शुरू हो रहा हो या अटका हुआ हो।',
+  'Continue without waiting': 'बिना इंतज़ार किए आगे बढ़ें',
+  'Cannot reach the AAMIR AI server at {url}. Start the backend (python run.py in the backend folder), then retry.':
+    '{url} पर AAMIR AI सर्वर से जुड़ नहीं पा रहे। बैकएंड शुरू करें (backend फ़ोल्डर में python run.py), फिर दोबारा कोशिश करें।',
+  Retry: 'दोबारा कोशिश करें',
+  Dismiss: 'बंद करें',
 
   'Customer support': 'ग्राहक सहायता',
   'Support overview': 'सहायता अवलोकन',

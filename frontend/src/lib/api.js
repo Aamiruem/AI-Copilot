@@ -61,13 +61,46 @@ export function currentUser() {
 }
 
 let refreshing = null
+/** Last time the server could not be reached (or did not answer in time) while restoring a session. */
+export let serverUnreachable = false
+
+/**
+ * fetch() that gives up after `ms` milliseconds, so a stuck server can never leave the app waiting forever.
+ * A caller's own AbortSignal still works. Rejects with an Error whose name is 'TimeoutError' on timeout.
+ */
+export async function fetchWithTimeout(url, { timeout = 15000, signal, ...init } = {}) {
+  if (!timeout) return fetch(url, { ...init, signal })
+  const ctl = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctl.abort()
+  }, timeout)
+  const forward = () => ctl.abort()
+  signal?.addEventListener('abort', forward, { once: true })
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal })
+  } catch (err) {
+    if (timedOut) {
+      const e = new Error(`The server did not answer within ${Math.round(timeout / 1000)} seconds.`)
+      e.name = 'TimeoutError'
+      throw e
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', forward)
+  }
+}
+
 async function refreshSession() {
   const token = storageGet(REFRESH_KEY)
   if (!token) return false
   // single-flight: concurrent 401s share one refresh (a second use of the same token would be "reuse")
   refreshing ??= (async () => {
     try {
-      const res = await fetch(`${getApiBase()}/api/auth/refresh`, {
+      const res = await fetchWithTimeout(`${getApiBase()}/api/auth/refresh`, {
+        timeout: 10000,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: token }),
@@ -76,9 +109,11 @@ async function refreshSession() {
         if (res.status === 401) setSession({ refresh_token: null })
         return false
       }
+      serverUnreachable = false
       setSession(await res.json())
       return true
     } catch {
+      serverUnreachable = true // keep the stored token: the session may still be valid once the server is back
       return false
     } finally {
       refreshing = null
@@ -188,19 +223,24 @@ export function adoptSession(data) {
 }
 
 // ------------------------------------------------------------------ REST
-async function request(path, { json, form, auth = true, retry = true, headers, ...rest } = {}) {
+async function request(path, { json, form, auth = true, retry = true, headers, timeout, ...rest } = {}) {
   const base = getApiBase()
   // multipart uploads (form) let the browser set the boundary header itself
   const h = form ? { ...(headers || {}) } : { 'Content-Type': 'application/json', ...(headers || {}) }
   if (auth && session.accessToken) h.Authorization = `Bearer ${session.accessToken}`
   let res
   try {
-    res = await fetch(`${base}${path}`, {
+    res = await fetchWithTimeout(`${base}${path}`, {
       ...rest,
+      // sign-in style calls are quick; everything else gets a generous safety limit (long jobs stay under it)
+      timeout: timeout ?? (auth ? 120000 : 20000),
       headers: h,
       body: form ?? (json === undefined ? undefined : JSON.stringify(json)),
     })
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err // the caller cancelled on purpose
+    if (err?.name === 'TimeoutError')
+      throw new ApiError(`The server at ${base} is not responding. Restart the backend and try again.`, 0)
     throw new ApiError(`Cannot reach the server at ${base}. Is the backend running?`, 0)
   }
   if (res.status === 401 && auth && retry && (await refreshSession())) {
@@ -249,7 +289,7 @@ export async function download(path, filename) {
 
 export async function checkHealth() {
   try {
-    const res = await fetch(`${getApiBase()}/health`)
+    const res = await fetchWithTimeout(`${getApiBase()}/health`, { timeout: 6000 })
     return res.ok ? await res.json() : null
   } catch {
     return null

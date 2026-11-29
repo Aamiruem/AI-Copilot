@@ -23,6 +23,8 @@ from .api.platform import router as platform_router
 from .api.routes import router as api_router
 from .api.search import router as search_router
 from .api.webhooks import router as webhooks_router
+from .api.support import router as support_router
+from .api.voice import router as voice_router
 from .api.workflows import router as workflows_router
 from .api.ws import router as ws_router
 from .config import settings
@@ -31,6 +33,7 @@ from .llm import get_provider
 from .mcp.service import monitor as mcp_monitor
 from .services.jobs import manager as job_manager
 from .services.workflows import scheduler as workflow_scheduler
+from .support.service import worker as support_worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("copilot")
@@ -50,9 +53,13 @@ async def lifespan(_app: FastAPI):
     if settings.workflow_scheduler_seconds > 0:
         workflow_scheduler.interval = settings.workflow_scheduler_seconds
         await workflow_scheduler.start()
+    if settings.support_worker_seconds > 0:
+        support_worker.interval = settings.support_worker_seconds
+        await support_worker.start()
     try:
         yield
     finally:
+        await support_worker.stop()
         await workflow_scheduler.stop()
         await mcp_monitor.stop()
         await job_manager.stop()  # graceful shutdown: running jobs go back to the queue
@@ -94,4 +101,6 @@ app.include_router(mcp_router)
 app.include_router(search_router)
 app.include_router(webhooks_router)
 app.include_router(workflows_router)
+app.include_router(support_router)
+app.include_router(voice_router)
 app.include_router(ws_router)

@@ -20,6 +20,7 @@ os.environ.update({
     "JOB_MAX_CONCURRENCY": "2",
     "MCP_HEALTH_INTERVAL_SECONDS": "0",
     "WORKFLOW_SCHEDULER_SECONDS": "0",  # tests call run_due() directly
+    "SUPPORT_WORKER_SECONDS": "0",
     "REQUIRE_VERIFICATION": "false",  # OTP tests switch it on explicitly
     "EMAIL_OTP_PROVIDER": "console",
 })

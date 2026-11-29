@@ -1,5 +1,6 @@
 import { ArrowRight, Loader2, Lock, Save } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { AreaChart } from '../components/AreaChart'
 import { PageHero } from '../components/Media'
 import { api } from '../lib/api'
 import { agentColor, agentIcon, RISK_COLOR, timeAgo } from '../lib/agents'
@@ -51,12 +52,13 @@ export function Agents({ pickAgent, isAdmin, canEditModel = isAdmin }) {
   return (
     <div className="page">
       <PageHero
-        image={IMAGES.orchestration}
-        eyebrow="Agent Center"
-        title={`${agents.length || 21} specialist agents`}
+        image={IMAGES.agentMetrics}
+        eyebrow="Multi-agent control center"
+        title={`${agents.length || 27} specialist agents`}
         sub={`${working} working now · each agent gets only the tools its job needs; tools with a lock always wait for your approval.`}
       />
       {error && <div className="alert">{error}</div>}
+      <AgentMetrics />
 
       <div className="agent-grid">
         {agents.map((a) => {
@@ -213,5 +215,96 @@ export function Agents({ pickAgent, isAdmin, canEditModel = isAdmin }) {
         </div>
       </div>
     </div>
+  )
+}
+
+const RANGES = [7, 14, 30]
+
+/** Task throughput, agent efficiency, error rate and collaborative output from your real runs. */
+function AgentMetrics() {
+  const [days, setDays] = useState(14)
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  const load = useCallback(() => {
+    api(`/api/agent-metrics?days=${days}`)
+      .then((d) => {
+        setData(d)
+        setError('')
+      })
+      .catch((e) => setError(e.message))
+  }, [days])
+  useEffect(() => {
+    load()
+    return live.on('job', load)
+  }, [load])
+
+  const pts = (key) =>
+    (data?.days || []).map((d) => ({
+      label: new Date(`${d.day}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
+      value: d[key],
+    }))
+  const pct = (v) => `${v}%`
+  const t = data?.totals
+  const edges = [...(data?.network.edges || [])].sort((a, b) => b.count - a.count).slice(0, 8)
+  return (
+    <section className="panel stack" aria-labelledby="metrics-h">
+      <div className="panel-head">
+        <h3 id="metrics-h">AI task automation metrics</h3>
+        <div className="seg" role="radiogroup" aria-label="Time range">
+          {RANGES.map((r) => (
+            <button key={r} role="radio" aria-checked={days === r} className={days === r ? 'on' : ''} onClick={() => setDays(r)}>
+              {r} days
+            </button>
+          ))}
+        </div>
+      </div>
+      {error && <div className="alert">{error}</div>}
+      {!data ? (
+        <div className="skeleton" style={{ height: 170 }} />
+      ) : (
+        <>
+          <p className="muted small" style={{ margin: 0 }}>
+            {t.throughput} finished task(s) in {days} days
+            {t.efficiency != null && ` · ${t.efficiency}% succeeded`}
+            {t.collaborative > 0 && ` · ${t.collaborative} solved by several agents together`}. Computed from your own
+            runs.
+          </p>
+          <div className="chart-grid-4">
+            <AreaChart title="Task throughput" points={pts('throughput')} emptyText="No finished tasks in this period" />
+            <AreaChart title="Agent efficiency" points={pts('efficiency')} max={100} format={pct} emptyText="No finished tasks" />
+            <AreaChart title="Error rate" points={pts('error_rate')} max={100} format={pct} emptyText="No finished tasks" />
+            <AreaChart title="Collaborative output" points={pts('collaborative')} emptyText="No multi-agent tasks yet" />
+          </div>
+          <div>
+            <h4 className="trace-h">Agent hand-offs</h4>
+            {edges.length === 0 ? (
+              <p className="muted small">
+                When a task needs several specialists, the hand-offs between them appear here (for example Research →
+                Business → Content).
+              </p>
+            ) : (
+              <ul className="handoffs">
+                {edges.map((e) => {
+                  const A = agentIcon(e.source)
+                  const B = agentIcon(e.target)
+                  return (
+                    <li key={`${e.source}-${e.target}`}>
+                      <span style={{ color: agentColor(e.source) }}>
+                        <A size={14} /> {e.source}
+                      </span>
+                      <ArrowRight size={13} aria-label="hands off to" />
+                      <span style={{ color: agentColor(e.target) }}>
+                        <B size={14} /> {e.target}
+                      </span>
+                      <em className="muted">{e.count}×</em>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+    </section>
   )
 }

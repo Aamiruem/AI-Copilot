@@ -646,7 +646,9 @@ def on_investigation_finished(db: Session, job: Job) -> None:
     issue = db.query(SupportIssue).filter(SupportIssue.investigation_job_id == job.id).first()
     if issue is None:
         return
-    facts = [ln.split("EVIDENCE:", 1)[1].strip() for ln in job.result.splitlines() if "EVIDENCE:" in ln]
+    # only lines that START with "EVIDENCE:" count (an echoed prompt mentioning the word must never become evidence)
+    facts = [m.group(1).strip() for ln in job.result.splitlines()
+             if (m := re.match(r"^\s*(?:[-*•]\s*)?EVIDENCE:\s*(.+)$", ln)) and m.group(1).strip()]
     if job.status == "completed":
         evidence = loads(issue.evidence, [])
         evidence += [{"source": "Resolution Agent", "fact": f[:500], "job_id": job.id} for f in facts[:20]]

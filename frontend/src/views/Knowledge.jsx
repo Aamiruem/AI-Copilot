@@ -1,6 +1,9 @@
 import { BookOpen, FileUp, Loader2, RefreshCw, Search, Sparkles, Trash2, Type } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { KnowledgeAsk } from '../components/KnowledgeAsk'
+import { PageHero } from '../components/Media'
 import { api } from '../lib/api'
+import { IMAGES } from '../lib/images'
 import { timeAgo } from '../lib/agents'
 
 function size(bytes) {
@@ -103,16 +106,13 @@ export function Knowledge() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">RAG workspace</div>
-          <h1>Knowledge base</h1>
-          <p className="sub">
-            Upload documents once; the RAG agent and every other agent with <code>knowledge_search</code> can answer
-            from them with citations.
-          </p>
-        </div>
-      </header>
+      <PageHero
+        image={IMAGES.knowledgeRag}
+        eyebrow="AI Knowledge RAG"
+        title="Knowledge base"
+        sub="Upload documents once. Ask them anything, and every agent with knowledge_search answers from them with citations."
+      />
+      <KnowledgeAsk />
       {status && (
         <div className={`banner static ${status.semantic_search ? 'ok' : ''}`}>
           <Sparkles size={15} />

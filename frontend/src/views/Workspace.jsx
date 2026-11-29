@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   Bot,
   Check,
   Copy,
@@ -29,6 +30,7 @@ import { api, download, streamChat } from '../lib/api'
 import { agentColor, agentIcon, timeAgo } from '../lib/agents'
 import { BRAND } from '../lib/brand'
 import { emptyTrace, reduceTrace } from '../lib/events'
+import { VoiceMode } from '../components/VoiceMode'
 import { useI18n } from '../lib/i18n'
 import { IMAGES } from '../lib/images'
 import { toast } from '../lib/toast'
@@ -102,6 +104,13 @@ export function Workspace({
   const [history, setHistory] = useState([])
   const [speakReplies, setSpeakReplies] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [voiceOpen, setVoiceOpen] = useState(false)
+  const convRef = useRef(null) // latest conversation id, for callbacks created before it changed
+  const sendRef = useRef(null)
+  useEffect(() => {
+    convRef.current = conversationId
+  }, [conversationId])
+  const voiceAsk = useCallback((text) => sendRef.current(text, convRef.current), [])
   const endRef = useRef(null)
   const baseInput = useRef('')
   const abortRef = useRef(null)
@@ -158,9 +167,11 @@ export function Workspace({
           status: d.status,
         },
       ])
-      if (speakReplies && d.status !== 'cancelled') speech.speak(d.response)
+      convRef.current = d.conversation_id
+      if (speakReplies && !voiceOpen && d.status !== 'cancelled') speech.speak(d.response)
       loadHistory()
       onRunFinished()
+      return d.response
     } catch (e) {
       if (e.status === 499) {
         toast.ok(t('Stopped. The partial answer was saved.'))
@@ -175,6 +186,8 @@ export function Workspace({
       setBusy(false)
     }
   }
+
+  sendRef.current = send
 
   function stop() {
     abortRef.current?.abort()
@@ -270,6 +283,7 @@ export function Workspace({
 
   return (
     <div className="workspace">
+      <VoiceMode open={voiceOpen} onClose={() => setVoiceOpen(false)} ask={voiceAsk} busy={busy} stop={stop} />
       <section className="chat panel">
         <div className="chat-head">
           <div className="agent-picker">
@@ -404,6 +418,15 @@ export function Workspace({
               <ShieldCheck size={13} /> {t('Risky actions require your approval')}
             </span>
             <div className="composer-actions">
+              <button
+                className="icon-btn"
+                title="Voice mode: talk hands-free"
+                aria-label="Open voice mode"
+                onClick={() => setVoiceOpen(true)}
+                disabled={busy}
+              >
+                <AudioLines size={17} />
+              </button>
               {speech.ttsSupported && (
                 <button
                   className={`icon-btn ${speakReplies ? 'on' : ''}`}

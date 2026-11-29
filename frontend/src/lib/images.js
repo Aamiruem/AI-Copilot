@@ -78,9 +78,18 @@ export const IMAGES = {
     'Workflow automation',
     'Triggers, agent steps, approval checkpoints and reports — automated, scheduled and always under your control.',
   ),
+  voiceCallCenter: image(
+    'voice-call-center',
+    1600,
+    914,
+    'A friendly AI support robot with a headset talking with a customer on her phone, between live voice waveforms, call controls and charts of resolutions, trends and costs',
+    'AI voice support',
+    'Detects customer problems, calls with permission, speaks naturally in English or Hindi and resolves cases with evidence.',
+  ),
 }
 
 export const GALLERY = [
+  IMAGES.voiceCallCenter,
   IMAGES.commandHub,
   IMAGES.voiceAssistant,
   IMAGES.agentMetrics,

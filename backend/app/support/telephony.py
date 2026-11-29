@@ -96,10 +96,10 @@ async def place_call(call_id: str, to: str) -> str:
     """Ask Twilio to dial `to`. Returns the Call SID. Raises TelephonyError with Twilio's own message."""
     if not configured():
         raise TelephonyError("Phone calling is not configured (see Support settings for what is missing).")
-    data = [("To", to), ("From", voice_number()), ("Url", _url("/api/voice/twilio/answer", call_id)),
-            ("Method", "POST"), ("StatusCallback", _url("/api/voice/twilio/status", call_id)),
-            ("StatusCallbackMethod", "POST"), ("Timeout", "30")]
-    data += [("StatusCallbackEvent", e) for e in ("initiated", "ringing", "answered", "completed")]
+    # a dict with a list value sends StatusCallbackEvent once per event (Twilio's repeated-parameter format)
+    data = {"To": to, "From": voice_number(), "Url": _url("/api/voice/twilio/answer", call_id), "Method": "POST",
+            "StatusCallback": _url("/api/voice/twilio/status", call_id), "StatusCallbackMethod": "POST",
+            "Timeout": "30", "StatusCallbackEvent": ["initiated", "ringing", "answered", "completed"]}
     try:
         async with httpx.AsyncClient(timeout=20, transport=TRANSPORT) as client:
             resp = await client.post(f"{TWILIO_API}/Accounts/{settings.twilio_account_sid}/Calls.json", data=data,

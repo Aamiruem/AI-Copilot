@@ -140,17 +140,11 @@ export function Jobs({ agents, openConversation }) {
   }
 
   return (
-    <div className="page">
-      <header className="page-head">
-        <div>
-          <div className="eyebrow">Concurrent execution</div>
-          <h1>Task manager</h1>
-          <p className="sub">
-            Queue several tasks at once. Independent tasks run in parallel; chained tasks wait for their prerequisites
-            and receive their results.
-          </p>
-        </div>
-      </header>
+    <div className="stack">
+      <p className="muted" style={{ margin: 0 }}>
+        Queue several tasks at once. Independent tasks run in parallel; chained tasks wait for their prerequisites and
+        receive their results. Workflow steps and case investigations also appear here.
+      </p>
       {error && (
         <div className="alert" role="alert">
           {error}

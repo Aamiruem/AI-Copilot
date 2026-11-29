@@ -82,7 +82,7 @@ A multi-agent AI platform for **web and Windows desktop** that helps people solv
 │   │   ├── models.py        SQLAlchemy models (every user-owned row has user_id)
 │   │   └── config.py        all settings (from .env)
 │   ├── migrations/          Alembic migrations (applied automatically on startup)
-│   ├── tests/               224 pytest tests (support + voice, workflows, engine, streaming, MFA, OAuth, auth, isolation, jobs, RAG, API, tools)
+│   ├── tests/               235 pytest tests (support + voice, workflows, engine, streaming, MFA, OAuth, auth, isolation, jobs, RAG, API, tools)
 │   └── Dockerfile
 ├── frontend/                React 18 · JavaScript (JSX) · Vite
 │   ├── src/ views/ components/ lib/
@@ -418,7 +418,7 @@ Review the generated file before you commit it. The tests apply every migration 
 4. On the API service's **Environment** tab, add your model (`LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) and SMTP settings. Email verification is required only when SMTP is set.
 5. If Render assigned different URLs because a name was taken, update `VITE_API_BASE` (web) and `CORS_ORIGINS` / `PUBLIC_API_URL` (API) to the real URLs, then redeploy.
 
-**Automatic deploys:** every push to `main` runs GitHub CI (lint, 224 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
+**Automatic deploys:** every push to `main` runs GitHub CI (lint, 235 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live.
 
 **Free-plan limits:**
 
@@ -433,7 +433,7 @@ The Dockerfiles also work on other container hosts (Railway, Fly.io, Azure Conta
 ## Tests
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q      # 224 tests (MCP tests run a real MCP server)
+cd backend; .\.venv\Scripts\python -m pytest -q      # 235 tests (MCP tests run a real MCP server)
 cd frontend; npm run format:check; npm test; npm run build   # formatting + Vitest + production build
 ```
 

@@ -240,6 +240,7 @@ def _overview_extra(db: Session, user: User, findings: list, open_f: list, targe
     from ..cyber import incidents as inc_mod
     from ..models import CyberDevice, CyberIncident
 
+    dev.refresh_server_devices(db, user.id)
     devices = db.query(CyberDevice).filter(CyberDevice.user_id == user.id, CyberDevice.status != "revoked").all()
     incidents = db.query(CyberIncident).filter(CyberIncident.user_id == user.id).all()
     kinds = {t.id: t.kind for t in targets}
@@ -271,7 +272,8 @@ def _overview_extra(db: Session, user: User, findings: list, open_f: list, targe
         d = iso(d_.created_at)[:10]
         if d in trend:
             trend[d]["assets"].add(f"device:{d_.id}")
-    per_host = Counter(f.host for f in open_f if f.severity != "info")
+    local_checks = {"file", "yara", "clamav", "attack", "forensics", "logs", "password_policy", "ioc", "phishing"}
+    per_host = Counter(f.host for f in open_f if f.severity != "info" and f.check not in local_checks)
     ip_re = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$|:")
     weights = {"critical": 10, "high": 6, "medium": 3, "low": 1}
     risk = min(100, round(sum(weights.get(f.severity, 0) for f in open_f)))

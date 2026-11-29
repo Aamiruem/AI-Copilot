@@ -77,6 +77,21 @@ def self_report() -> dict:
     return collect("127.0.0.1")
 
 
+def refresh_server_devices(db, user_id: str) -> None:
+    """The API server's own device has no agent loop: re-collect its telemetry lazily when it is due."""
+    rows = (
+        db.query(CyberDevice).filter(CyberDevice.user_id == user_id, CyberDevice.source == "server", CyberDevice.status == "enrolled").all()
+    )
+    changed = False
+    for d in rows:
+        seen = d.last_seen if (d.last_seen and d.last_seen.tzinfo) else (d.last_seen.replace(tzinfo=UTC) if d.last_seen else None)
+        if seen is None or (datetime.now(UTC) - seen).total_seconds() >= d.interval:
+            ingest(d, self_report())
+            changed = True
+    if changed:
+        db.commit()
+
+
 def posture(d: CyberDevice) -> list[dict]:
     """Security configuration checks computed from the latest telemetry, each with its evidence."""
     t = loads(d.telemetry, {})

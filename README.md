@@ -337,6 +337,11 @@ Everything shown comes from real checks — nothing is simulated, and a tool is 
 |---|---|
 | Command Center | Live topology of your targets/hosts/services, critical incidents, posture trend, alerts, AI command bar (text + voice) |
 | ⚡ HACK | 14 operations → configure → scope review (target, owner, authorization, allowed hosts, tools, intensity, time limit) → confirm → live console with Pause / Resume / Stop / Cancel / Retry / Emergency Stop |
+| Network map | Force-directed / tree / radial map (pan, zoom, drag) with a Device List and Threats panel (last seen, MAC, IP, search/sort/filter) |
+| Devices | Consent-based enrollment: the owner runs the visible, read-only agent (`backend/app/cyber/agent/aamir_agent.py`, stdlib only) with a one-time token; OS, CPU/RAM/disk, software inventory, firewall, listening ports, posture checks. "Enroll this server" for the API host. No remote commands, ever |
+| Vulnerabilities | Findings prioritised by severity + linked CVEs; live CVE/CVSS from the NVD API and the CISA KEV catalogue (cached; optional `NVD_API_KEY`) |
+| Incidents | Detect → Analyse → Contain → Respond → Recover → Closed with playbooks (exposure, malware, phishing, brute force), checklist, timeline, evidence |
+| Command library | 47 reference commands with syntax, parameters, example, expected output, OS, risk class and permission (never executed) |
 | SOC monitor | psutil host telemetry, listening services, connections, processes, ARP cache, sign-in activity, event timeline |
 | Targets & scope | Loopback (auto), private networks (written authorization + admin approval), internet hosts (token at `/.well-known/aamir-ai-verify.txt`) |
 | Tool center | ~47 tools (Nmap, ZAP, Trivy, YARA, Wazuh…) with detected path/version, install commands and safe configuration |
@@ -345,6 +350,9 @@ Everything shown comes from real checks — nothing is simulated, and a tool is 
 | Academy & intel | 15 lessons, 10 CTF challenges (flags checked server-side), MITRE ATT&CK coverage from your findings |
 | Reports | Findings with evidence, confidence, ATT&CK, remediation; HTML (print to PDF), CSV, JSON; retests |
 | Control | 15 scoped agents, running jobs, security policy (admin), emergency shutdown |
+
+Every Cyber Command page has an **Operations** menu: pause all / resume all, emergency stop, **lock session** (password
+re-check on the server) and **kill all sessions** (revokes every refresh token).
 
 Checks run in Python (TCP connect audit with banners, TLS/certificates/legacy protocols, security headers, cookies,
 CORS, sensitive-file exposure, OpenAPI/auth checks, reflected-input and SQL-error detection at deep intensity, static

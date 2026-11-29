@@ -213,7 +213,7 @@ function Overview({ d, go }) {
 
       <div className="cy-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', marginTop: 14 }}>
         <Panel title="Incident response pipeline" icon={ShieldCheck} className="glow-cyan">
-          <div className="pipeline" style={{ padding: '10px 4px' }}>
+          <div className="cy-pipeline" style={{ padding: '10px 4px' }}>
             {PIPE.map(([id, label, Icon], i) => (
               <div key={id} className="cy-row" style={{ gap: 6 }}>
                 <button
@@ -309,7 +309,10 @@ function BigRing({ value, label, color, max }) {
       <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center' }}>
         <div>
           <b style={{ fontSize: 30, display: 'block', lineHeight: 1 }}>{value}</b>
-          <small className="cy-dim" style={{ fontSize: 10.5 }}>
+          <small
+            className="cy-dim"
+            style={{ fontSize: 10, display: 'block', maxWidth: 76, lineHeight: 1.2, margin: '3px auto 0' }}
+          >
             {label}
           </small>
         </div>

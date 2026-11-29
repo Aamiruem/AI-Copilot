@@ -55,6 +55,7 @@ class DeviceIn(BaseModel):
 
 @router.get("/devices")
 def list_devices(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    dev.refresh_server_devices(db, user.id)
     rows = db.query(CyberDevice).filter(CyberDevice.user_id == user.id).order_by(CyberDevice.created_at.desc()).all()
     return [dev.as_dict(d) for d in rows]
 
@@ -107,6 +108,7 @@ def enroll_server(user: User = Depends(current_user), db: Session = Depends(get_
 
 @router.get("/devices/{device_id}")
 def get_device(device_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    dev.refresh_server_devices(db, user.id)
     return dev.as_dict(_own(db, CyberDevice, user, device_id), full=True)
 
 
@@ -186,6 +188,7 @@ async def agent_report(request: Request, authorization: str = Header(default="")
 # ------------------------------------------------------------------ network map
 @router.get("/network-map")
 def network_map(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    dev.refresh_server_devices(db, user.id)
     findings = db.query(CyberFinding).filter(CyberFinding.user_id == user.id).all()
     open_f = [f for f in findings if f.status == "open" and f.severity != "info"]
     worst: dict[str, str] = {}

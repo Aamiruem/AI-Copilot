@@ -86,7 +86,7 @@ function layout(nodes, links, mode, W, H) {
       const s = span[id] / Math.max(1, kids.length)
       angle[k] = angle[id] - span[id] / 2 + s * (i + 0.5)
       span[k] = Math.min(s, Math.PI * 0.9)
-      const r = 130 * depth[k]
+      const r = 150 * depth[k]
       pos[k] = { x: W / 2 + r * Math.cos(angle[k]), y: H / 2 + r * Math.sin(angle[k]) }
       queue.push(k)
     })
@@ -106,7 +106,7 @@ function layout(nodes, links, mode, W, H) {
         let dx = a.x - b.x
         let dy = a.y - b.y
         const d2 = Math.max(dx * dx + dy * dy, 25)
-        const f = 5200 / d2
+        const f = 9000 / d2
         const d = Math.sqrt(d2)
         dx /= d
         dy /= d
@@ -123,7 +123,7 @@ function layout(nodes, links, mode, W, H) {
       const dx = b.x - a.x
       const dy = b.y - a.y
       const d = Math.max(Math.sqrt(dx * dx + dy * dy), 1)
-      const f = (d - 95) * 0.06
+      const f = (d - 130) * 0.05
       disp[l.source].x += (dx / d) * f
       disp[l.source].y += (dy / d) * f
       disp[l.target].x -= (dx / d) * f
@@ -160,6 +160,16 @@ export function CyberNetworkMap({ go }) {
   const base = useMemo(() => layout(nodes, links, mode, W, H), [data, mode]) // eslint-disable-line react-hooks/exhaustive-deps
   const pos = (id) => overrides[id] || base[id]
   useEffect(() => setOverrides({}), [mode])
+  const fit = () => {
+    const pts = Object.values(base)
+    if (!pts.length) return
+    const xs = pts.map((p) => p.x)
+    const ys = pts.map((p) => p.y)
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    const k = Math.min(1.6, W / (x1 - x0 + 160), H / (y1 - y0 + 160))
+    setView({ k, x: W / 2 - ((x0 + x1) / 2) * k, y: H / 2 - ((y0 + y1) / 2) * k })
+  }
+  useEffect(fit, [base]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toLocal = (e) => {
     const r = svgRef.current.getBoundingClientRect()
@@ -330,7 +340,7 @@ export function CyberNetworkMap({ go }) {
             >
               <ZoomOut size={15} />
             </button>
-            <button className="icon-sq" title="Reset view" onClick={() => setView({ x: 0, y: 0, k: 1 })}>
+            <button className="icon-sq" title="Reset view" onClick={fit}>
               <LocateFixed size={15} />
             </button>
           </div>

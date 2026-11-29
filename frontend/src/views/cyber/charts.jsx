@@ -91,7 +91,7 @@ export function AreaTrend({ points, color = '#4f8cff', height = 200, series2 }) 
       <path d={line} fill="none" stroke={color} strokeWidth="2" />
       {series2 && <path d={path(series2)} fill="none" stroke="#f43f5e" strokeWidth="1.6" strokeDasharray="4 4" />}
       {points.map((p, i) =>
-        i % labelEvery === 0 || i === points.length - 1 ? (
+        i % labelEvery === 0 ? (
           <text key={p.label} x={x(i)} y={H - 6} textAnchor="middle" fontSize="10" fill="#7f8fae">
             {p.label}
           </text>

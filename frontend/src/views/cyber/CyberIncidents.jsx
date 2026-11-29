@@ -26,7 +26,7 @@ export function CyberIncidents({ go, initialIncident }) {
   return (
     <CyberFrame view="cyber-incidents" go={go} title="Incident response center">
       <Panel title="Response pipeline" icon={Siren} className="glow-cyan">
-        <div className="pipeline">
+        <div className="cy-pipeline">
           {(data?.stages || []).map((s, i) => {
             const Icon = STAGE_ICON[s]
             const n = data.by_stage[s] || 0

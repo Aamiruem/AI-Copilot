@@ -645,3 +645,189 @@ class MlPrediction(Base):
     inputs: Mapped[str] = mapped_column(Text, default="{}")
     output: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+# ============================================================ social media studio
+class SocialBrand(Base):
+    """Brand context every generated post is written from (one per workspace). Nothing here is invented:
+    the AI may only use facts the owner entered."""
+
+    __tablename__ = "social_brand"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    person_name: Mapped[str] = mapped_column(String(120), default="")
+    company: Mapped[str] = mapped_column(String(120), default="")
+    tagline: Mapped[str] = mapped_column(String(200), default="")
+    roles: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of professional identities
+    website: Mapped[str] = mapped_column(String(300), default="")
+    links: Mapped[str] = mapped_column(Text, default="{}")  # JSON {label: url}
+    voice: Mapped[str] = mapped_column(String(300), default="")
+    audience: Mapped[str] = mapped_column(String(400), default="")
+    goals: Mapped[str] = mapped_column(Text, default="[]")  # JSON list
+    pillars: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of content topics
+    services: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of services actually offered
+    facts: Mapped[str] = mapped_column(Text, default="")  # verified achievements/projects the AI may mention
+    avoid: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of topics never to post about
+    hashtags: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of brand hashtags
+    cta: Mapped[str] = mapped_column(String(300), default="")
+    colors: Mapped[str] = mapped_column(Text, default="{}")  # JSON {primary, secondary, accent, background, text}
+    logo_text: Mapped[str] = mapped_column(String(40), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SocialSettings(Base):
+    """Automation rules: approval mode, posting targets and times, autopilot schedule."""
+
+    __tablename__ = "social_settings"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(12), default="approval")  # approval | semi | autopilot
+    auto_categories: Mapped[str] = mapped_column(Text, default='["educational", "engagement"]')
+    frequency: Mapped[str] = mapped_column(Text, default="{}")  # JSON {platform: posts per week}
+    posting_times: Mapped[str] = mapped_column(Text, default="{}")  # JSON {platform: ["09:30", ...]} local time
+    utc_offset_minutes: Mapped[int] = mapped_column(Integer, default=330)
+    min_gap_minutes: Mapped[int] = mapped_column(Integer, default=180)  # between two posts on one account
+    utm_tracking: Mapped[bool] = mapped_column(Boolean, default=True)
+    autopilot_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    autopilot_time: Mapped[str] = mapped_column(String(5), default="08:00")
+    autopilot_ideas: Mapped[int] = mapped_column(Integer, default=1)  # content ideas per daily run
+    last_autopilot_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SocialAccount(Base):
+    """A connected account on one platform. Tokens are encrypted at rest and never sent to the browser."""
+
+    __tablename__ = "social_accounts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    platform: Mapped[str] = mapped_column(String(20), index=True)
+    label: Mapped[str] = mapped_column(String(120), default="")
+    handle: Mapped[str] = mapped_column(String(160), default="")
+    external_id: Mapped[str] = mapped_column(String(200), default="")  # page / user / board id on the platform
+    profile_url: Mapped[str] = mapped_column(String(400), default="")
+    status: Mapped[str] = mapped_column(String(16), default="connected", index=True)  # connected|expired|error|disconnected
+    credentials: Mapped[str] = mapped_column(Text, default="")  # encrypted JSON
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SocialMedia(Base):
+    """A generated (or uploaded) graphic: one image, or a carousel of slides plus a PDF for LinkedIn."""
+
+    __tablename__ = "social_media"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(12), default="image")  # image | carousel | upload
+    title: Mapped[str] = mapped_column(String(200), default="")
+    template: Mapped[str] = mapped_column(String(30), default="")
+    size: Mapped[str] = mapped_column(String(30), default="square")
+    width: Mapped[int] = mapped_column(Integer, default=1080)
+    height: Mapped[int] = mapped_column(Integer, default=1080)
+    files: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of file names (PNG slides, optional PDF)
+    alt_text: Mapped[str] = mapped_column(Text, default="")
+    spec: Mapped[str] = mapped_column(Text, default="{}")  # JSON design input, so it can be re-rendered
+    public_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)  # unguessable public URL
+    bytes: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class SocialPost(Base):
+    """One post for one platform. Posts made from the same idea share a `group_id` (the content ID)."""
+
+    __tablename__ = "social_posts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    group_id: Mapped[str] = mapped_column(String(36), index=True, default=new_id)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    platform: Mapped[str] = mapped_column(String(20), index=True)
+    account_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("social_accounts.id", ondelete="SET NULL"), index=True, nullable=True)
+    category: Mapped[str] = mapped_column(String(20), default="educational", index=True)
+    caption: Mapped[str] = mapped_column(Text, default="")
+    hashtags: Mapped[str] = mapped_column(Text, default="[]")
+    link: Mapped[str] = mapped_column(String(500), default="")
+    alt_text: Mapped[str] = mapped_column(Text, default="")
+    extra: Mapped[str] = mapped_column(Text, default="{}")  # platform extras: YouTube title/tags, Pinterest title
+    media_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("social_media.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    risk_flags: Mapped[str] = mapped_column(Text, default="[]")
+    checks: Mapped[str] = mapped_column(Text, default="{}")  # last validation result
+    sources: Mapped[str] = mapped_column(Text, default="[]")  # research sources [{title, url}]
+    origin: Mapped[str] = mapped_column(String(12), default="manual")  # manual | ai | autopilot
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    platform_post_id: Mapped[str] = mapped_column(String(200), default="", index=True)
+    post_url: Mapped[str] = mapped_column(String(500), default="")
+    verification: Mapped[str] = mapped_column(Text, default="{}")
+    error: Mapped[str] = mapped_column(Text, default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    verify_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    publish_key: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=lambda: uuid.uuid4().hex)
+    approved_by: Mapped[str] = mapped_column(String(120), default="")
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    metrics: Mapped[str] = mapped_column(Text, default="{}")
+    metrics_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SocialMetric(Base):
+    """A snapshot of a published post's numbers, exactly as the platform reported them."""
+
+    __tablename__ = "social_metrics"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    post_id: Mapped[str] = mapped_column(String(36), ForeignKey("social_posts.id", ondelete="CASCADE"), index=True)
+    values: Mapped[str] = mapped_column(Text, default="{}")
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class SocialLead(Base):
+    """A business enquiry that came from social media (entered by you, or saved from a comment/message)."""
+
+    __tablename__ = "social_leads"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(160), default="")
+    contact: Mapped[str] = mapped_column(String(320), default="")
+    company: Mapped[str] = mapped_column(String(160), default="")
+    platform: Mapped[str] = mapped_column(String(20), default="")
+    source_post_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("social_posts.id", ondelete="SET NULL"), nullable=True, index=True)
+    message: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="new", index=True)  # new|contacted|qualified|won|lost|archived
+    sensitive: Mapped[bool] = mapped_column(Boolean, default=False)  # needs a human (pricing, complaints, legal)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    reply_draft: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SocialActivity(Base):
+    """Activity log of the social studio: generation, approvals, publishing attempts, verification, errors."""
+
+    __tablename__ = "social_activity"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    post_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    account_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    level: Mapped[str] = mapped_column(String(8), default="info")  # info | warn | error
+    event: Mapped[str] = mapped_column(String(60))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class SocialSandboxPost(Base):
+    """Posts sent to the Sandbox test platform. Nothing leaves the app; it exercises the full pipeline."""
+
+    __tablename__ = "social_sandbox_posts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    account_id: Mapped[str] = mapped_column(String(36), index=True)
+    text: Mapped[str] = mapped_column(Text, default="")
+    media_count: Mapped[int] = mapped_column(Integer, default=0)
+    likes: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

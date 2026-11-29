@@ -141,6 +141,17 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     oauth_redirect_base: str = ""  # defaults to PUBLIC_API_URL (the API's public base URL)
 
+    # --- Social media studio ----------------------------------------------------
+    # Accounts are connected with tokens from each platform's developer portal (stored encrypted).
+    social_worker_seconds: int = 60  # scheduled publishing, verification retries, metrics refresh (0 = off)
+    social_max_retries: int = 3  # automatic retries for failures that are safe to retry
+    meta_graph_version: str = "v23.0"  # Facebook / Instagram Graph API version
+    linkedin_api_version: str = ""  # YYYYMM; empty = two months ago (LinkedIn supports roughly a year back)
+    x_client_id: str = ""  # X OAuth 2.0 client, needed only to refresh expired X tokens automatically
+    x_client_secret: str = ""
+    pinterest_client_id: str = ""  # Pinterest app, needed only to refresh expired Pinterest tokens
+    pinterest_client_secret: str = ""
+
     # --- Multi-factor authentication ------------------------------------------
     mfa_attempts_per_minute: int = 5  # per account, on top of the per-IP sign-in limit
 

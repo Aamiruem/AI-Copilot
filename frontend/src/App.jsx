@@ -564,7 +564,7 @@ function Shell({ user, setUser }) {
           {view === 'support-settings' && <SupportSettings />}
           {view === 'ml' && <MlStudio />}
           {view === 'admin-content' && allowed('content.manage') && <SiteContent />}
-          {view === 'agents' && (
+           {view === 'agents' && (
             <Agents pickAgent={pickAgent} isAdmin={allowed('agents.manage')} canEditModel={allowed('models.manage')} />
           )}
           {view === 'builder' && <Planned module="builder" go={go} />}

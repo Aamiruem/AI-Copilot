@@ -81,7 +81,7 @@ export function CyberFrame({ view, go, title, sub, actions, children }) {
           {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
         </span>
       </header>
-      <nav className="cy-tabs" aria-label="Cyber Command sections">
+      <div className="cy-tabs" role="navigation" aria-label="Cyber Command sections">
         {TABS.map(({ id, label, icon: Icon, hack }) => (
           <button
             key={id}
@@ -92,7 +92,7 @@ export function CyberFrame({ view, go, title, sub, actions, children }) {
             <Icon size={14} /> {hack ? '⚡ HACK' : label}
           </button>
         ))}
-      </nav>
+      </div>
       {children}
     </div>
   )
@@ -241,7 +241,15 @@ export function TrendLine({ points, color = '#34d399', height = 90 }) {
   const w = 300
   const step = w / Math.max(1, points.length - 1)
   const y = (v) => height - 8 - ((v ?? known[0]) / 100) * (height - 16)
-  const line = points.map((p, i) => `${i ? 'L' : 'M'}${(i * step).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')
+  const first = vals.findIndex((v) => v != null) // no line before the first day that has data
+  let last = known[0]
+  const line = points
+    .map((p, i) => {
+      if (i < first) return ''
+      last = p.value ?? last
+      return `${i === first ? 'M' : 'L'}${(i * step).toFixed(1)},${y(last).toFixed(1)}`
+    })
+    .join(' ')
   return (
     <div>
       <svg viewBox={`0 0 ${w} ${height}`} width="100%" height={height} preserveAspectRatio="none" aria-hidden="true">
@@ -251,7 +259,7 @@ export function TrendLine({ points, color = '#34d399', height = 90 }) {
             <stop offset="100%" stopColor={color} stopOpacity="0" />
           </linearGradient>
         </defs>
-        <path d={`${line} L${w},${height} L0,${height} Z`} fill="url(#cy-trend)" />
+        <path d={`${line} L${w},${height} L${(first * step).toFixed(1)},${height} Z`} fill="url(#cy-trend)" />
         <path
           d={line}
           fill="none"
@@ -259,6 +267,13 @@ export function TrendLine({ points, color = '#34d399', height = 90 }) {
           strokeWidth="2.2"
           style={{ filter: `drop-shadow(0 0 4px ${color})` }}
         />
+        {points.map((p, i) =>
+          p.value == null ? null : (
+            <circle key={p.label + i} cx={i * step} cy={y(p.value)} r="3.5" fill={color}>
+              <title>{`${p.label}: ${p.value}%`}</title>
+            </circle>
+          ),
+        )}
       </svg>
       <div className="cy-row cy-small cy-dim" style={{ justifyContent: 'space-between' }}>
         {points.map((p) => (

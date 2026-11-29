@@ -69,7 +69,7 @@ export function CyberDashboard({ go }) {
         <div className="cy-empty">Loading live security data…</div>
       ) : (
         <>
-          <div className="cy-grid main">
+          <div className="cy-grid wide">
             <Panel
               title="Live network topology"
               icon={Network}

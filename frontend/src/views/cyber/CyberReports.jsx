@@ -38,7 +38,7 @@ export function CyberReports({ go, initialAssessment }) {
     download(`/api/cyber/reports/${sel}?format=${fmt}`, `security-report-${sel.slice(0, 8)}.${fmt}`).catch(toast.err)
   return (
     <CyberFrame view="cyber-reports" go={go} title="Security report center">
-      <div className="cy-grid main">
+      <div className="cy-grid wide">
         <div className="cy-col">
           {!detail ? (
             <Panel title="Report">

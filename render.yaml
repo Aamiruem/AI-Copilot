@@ -25,6 +25,9 @@ services:
         value: production
       - key: APP_NAME
         value: AAMIR AI
+      # Cyber Command: never let users scan this shared server's own loopback ports
+      - key: CYBER_ALLOW_LOCAL_TARGETS
+        value: "false"
       - key: JWT_SECRET
         generateValue: true
       - key: SECRETS_KEY

@@ -130,7 +130,7 @@ export function CyberAcademy({ go }) {
           </div>
         ))}
       </div>
-      <div className="cy-grid main">
+      <div className="cy-grid wide">
         <div className="cy-col">
           <Panel title="Lessons" icon={GraduationCap} className="glow-cyan">
             {!data ? (

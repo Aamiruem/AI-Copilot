@@ -117,7 +117,7 @@ export function CyberLab({ go }) {
           ))}
         </div>
       </Panel>
-      <div className="cy-grid main" style={{ marginTop: 14 }}>
+      <div className="cy-grid wide" style={{ marginTop: 14 }}>
         <Panel
           title="Analysis toolkit (runs locally on the server; input is never executed)"
           icon={Wand2}

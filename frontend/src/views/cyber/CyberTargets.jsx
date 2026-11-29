@@ -48,7 +48,7 @@ export function CyberTargets({ go }) {
   }
   return (
     <CyberFrame view="cyber-targets" go={go} title="Targets & authorization scope">
-      <div className="cy-grid main">
+      <div className="cy-grid wide">
         <div className="cy-col">
           <Panel title="Authorized targets" icon={Target} className="glow-cyan">
             {!data ? (

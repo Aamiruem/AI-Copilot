@@ -328,6 +328,35 @@ Two connected pages in the sidebar (under Workspace).
   - **Circuit breakers:** LLM calls fail fast after repeated failures, so a configured fallback model takes over; admins can reset them.
   - Integrations, per-user limits (active and daily background tasks), voice settings, and links to memory, notifications, tool permissions and the system log.
 
+## Cyber Command (authorized security testing, SOC and labs)
+
+A dark SOC-style module under **Cyber Command** in the sidebar (and the red **⚡ HACK** button in the top bar).
+Everything shown comes from real checks — nothing is simulated, and a tool is only "installed" if its binary was found.
+
+| Centre | What it does |
+|---|---|
+| Command Center | Live topology of your targets/hosts/services, critical incidents, posture trend, alerts, AI command bar (text + voice) |
+| ⚡ HACK | 14 operations → configure → scope review (target, owner, authorization, allowed hosts, tools, intensity, time limit) → confirm → live console with Pause / Resume / Stop / Cancel / Retry / Emergency Stop |
+| SOC monitor | psutil host telemetry, listening services, connections, processes, ARP cache, sign-in activity, event timeline |
+| Targets & scope | Loopback (auto), private networks (written authorization + admin approval), internet hosts (token at `/.well-known/aamir-ai-verify.txt`) |
+| Tool center | ~47 tools (Nmap, ZAP, Trivy, YARA, Wazuh…) with detected path/version, install commands and safe configuration |
+| Terminal | Allowlisted, scope-checked commands (`help` lists them) — not a host shell; multiple sessions, history, Tab completion |
+| Lab center | Juice Shop / DVWA / WebGoat / Ubuntu / Kali containers (Docker or Podman) bound to 127.0.0.1 + analysis toolkit |
+| Academy & intel | 15 lessons, 10 CTF challenges (flags checked server-side), MITRE ATT&CK coverage from your findings |
+| Reports | Findings with evidence, confidence, ATT&CK, remediation; HTML (print to PDF), CSV, JSON; retests |
+| Control | 15 scoped agents, running jobs, security policy (admin), emergency shutdown |
+
+Checks run in Python (TCP connect audit with banners, TLS/certificates/legacy protocols, security headers, cookies,
+CORS, sensitive-file exposure, OpenAPI/auth checks, reflected-input and SQL-error detection at deep intensity, static
+malware/forensic analysis, log and phishing analysis). `nmap`, `clamscan` and `yara-python` are used automatically
+when installed. Safeguards: every host is re-resolved before contact (DNS-rebinding protection), out-of-scope redirects
+are refused, requests are paced per intensity, runs have time limits and a concurrency cap, the platform-wide emergency
+stop also halts assessments, and every action is in the audit log.
+
+Settings: `CYBER_ALLOW_LOCAL_TARGETS` (default `true` — **set `false` on a shared/hosted server** so users cannot probe
+the server's own ports), `CYBER_MAX_CONCURRENT` (3), `CYBER_LAB_RUNTIME` (`docker`). On `ENVIRONMENT=production`, server
+processes/connections in the SOC view are shown to admins only.
+
 ## Travel & bookings
 
 **Travel & bookings** in the sidebar works through the loop understand → search → compare → authorise → book → verify → track.

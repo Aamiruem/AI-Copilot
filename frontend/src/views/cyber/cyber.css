@@ -148,7 +148,7 @@
   display: grid;
   gap: 14px;
 }
-.cy-grid.main {
+.cy-grid.wide {
   grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr);
 }
 .cy-grid.four {
@@ -167,7 +167,7 @@
   min-width: 0;
 }
 @media (max-width: 1200px) {
-  .cy-grid.main {
+  .cy-grid.wide {
     grid-template-columns: 1fr;
   }
   .cy-grid.four {

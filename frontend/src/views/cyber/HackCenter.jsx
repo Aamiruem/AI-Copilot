@@ -70,7 +70,7 @@ export function HackCenter({ go, initialAssessment }) {
       sub="Authorized testing only · every action is scope-checked and audited"
       actions={actions}
     >
-      <div className="cy-grid main">
+      <div className="cy-grid wide">
         <div className="cy-col">
           <Panel title="Choose an operation" icon={Zap} className="glow">
             {!catalog ? (

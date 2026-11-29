@@ -70,7 +70,7 @@ export function CyberControl({ go }) {
         </p>
         <AskBar go={go} />
       </Panel>
-      <div className="cy-grid main" style={{ marginTop: 14 }}>
+      <div className="cy-grid wide" style={{ marginTop: 14 }}>
         <Panel title="Security agents" icon={Bot} className="glow">
           <div className="hack-options">
             {(cat?.agents || []).map((a) => (

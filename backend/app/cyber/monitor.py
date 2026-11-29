@@ -55,14 +55,42 @@ def _connections() -> list:
         return []
 
 
-def _proc_names() -> dict[int, str]:
-    names = {}
-    for p in psutil.process_iter(["pid", "name"]):
-        names[p.info["pid"]] = p.info["name"] or "?"
-    return names
+_proc_cache: dict = {"t": 0.0, "rows": []}
+PROC_TTL = 4.0
 
 
-def snapshot(db: Session, user_id: str | None, include_all_auth: bool) -> dict:
+def _process_table(full: bool) -> tuple[list[dict], dict[int, str]]:
+    """Per-process CPU/memory is slow to sample on Windows (~1 s), so the full table is cached for a few
+    seconds; the quick variant (names and executables only) is used where usage numbers are not shown."""
+    if full:
+        with _lock:
+            fresh = time.time() - _proc_cache["t"] < PROC_TTL
+            rows = _proc_cache["rows"] if fresh else None
+        if rows is None:
+            rows = []
+            for p in psutil.process_iter(["pid", "name", "username", "cpu_percent", "memory_percent", "exe"]):
+                i = p.info
+                rows.append(
+                    {
+                        "pid": i["pid"],
+                        "name": i["name"],
+                        "user": (i.get("username") or "")[-40:],
+                        "cpu": round(i.get("cpu_percent") or 0, 1),
+                        "mem": round(i.get("memory_percent") or 0, 2),
+                        "exe": i.get("exe") or "",
+                    }
+                )
+            with _lock:
+                _proc_cache.update(t=time.time(), rows=rows)
+    else:
+        rows = [
+            {"pid": p.info["pid"], "name": p.info["name"], "exe": p.info.get("exe") or "", "cpu": 0, "mem": 0}
+            for p in psutil.process_iter(["pid", "name", "exe"])
+        ]
+    return [dict(r) for r in rows], {r["pid"]: r["name"] or "?" for r in rows}
+
+
+def snapshot(db: Session, user_id: str | None, include_all_auth: bool, processes: bool = True) -> dict:
     rx, tx = _rates()
     cpu = psutil.cpu_percent(interval=None)
     mem = psutil.virtual_memory()
@@ -71,9 +99,11 @@ def snapshot(db: Session, user_id: str | None, include_all_auth: bool) -> dict:
         disk_pct = disk.percent
     except OSError:
         disk_pct = None
-    names = _proc_names()
+    procs, names = _process_table(full=processes)
+    temp_procs = [p for p in procs if p.get("exe") and TEMP_HINTS.search(p["exe"])]
     conns = _connections()
     listening, established, alerts = [], [], []
+    seen_risky: set[tuple[int, str]] = set()
     for c in conns:
         if not c.laddr:
             continue
@@ -82,7 +112,8 @@ def snapshot(db: Session, user_id: str | None, include_all_auth: bool) -> dict:
             ip, port = c.laddr.ip, c.laddr.port
             exposed = ip in ("0.0.0.0", "::", "")
             listening.append({"ip": ip, "port": port, "process": proc, "pid": c.pid, "exposed": exposed})
-            if exposed and port in RISKY_PORTS:
+            if exposed and port in RISKY_PORTS and (port, proc) not in seen_risky:
+                seen_risky.add((port, proc))  # IPv4 and IPv6 sockets of one service are one alert
                 svc, _, sev_priv, why = RISKY_PORTS[port]
                 alerts.append(
                     {
@@ -111,21 +142,6 @@ def snapshot(db: Session, user_id: str | None, include_all_auth: bool) -> dict:
                         "detail": f"{proc} connected to {rip}:{rport} ({SUSPICIOUS_REMOTE_PORTS[rport]}).",
                     }
                 )
-    procs, temp_procs = [], []
-    for p in psutil.process_iter(["pid", "name", "username", "cpu_percent", "memory_percent", "exe"]):
-        info = p.info
-        procs.append(
-            {
-                "pid": info["pid"],
-                "name": info["name"],
-                "user": (info.get("username") or "")[-40:],
-                "cpu": round(info.get("cpu_percent") or 0, 1),
-                "mem": round(info.get("memory_percent") or 0, 2),
-            }
-        )
-        exe = info.get("exe") or ""
-        if exe and TEMP_HINTS.search(exe):
-            temp_procs.append({"pid": info["pid"], "name": info["name"], "exe": exe})
     for tp in temp_procs[:10]:
         alerts.append(
             {
@@ -175,7 +191,7 @@ def snapshot(db: Session, user_id: str | None, include_all_auth: bool) -> dict:
         "listening": sorted(listening, key=lambda x: x["port"])[:200],
         "established": established[:300],
         "remote_hosts": remote_hosts.most_common(25),
-        "top_processes": procs[:25],
+        "top_processes": [{k: v for k, v in p.items() if k != "exe"} for p in procs[:25]] if processes else [],
         "auth": {
             "failed_24h": len(failed),
             "success_24h": len(auth_rows) - len(failed),

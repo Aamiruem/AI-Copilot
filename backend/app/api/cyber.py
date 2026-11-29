@@ -188,7 +188,7 @@ def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
                     links.append({"source": host_node, "target": sid})
     inv = tools.inventory()
     events = db.query(CyberEvent).filter(CyberEvent.user_id == user.id).order_by(CyberEvent.created_at.desc()).limit(25).all()
-    snap = monitor.snapshot(db, user.id, has(user, "system.view"))
+    snap = monitor.snapshot(db, user.id, has(user, "system.view"), processes=False)
     if not _host_visible(user):
         snap = monitor.redact(snap)
     cats = Counter(f.category for f in open_f if f.severity != "info")

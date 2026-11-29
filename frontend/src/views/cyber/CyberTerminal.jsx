@@ -141,7 +141,7 @@ export function CyberTerminal({ go }) {
     : SUGGEST
   return (
     <CyberFrame view="cyber-terminal" go={go} title="Security terminal (sandboxed)">
-      <div className="cy-grid main">
+      <div className="cy-grid wide">
         <Panel
           title="Terminal"
           icon={Terminal}

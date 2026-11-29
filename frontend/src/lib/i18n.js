@@ -47,6 +47,13 @@ const HI = {
   'Close menu': 'मेनू बंद करें',
   'Loading your workspace…': 'आपका वर्कस्पेस लोड हो रहा है…',
 
+  'Customer support': 'ग्राहक सहायता',
+  'Support overview': 'सहायता अवलोकन',
+  Cases: 'केस',
+  Customers: 'ग्राहक',
+  'Call center': 'कॉल सेंटर',
+  'Support settings': 'सहायता सेटिंग्स',
+
   // chat workspace
   Agent: 'एजेंट',
   'Auto — orchestrator decides': 'ऑटो — ऑर्केस्ट्रेटर तय करेगा',

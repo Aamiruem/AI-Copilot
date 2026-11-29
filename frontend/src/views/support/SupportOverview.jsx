@@ -99,11 +99,13 @@ export function SupportOverview({ go, openIssue }) {
           </div>
           {data && (
             <div className="row" style={{ gap: 6 }}>
-              {Object.entries(data.open_by_priority).reverse().map(([p, n]) => (
-                <Chip key={p} tone={PRIORITY_TONE[p]}>
-                  {p}: {n}
-                </Chip>
-              ))}
+              {Object.entries(data.open_by_priority)
+                .reverse()
+                .map(([p, n]) => (
+                  <Chip key={p} tone={PRIORITY_TONE[p]}>
+                    {p}: {n}
+                  </Chip>
+                ))}
             </div>
           )}
           {queue.length === 0 ? (

@@ -127,9 +127,7 @@ export function VoiceMode({ open, onClose, ask, busy, stop }) {
       </p>
       {heard && <p className="voice-heard">“{heard}”</p>}
       {reply && state !== 'thinking' && <p className="voice-reply">{plain(reply).slice(0, 400)}</p>}
-      {!Recognition && (
-        <p className="alert">Voice input needs Chrome or Edge. You can still type in the chat.</p>
-      )}
+      {!Recognition && <p className="alert">Voice input needs Chrome or Edge. You can still type in the chat.</p>}
       {error && <p className="alert">{error}</p>}
       <div className="voice-controls">
         {state === 'listening' ? (

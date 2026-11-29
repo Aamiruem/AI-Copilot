@@ -33,7 +33,8 @@ export function AreaChart({ title, points, format = (v) => String(v), max: fixed
     return out
   }, [points])
 
-  const line = (run) => run.map((i, k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(points[i].value).toFixed(1)}`).join('')
+  const line = (run) =>
+    run.map((i, k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(points[i].value).toFixed(1)}`).join('')
   const area = (run) =>
     `${line(run)}L${x(run[run.length - 1]).toFixed(1)},${PAD.top + ih}L${x(run[0]).toFixed(1)},${PAD.top + ih}Z`
   const ticks = [0, max / 2, max]
@@ -104,12 +105,7 @@ export function AreaChart({ title, points, format = (v) => String(v), max: fixed
             )}
           </svg>
           {hover != null && (
-            <div
-              className="chart-tip"
-              style={{ left: `${(x(hover) / W) * 100}%` }}
-              role="status"
-              aria-live="polite"
-            >
+            <div className="chart-tip" style={{ left: `${(x(hover) / W) * 100}%` }} role="status" aria-live="polite">
               <small>{points[hover].label}</small>
               <b>{points[hover].value == null ? 'no data' : format(points[hover].value)}</b>
             </div>

@@ -17,14 +17,28 @@ export function Automation({ agents, openConversation }) {
         sub="Workflows with triggers, parallel agent steps, approval checkpoints and reports, plus every background task with live status."
       />
       <div className="tabbar" role="tablist">
-        <button role="tab" aria-selected={tab === 'workflows'} className={tab === 'workflows' ? 'on' : ''} onClick={() => setTab('workflows')}>
+        <button
+          role="tab"
+          aria-selected={tab === 'workflows'}
+          className={tab === 'workflows' ? 'on' : ''}
+          onClick={() => setTab('workflows')}
+        >
           <Workflow size={14} /> Workflows
         </button>
-        <button role="tab" aria-selected={tab === 'tasks'} className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}>
+        <button
+          role="tab"
+          aria-selected={tab === 'tasks'}
+          className={tab === 'tasks' ? 'on' : ''}
+          onClick={() => setTab('tasks')}
+        >
           <ListChecks size={14} /> Background tasks
         </button>
       </div>
-      {tab === 'workflows' ? <Workflows agents={agents} /> : <Jobs agents={agents} openConversation={openConversation} />}
+      {tab === 'workflows' ? (
+        <Workflows agents={agents} />
+      ) : (
+        <Jobs agents={agents} openConversation={openConversation} />
+      )}
     </div>
   )
 }

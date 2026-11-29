@@ -7,7 +7,12 @@ import { Markdown } from './Markdown'
 const OPTIONS = [
   { id: 'web', label: 'Web Search', icon: Globe, hint: 'Add live web results as extra sources [W1]…' },
   { id: 'thinking', label: 'Thinking', icon: BrainCircuit, hint: 'Show how the answer was reached' },
-  { id: 'deep', label: 'Deep Search', icon: Telescope, hint: 'Rewrite the question several ways and read more passages' },
+  {
+    id: 'deep',
+    label: 'Deep Search',
+    icon: Telescope,
+    hint: 'Rewrite the question several ways and read more passages',
+  },
 ]
 
 function host(url) {

@@ -41,7 +41,8 @@ export function SupportSettings() {
     }
   }
 
-  if (!s) return <div className="page">{error ? <div className="alert">{error}</div> : <div className="skeleton" />}</div>
+  if (!s)
+    return <div className="page">{error ? <div className="alert">{error}</div> : <div className="skeleton" />}</div>
   const tel = s.telephony
   return (
     <div className="page narrow">
@@ -58,7 +59,9 @@ export function SupportSettings() {
       <section className="panel stack">
         <div className="panel-head">
           <h3>Phone calling (Twilio)</h3>
-          <span className={`state ${tel.configured ? 'on' : 'off'}`}>{tel.configured ? 'Connected' : 'Not set up'}</span>
+          <span className={`state ${tel.configured ? 'on' : 'off'}`}>
+            {tel.configured ? 'Connected' : 'Not set up'}
+          </span>
         </div>
         {tel.configured ? (
           <p className="muted" style={{ margin: 0 }}>
@@ -70,9 +73,9 @@ export function SupportSettings() {
             <p style={{ margin: 0 }}>
               <XCircle size={14} /> Missing on the server: <b>{tel.missing.join(', ')}</b>. Set them in{' '}
               <code>backend/.env</code> (never in the browser) and restart the API. In the Twilio console, set the
-              number's <i>A call comes in</i> webhook to <code>{getApiBase()}/api/voice/twilio/inbound</code> (POST)
-              for inbound calls. Calling Indian numbers needs a Twilio account with India calling enabled and the
-              applicable TRAI/DLT registrations.
+              number's <i>A call comes in</i> webhook to <code>{getApiBase()}/api/voice/twilio/inbound</code> (POST) for
+              inbound calls. Calling Indian numbers needs a Twilio account with India calling enabled and the applicable
+              TRAI/DLT registrations.
             </p>
           </div>
         )}
@@ -84,12 +87,21 @@ export function SupportSettings() {
         </div>
         <label className="field">
           Company name (said at the start of every call)
-          <input required maxLength={120} value={s.company_name} onChange={(e) => set({ company_name: e.target.value })} />
+          <input
+            required
+            maxLength={120}
+            value={s.company_name}
+            onChange={(e) => set({ company_name: e.target.value })}
+          />
         </label>
         <div className="form-grid">
           <label className="field">
             Calling window starts
-            <input type="time" value={s.call_window_start} onChange={(e) => set({ call_window_start: e.target.value })} />
+            <input
+              type="time"
+              value={s.call_window_start}
+              onChange={(e) => set({ call_window_start: e.target.value })}
+            />
           </label>
           <label className="field">
             Calling window ends
@@ -106,11 +118,23 @@ export function SupportSettings() {
           </label>
           <label className="field">
             Max call attempts per case
-            <input type="number" min={1} max={5} value={s.max_attempts} onChange={(e) => set({ max_attempts: Number(e.target.value) })} />
+            <input
+              type="number"
+              min={1}
+              max={5}
+              value={s.max_attempts}
+              onChange={(e) => set({ max_attempts: Number(e.target.value) })}
+            />
           </label>
           <label className="field">
             Retry after (minutes)
-            <input type="number" min={15} max={1440} value={s.retry_minutes} onChange={(e) => set({ retry_minutes: Number(e.target.value) })} />
+            <input
+              type="number"
+              min={15}
+              max={1440}
+              value={s.retry_minutes}
+              onChange={(e) => set({ retry_minutes: Number(e.target.value) })}
+            />
           </label>
           <label className="field">
             Max calls per customer per day
@@ -124,11 +148,19 @@ export function SupportSettings() {
           </label>
           <label className="field">
             Human transfer number
-            <input value={s.human_transfer_number} placeholder="+91 …" onChange={(e) => set({ human_transfer_number: e.target.value })} />
+            <input
+              value={s.human_transfer_number}
+              placeholder="+91 …"
+              onChange={(e) => set({ human_transfer_number: e.target.value })}
+            />
           </label>
           <label className="field">
             Inbound support number (your Twilio number)
-            <input value={s.inbound_number} placeholder="+91 …" onChange={(e) => set({ inbound_number: e.target.value })} />
+            <input
+              value={s.inbound_number}
+              placeholder="+91 …"
+              onChange={(e) => set({ inbound_number: e.target.value })}
+            />
           </label>
         </div>
         <label className="switch">
@@ -145,7 +177,11 @@ export function SupportSettings() {
             <select
               aria-label="Category"
               value={r.category}
-              onChange={(e) => set({ priority_rules: s.priority_rules.map((x, k) => (k === i ? { ...x, category: e.target.value } : x)) })}
+              onChange={(e) =>
+                set({
+                  priority_rules: s.priority_rules.map((x, k) => (k === i ? { ...x, category: e.target.value } : x)),
+                })
+              }
             >
               <option value="">Any category</option>
               {Object.entries(s.categories).map(([id, label]) => (
@@ -158,12 +194,20 @@ export function SupportSettings() {
               aria-label="Keyword"
               placeholder="keyword (optional)"
               value={r.keyword}
-              onChange={(e) => set({ priority_rules: s.priority_rules.map((x, k) => (k === i ? { ...x, keyword: e.target.value } : x)) })}
+              onChange={(e) =>
+                set({
+                  priority_rules: s.priority_rules.map((x, k) => (k === i ? { ...x, keyword: e.target.value } : x)),
+                })
+              }
             />
             <select
               aria-label="Priority"
               value={r.priority}
-              onChange={(e) => set({ priority_rules: s.priority_rules.map((x, k) => (k === i ? { ...x, priority: e.target.value } : x)) })}
+              onChange={(e) =>
+                set({
+                  priority_rules: s.priority_rules.map((x, k) => (k === i ? { ...x, priority: e.target.value } : x)),
+                })
+              }
             >
               {['critical', 'high', 'medium', 'low'].map((p) => (
                 <option key={p}>{p}</option>
@@ -183,7 +227,9 @@ export function SupportSettings() {
           <button
             type="button"
             className="btn ghost sm"
-            onClick={() => set({ priority_rules: [...s.priority_rules, { category: '', keyword: '', priority: 'high' }] })}
+            onClick={() =>
+              set({ priority_rules: [...s.priority_rules, { category: '', keyword: '', priority: 'high' }] })
+            }
           >
             <Plus size={14} /> Add rule
           </button>
@@ -199,13 +245,15 @@ export function SupportSettings() {
           <h3>
             <KeyRound size={15} /> Connect your systems
           </h3>
-          <span className={`state ${s.ingest_key_set ? 'on' : 'off'}`}>{s.ingest_key_set ? 'Key active' : 'No key'}</span>
+          <span className={`state ${s.ingest_key_set ? 'on' : 'off'}`}>
+            {s.ingest_key_set ? 'Key active' : 'No key'}
+          </span>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
           Your shop, payment gateway, courier, helpdesk or website form can send events (for example{' '}
           <code>payment.failed</code>, <code>delivery.delayed</code>, <code>otp.delivery_failed</code>) or customer
-          messages to <code>POST {getApiBase()}/api/support/ingest</code> with the header{' '}
-          <code>X-Support-Key</code>. Events never grant call consent.
+          messages to <code>POST {getApiBase()}/api/support/ingest</code> with the header <code>X-Support-Key</code>.
+          Events never grant call consent.
         </p>
         {key && (
           <div className="recovery-box">
@@ -214,7 +262,12 @@ export function SupportSettings() {
             <div>
               <button
                 className="btn ghost sm"
-                onClick={() => navigator.clipboard.writeText(key).then(() => toast.ok('Copied'), () => toast.err('Copy failed'))}
+                onClick={() =>
+                  navigator.clipboard.writeText(key).then(
+                    () => toast.ok('Copied'),
+                    () => toast.err('Copy failed'),
+                  )
+                }
               >
                 <Copy size={14} /> Copy
               </button>

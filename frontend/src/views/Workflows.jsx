@@ -40,9 +40,11 @@ function triggerText(w) {
   if (w.trigger === 'manual') return 'Manual — run it when you want'
   if (w.trigger === 'daily') return `Every day at ${w.daily_time}`
   const m = w.interval_minutes
-  return m % 1440 === 0 ? `Every ${m / 1440 === 1 ? 'day' : `${m / 1440} days`}` : m % 60 === 0
-    ? `Every ${m / 60} hour(s)`
-    : `Every ${m} minutes`
+  return m % 1440 === 0
+    ? `Every ${m / 1440 === 1 ? 'day' : `${m / 1440} days`}`
+    : m % 60 === 0
+      ? `Every ${m / 60} hour(s)`
+      : `Every ${m} minutes`
 }
 
 /** Automation workflows: trigger → agent steps (sequential / parallel) → approval checkpoints → report. */
@@ -157,8 +159,21 @@ export function Workflows({ agents }) {
           and end with a report in your notifications. Connect CRM, ERP or email systems on the MCP Servers page and the
           Automation agent can use them.
         </p>
-        <button className="btn primary" onClick={() => setEditing({ name: '', description: '', trigger: 'manual',
-          interval_minutes: 1440, daily_time: '09:00', notify: true, enabled: true, steps: [blankStep()] })}>
+        <button
+          className="btn primary"
+          onClick={() =>
+            setEditing({
+              name: '',
+              description: '',
+              trigger: 'manual',
+              interval_minutes: 1440,
+              daily_time: '09:00',
+              notify: true,
+              enabled: true,
+              steps: [blankStep()],
+            })
+          }
+        >
           <Plus size={15} /> New workflow
         </button>
       </div>
@@ -218,7 +233,11 @@ export function Workflows({ agents }) {
                 <button className="btn primary sm" onClick={() => void run(w)} disabled={busy === w.id}>
                   {busy === w.id ? <Loader2 size={14} className="spin" /> : <Play size={14} />} Run now
                 </button>
-                <button className="btn ghost sm" onClick={() => void toggle(w)} title={w.enabled ? 'Pause the schedule' : 'Resume the schedule'}>
+                <button
+                  className="btn ghost sm"
+                  onClick={() => void toggle(w)}
+                  title={w.enabled ? 'Pause the schedule' : 'Resume the schedule'}
+                >
                   {w.enabled ? <Pause size={14} /> : <Zap size={14} />} {w.enabled ? 'Pause' : 'Enable'}
                 </button>
                 <button className="icon-btn" aria-label={`Edit ${w.name}`} onClick={() => setEditing({ ...w })}>
@@ -240,20 +259,30 @@ export function Workflows({ agents }) {
                 )}
               </div>
             </div>
-            {w.description && <p className="muted" style={{ margin: 0 }}>{w.description}</p>}
+            {w.description && (
+              <p className="muted" style={{ margin: 0 }}>
+                {w.description}
+              </p>
+            )}
             <FlowPreview steps={w.steps} trigger={triggerText(w)} notify={w.notify} />
             {w.runs.length > 0 && (
               <div>
                 <h4 className="trace-h">Recent runs</h4>
                 {w.runs.map((r) => (
                   <div key={r.run_id} className="run-row">
-                    <span className={`chip tiny ${r.status === 'completed' ? 'green' : r.status === 'failed' ? 'red' : r.status === 'waiting_approval' ? 'amber' : 'cyan'}`}>
+                    <span
+                      className={`chip tiny ${r.status === 'completed' ? 'green' : r.status === 'failed' ? 'red' : r.status === 'waiting_approval' ? 'amber' : 'cyan'}`}
+                    >
                       {RUN_LABEL[r.status] || r.status}
                     </span>
                     <small className="muted">{timeAgo(r.started_at)}</small>
                     <div className="run-steps">
                       {r.steps.map((s) => (
-                        <span key={s.job_id} className={`chip tiny ${STEP_TONE[s.status] || ''}`} title={s.error || s.result || s.status}>
+                        <span
+                          key={s.job_id}
+                          className={`chip tiny ${STEP_TONE[s.status] || ''}`}
+                          title={s.error || s.result || s.status}
+                        >
                           {s.status === 'running' && <Loader2 size={10} className="spin" />}
                           {s.status === 'completed' && <Check size={10} />}
                           {s.status === 'failed' && <XCircle size={10} />}
@@ -290,20 +319,20 @@ function FlowPreview({ steps, trigger, notify }) {
     else groups.push([s])
   })
   return (
-    <div className="flow" aria-label="Workflow steps">
-      <div className="flow-node trigger">
+    <div className="wf-flow" aria-label="Workflow steps">
+      <div className="wf-node trigger">
         <Clock size={14} /> {trigger}
       </div>
       {groups.map((g, gi) => (
-        <div key={gi} className="flow-stage">
-          <ArrowDown size={14} className="flow-arrow" aria-hidden="true" />
-          <div className="flow-row">
+        <div key={gi} className="wf-stage">
+          <ArrowDown size={14} className="wf-arrow" aria-hidden="true" />
+          <div className="wf-row">
             {g.map((s, si) => {
               const Icon = agentIcon(s.agent)
               return (
-                <div key={si} className={`flow-node ${s.checkpoint ? 'checkpoint' : ''}`}>
+                <div key={si} className={`wf-node ${s.checkpoint ? 'checkpoint' : ''}`}>
                   {s.checkpoint && (
-                    <span className="flow-gate">
+                    <span className="wf-gate">
                       <ShieldCheck size={12} /> Your approval
                     </span>
                   )}
@@ -319,9 +348,9 @@ function FlowPreview({ steps, trigger, notify }) {
         </div>
       ))}
       {notify && (
-        <div className="flow-stage">
-          <ArrowDown size={14} className="flow-arrow" aria-hidden="true" />
-          <div className="flow-node report">
+        <div className="wf-stage">
+          <ArrowDown size={14} className="wf-arrow" aria-hidden="true" />
+          <div className="wf-node report">
             <Bell size={14} /> Send report
           </div>
         </div>
@@ -368,7 +397,12 @@ function WorkflowEditor({ draft, setDraft, agents, onSave, onCancel, busy, error
         {draft.trigger === 'daily' && (
           <label className="field">
             Time (your local time)
-            <input type="time" required value={draft.daily_time} onChange={(e) => set({ daily_time: e.target.value })} />
+            <input
+              type="time"
+              required
+              value={draft.daily_time}
+              onChange={(e) => set({ daily_time: e.target.value })}
+            />
           </label>
         )}
         {draft.trigger === 'interval' && (
@@ -396,10 +430,22 @@ function WorkflowEditor({ draft, setDraft, agents, onSave, onCancel, busy, error
           <div className="row between">
             <b>Step {i + 1}</b>
             <div className="row" style={{ gap: 4 }}>
-              <button type="button" className="icon-btn sm" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+              <button
+                type="button"
+                className="icon-btn sm"
+                aria-label="Move up"
+                disabled={i === 0}
+                onClick={() => move(i, -1)}
+              >
                 <ChevronUp size={14} />
               </button>
-              <button type="button" className="icon-btn sm" aria-label="Move down" disabled={i === draft.steps.length - 1} onClick={() => move(i, 1)}>
+              <button
+                type="button"
+                className="icon-btn sm"
+                aria-label="Move down"
+                disabled={i === draft.steps.length - 1}
+                onClick={() => move(i, 1)}
+              >
                 <ChevronDown size={14} />
               </button>
               <button
@@ -432,16 +478,30 @@ function WorkflowEditor({ draft, setDraft, agents, onSave, onCancel, busy, error
           </div>
           <label className="field">
             What should the agent do? (the previous step's result is passed on automatically)
-            <textarea required rows={3} maxLength={6000} value={s.prompt} onChange={(e) => setStep(i, { prompt: e.target.value })} />
+            <textarea
+              required
+              rows={3}
+              maxLength={6000}
+              value={s.prompt}
+              onChange={(e) => setStep(i, { prompt: e.target.value })}
+            />
           </label>
           <div className="row">
             <label className="switch">
-              <input type="checkbox" checked={s.checkpoint} onChange={(e) => setStep(i, { checkpoint: e.target.checked })} />
+              <input
+                type="checkbox"
+                checked={s.checkpoint}
+                onChange={(e) => setStep(i, { checkpoint: e.target.checked })}
+              />
               <span>Wait for my approval before this step</span>
             </label>
             {i > 0 && (
               <label className="switch">
-                <input type="checkbox" checked={s.parallel} onChange={(e) => setStep(i, { parallel: e.target.checked })} />
+                <input
+                  type="checkbox"
+                  checked={s.parallel}
+                  onChange={(e) => setStep(i, { parallel: e.target.checked })}
+                />
                 <span>Run in parallel with the previous step</span>
               </label>
             )}

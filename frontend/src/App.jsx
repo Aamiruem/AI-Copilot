@@ -1,5 +1,10 @@
 import {
   BarChart3,
+  ClipboardList,
+  Headset,
+  PhoneCall,
+  Settings2,
+  Users,
   Bell,
   BookOpen,
   Bot,
@@ -47,7 +52,12 @@ import { Audit } from './views/Audit'
 import { Help } from './views/Help'
 import { Home } from './views/Home'
 import { Integrations } from './views/Integrations'
-import { Jobs } from './views/Jobs'
+import { Automation } from './views/Automation'
+import { CallCenter } from './views/support/CallCenter'
+import { SupportCases } from './views/support/SupportCases'
+import { SupportCustomers } from './views/support/SupportCustomers'
+import { SupportOverview } from './views/support/SupportOverview'
+import { SupportSettings } from './views/support/SupportSettings'
 import { Knowledge } from './views/Knowledge'
 import { Login } from './views/Login'
 import { Mcp } from './views/Mcp'
@@ -80,6 +90,26 @@ const NAV_GROUPS = [
       { id: 'jobs', label: 'Automation', icon: Workflow, hint: 'Background tasks: queue, priorities, retries' },
       { id: 'approvals', label: 'Approvals', icon: ShieldCheck, hint: 'Sensitive actions waiting for you' },
       { id: 'tasks', label: 'Reminders', icon: ListChecks, hint: 'Tasks and reminders' },
+    ],
+  },
+  {
+    label: 'Customer support',
+    items: [
+      {
+        id: 'support',
+        label: 'Support overview',
+        icon: Headset,
+        hint: 'Detected problems, KPIs and the priority queue',
+      },
+      { id: 'support-issues', label: 'Cases', icon: ClipboardList, hint: 'Customer issues and their full lifecycle' },
+      { id: 'support-customers', label: 'Customers', icon: Users, hint: 'Customer records, consent and preferences' },
+      { id: 'support-calls', label: 'Call center', icon: PhoneCall, hint: 'Live calls, transcripts and test calls' },
+      {
+        id: 'support-settings',
+        label: 'Support settings',
+        icon: Settings2,
+        hint: 'Calling rules, priorities and integrations',
+      },
     ],
   },
   {
@@ -231,7 +261,11 @@ function Shell({ user, setUser }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const go = useCallback((v) => {
+  const [supportIssue, setSupportIssue] = useState(null)
+  const [supportCall, setSupportCall] = useState(null)
+  const go = useCallback((v, target) => {
+    if (v === 'support-issues') setSupportIssue(target ?? null)
+    if (v === 'support-calls' && target !== undefined) setSupportCall(target)
     setView(v === 'usage' ? 'analytics' : v)
     setMenuOpen(false)
     window.scrollTo({ top: 0 })
@@ -387,7 +421,12 @@ function Shell({ user, setUser }) {
               onRunFinished={() => void refresh()}
             />
           </div>
-          {view === 'jobs' && <Jobs agents={agents} openConversation={openConversation} />}
+          {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} />}
+          {view === 'support' && <SupportOverview go={go} openIssue={(id) => go('support-issues', id)} />}
+          {view === 'support-issues' && <SupportCases issueId={supportIssue} setIssueId={setSupportIssue} go={go} />}
+          {view === 'support-customers' && <SupportCustomers openIssue={(id) => go('support-issues', id)} />}
+          {view === 'support-calls' && <CallCenter callId={supportCall} setCallId={setSupportCall} />}
+          {view === 'support-settings' && <SupportSettings />}
           {view === 'agents' && (
             <Agents pickAgent={pickAgent} isAdmin={allowed('agents.manage')} canEditModel={allowed('models.manage')} />
           )}

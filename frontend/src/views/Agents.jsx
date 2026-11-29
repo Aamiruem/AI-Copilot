@@ -252,7 +252,13 @@ function AgentMetrics() {
         <h3 id="metrics-h">AI task automation metrics</h3>
         <div className="seg" role="radiogroup" aria-label="Time range">
           {RANGES.map((r) => (
-            <button key={r} role="radio" aria-checked={days === r} className={days === r ? 'on' : ''} onClick={() => setDays(r)}>
+            <button
+              key={r}
+              role="radio"
+              aria-checked={days === r}
+              className={days === r ? 'on' : ''}
+              onClick={() => setDays(r)}
+            >
               {r} days
             </button>
           ))}
@@ -270,10 +276,30 @@ function AgentMetrics() {
             runs.
           </p>
           <div className="chart-grid-4">
-            <AreaChart title="Task throughput" points={pts('throughput')} emptyText="No finished tasks in this period" />
-            <AreaChart title="Agent efficiency" points={pts('efficiency')} max={100} format={pct} emptyText="No finished tasks" />
-            <AreaChart title="Error rate" points={pts('error_rate')} max={100} format={pct} emptyText="No finished tasks" />
-            <AreaChart title="Collaborative output" points={pts('collaborative')} emptyText="No multi-agent tasks yet" />
+            <AreaChart
+              title="Task throughput"
+              points={pts('throughput')}
+              emptyText="No finished tasks in this period"
+            />
+            <AreaChart
+              title="Agent efficiency"
+              points={pts('efficiency')}
+              max={100}
+              format={pct}
+              emptyText="No finished tasks"
+            />
+            <AreaChart
+              title="Error rate"
+              points={pts('error_rate')}
+              max={100}
+              format={pct}
+              emptyText="No finished tasks"
+            />
+            <AreaChart
+              title="Collaborative output"
+              points={pts('collaborative')}
+              emptyText="No multi-agent tasks yet"
+            />
           </div>
           <div>
             <h4 className="trace-h">Agent hand-offs</h4>

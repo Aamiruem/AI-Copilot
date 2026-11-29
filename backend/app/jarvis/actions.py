@@ -1,0 +1,344 @@
+"""Instant JARVIS skills — the features common to the open-source Jarvis assistants (github.com/topics/jarvis-ai):
+time and date, open websites and app pages, play on YouTube, Wikipedia, weather, news headlines, dictionary,
+calculator, jokes, system status, timers, reminders, coin/dice and (desktop app only) launching allow-listed apps.
+
+They are recognised deterministically and answered without a language model, so they are fast and work offline
+where the source allows. Each returns {intent, category, reply, actions, sources}. Client actions are executed by
+the browser/desktop app: open_url, navigate, timer, launch_app, speak."""
+
+import ast
+import operator
+import random
+import re
+import xml.etree.ElementTree as ET
+from datetime import UTC, datetime, timedelta
+from urllib.parse import quote, quote_plus
+
+import httpx
+import psutil
+
+UA = {"User-Agent": "AAMIR-AI-Jarvis/1.0 (personal assistant)"}
+SITES = {
+    "youtube": "https://www.youtube.com",
+    "google": "https://www.google.com",
+    "gmail": "https://mail.google.com",
+    "github": "https://github.com",
+    "maps": "https://maps.google.com",
+    "google maps": "https://maps.google.com",
+    "wikipedia": "https://www.wikipedia.org",
+    "linkedin": "https://www.linkedin.com",
+    "twitter": "https://x.com",
+    "x": "https://x.com",
+    "instagram": "https://www.instagram.com",
+    "facebook": "https://www.facebook.com",
+    "whatsapp": "https://web.whatsapp.com",
+    "stackoverflow": "https://stackoverflow.com",
+    "spotify": "https://open.spotify.com",
+    "netflix": "https://www.netflix.com",
+    "amazon": "https://www.amazon.in",
+    "flipkart": "https://www.flipkart.com",
+    "chatgpt": "https://chatgpt.com",
+    "claude": "https://claude.ai",
+    "news": "https://news.google.com",
+    "calendar": "https://calendar.google.com",
+    "drive": "https://drive.google.com",
+}
+PAGES = {
+    "dashboard": "overview",
+    "chat": "workspace",
+    "ai chat": "workspace",
+    "command center": "command",
+    "control center": "control",
+    "knowledge base": "knowledge",
+    "memory": "memory",
+    "agents": "agents",
+    "automation": "jobs",
+    "reminders": "tasks",
+    "approvals": "approvals",
+    "settings": "settings",
+    "analytics": "analytics",
+    "notifications": "notifications",
+    "travel": "travel",
+    "social": "social",
+    "support": "support",
+    "cyber": "cyber",
+    "cyber command": "cyber",
+    "security": "cyber",
+    "hack": "cyber-hack",
+    "network map": "cyber-network",
+    "devices": "cyber-devices",
+    "vulnerabilities": "cyber-vulns",
+    "incidents": "cyber-incidents",
+    "soc": "cyber-soc",
+    "terminal": "cyber-terminal",
+    "reports": "cyber-reports",
+    "profile": "profile",
+    "help": "help",
+    "models": "models",
+    "ml studio": "ml",
+}
+APPS = {  # desktop-app allowlist: spoken name -> (app id, label). Electron maps ids to fixed OS commands.
+    "calculator": ("calculator", "Calculator"),
+    "calc": ("calculator", "Calculator"),
+    "notepad": ("notepad", "Notepad"),
+    "text editor": ("notepad", "Notepad"),
+    "file explorer": ("explorer", "File Explorer"),
+    "explorer": ("explorer", "File Explorer"),
+    "files": ("explorer", "File Explorer"),
+    "settings app": ("settings", "Settings"),
+    "system settings": ("settings", "Settings"),
+    "paint": ("paint", "Paint"),
+    "task manager": ("taskmgr", "Task Manager"),
+    "browser": ("browser", "Browser"),
+}
+JOKES = [
+    "I would tell you a UDP joke, but you might not get it.",
+    "There are 10 kinds of people: those who understand binary and those who don't.",
+    "Why do programmers prefer dark mode? Because light attracts bugs.",
+    "A SQL query walks into a bar, walks up to two tables and asks: may I join you?",
+    "I changed my password to 'incorrect', so whenever I forget it the computer says: your password is incorrect.",
+    "Why did the developer go broke? Because he used up all his cache.",
+    "Debugging: being the detective in a crime movie where you are also the murderer.",
+]
+_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.Pow: operator.pow,
+    ast.Mod: operator.mod,
+    ast.FloorDiv: operator.floordiv,
+    ast.USub: operator.neg,
+    ast.UAdd: operator.pos,
+}
+
+
+def _r(intent, category, reply, actions=None, sources=None):
+    return {"intent": intent, "category": category, "reply": reply, "actions": actions or [], "sources": sources or []}
+
+
+def safe_eval(expr: str) -> float:
+    """Arithmetic only: numbers and + - * / // % ** with parentheses. No names, calls or attributes."""
+    node = ast.parse(expr, mode="eval").body
+
+    def ev(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
+            return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in _OPS:
+            if isinstance(n.op, ast.Pow) and abs(ev(n.right)) > 100:
+                raise ValueError("exponent too large")
+            return _OPS[type(n.op)](ev(n.left), ev(n.right))
+        if isinstance(n, ast.UnaryOp) and type(n.op) in _OPS:
+            return _OPS[type(n.op)](ev(n.operand))
+        raise ValueError("not arithmetic")
+
+    return ev(node)
+
+
+def _local_now(tz_min: int) -> datetime:
+    return datetime.now(UTC) + timedelta(minutes=tz_min)
+
+
+async def wikipedia(topic: str) -> dict:
+    async with httpx.AsyncClient(timeout=10, headers=UA) as c:
+        s = await c.get(
+            "https://en.wikipedia.org/w/api.php", params={"action": "opensearch", "search": topic, "limit": 1, "format": "json"}
+        )
+        hits = s.json()[1] if s.status_code == 200 else []
+        if not hits:
+            return _r("wikipedia", "knowledge", f"I couldn't find a Wikipedia article for “{topic}”.")
+        r = await c.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{quote(hits[0].replace(' ', '_'))}")
+        d = r.json() if r.status_code == 200 else {}
+    url = (d.get("content_urls") or {}).get("desktop", {}).get("page", f"https://en.wikipedia.org/wiki/{quote(hits[0])}")
+    text = d.get("extract") or "No summary available."
+    return _r(
+        "wikipedia",
+        "knowledge",
+        f"According to Wikipedia: {text}",
+        [{"type": "link", "url": url, "label": hits[0]}],
+        [{"title": f"Wikipedia: {hits[0]}", "url": url}],
+    )
+
+
+async def news(topic: str = "", region: str = "IN") -> dict:
+    url = (
+        f"https://news.google.com/rss/search?q={quote_plus(topic)}&hl=en-{region}&gl={region}&ceid={region}:en"
+        if topic
+        else f"https://news.google.com/rss?hl=en-{region}&gl={region}&ceid={region}:en"
+    )
+    async with httpx.AsyncClient(timeout=10, headers=UA, follow_redirects=True) as c:
+        r = await c.get(url)
+    items = []
+    try:
+        for it in ET.fromstring(r.content).iter("item"):
+            items.append(
+                {
+                    "title": (it.findtext("title") or "").strip(),
+                    "url": it.findtext("link") or "",
+                    "source": it.findtext("source") or "",
+                    "date": it.findtext("pubDate") or "",
+                }
+            )
+            if len(items) >= 5:
+                break
+    except ET.ParseError:
+        pass
+    if not items:
+        return _r("news", "news", "I couldn't load the headlines right now.")
+    spoken = "; ".join(i["title"].rsplit(" - ", 1)[0] for i in items[:3])
+    return _r(
+        "news",
+        "news",
+        f"Top headlines{f' on {topic}' if topic else ''}: {spoken}.",
+        sources=[{"title": i["title"], "url": i["url"]} for i in items],
+    )
+
+
+async def define(word: str) -> dict:
+    async with httpx.AsyncClient(timeout=10, headers=UA) as c:
+        r = await c.get(f"https://api.dictionaryapi.dev/api/v2/entries/en/{quote(word)}")
+    if r.status_code != 200:
+        return _r("define", "language", f"I couldn't find a definition for “{word}”.")
+    e = r.json()[0]
+    meanings = [f"({m['partOfSpeech']}) {m['definitions'][0]['definition']}" for m in e.get("meanings", [])[:2]]
+    return _r(
+        "define",
+        "language",
+        f"{e.get('word', word)}: " + " ".join(meanings),
+        sources=[{"title": "Free Dictionary API", "url": f"https://api.dictionaryapi.dev/api/v2/entries/en/{word}"}],
+    )
+
+
+def system_status() -> dict:
+    cpu = psutil.cpu_percent(interval=0.3)
+    mem = psutil.virtual_memory().percent
+    parts = [f"CPU at {cpu:.0f} percent", f"memory at {mem:.0f} percent"]
+    try:
+        disk = psutil.disk_usage("/").percent
+        parts.append(f"disk {disk:.0f} percent full")
+    except OSError:
+        pass
+    bat = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+    if bat:
+        parts.append(f"battery {bat.percent:.0f} percent{' and charging' if bat.power_plugged else ''}")
+    return _r("system", "system", "System status: " + ", ".join(parts) + ".")
+
+
+def _duration(text: str) -> int | None:
+    m = re.search(r"(\d+)\s*(second|sec|minute|min|hour|hr)s?", text)
+    if not m:
+        return None
+    n, unit = int(m.group(1)), m.group(2)
+    return n * (1 if unit.startswith("sec") else 60 if unit.startswith("min") else 3600)
+
+
+async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic: str = "", ctx=None) -> dict | None:
+    """Return an instant answer, or None when the request needs the language model."""
+    t = text.strip()
+    low = re.sub(r"[?!.]+$", "", t.lower()).strip()
+    if not low:
+        return _r("wake", "chat", "Yes? I'm listening.")
+    now = _local_now(tz_min)
+    if re.fullmatch(r"(?:what(?:'s| is)? )?(?:the )?(?:current )?time(?: is it| now| please)*|time kya (?:hai|hua)|samay kya hai", low):
+        return _r("time", "time", f"It's {now:%I:%M %p}.")
+    if re.fullmatch(r"(what('?s| is) )?(the |today'?s )?date( today)?|what day is (it|today)|aaj kya date hai", low):
+        return _r("date", "time", f"Today is {now:%A, %d %B %Y}.")
+    if m := re.fullmatch(r"(?:open|launch|start) (?:the )?(.+?)(?: app(?:lication)?)?", low):
+        target = m.group(1).strip()
+        if target in APPS:
+            app_id, label = APPS[target]
+            return _r("launch_app", "system", f"Opening {label}.", [{"type": "launch_app", "app": app_id, "label": label}])
+        if target in PAGES:
+            return _r("navigate", "app", f"Opening {target}.", [{"type": "navigate", "view": PAGES[target]}])
+        if target in SITES:
+            return _r("open_url", "web", f"Opening {target}.", [{"type": "open_url", "url": SITES[target]}])
+        if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?", target):
+            return _r("open_url", "web", f"Opening {target}.", [{"type": "open_url", "url": f"https://{target}"}])
+    if m := re.fullmatch(r"play (.+?)(?: on youtube)?", low):
+        q = m.group(1)
+        return _r(
+            "youtube",
+            "media",
+            f"Playing {q} on YouTube.",
+            [{"type": "open_url", "url": f"https://www.youtube.com/results?search_query={quote_plus(q)}"}],
+        )
+    if m := re.fullmatch(r"(?:google|search google for|search the web for|search for|look up) (.+)", low):
+        q = m.group(1)
+        from ..tools.web import search_web
+
+        try:
+            res = await search_web(q, 5)
+        except Exception:  # noqa: BLE001
+            res = []
+        reply = (f"Top results for {q}: " + "; ".join(r["title"] for r in res[:3]) + ".") if res else f"Searching for {q}."
+        return _r(
+            "search",
+            "web",
+            reply,
+            [{"type": "link", "url": f"https://www.google.com/search?q={quote_plus(q)}", "label": "Open in Google"}],
+            [{"title": r["title"], "url": r["url"]} for r in res],
+        )
+    if m := re.fullmatch(r"(?:wikipedia|wiki|who (?:is|was)|tell me about) (.+)", low):
+        return await wikipedia(m.group(1))
+    if m := re.fullmatch(r"(?:what(?:'s| is) the )?(?:weather|mausam|temperature)(?: (?:in|at|for) (.+?))?(?: today| now)?", low):
+        place = m.group(1) or location
+        if not place:
+            return _r("weather", "weather", "Which city? Tell me “weather in Delhi”, or set your location in JARVIS settings.")
+        from ..tools.weather import get_weather
+
+        try:
+            return _r("weather", "weather", await get_weather(ctx, place))
+        except Exception as exc:  # noqa: BLE001
+            return _r("weather", "weather", f"I couldn't get the weather for {place}: {exc}")
+    if m := re.fullmatch(r"(?:(?:latest|today'?s|top) )?(?:news|headlines)(?: (?:about|on|for) (.+))?", low):
+        return await news(m.group(1) or news_topic)
+    if m := re.fullmatch(r"(?:define|meaning of|what does (.+) mean)\s*(.*)", low):
+        word = (m.group(1) or m.group(2)).strip().split()[0] if (m.group(1) or m.group(2)).strip() else ""
+        if word:
+            return await define(word)
+    expr = re.sub(r"^(calculate|compute|what is|what's|kitna hai)\s+", "", low).replace("x", "*").replace("^", "**")
+    if re.fullmatch(r"[\d\s.+\-*/%()]+", expr) and re.search(r"\d\s*[-+*/%]", expr):
+        try:
+            v = safe_eval(expr)
+            v = int(v) if float(v).is_integer() else round(v, 6)
+            return _r("calculate", "math", f"{expr.replace('**', '^')} = {v}")
+        except (ValueError, ZeroDivisionError, SyntaxError, OverflowError):
+            return _r("calculate", "math", "That calculation isn't valid.")
+    if re.search(r"\b(joke|make me laugh|funny)\b", low):
+        return _r("joke", "fun", random.choice(JOKES))
+    if re.search(r"\b(system status|cpu|ram usage|memory usage|battery|how is (my|the) (system|computer|pc))\b", low):
+        return system_status()
+    if low.startswith(("set a timer", "set timer", "timer for", "start a timer")):
+        secs = _duration(low)
+        if not secs:
+            return _r("timer", "time", "For how long? Say “set a timer for 5 minutes”.")
+        return _r(
+            "timer",
+            "time",
+            f"Timer set for {secs // 60} min {secs % 60} s." if secs >= 60 else f"Timer set for {secs} seconds.",
+            [{"type": "timer", "seconds": secs, "label": "Timer"}],
+        )
+    if m := re.fullmatch(r"remind me (?:to )?(.+?)(?: in (\d+ ?(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)))?", low):
+        return {
+            "intent": "remind",
+            "category": "productivity",
+            "title": m.group(1),
+            "seconds": _duration(m.group(2) or ""),
+            "reply": "",
+            "actions": [],
+            "sources": [],
+        }
+    if re.search(r"\b(flip a coin|toss a coin|coin flip)\b", low):
+        return _r("coin", "fun", f"It's {random.choice(['heads', 'tails'])}.")
+    if re.search(r"\broll (a )?(die|dice)\b", low):
+        return _r("dice", "fun", f"You rolled a {random.randint(1, 6)}.")
+    if re.fullmatch(r"(who are you|what('?s| is) your name|introduce yourself)", low):
+        return _r(
+            "identity",
+            "chat",
+            "I'm JARVIS, your local-first assistant inside AAMIR AI. I prefer the model on "
+            "your own machine and use the cloud only when I need to.",
+        )
+    if re.fullmatch(r"(thank you|thanks|shukriya|dhanyavad)( jarvis)?", low):
+        return _r("thanks", "chat", "At your service.")
+    return None

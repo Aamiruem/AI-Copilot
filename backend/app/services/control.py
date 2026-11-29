@@ -34,6 +34,7 @@ WORKERS = {  # name -> (label, setting that controls its interval; 0 = disabled)
     "workflows": ("Workflow scheduler", "workflow_scheduler_seconds"),
     "support": ("Customer support worker", "support_worker_seconds"),
     "social": ("Social media publisher", "social_worker_seconds"),
+    "jarvis": ("JARVIS monitors & briefing", "jarvis_worker_seconds"),
 }
 
 

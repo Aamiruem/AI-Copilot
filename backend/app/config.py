@@ -148,6 +148,9 @@ class Settings(BaseSettings):
     # --- Cyber Command (authorized security testing) ---------------------------
     # Loopback targets (this machine) are auto-authorized only when this is on. Turn it OFF on a shared/hosted
     # server, otherwise users could probe the server's own internal ports.
+    # --- JARVIS (local-first assistant) ----------------------------------------
+    jarvis_ollama_url: str = "http://127.0.0.1:11434"  # local engine; JARVIS prefers it when it is running
+    jarvis_worker_seconds: int = 60  # monitors and the scheduled briefing (0 = off)
     cyber_allow_local_targets: bool = True
     cyber_max_concurrent: int = 3  # assessments running at once per installation
     cyber_lab_runtime: str = "docker"  # container CLI used for practice labs (labs need it installed)

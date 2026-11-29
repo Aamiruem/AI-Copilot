@@ -20,6 +20,7 @@ from .api.auth import router as auth_router
 from .api.control import router as control_router
 from .api.cyber import router as cyber_router
 from .api.cyber_ops import router as cyber_ops_router
+from .api.jarvis import router as jarvis_router
 from .api.jobs import router as jobs_router
 from .api.mcp import router as mcp_router
 from .api.ml import router as ml_router
@@ -77,9 +78,15 @@ async def lifespan(_app: FastAPI):
     if settings.social_worker_seconds > 0:
         social_worker.interval = settings.social_worker_seconds
         await social_worker.start()
+    from .jarvis.agents import worker as jarvis_worker
+
+    if settings.jarvis_worker_seconds > 0:
+        jarvis_worker.interval = settings.jarvis_worker_seconds
+        await jarvis_worker.start()
     try:
         yield
     finally:
+        await jarvis_worker.stop()
         await social_worker.stop()
         await support_worker.stop()
         await workflow_scheduler.stop()
@@ -119,6 +126,7 @@ app.include_router(auth_router)
 app.include_router(control_router)
 app.include_router(cyber_router)
 app.include_router(cyber_ops_router)
+app.include_router(jarvis_router)
 app.include_router(api_router)
 app.include_router(jobs_router)
 app.include_router(platform_router)

@@ -1161,3 +1161,80 @@ class CyberCve(Base):
     id: Mapped[str] = mapped_column(String(24), primary_key=True)  # CVE-YYYY-NNNN
     data: Mapped[str] = mapped_column(Text, default="{}")
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ============================================================ JARVIS (local-first assistant)
+class JarvisSettings(Base):
+    """Per-user JARVIS preferences: persona, engine routing policy, voice and the daily briefing."""
+
+    __tablename__ = "jarvis_settings"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    persona: Mapped[str] = mapped_column(String(40), default="JARVIS")
+    policy: Mapped[str] = mapped_column(String(16), default="local_first")  # local_first | local_only | cloud_only
+    local_model: Mapped[str] = mapped_column(String(120), default="")  # "" = first installed Ollama model
+    learn_routing: Mapped[bool] = mapped_column(Boolean, default=True)
+    location: Mapped[str] = mapped_column(String(120), default="")  # for weather in the briefing
+    news_topic: Mapped[str] = mapped_column(String(120), default="")
+    digest_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    digest_time: Mapped[str] = mapped_column(String(5), default="08:00")  # HH:MM in the user's timezone
+    tz_offset_min: Mapped[int] = mapped_column(Integer, default=330)  # minutes east of UTC (IST default)
+    last_digest: Mapped[str] = mapped_column(String(10), default="")  # date the scheduled digest last ran
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class JarvisSkill(Base):
+    """An agentskills.io-style skill (SKILL.md): instructions JARVIS applies when relevant. Never executes code."""
+
+    __tablename__ = "jarvis_skills"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(String(500), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(500), default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class JarvisTrace(Base):
+    """One JARVIS interaction with routing telemetry and the user's feedback (the learning loop's data)."""
+
+    __tablename__ = "jarvis_traces"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    query: Mapped[str] = mapped_column(Text, default="")
+    reply: Mapped[str] = mapped_column(Text, default="")
+    intent: Mapped[str] = mapped_column(String(30), default="chat")
+    category: Mapped[str] = mapped_column(String(30), default="general")
+    engine: Mapped[str] = mapped_column(String(10), default="none")  # local | cloud | builtin | none
+    model: Mapped[str] = mapped_column(String(120), default="")
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    skills: Mapped[str] = mapped_column(String(300), default="")
+    routed_by: Mapped[str] = mapped_column(String(60), default="")  # why this engine was chosen
+    feedback: Mapped[int] = mapped_column(Integer, default=0)  # -1 | 0 | 1
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class JarvisMonitor(Base):
+    """A watcher (OpenJarvis 'monitor operative'): checks a public URL on a schedule and remembers its state."""
+
+    __tablename__ = "jarvis_monitors"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120))
+    url: Mapped[str] = mapped_column(String(1000))
+    kind: Mapped[str] = mapped_column(String(10), default="change")  # change | keyword | uptime
+    keyword: Mapped[str] = mapped_column(String(200), default="")
+    interval_min: Mapped[int] = mapped_column(Integer, default=60)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_hash: Mapped[str] = mapped_column(String(64), default="")
+    last_status: Mapped[str] = mapped_column(String(200), default="")
+    last_checked: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_changed: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    history: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

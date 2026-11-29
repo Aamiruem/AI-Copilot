@@ -1,7 +1,7 @@
 // AAMIR AI — desktop shell (Electron).
 // Serves the built web UI over a private app:// scheme, auto-starts the local backend if needed,
 // and keeps the renderer sandboxed (no Node access, no new windows, no navigation away).
-const { app, BrowserWindow, Menu, net, protocol, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, net, protocol, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
@@ -74,6 +74,36 @@ function createWindow() {
     if (!target.startsWith('app://copilot') && !(DEV_URL && target.startsWith(DEV_URL))) event.preventDefault()
   })
 }
+
+// JARVIS "open <app>": a fixed allowlist of app ids -> fixed OS commands. The renderer can only pass an id;
+// no paths, arguments or shell strings ever reach the OS from the web page.
+const LAUNCH = {
+  win32: {
+    calculator: ['calc.exe'], notepad: ['notepad.exe'], explorer: ['explorer.exe'], paint: ['mspaint.exe'],
+    taskmgr: ['taskmgr.exe'], settings: 'ms-settings:', browser: 'https://www.google.com',
+  },
+  darwin: {
+    calculator: ['open', '-a', 'Calculator'], notepad: ['open', '-a', 'TextEdit'], explorer: ['open', '-a', 'Finder'],
+    taskmgr: ['open', '-a', 'Activity Monitor'], settings: ['open', '-a', 'System Settings'],
+    browser: 'https://www.google.com',
+  },
+  linux: {
+    calculator: ['gnome-calculator'], notepad: ['gedit'], explorer: ['xdg-open', process.env.HOME || '/'],
+    taskmgr: ['gnome-system-monitor'], settings: ['gnome-control-center'], browser: 'https://www.google.com',
+  },
+}
+
+ipcMain.handle('jarvis:launch', async (_event, id) => {
+  const entry = (LAUNCH[process.platform] || {})[id]
+  if (!entry) return { ok: false, error: `“${id}” is not available on this computer.` }
+  try {
+    if (typeof entry === 'string') await shell.openExternal(entry)
+    else spawn(entry[0], entry.slice(1), { detached: true, stdio: 'ignore', shell: false }).unref()
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) }
+  }
+})
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)

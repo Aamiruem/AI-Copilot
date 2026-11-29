@@ -1,5 +1,6 @@
 import {
   Activity,
+  Orbit,
   Bug,
   Library,
   MonitorSmartphone,
@@ -121,6 +122,7 @@ import { CyberTargets } from './views/cyber/CyberTargets'
 import { CyberTerminal } from './views/cyber/CyberTerminal'
 import { CyberTools } from './views/cyber/CyberTools'
 import { HackCenter } from './views/cyber/HackCenter'
+import { Jarvis } from './views/jarvis/Jarvis'
 import { ControlCenter } from './views/control/ControlCenter'
 import { SocialAccounts } from './views/social/SocialAccounts'
 import { TravelBookings } from './views/travel/TravelBookings'
@@ -154,6 +156,7 @@ const NAV_GROUPS = [
     label: 'Workspace',
     items: [
       { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, hint: 'Live system overview and analytics' },
+      { id: 'jarvis', label: 'JARVIS', icon: Orbit, hint: 'Local-first voice assistant, briefing, research, monitors' },
       { id: 'command', label: 'Command Center', icon: CommandIcon, hint: 'Voice or text: one command, real execution' },
       {
         id: 'control',
@@ -330,7 +333,7 @@ const NAV_GROUPS = [
   },
 ]
 // sidebar colours for items without their own page entry
-const NAV_HUES = { workspace: 'violet', overview: 'blue', 'cyber-hack': 'rose' }
+const NAV_HUES = { workspace: 'violet', overview: 'blue', 'cyber-hack': 'rose', jarvis: 'cyan' }
 const LEGACY = { home: 'Home', usage: 'Analytics' }
 const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
 
@@ -756,6 +759,7 @@ function Shell({ user, setUser }) {
           {view === 'models' && <Models system={system} isAdmin={allowed('models.manage')} />}
           {view === 'mcp' && <Mcp isAdmin={allowed('mcp.manage')} />}
           {view === 'integrations' && <Integrations go={go} />}
+          {view === 'jarvis' && <Jarvis go={go} />}
           {view === 'cyber' && <CyberDashboard go={go} />}
           {view === 'cyber-hack' && <HackCenter go={go} initialAssessment={cyberTarget} />}
           {view === 'cyber-soc' && <CyberSoc go={go} />}

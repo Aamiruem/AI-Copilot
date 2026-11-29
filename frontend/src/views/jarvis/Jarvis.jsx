@@ -1,0 +1,1106 @@
+// JARVIS — a local-first personal assistant. Combines OpenJarvis's ideas (local-first engines, learning from traces,
+// SKILL.md skills, digest / deep-research / monitor agents, doctor) with the instant voice skills popular across the
+// open-source Jarvis projects. All answers, telemetry and statuses come from /api/jarvis.
+import {
+  Activity,
+  BookOpen,
+  Brain,
+  Cpu,
+  ExternalLink,
+  Eye,
+  Loader2,
+  Mic,
+  MicOff,
+  Newspaper,
+  Plus,
+  RefreshCw,
+  Search,
+  Send,
+  Settings2,
+  Sparkles,
+  Stethoscope,
+  ThumbsDown,
+  ThumbsUp,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api } from '../../lib/api'
+import { toast } from '../../lib/toast'
+import { useVoiceCommand } from '../../lib/useVoiceCommand'
+import './jarvis.css'
+
+const TABS = [
+  ['console', 'Console', Sparkles],
+  ['briefing', 'Briefing', Newspaper],
+  ['research', 'Deep research', Search],
+  ['monitors', 'Monitors', Eye],
+  ['skills', 'Skills', BookOpen],
+  ['engines', 'Engines & learning', Cpu],
+  ['doctor', 'Doctor', Stethoscope],
+  ['settings', 'Settings', Settings2],
+]
+const isDesktop = typeof window !== 'undefined' && Boolean(window.copilotDesktop?.launchApp)
+
+function useLoad(path, deps = []) {
+  const [data, setData] = useState(null)
+  const load = useCallback(async () => {
+    try {
+      setData(await api(path))
+    } catch (e) {
+      toast.err(e)
+    }
+  }, [path])
+  useEffect(() => {
+    void load()
+  }, [load, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps
+  return [data, load, setData]
+}
+
+export function Jarvis({ go }) {
+  const [tab, setTab] = useState('console')
+  return (
+    <div className="jv">
+      <div className="jv-head">
+        <h1>J.A.R.V.I.S</h1>
+        <small>Local-first assistant · inspired by OpenJarvis (Apache-2.0) and the open-source Jarvis community</small>
+      </div>
+      <div className="jv-tabs" role="tablist">
+        {TABS.map(([id, label, Icon]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={`jv-tab ${tab === id ? 'on' : ''}`}
+            onClick={() => setTab(id)}
+          >
+            <Icon size={14} /> {label}
+          </button>
+        ))}
+      </div>
+      <div hidden={tab !== 'console'}>
+        <Console go={go} visible={tab === 'console'} />
+      </div>
+      {tab === 'briefing' && <Briefing />}
+      {tab === 'research' && <Research />}
+      {tab === 'monitors' && <Monitors />}
+      {tab === 'skills' && <Skills />}
+      {tab === 'engines' && <Engines />}
+      {tab === 'doctor' && <Doctor />}
+      {tab === 'settings' && <SettingsTab />}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ console
+function Core({ state, onClick }) {
+  const color = { idle: '#3fd0ff', listening: '#2ef2a0', thinking: '#ffb547', speaking: '#3fd0ff' }[state]
+  return (
+    <button
+      className={`jv-core ${state}`}
+      onClick={onClick}
+      aria-label={state === 'listening' ? 'Stop listening' : 'Talk to JARVIS'}
+    >
+      <svg viewBox="0 0 300 300" aria-hidden="true">
+        <defs>
+          <radialGradient id="jv-core" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity=".95" />
+            <stop offset="35%" stopColor={color} stopOpacity=".9" />
+            <stop offset="100%" stopColor={color} stopOpacity="0" />
+          </radialGradient>
+          <filter id="jv-glow">
+            <feGaussianBlur stdDeviation="4" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <g className="r1" filter="url(#jv-glow)">
+          <circle
+            cx="150"
+            cy="150"
+            r="138"
+            fill="none"
+            stroke={color}
+            strokeOpacity=".35"
+            strokeWidth="1.5"
+            strokeDasharray="2 6"
+          />
+          {Array.from({ length: 36 }, (_, i) => (
+            <line
+              key={i}
+              x1="150"
+              y1="14"
+              x2="150"
+              y2={i % 3 ? 22 : 30}
+              stroke={color}
+              strokeOpacity=".6"
+              strokeWidth="2"
+              transform={`rotate(${i * 10} 150 150)`}
+            />
+          ))}
+        </g>
+        <g className="r2" filter="url(#jv-glow)">
+          <circle
+            cx="150"
+            cy="150"
+            r="108"
+            fill="none"
+            stroke={color}
+            strokeWidth="6"
+            strokeDasharray="120 50 30 50"
+            strokeOpacity=".75"
+          />
+        </g>
+        <g className="r3">
+          <circle
+            cx="150"
+            cy="150"
+            r="82"
+            fill="none"
+            stroke={color}
+            strokeWidth="2"
+            strokeDasharray="8 10"
+            strokeOpacity=".9"
+          />
+          {Array.from({ length: 8 }, (_, i) => (
+            <rect
+              key={i}
+              x="146"
+              y="62"
+              width="8"
+              height="18"
+              rx="2"
+              fill={color}
+              opacity=".8"
+              transform={`rotate(${i * 45} 150 150)`}
+            />
+          ))}
+        </g>
+        <g className="pulse">
+          <circle cx="150" cy="150" r="60" fill="url(#jv-core)" />
+          <circle cx="150" cy="150" r="34" fill="none" stroke="#fff" strokeOpacity=".7" strokeWidth="2" />
+        </g>
+      </svg>
+    </button>
+  )
+}
+
+function Console({ go, visible }) {
+  const [msgs, setMsgs] = useState([])
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [handsFree, setHandsFree] = useState(false)
+  const [voiceOut, setVoiceOut] = useState(true)
+  const [timers, setTimers] = useState([])
+  const chatRef = useRef(null)
+  const sendRef = useRef(null)
+  const voice = useVoiceCommand({
+    onCommand: (cmd) => (cmd ? sendRef.current?.(cmd) : voice.speak('Yes?')),
+    wakeWord: 'jarvis',
+    handsFree: handsFree && visible,
+  })
+  useEffect(() => {
+    chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
+  }, [msgs.length])
+
+  const runActions = (acts, idx) => {
+    for (const a of acts || []) {
+      if (a.type === 'open_url') {
+        const w = window.open(a.url, '_blank', 'noopener')
+        if (!w) setMsgs((m) => m.map((x, i) => (i === idx ? { ...x, blocked: [...(x.blocked || []), a.url] } : x)))
+      } else if (a.type === 'navigate') go(a.view)
+      else if (a.type === 'timer') {
+        const id = `${Date.now()}`
+        const ends = Date.now() + a.seconds * 1000
+        setTimers((t) => [...t, { id, label: a.label, ends }])
+        setTimeout(() => {
+          setTimers((t) => t.filter((x) => x.id !== id))
+          const say = `${a.label === 'Timer' ? 'Your timer is done' : `Reminder: ${a.label}`}.`
+          toast.ok(say)
+          voice.speak(say)
+          try {
+            if ('Notification' in window && Notification.permission === 'granted')
+              new Notification('JARVIS', { body: say })
+          } catch {
+            /* ignore */
+          }
+        }, a.seconds * 1000)
+        try {
+          if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
+        } catch {
+          /* ignore */
+        }
+      } else if (a.type === 'launch_app') {
+        if (isDesktop) {
+          window.copilotDesktop.launchApp(a.app).then((r) => !r?.ok && toast.err(r?.error || 'Could not open the app'))
+        } else {
+          toast.err(`Opening ${a.label} works in the AAMIR AI desktop app (browsers cannot start programs).`)
+        }
+      }
+    }
+  }
+
+  const send = async (value = text) => {
+    const q = value.trim()
+    if (!q || busy) return
+    setText('')
+    const history = msgs.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }))
+    setMsgs((m) => [...m, { role: 'user', text: q }])
+    setBusy(true)
+    try {
+      const r = await api('/api/jarvis/ask', { method: 'POST', json: { text: q, history } })
+      const idx = msgs.length + 1 // after the user's message appended above
+      setMsgs((m) => [
+        ...m,
+        { role: 'bot', text: r.reply, trace: r.trace, sources: r.sources, actions: r.actions, skills: r.skills },
+      ])
+      runActions(r.actions, idx)
+      if (voiceOut) voice.speak(r.reply)
+    } catch (e) {
+      setMsgs((m) => [...m, { role: 'bot', text: `⚠ ${e.message}` }])
+    } finally {
+      setBusy(false)
+    }
+  }
+  sendRef.current = send
+
+  const rate = async (i, value) => {
+    const m = msgs[i]
+    const v = m.trace.feedback === value ? 0 : value
+    try {
+      const r = await api(`/api/jarvis/traces/${m.trace.id}/feedback`, { method: 'POST', json: { value: v } })
+      setMsgs((all) => all.map((x, k) => (k === i ? { ...x, trace: { ...x.trace, feedback: r.feedback } } : x)))
+      const route = r.routes?.[m.trace.category]
+      if (v === -1 && route?.prefer_cloud)
+        toast.ok(`Learned: “${m.trace.category}” questions will go to the cloud engine first.`)
+    } catch (e) {
+      toast.err(e)
+    }
+  }
+  const state = busy ? 'thinking' : voice.speaking ? 'speaking' : voice.listening ? 'listening' : 'idle'
+  const examples = [
+    'What time is it?',
+    'Weather in Delhi',
+    'Latest news',
+    'Set a timer for 2 minutes',
+    'Who is Ada Lovelace',
+    'Open calculator',
+    'Explain recursion simply',
+    'System status',
+  ]
+  return (
+    <div className="jv-grid">
+      <section className="jv-panel">
+        <div className="jv-core-wrap">
+          <Core state={state} onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())} />
+          <div
+            className="jv-core-state"
+            style={{ color: state === 'listening' ? 'var(--jv-green)' : 'var(--jv-cyan)' }}
+          >
+            {state === 'idle' ? (handsFree ? 'say “Hey Jarvis”' : 'online') : state}
+          </div>
+          <div className="jv-interim">{voice.interim}</div>
+          {timers.length > 0 && (
+            <div className="jv-timers">
+              {timers.map((t) => (
+                <TimerChip key={t.id} t={t} />
+              ))}
+            </div>
+          )}
+        </div>
+        {voice.error && (
+          <div className="jv-small" style={{ color: 'var(--jv-red)', textAlign: 'center' }}>
+            {voice.error}
+          </div>
+        )}
+        <div className="jv-row" style={{ justifyContent: 'center' }}>
+          {voice.sttSupported ? (
+            <>
+              <button
+                className={`jv-btn ${voice.listening && !handsFree ? 'on' : ''}`}
+                onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())}
+              >
+                {voice.listening ? <MicOff size={15} /> : <Mic size={15} />} {voice.listening ? 'Stop' : 'Push to talk'}
+              </button>
+              <button className={`jv-btn ${handsFree ? 'on' : ''}`} onClick={() => setHandsFree((h) => !h)}>
+                <Activity size={15} /> Hands-free “Hey Jarvis” {handsFree ? 'on' : 'off'}
+              </button>
+            </>
+          ) : (
+            <span className="jv-dim jv-small">Voice input needs Chrome or Edge.</span>
+          )}
+          <button
+            className={`jv-btn ${voiceOut ? 'on' : ''}`}
+            onClick={() => (voiceOut ? (voice.silence(), setVoiceOut(false)) : setVoiceOut(true))}
+          >
+            {voiceOut ? <Volume2 size={15} /> : <VolumeX size={15} />} Voice replies
+          </button>
+        </div>
+        <form
+          className="jv-ask"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void send()
+          }}
+        >
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Ask JARVIS anything…"
+            aria-label="Message JARVIS"
+          />
+          <button className="jv-btn primary" disabled={busy || !text.trim()} aria-label="Send">
+            {busy ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
+          </button>
+        </form>
+        <div className="jv-row" style={{ marginTop: 10 }}>
+          {examples.map((e) => (
+            <button key={e} className="jv-btn sm ghost" onClick={() => send(e)}>
+              {e}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="jv-panel">
+        <div className="jv-ph">
+          <Brain size={15} className="jv-dim" />
+          <h3>Conversation</h3>
+          <span className="sp" />
+          {msgs.length > 0 && (
+            <button className="jv-btn sm ghost" onClick={() => setMsgs([])}>
+              Clear
+            </button>
+          )}
+        </div>
+        <div className="jv-chat" ref={chatRef} aria-live="polite">
+          {msgs.length === 0 && (
+            <div className="jv-empty">
+              Say “Hey Jarvis” (hands-free) or type a message. Instant skills answer offline; everything else uses your
+              local model first.
+            </div>
+          )}
+          {msgs.map((m, i) => (
+            <div key={i} className={`jv-msg ${m.role}`}>
+              {m.text}
+              {m.blocked?.map((u) => (
+                <div key={u}>
+                  <a href={u} target="_blank" rel="noreferrer">
+                    <ExternalLink size={12} /> Open {u}
+                  </a>
+                </div>
+              ))}
+              {m.actions
+                ?.filter((a) => a.type === 'link')
+                .map((a) => (
+                  <div key={a.url}>
+                    <a href={a.url} target="_blank" rel="noreferrer">
+                      <ExternalLink size={12} /> {a.label}
+                    </a>
+                  </div>
+                ))}
+              {m.sources?.length > 0 && (
+                <div className="jv-srcs">
+                  {m.sources.slice(0, 5).map((s, k) => (
+                    <a key={k} href={s.url} target="_blank" rel="noreferrer">
+                      [{k + 1}] {s.title}
+                    </a>
+                  ))}
+                </div>
+              )}
+              {m.trace && (
+                <div className="jv-tele">
+                  <span className={`jv-chip ${m.trace.engine}`}>
+                    {m.trace.engine === 'builtin' ? 'instant skill' : m.trace.engine}
+                  </span>
+                  {m.trace.model && m.trace.engine !== 'builtin' && <span className="jv-chip">{m.trace.model}</span>}
+                  <span className="jv-chip">{m.trace.latency_ms} ms</span>
+                  {m.trace.prompt_tokens + m.trace.completion_tokens > 0 && (
+                    <span className="jv-chip">{m.trace.prompt_tokens + m.trace.completion_tokens} tok</span>
+                  )}
+                  {m.trace.engine === 'cloud' && (
+                    <span className="jv-chip">
+                      {m.trace.cost_known === false ? 'cost n/a' : `$${m.trace.cost_usd.toFixed(5)}`}
+                    </span>
+                  )}
+                  {m.trace.engine === 'local' && <span className="jv-chip">$0 · on-device</span>}
+                  {m.skills?.map((s) => (
+                    <span key={s} className="jv-chip">
+                      skill: {s}
+                    </span>
+                  ))}
+                  {m.trace.routed_by && m.trace.engine !== 'builtin' && (
+                    <span className="jv-chip" title="Why this engine">
+                      {m.trace.routed_by}
+                    </span>
+                  )}
+                  <button
+                    className={`jv-fb up ${m.trace.feedback === 1 ? 'on' : ''}`}
+                    onClick={() => rate(i, 1)}
+                    aria-label="Good answer"
+                  >
+                    <ThumbsUp size={11} />
+                  </button>
+                  <button
+                    className={`jv-fb down ${m.trace.feedback === -1 ? 'on' : ''}`}
+                    onClick={() => rate(i, -1)}
+                    aria-label="Bad answer"
+                  >
+                    <ThumbsDown size={11} />
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+          {busy && (
+            <div className="jv-msg bot">
+              <Loader2 size={14} className="spin" /> thinking…
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function TimerChip({ t }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const i = setInterval(() => tick((x) => x + 1), 1000)
+    return () => clearInterval(i)
+  }, [])
+  const left = Math.max(0, Math.round((t.ends - Date.now()) / 1000))
+  return (
+    <span className="jv-timer">
+      ⏱ {t.label}: {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+    </span>
+  )
+}
+
+// ------------------------------------------------------------------ briefing
+function Briefing() {
+  const [d, setD] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const voice = useVoiceCommand({ onCommand: () => {} })
+  const run = async () => {
+    setBusy(true)
+    try {
+      setD(await api('/api/jarvis/digest', { method: 'POST' }))
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="jv-panel">
+      <div className="jv-ph">
+        <Newspaper size={15} className="jv-dim" />
+        <h3>Morning briefing (OpenJarvis “morning_digest”)</h3>
+        <span className="sp" />
+        <button className="jv-btn primary" onClick={run} disabled={busy}>
+          {busy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Generate now
+        </button>
+        {d && (
+          <button className="jv-btn" onClick={() => (voice.speaking ? voice.silence() : voice.speak(d.spoken))}>
+            {voice.speaking ? <VolumeX size={14} /> : <Volume2 size={14} />} {voice.speaking ? 'Stop' : 'Read aloud'}
+          </button>
+        )}
+      </div>
+      <p className="jv-dim jv-small">
+        Date, weather for your city, open reminders, security findings, monitors and headlines. Schedule it daily in
+        Settings — it arrives as a notification.
+      </p>
+      {!d ? (
+        <div className="jv-empty">Press “Generate now”.</div>
+      ) : (
+        <>
+          <h2 style={{ fontSize: 20, margin: '6px 0 10px' }}>{d.greeting}.</h2>
+          {d.sections.map((s) => (
+            <div key={s.title} className="jv-item">
+              <div className="g">
+                <b>{s.title}</b>
+                <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5 }}>{s.text}</div>
+                {s.sources?.map((x) => (
+                  <a
+                    key={x.url}
+                    href={x.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="jv-small"
+                    style={{ display: 'block' }}
+                  >
+                    <ExternalLink size={11} /> {x.title}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  )
+}
+
+// ------------------------------------------------------------------ research
+function Research() {
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [r, setR] = useState(null)
+  const run = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setR(null)
+    try {
+      setR(await api('/api/jarvis/research', { method: 'POST', json: { question: q }, timeout: 180000 }))
+    } catch (err) {
+      toast.err(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="jv-panel">
+      <div className="jv-ph">
+        <Search size={15} className="jv-dim" />
+        <h3>Deep research with citations (OpenJarvis “deep_research”)</h3>
+      </div>
+      <form className="jv-row" onSubmit={run}>
+        <input
+          style={{ flex: 1 }}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="e.g. Is RISC-V ready for laptops in 2026?"
+          minLength={3}
+        />
+        <button className="jv-btn primary" disabled={busy || q.trim().length < 3}>
+          {busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Research
+        </button>
+      </form>
+      <p className="jv-dim jv-small">
+        Searches the web three ways, reads the top pages, then answers only from them with [n] citations.
+      </p>
+      {busy && <div className="jv-empty">Searching and reading sources… this can take up to a minute.</div>}
+      {r && (
+        <>
+          <div className="jv-msg bot" style={{ maxWidth: '100%' }}>
+            {r.answer}
+          </div>
+          <div className="jv-tele">
+            <span className={`jv-chip ${r.engine}`}>{r.engine}</span>
+            {r.model && <span className="jv-chip">{r.model}</span>}
+            {r.latency_ms ? <span className="jv-chip">{r.latency_ms} ms</span> : null}
+          </div>
+          <div style={{ marginTop: 10 }}>
+            {r.sources.map((s) => (
+              <div key={s.n} className="jv-item">
+                <b className="jv-dim">[{s.n}]</b>
+                <div className="g">
+                  <a href={s.url} target="_blank" rel="noreferrer">
+                    {s.title}
+                  </a>
+                  <div className="jv-dim jv-small">{s.snippet}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+// ------------------------------------------------------------------ monitors
+function Monitors() {
+  const [list, reload] = useLoad('/api/jarvis/monitors')
+  const [f, setF] = useState({ name: '', url: 'https://', kind: 'change', keyword: '', interval_min: 60 })
+  const [busy, setBusy] = useState('')
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const add = async (e) => {
+    e.preventDefault()
+    setBusy('add')
+    try {
+      await api('/api/jarvis/monitors', { method: 'POST', json: { ...f, interval_min: Number(f.interval_min) } })
+      toast.ok('Monitor added — baseline recorded')
+      setF({ name: '', url: 'https://', kind: 'change', keyword: '', interval_min: 60 })
+      void reload()
+    } catch (err) {
+      toast.err(err)
+    } finally {
+      setBusy('')
+    }
+  }
+  const act = async (m, op) => {
+    setBusy(m.id + op)
+    try {
+      if (op === 'check') {
+        const r = await api(`/api/jarvis/monitors/${m.id}/check`, { method: 'POST' })
+        toast.ok(r.alert ? `Alert: ${r.last_status}` : r.last_status)
+      } else if (op === 'toggle')
+        await api(`/api/jarvis/monitors/${m.id}`, { method: 'PATCH', json: { enabled: !m.enabled } })
+      else await api(`/api/jarvis/monitors/${m.id}`, { method: 'DELETE' })
+      void reload()
+    } catch (err) {
+      toast.err(err)
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <div className="jv-grid">
+      <section className="jv-panel">
+        <div className="jv-ph">
+          <Eye size={15} className="jv-dim" />
+          <h3>Monitors (OpenJarvis “monitor_operative”)</h3>
+        </div>
+        {!list ? (
+          <div className="jv-empty">Loading…</div>
+        ) : list.length === 0 ? (
+          <div className="jv-empty">
+            No monitors yet. Watch a page for changes, a keyword (price drop, “in stock”) or uptime.
+          </div>
+        ) : (
+          list.map((m) => (
+            <div key={m.id} className="jv-item">
+              <span className={`jv-st ${m.last_changed ? 'warn' : 'ok'}`}>{m.kind}</span>
+              <div className="g">
+                <b>{m.name}</b> {!m.enabled && <span className="jv-dim jv-small">(paused)</span>}
+                <div className="jv-small">
+                  <a href={m.url} target="_blank" rel="noreferrer">
+                    {m.url}
+                  </a>
+                </div>
+                <div className="jv-dim jv-small">
+                  {m.last_status || '—'} · every {m.interval_min} min · checked{' '}
+                  {m.last_checked ? new Date(m.last_checked).toLocaleString() : 'never'}
+                  {m.last_changed && ` · last alert ${new Date(m.last_changed).toLocaleString()}`}
+                </div>
+              </div>
+              <button className="jv-btn sm" disabled={!!busy} onClick={() => act(m, 'check')}>
+                {busy === m.id + 'check' ? <Loader2 size={12} className="spin" /> : <RefreshCw size={12} />} Check
+              </button>
+              <button className="jv-btn sm ghost" onClick={() => act(m, 'toggle')}>
+                {m.enabled ? 'Pause' : 'Resume'}
+              </button>
+              <button className="jv-btn sm red" onClick={() => act(m, 'delete')} aria-label="Delete monitor">
+                <Trash2 size={12} />
+              </button>
+            </div>
+          ))
+        )}
+      </section>
+      <section className="jv-panel">
+        <div className="jv-ph">
+          <Plus size={15} className="jv-dim" />
+          <h3>Add monitor</h3>
+        </div>
+        <form className="jv-form" onSubmit={add}>
+          <label className="f">
+            Name
+            <input required minLength={2} value={f.name} onChange={set('name')} placeholder="iPhone price" />
+          </label>
+          <label className="f">
+            Public URL
+            <input required value={f.url} onChange={set('url')} />
+          </label>
+          <div className="jv-row">
+            <label className="f" style={{ flex: 1 }}>
+              Watch for
+              <select value={f.kind} onChange={set('kind')}>
+                <option value="change">any content change</option>
+                <option value="keyword">a keyword appearing</option>
+                <option value="uptime">site up / down</option>
+              </select>
+            </label>
+            <label className="f" style={{ flex: 1 }}>
+              Every (minutes)
+              <input type="number" min={5} max={10080} value={f.interval_min} onChange={set('interval_min')} />
+            </label>
+          </div>
+          {f.kind === 'keyword' && (
+            <label className="f">
+              Keyword
+              <input required value={f.keyword} onChange={set('keyword')} placeholder="in stock" />
+            </label>
+          )}
+          <button className="jv-btn primary" disabled={busy === 'add'}>
+            {busy === 'add' ? <Loader2 size={14} className="spin" /> : <Plus size={14} />} Add monitor
+          </button>
+          <span className="jv-dim jv-small">
+            Alerts arrive in your notifications. Private/internal addresses are refused.
+          </span>
+        </form>
+      </section>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ skills
+function Skills() {
+  const [list, reload] = useLoad('/api/jarvis/skills')
+  const [url, setUrl] = useState('')
+  const [md, setMd] = useState('')
+  const [open, setOpen] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const install = async (body) => {
+    setBusy(true)
+    try {
+      const s = await api('/api/jarvis/skills', { method: 'POST', json: body })
+      toast.ok(`Installed skill “${s.name}”`)
+      setUrl('')
+      setMd('')
+      void reload()
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="jv-grid">
+      <section className="jv-panel">
+        <div className="jv-ph">
+          <BookOpen size={15} className="jv-dim" />
+          <h3>Installed skills ({list?.length ?? 0})</h3>
+        </div>
+        <p className="jv-dim jv-small">
+          JARVIS adds a skill’s instructions to its prompt when your request matches its description. Skills are
+          instructions only — bundled scripts are never run.
+        </p>
+        {(list || []).map((s) => (
+          <div key={s.id} className="jv-item">
+            <span className={`jv-st ${s.enabled ? 'ok' : 'warn'}`}>{s.enabled ? 'on' : 'off'}</span>
+            <div className="g">
+              <b>{s.name}</b> <span className="jv-dim jv-small">· used {s.uses}×</span>
+              <div className="jv-small">{s.description}</div>
+              <div className="jv-dim jv-small">{s.source}</div>
+              {open === s.id && <pre>{s.body}</pre>}
+            </div>
+            <button className="jv-btn sm ghost" onClick={() => setOpen(open === s.id ? null : s.id)}>
+              {open === s.id ? 'Hide' : 'View'}
+            </button>
+            <button
+              className="jv-btn sm"
+              onClick={() =>
+                api(`/api/jarvis/skills/${s.id}`, { method: 'PATCH', json: { enabled: !s.enabled } }).then(
+                  reload,
+                  toast.err,
+                )
+              }
+            >
+              {s.enabled ? 'Disable' : 'Enable'}
+            </button>
+            <button
+              className="jv-btn sm red"
+              aria-label="Delete skill"
+              onClick={() => api(`/api/jarvis/skills/${s.id}`, { method: 'DELETE' }).then(reload, toast.err)}
+            >
+              <Trash2 size={12} />
+            </button>
+          </div>
+        ))}
+      </section>
+      <section className="jv-panel">
+        <div className="jv-ph">
+          <Plus size={15} className="jv-dim" />
+          <h3>Install a skill</h3>
+        </div>
+        <form
+          className="jv-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void install({ url })
+          }}
+        >
+          <label className="f">
+            From GitHub (agentskills.io SKILL.md — folder or file URL)
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://github.com/owner/repo/tree/main/skills/my-skill"
+            />
+          </label>
+          <button className="jv-btn primary" disabled={busy || !url.startsWith('https://')}>
+            {busy ? <Loader2 size={14} className="spin" /> : <Plus size={14} />} Install from GitHub
+          </button>
+        </form>
+        <form
+          className="jv-form"
+          style={{ marginTop: 14 }}
+          onSubmit={(e) => {
+            e.preventDefault()
+            void install({ markdown: md })
+          }}
+        >
+          <label className="f">
+            …or paste a SKILL.md
+            <textarea
+              value={md}
+              onChange={(e) => setMd(e.target.value)}
+              placeholder={'---\nname: my-skill\ndescription: when to use it (keywords)\n---\nInstructions for JARVIS…'}
+            />
+          </label>
+          <button className="jv-btn" disabled={busy || md.length < 20}>
+            Add pasted skill
+          </button>
+        </form>
+      </section>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ engines & learning
+function Engines() {
+  const [d, reload] = useLoad('/api/jarvis/engines')
+  const [traces, reloadT] = useLoad('/api/jarvis/traces?limit=40')
+  if (!d) return <div className="jv-empty">Loading…</div>
+  const u = d.usage
+  return (
+    <div className="jv-grid">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <section className="jv-panel">
+          <div className="jv-ph">
+            <Cpu size={15} className="jv-dim" />
+            <h3>Engines — policy: {d.policy.replace('_', ' ')}</h3>
+            <span className="sp" />
+            <button
+              className="jv-btn sm"
+              onClick={() => api('/api/jarvis/engines?refresh=true').then(() => reload(), toast.err)}
+            >
+              <RefreshCw size={12} /> Re-detect
+            </button>
+          </div>
+          <div className="jv-item">
+            <span className={`jv-st ${d.local.available ? 'ok' : 'fail'}`}>local</span>
+            <div className="g">
+              <b>Ollama (on this machine)</b>
+              <div className="jv-small">
+                {d.local.available
+                  ? d.local.models.map((m) => `${m.name}${m.params ? ` (${m.params})` : ''}`).join(', ')
+                  : d.local.error}
+              </div>
+            </div>
+          </div>
+          <div className="jv-item">
+            <span className={`jv-st ${d.cloud.available ? 'ok' : 'warn'}`}>cloud</span>
+            <div className="g">
+              <b>Platform model</b>
+              <div className="jv-small">
+                {d.cloud.available
+                  ? `${d.cloud.name} · ${d.cloud.model}`
+                  : 'not configured — optional fallback (AI Models page)'}
+              </div>
+            </div>
+          </div>
+          <div className="jv-kpis" style={{ marginTop: 10 }}>
+            {['local', 'cloud'].map((k) => (
+              <div className="jv-kpi" key={k}>
+                <small>{k} answers</small>
+                <b>{u[k]?.answers ?? 0}</b>
+                <small>
+                  avg {u[k]?.avg_latency_ms ?? 0} ms · {u[k]?.tokens ?? 0} tok · ${(u[k]?.cost_usd ?? 0).toFixed(4)} ·
+                  👍{u[k]?.up ?? 0} 👎{u[k]?.down ?? 0}
+                </small>
+              </div>
+            ))}
+            <div className="jv-kpi">
+              <small>instant skills</small>
+              <b>{d.instant_answers}</b>
+              <small>no model needed · $0</small>
+            </div>
+          </div>
+          <p className="jv-dim jv-small">
+            Energy is not shown: measuring it needs hardware power counters, and JARVIS does not guess.
+          </p>
+        </section>
+        <section className="jv-panel">
+          <div className="jv-ph">
+            <Brain size={15} className="jv-dim" />
+            <h3>Learning loop {d.learn_routing ? '' : '(off)'}</h3>
+          </div>
+          <p className="jv-dim jv-small">
+            Rate answers 👍/👎. When at least 3 rated local answers in a category are mostly 👎 and a cloud engine
+            exists, that category is routed to the cloud first. Good ratings route it back.
+          </p>
+          {Object.keys(d.routes).length === 0 ? (
+            <div className="jv-empty">No rated answers yet.</div>
+          ) : (
+            Object.entries(d.routes).map(([cat, r]) => (
+              <div key={cat} className="jv-item">
+                <span className={`jv-st ${r.prefer_cloud ? 'warn' : 'ok'}`}>
+                  {r.prefer_cloud ? 'cloud first' : 'local first'}
+                </span>
+                <div className="g">
+                  <b>{cat}</b>
+                  <div className="jv-dim jv-small">
+                    local 👍{r.local_up} 👎{r.local_down} · cloud 👍{r.cloud_up} 👎{r.cloud_down}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      </div>
+      <section className="jv-panel">
+        <div className="jv-ph">
+          <Activity size={15} className="jv-dim" />
+          <h3>Recent traces</h3>
+          <span className="sp" />
+          <button
+            className="jv-btn sm red"
+            onClick={() => api('/api/jarvis/traces', { method: 'DELETE' }).then(() => (reloadT(), reload()), toast.err)}
+          >
+            <Trash2 size={12} /> Clear
+          </button>
+        </div>
+        <div style={{ maxHeight: 700, overflow: 'auto' }}>
+          {(traces || []).map((t) => (
+            <div key={t.id} className="jv-item">
+              <span className={`jv-chip ${t.engine}`}>{t.engine}</span>
+              <div className="g">
+                <div style={{ fontWeight: 600, fontSize: 13 }}>{t.query}</div>
+                <div className="jv-dim jv-small">
+                  {t.intent}/{t.category} · {t.model || '—'} · {t.latency_ms} ms · {t.routed_by}
+                  {t.feedback ? ` · ${t.feedback > 0 ? '👍' : '👎'}` : ''}
+                </div>
+              </div>
+            </div>
+          ))}
+          {traces?.length === 0 && <div className="jv-empty">No traces yet.</div>}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ doctor & settings
+function Doctor() {
+  const [d, reload] = useLoad('/api/jarvis/doctor')
+  return (
+    <section className="jv-panel">
+      <div className="jv-ph">
+        <Stethoscope size={15} className="jv-dim" />
+        <h3>jarvis doctor</h3>
+        <span className="sp" />
+        <button className="jv-btn sm" onClick={reload}>
+          <RefreshCw size={12} /> Re-run
+        </button>
+      </div>
+      {!d ? (
+        <div className="jv-empty">Running checks…</div>
+      ) : (
+        d.checks.map((c) => (
+          <div key={c.check} className="jv-item">
+            <span className={`jv-st ${c.status}`}>{c.status}</span>
+            <div className="g">
+              <b>{c.check}</b>
+              <div className="jv-small">{c.detail}</div>
+              {c.fix && <div className="jv-dim jv-small">Fix: {c.fix}</div>}
+            </div>
+          </div>
+        ))
+      )}
+    </section>
+  )
+}
+
+function SettingsTab() {
+  const [s, , setS] = useLoad('/api/jarvis/settings')
+  const [eng] = useLoad('/api/jarvis/engines')
+  const [busy, setBusy] = useState(false)
+  if (!s) return <div className="jv-empty">Loading…</div>
+  const set = (k) => (e) => setS({ ...s, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  const save = async () => {
+    setBusy(true)
+    try {
+      const { last_digest, ...body } = s // eslint-disable-line no-unused-vars
+      setS(
+        await api('/api/jarvis/settings', {
+          method: 'PUT',
+          json: { ...body, tz_offset_min: Number(body.tz_offset_min) },
+        }),
+      )
+      toast.ok('JARVIS settings saved')
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="jv-panel" style={{ maxWidth: 760 }}>
+      <div className="jv-ph">
+        <Settings2 size={15} className="jv-dim" />
+        <h3>Settings</h3>
+      </div>
+      <div className="jv-form">
+        <label className="f">
+          Assistant name
+          <input value={s.persona} onChange={set('persona')} maxLength={40} />
+        </label>
+        <label className="f">
+          Engine policy
+          <select value={s.policy} onChange={set('policy')}>
+            <option value="local_first">Local first — cloud only when needed (OpenJarvis default)</option>
+            <option value="local_only">Local only — never use the cloud</option>
+            <option value="cloud_only">Cloud only</option>
+          </select>
+        </label>
+        <label className="f">
+          Local model
+          <select value={s.local_model} onChange={set('local_model')}>
+            <option value="">first installed model</option>
+            {(eng?.local.models || []).map((m) => (
+              <option key={m.name}>{m.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="jv-row jv-small">
+          <input type="checkbox" checked={s.learn_routing} onChange={set('learn_routing')} style={{ width: 'auto' }} />{' '}
+          Learn routing from my 👍/👎
+        </label>
+        <div className="jv-row">
+          <label className="f" style={{ flex: 1 }}>
+            City (weather)
+            <input value={s.location} onChange={set('location')} placeholder="Pune" />
+          </label>
+          <label className="f" style={{ flex: 1 }}>
+            News topic for the briefing
+            <input value={s.news_topic} onChange={set('news_topic')} placeholder="technology" />
+          </label>
+        </div>
+        <div className="jv-row">
+          <label className="jv-row jv-small" style={{ flex: 1 }}>
+            <input
+              type="checkbox"
+              checked={s.digest_enabled}
+              onChange={set('digest_enabled')}
+              style={{ width: 'auto' }}
+            />{' '}
+            Daily briefing as a notification
+          </label>
+          <label className="f" style={{ flex: 1 }}>
+            at (local time)
+            <input type="time" value={s.digest_time} onChange={set('digest_time')} />
+          </label>
+          <label className="f" style={{ flex: 1 }}>
+            UTC offset (minutes)
+            <input type="number" value={s.tz_offset_min} onChange={set('tz_offset_min')} />
+          </label>
+        </div>
+        <button
+          className="jv-btn sm ghost"
+          style={{ justifySelf: 'start' }}
+          onClick={() => setS({ ...s, tz_offset_min: -new Date().getTimezoneOffset() })}
+        >
+          Use this browser’s time zone ({-new Date().getTimezoneOffset()} min)
+        </button>
+        <button className="jv-btn primary" onClick={save} disabled={busy} style={{ justifySelf: 'start' }}>
+          {busy ? <Loader2 size={14} className="spin" /> : null} Save
+        </button>
+      </div>
+    </section>
+  )
+}

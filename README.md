@@ -365,6 +365,26 @@ Settings: `CYBER_ALLOW_LOCAL_TARGETS` (default `true` — **set `false` on a sha
 the server's own ports), `CYBER_MAX_CONCURRENT` (3), `CYBER_LAB_RUNTIME` (`docker`). On `ENVIRONMENT=production`, server
 processes/connections in the SOC view are shown to admins only.
 
+## JARVIS (local-first voice assistant)
+
+**JARVIS** (sidebar, top of Workspace) is a personal assistant that runs on your own machine first. It combines the
+ideas of [OpenJarvis](https://github.com/open-jarvis/openjarvis) (Stanford Hazy Research, Apache-2.0) with the features
+common across the open-source projects under [topics/jarvis-ai](https://github.com/topics/jarvis-ai). It is a native
+re-implementation on this stack; no third-party code was copied.
+
+| Feature | How it works |
+|---|---|
+| Local-first engines | Auto-detects Ollama (`JARVIS_OLLAMA_URL`, default `http://127.0.0.1:11434`) and answers on-device; the platform's cloud model is only a fallback. Policies: local first / local only / cloud only. Every answer shows engine, model, latency, tokens and cost ($0 on-device) |
+| Learning loop | 👍/👎 on answers are stored as traces. If ≥3 rated local answers in a category are mostly 👎, that category routes to the cloud first; good ratings route it back |
+| Instant skills | Time/date, open websites and app pages, play on YouTube, Wikipedia, weather, Google News headlines, dictionary, safe calculator, jokes, system status, timers, reminders, coin/dice — no model needed. In the desktop app: open allow-listed PC apps (Calculator, Notepad, Explorer, Paint, Task Manager, Settings, browser) |
+| Voice | Push-to-talk or hands-free “Hey Jarvis” with barge-in; replies read aloud (Web Speech API in Chrome/Edge) |
+| Skills | agentskills.io `SKILL.md` files installed from GitHub or pasted; applied when a request matches. Instructions only — bundled scripts are never run |
+| Agents | Morning briefing (date, weather, reminders, security, monitors, headlines; read aloud; optional daily notification), deep research (3 searches → read pages → answer with [n] citations), monitors (page change / keyword / uptime, alerts in notifications) |
+| Doctor | Checks local and cloud engines, search, weather, news, Wikipedia, the background worker, disk space and the emergency stop |
+
+Quick start for the local brain: install [Ollama](https://ollama.com), then `ollama pull qwen2.5:1.5b` (small) or
+`ollama pull llama3.2`. `JARVIS_WORKER_SECONDS` (default 60) runs monitors and the scheduled briefing.
+
 ## Travel & bookings
 
 **Travel & bookings** in the sidebar works through the loop understand → search → compare → authorise → book → verify → track.

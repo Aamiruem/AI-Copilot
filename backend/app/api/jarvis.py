@@ -1,0 +1,296 @@
+"""JARVIS API: ask (instant skills + local-first model), engines, learning loop, skills (SKILL.md), morning
+briefing, deep research, monitors and doctor."""
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..jarvis import agents, brain, engines, skills
+from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
+from ..security.auth import current_user
+from ..security.rate_limit import RateLimiter
+from ..services.audit import record
+from ..tools import ToolContext, ToolError
+
+router = APIRouter(prefix="/api/jarvis", tags=["jarvis"])
+ask_limiter = RateLimiter(40)
+heavy_limiter = RateLimiter(6)  # research / digest / skill installs per minute
+
+
+def _ctx(db: Session, user: User) -> ToolContext:
+    return ToolContext(db=db, user_id=user.id, agent="jarvis")
+
+
+def _own(db: Session, model, user: User, obj_id: str):
+    obj = db.get(model, obj_id)
+    if obj is None or obj.user_id != user.id:
+        raise HTTPException(404, "Not found.")
+    return obj
+
+
+class AskIn(BaseModel):
+    text: str = Field(max_length=8000)
+    history: list[dict] = Field(default_factory=list, max_length=20)
+
+
+@router.post("/ask")
+async def ask(req: AskIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not ask_limiter.allow(f"jarvis:{user.id}"):
+        raise HTTPException(429, "Too many requests — give me a moment.")
+    out = await brain.ask(db, user, req.text, req.history, _ctx(db, user))
+    record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", user.email, user.id)
+    return out
+
+
+# ------------------------------------------------------------------ settings & engines
+class SettingsIn(BaseModel):
+    persona: str | None = Field(default=None, min_length=1, max_length=40)
+    policy: Literal["local_first", "local_only", "cloud_only"] | None = None
+    local_model: str | None = Field(default=None, max_length=120)
+    learn_routing: bool | None = None
+    location: str | None = Field(default=None, max_length=120)
+    news_topic: str | None = Field(default=None, max_length=120)
+    digest_enabled: bool | None = None
+    digest_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    tz_offset_min: int | None = Field(default=None, ge=-720, le=840)
+
+
+@router.get("/settings")
+def get_settings(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return brain.settings_dict(brain.get_settings(db, user.id))
+
+
+@router.put("/settings")
+def put_settings(req: SettingsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = brain.get_settings(db, user.id)
+    for k, v in req.model_dump(exclude_none=True).items():
+        setattr(s, k, v.strip() if isinstance(v, str) else v)
+    s.updated_at = now_utc()
+    db.commit()
+    record(db, "jarvis.settings", str(req.model_dump(exclude_none=True)), user.email, user.id)
+    return brain.settings_dict(s)
+
+
+@router.get("/engines")
+def engine_status(refresh: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = brain.get_settings(db, user.id)
+    models, err = engines.local_models(force=refresh)
+    cloud = engines.cloud_provider()
+    rows = db.query(JarvisTrace).filter(JarvisTrace.user_id == user.id, JarvisTrace.engine.in_(["local", "cloud"])).all()
+    agg: dict[str, dict] = {}
+    for t in rows:
+        a = agg.setdefault(t.engine, {"answers": 0, "latency_ms": 0, "tokens": 0, "cost_usd": 0.0, "up": 0, "down": 0})
+        a["answers"] += 1
+        a["latency_ms"] += t.latency_ms
+        a["tokens"] += t.prompt_tokens + t.completion_tokens
+        a["cost_usd"] += t.cost_usd or 0
+        a["up"] += t.feedback > 0
+        a["down"] += t.feedback < 0
+    for a in agg.values():
+        a["avg_latency_ms"] = round(a["latency_ms"] / a["answers"]) if a["answers"] else 0
+        a["cost_usd"] = round(a["cost_usd"], 5)
+    builtin = sum(1 for _ in db.query(JarvisTrace.id).filter(JarvisTrace.user_id == user.id, JarvisTrace.engine == "builtin"))
+    return {
+        "local": {"available": bool(models), "models": models, "error": err, "selected": s.local_model},
+        "cloud": {"available": bool(cloud), "name": getattr(cloud, "name", ""), "model": getattr(cloud, "model", "")},
+        "policy": s.policy,
+        "usage": agg,
+        "instant_answers": builtin,
+        "routes": brain.learned_routes(db, user.id),
+        "learn_routing": s.learn_routing,
+    }
+
+
+# ------------------------------------------------------------------ traces & learning loop
+@router.get("/traces")
+def traces(limit: int = Query(50, le=300), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.query(JarvisTrace).filter(JarvisTrace.user_id == user.id).order_by(JarvisTrace.created_at.desc()).limit(limit).all()
+    return [brain.trace_dict(t) for t in rows]
+
+
+class FeedbackIn(BaseModel):
+    value: Literal[-1, 0, 1]
+
+
+@router.post("/traces/{tid}/feedback")
+def feedback(tid: str, req: FeedbackIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    t = _own(db, JarvisTrace, user, tid)
+    t.feedback = req.value
+    db.commit()
+    return {**brain.trace_dict(t), "routes": brain.learned_routes(db, user.id)}
+
+
+@router.delete("/traces", status_code=204)
+def clear_traces(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    db.query(JarvisTrace).filter(JarvisTrace.user_id == user.id).delete()
+    db.commit()
+    record(db, "jarvis.traces_cleared", "", user.email, user.id)
+
+
+# ------------------------------------------------------------------ skills
+def _skill(s: JarvisSkill) -> dict:
+    return {
+        "id": s.id,
+        "name": s.name,
+        "description": s.description,
+        "body": s.body,
+        "source": s.source,
+        "enabled": s.enabled,
+        "uses": s.uses,
+    }
+
+
+@router.get("/skills")
+def list_skills(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    brain.get_settings(db, user.id)  # seeds built-in skills on first use
+    return [_skill(s) for s in db.query(JarvisSkill).filter(JarvisSkill.user_id == user.id).order_by(JarvisSkill.name).all()]
+
+
+class SkillIn(BaseModel):
+    url: str | None = Field(default=None, max_length=500)
+    markdown: str | None = Field(default=None, max_length=60000)
+
+
+@router.post("/skills", status_code=201)
+def add_skill(req: SkillIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not heavy_limiter.allow(f"jskill:{user.id}"):
+        raise HTTPException(429, "Too many installs this minute.")
+    try:
+        if req.url:
+            data = skills.fetch_skill(req.url)
+        elif req.markdown:
+            data = {**skills.parse_skill(req.markdown), "source": "pasted"}
+        else:
+            raise skills.SkillError("Give a GitHub URL or paste a SKILL.md.")
+    except (skills.SkillError, ToolError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    existing = db.query(JarvisSkill).filter(JarvisSkill.user_id == user.id, JarvisSkill.name == data["name"]).first()
+    s = existing or JarvisSkill(user_id=user.id, name=data["name"])
+    s.description, s.body, s.source, s.enabled = data["description"], data["body"], data["source"], True
+    db.add(s)
+    db.commit()
+    record(db, "jarvis.skill_installed", f"{s.name} from {s.source}", user.email, user.id)
+    return _skill(s)
+
+
+class SkillPatch(BaseModel):
+    enabled: bool
+
+
+@router.patch("/skills/{sid}")
+def toggle_skill(sid: str, req: SkillPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = _own(db, JarvisSkill, user, sid)
+    s.enabled = req.enabled
+    db.commit()
+    return _skill(s)
+
+
+@router.delete("/skills/{sid}", status_code=204)
+def delete_skill(sid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = _own(db, JarvisSkill, user, sid)
+    db.delete(s)
+    db.commit()
+
+
+# ------------------------------------------------------------------ agents
+@router.post("/digest")
+async def run_digest(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not heavy_limiter.allow(f"jdigest:{user.id}"):
+        raise HTTPException(429, "Too many briefings this minute.")
+    return await agents.digest(db, user.id, brain.get_settings(db, user.id), _ctx(db, user))
+
+
+class ResearchIn(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/research")
+async def run_research(req: ResearchIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not heavy_limiter.allow(f"jresearch:{user.id}"):
+        raise HTTPException(429, "Too many research requests this minute.")
+    s = brain.get_settings(db, user.id)
+    out = await agents.research(req.question, s)
+    db.add(
+        JarvisTrace(
+            user_id=user.id,
+            query=req.question,
+            reply=out["answer"][:8000],
+            intent="research",
+            category="research",
+            engine=out.get("engine", "none"),
+            model=out.get("model", "")[:120],
+            latency_ms=out.get("latency_ms", 0),
+            cost_usd=out.get("cost_usd") or 0.0,
+            routed_by=(out.get("routed_by") or "")[:60],
+        )
+    )
+    db.commit()
+    record(db, "jarvis.research", req.question[:200], user.email, user.id)
+    return out
+
+
+class MonitorIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    url: str = Field(max_length=1000)
+    kind: Literal["change", "keyword", "uptime"] = "change"
+    keyword: str = Field(default="", max_length=200)
+    interval_min: int = Field(default=60, ge=5, le=10080)
+
+
+@router.get("/monitors")
+def list_monitors(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.query(JarvisMonitor).filter(JarvisMonitor.user_id == user.id).order_by(JarvisMonitor.created_at).all()
+    return [agents.monitor_dict(m) for m in rows]
+
+
+@router.post("/monitors", status_code=201)
+async def add_monitor(req: MonitorIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..tools.web import check_url
+
+    if not req.url.startswith(("http://", "https://")):
+        raise HTTPException(422, "The URL must start with http:// or https://")
+    try:
+        check_url(req.url)
+    except ToolError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if req.kind == "keyword" and not req.keyword.strip():
+        raise HTTPException(422, "A keyword monitor needs a keyword.")
+    if db.query(JarvisMonitor).filter(JarvisMonitor.user_id == user.id).count() >= 50:
+        raise HTTPException(422, "Limit of 50 monitors reached.")
+    m = JarvisMonitor(user_id=user.id, **req.model_dump())
+    db.add(m)
+    await agents.check_monitor(m)  # first check records the baseline
+    db.commit()
+    record(db, "jarvis.monitor_added", f"{m.name}: {m.url}", user.email, user.id)
+    return agents.monitor_dict(m)
+
+
+@router.post("/monitors/{mid}/check")
+async def check_now(mid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = _own(db, JarvisMonitor, user, mid)
+    alert, status = await agents.check_monitor(m)
+    db.commit()
+    return {**agents.monitor_dict(m), "alert": alert}
+
+
+@router.patch("/monitors/{mid}")
+def toggle_monitor(mid: str, req: SkillPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = _own(db, JarvisMonitor, user, mid)
+    m.enabled = req.enabled
+    db.commit()
+    return agents.monitor_dict(m)
+
+
+@router.delete("/monitors/{mid}", status_code=204)
+def delete_monitor(mid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = _own(db, JarvisMonitor, user, mid)
+    db.delete(m)
+    db.commit()
+
+
+@router.get("/doctor")
+async def doctor(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return {"checks": await brain.doctor(db, user)}

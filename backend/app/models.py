@@ -1181,6 +1181,7 @@ class JarvisSettings(Base):
     last_digest: Mapped[str] = mapped_column(String(10), default="")  # date the scheduled digest last ran
     smart_routing: Mapped[bool] = mapped_column(Boolean, default=True)  # complex questions -> stronger cloud model
     voice_prefs: Mapped[str] = mapped_column(Text, default="{}")  # JSON: persona, language, volume, boost, ...
+    vision_prefs: Mapped[str] = mapped_column(Text, default="{}")  # JSON: JARVIS EYES detectors, gestures, alerts
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 

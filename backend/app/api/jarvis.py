@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..jarvis import agents, brain, engines, skills, voice
+from ..jarvis import agents, brain, engines, skills, vision, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -38,13 +38,14 @@ def _own(db: Session, model, user: User, obj_id: str):
 class AskIn(BaseModel):
     text: str = Field(max_length=8000)
     history: list[dict] = Field(default_factory=list, max_length=20)
+    vision: str = Field(default="", max_length=4000)  # live scene summary from JARVIS EYES (text only)
 
 
 @router.post("/ask")
 async def ask(req: AskIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not ask_limiter.allow(f"jarvis:{user.id}"):
         raise HTTPException(429, "Too many requests — give me a moment.")
-    out = await brain.ask(db, user, req.text, req.history, _ctx(db, user))
+    out = await brain.ask(db, user, req.text, req.history, _ctx(db, user), vision=req.vision)
     record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", user.email, user.id)
     return out
 
@@ -92,6 +93,73 @@ async def tts(req: TtsIn, user: User = Depends(current_user)):
     return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
+# ------------------------------------------------------------------ vision (JARVIS EYES)
+GestureId = Literal[tuple(brain.GESTURES)]  # type: ignore[valid-type]
+CommandId = Literal[tuple(brain.GESTURE_COMMANDS)]  # type: ignore[valid-type]
+
+
+class VisionAlert(BaseModel):
+    id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
+    type: Literal["appears", "disappears", "person_enter", "person_exit", "camera_lost", "camera_blocked",
+                  "checklist_missing", "zone_exit", "zone_enter", "gesture", "activity"]
+    target: str = Field(default="", max_length=60)
+    enabled: bool = True
+    voice: bool = False
+    toast: bool = True
+    sound: bool = False
+    notify: bool = False
+
+
+class VisionPrefs(BaseModel):
+    detect_objects: bool = True
+    detect_hands: bool = True
+    detect_pose: bool = True
+    detect_face: bool = False
+    model: Literal["lite0", "lite2"] = "lite0"
+    min_confidence: float = Field(default=0.5, ge=0.2, le=0.95)
+    max_objects: int = Field(default=20, ge=1, le=50)
+    resolution: Literal["640x480", "1280x720", "1920x1080"] = "1280x720"
+    fps: Literal[15, 24, 30, 60] = 30
+    mirror: bool = True
+    gestures_enabled: bool = True
+    gesture_hold_ms: int = Field(default=600, ge=200, le=3000)
+    gesture_cooldown_ms: int = Field(default=1500, ge=300, le=10000)
+    gesture_min_score: float = Field(default=0.6, ge=0.3, le=0.95)
+    gesture_map: dict[GestureId, CommandId] = Field(default_factory=dict)
+    announce: bool = True
+    alerts: list[VisionAlert] = Field(default_factory=list, max_length=30)
+    checklist: list[str] = Field(default_factory=list, max_length=20)
+    ocr_langs: Literal["eng", "hin", "eng+hin"] = "eng"
+
+
+@router.get("/vision/status")
+def vision_status(user: User = Depends(current_user)):
+    return vision.status()
+
+
+class DescribeIn(BaseModel):
+    image: str = Field(max_length=2_100_000)  # data:image/jpeg;base64,...
+    question: str = Field(default="", max_length=500)
+    context: str = Field(default="", max_length=2000)
+
+
+@router.post("/vision/describe")
+async def vision_describe(req: DescribeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """One still frame -> vision-language model. Only on explicit request; the image is not stored."""
+    if not heavy_limiter.allow(f"jvision:{user.id}"):
+        raise HTTPException(429, "Too many detailed descriptions this minute.")
+    try:
+        out = await vision.describe(req.image, req.question, req.context)
+    except vision.VisionError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    db.add(JarvisTrace(user_id=user.id, query=(req.question or "describe the camera view")[:4000],
+                       reply=out["text"][:8000], intent="vision", category="vision", engine=out["engine"],
+                       model=out["model"][:120], latency_ms=out["latency_ms"], routed_by="vision-language model"))
+    db.commit()
+    record(db, "jarvis.vision_describe", f"{out['engine']} {out['model']}", user.email, user.id)
+    return out
+
+
 # ------------------------------------------------------------------ settings & engines
 class SettingsIn(BaseModel):
     persona: str | None = Field(default=None, min_length=1, max_length=40)
@@ -105,6 +173,7 @@ class SettingsIn(BaseModel):
     tz_offset_min: int | None = Field(default=None, ge=-720, le=840)
     smart_routing: bool | None = None
     voice: VoicePrefs | None = None
+    vision: VisionPrefs | None = None
 
 
 @router.get("/settings")
@@ -118,6 +187,9 @@ def put_settings(req: SettingsIn, user: User = Depends(current_user), db: Sessio
     for k, v in req.model_dump(exclude_none=True).items():
         if k == "voice":
             s.voice_prefs = json.dumps(v)
+            continue
+        if k == "vision":
+            s.vision_prefs = json.dumps(v)
             continue
         setattr(s, k, v.strip() if isinstance(v, str) else v)
     s.updated_at = now_utc()

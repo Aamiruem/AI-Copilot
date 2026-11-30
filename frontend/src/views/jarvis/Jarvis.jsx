@@ -52,6 +52,7 @@ const TABS = [
   ['settings', 'Settings', Settings2],
 ]
 const isDesktop = typeof window !== 'undefined' && Boolean(window.copilotDesktop?.launchApp)
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 function useLoad(path, deps = []) {
   const [data, setData] = useState(null)
@@ -390,7 +391,21 @@ function Core({ state, onClick }) {
 const VISUAL_RX =
   /^(what (can|do) you see|how many (people|persons)|count .*|where('s| is| are) (my|the) |what am i (holding|showing)|identify (this|that)|read (this|that|the text)|what is (this|that)|track |follow my hand|describe (this|the scene|everything)|scan (the )?qr)/
 
-function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus, eyes, bridge, pending, askConfirm, confirmPending, cancelPending }) {
+function Console({
+  go,
+  visible,
+  onSpecial,
+  jv,
+  prefs,
+  updatePrefs,
+  onStatus,
+  eyes,
+  bridge,
+  pending,
+  askConfirm,
+  confirmPending,
+  cancelPending,
+}) {
   const inputRef = useRef(null)
   const [msgs, setMsgs] = useState([])
   const [text, setText] = useState('')
@@ -470,9 +485,17 @@ function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus, eye
       else if (a.type === 'ocr') {
         const o = await eyes.runOcr()
         if (o?.text) {
-          say(`Here's what I can read (${o.confidence}% confidence):\n${o.text}`, { local: Math.round(performance.now() - t0), kind: 'OCR' })
+          say(`Here's what I can read (${o.confidence}% confidence):\n${o.text}`, {
+            local: Math.round(performance.now() - t0),
+            kind: 'OCR',
+          })
           askConfirm('Save the scanned text to your knowledge base', saveText(o.text))
-        } else say(o?.error ? `OCR failed: ${o.error}` : "I couldn't find readable text. Hold it closer and flatter, with good light.")
+        } else
+          say(
+            o?.error
+              ? `OCR failed: ${o.error}`
+              : "I couldn't find readable text. Hold it closer and flatter, with good light.",
+          )
       } else if (a.type === 'qr') {
         const r = await eyes.scanQr()
         if (!r) say("I don't see a QR code. Hold it steady and closer to the camera.")
@@ -491,16 +514,27 @@ function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus, eye
     }
   }
   const handleLocal = async (q) => {
-    const low = q.toLowerCase().replace(/^(hey |ok |okay )?jarvis[,!.]?\s*/, '').replace(/[?!.]+$/, '').trim()
+    const low = q
+      .toLowerCase()
+      .replace(/^(hey |ok |okay )?jarvis[,!.]?\s*/, '')
+      .replace(/[?!.]+$/, '')
+      .trim()
     const t0 = performance.now()
     const local = (reply, extra) => (say(reply, { local: Math.round(performance.now() - t0), ...extra }), true)
     if (pending) {
-      if (/^(yes|yeah|yep|confirm|do it|go ahead|haan|han|ha|ok|okay|sure)\b/.test(low)) return (void confirmPending(), true)
-      if (/^(no|nope|cancel|don'?t|nahi|mat)\b/.test(low)) return (cancelPending(), true)
+      if (/^(yes|yeah|yep|confirm|do it|go ahead|haan|han|ha|ok|okay|sure)\b/.test(low))
+        return void confirmPending(), true
+      if (/^(no|nope|cancel|don'?t|nahi|mat)\b/.test(low)) return cancelPending(), true
     }
-    if (/^((open|turn on|start|activate|switch on) (your |the )?(eyes|camera|vision)|look at me|can you see me)$/.test(low)) {
+    if (
+      /^((open|turn on|start|activate|switch on) (your |the )?(eyes|camera|vision)|look at me|can you see me)$/.test(
+        low,
+      )
+    ) {
       const ok = await eyes.start({ kind: 'camera' })
-      return local(ok ? 'Eyes online. I can see now.' : 'I could not open the camera. Check the camera permission for this site.')
+      return local(
+        ok ? 'Eyes online. I can see now.' : 'I could not open the camera. Check the camera permission for this site.',
+      )
     }
     if (/^(look at|watch|read|share) (my |the )?screen$/.test(low)) {
       const ok = await eyes.start({ kind: 'screen' })
@@ -526,8 +560,16 @@ function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus, eye
       const o = eyes.selectTarget()
       if (!o) return local("I can't tell what you mean. Point at the object or hold it up to the camera.")
       const name = friendly(o.label)
-      askConfirm(`Search the web for “${name}”`, async () => (window.open(`https://www.google.com/search?q=${encodeURIComponent(name)}`, '_blank', 'noopener'), `Searching for ${name}.`))
-      return local(`That's ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}. Shall I look it up on the web? Thumbs up or say yes.`)
+      askConfirm(
+        `Search the web for “${name}”`,
+        async () => (
+          window.open(`https://www.google.com/search?q=${encodeURIComponent(name)}`, '_blank', 'noopener'),
+          `Searching for ${name}.`
+        ),
+      )
+      return local(
+        `That's ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}. Shall I look it up on the web? Thumbs up or say yes.`,
+      )
     }
     if (eyes.isLive()) {
       const r = eyes.answer(q)
@@ -610,7 +652,8 @@ function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus, eye
             <button className="jv-mini-eyes" onClick={() => onSpecial?.('eyes')} title="Open JARVIS EYES">
               <EyesCanvas eyes={eyes} height={150} />
               <small>
-                👁 {eyes.ui.people || 0} people · {(eyes.ui.objects || []).filter((o) => o.label !== 'person').length} objects
+                👁 {plural(eyes.ui.people || 0, 'person', 'people')} ·{' '}
+                {plural((eyes.ui.objects || []).filter((o) => o.label !== 'person').length, 'object')}
                 {eyes.ui.lastGesture ? ` · ${eyes.ui.lastGesture.gesture.replace(/_/g, ' ')}` : ''}
               </small>
             </button>
@@ -678,13 +721,21 @@ function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus, eye
             aria-label="JARVIS volume"
           />
           <span>{prefs.volume}%</span>
-          <select value={prefs.boost} onChange={(e) => updatePrefs({ boost: e.target.value })} aria-label="Loudness boost">
+          <select
+            value={prefs.boost}
+            onChange={(e) => updatePrefs({ boost: e.target.value })}
+            aria-label="Loudness boost"
+          >
             <option value="normal">Normal</option>
             <option value="loud">Loud</option>
             <option value="max">Max</option>
           </select>
         </div>
-        {jv.notice && <div className="jv-small jv-dim" style={{ textAlign: 'center' }}>{jv.notice}</div>}
+        {jv.notice && (
+          <div className="jv-small jv-dim" style={{ textAlign: 'center' }}>
+            {jv.notice}
+          </div>
+        )}
         <form
           className="jv-ask"
           onSubmit={(e) => {
@@ -1437,8 +1488,8 @@ function SettingsTab() {
         </label>
         <label className="jv-row jv-small">
           <input type="checkbox" checked={s.smart_routing} onChange={set('smart_routing')} style={{ width: 'auto' }} />{' '}
-          Smart routing — send complex tasks (plans, analysis, code, long requests) to the stronger cloud model when
-          one is configured
+          Smart routing — send complex tasks (plans, analysis, code, long requests) to the stronger cloud model when one
+          is configured
         </label>
         <div className="jv-row">
           <label className="f" style={{ flex: 1 }}>

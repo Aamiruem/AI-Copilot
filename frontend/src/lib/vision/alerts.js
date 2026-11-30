@@ -38,7 +38,18 @@ export class AlertEngine {
   /** input: {t, rules, events (tracker), objects, zone, selectedId, checklist, camera: 'ok'|'lost'|'blocked',
    *          gestures: [ids fired], activities: [strings]}  -> [{rule, text}] */
   check(input) {
-    const { t, rules = [], events = [], objects = [], zone, selectedId, checklist = [], camera, gestures = [], activities = [] } = input
+    const {
+      t,
+      rules = [],
+      events = [],
+      objects = [],
+      zone,
+      selectedId,
+      checklist = [],
+      camera,
+      gestures = [],
+      activities = [],
+    } = input
     const out = []
     const fire = (rule, text) => {
       if (t - (this.last.get(rule.id) ?? -1e9) < this.debounceMs) return
@@ -50,16 +61,24 @@ export class AlertEngine {
       if (!rule.enabled) continue
       switch (rule.type) {
         case 'appears':
-          for (const e of events) if (e.type === 'enter' && e.track.label !== 'person' && match(rule, e.track.label)) fire(rule, `${cap(friendly(e.track.label))} appeared ${zone ? 'in view' : ''}`.trim() + '.')
+          for (const e of events)
+            if (e.type === 'enter' && e.track.label !== 'person' && match(rule, e.track.label))
+              fire(rule, `${cap(friendly(e.track.label))} appeared ${zone ? 'in view' : ''}`.trim() + '.')
           break
         case 'disappears':
-          for (const e of events) if (e.type === 'leave' && e.track.label !== 'person' && match(rule, e.track.label)) fire(rule, `${cap(friendly(e.track.label))} is no longer visible.`)
+          for (const e of events)
+            if (e.type === 'leave' && e.track.label !== 'person' && match(rule, e.track.label))
+              fire(rule, `${cap(friendly(e.track.label))} is no longer visible.`)
           break
         case 'person_enter':
-          for (const e of events) if (e.type === 'enter' && e.track.label === 'person' && inZone(e.track.box, zone)) fire(rule, `Someone entered ${zone ? 'the monitored area' : 'the view'}.`)
+          for (const e of events)
+            if (e.type === 'enter' && e.track.label === 'person' && inZone(e.track.box, zone))
+              fire(rule, `Someone entered ${zone ? 'the monitored area' : 'the view'}.`)
           break
         case 'person_exit':
-          for (const e of events) if (e.type === 'leave' && e.track.label === 'person') fire(rule, `Someone left ${zone ? 'the monitored area' : 'the view'}.`)
+          for (const e of events)
+            if (e.type === 'leave' && e.track.label === 'person')
+              fire(rule, `Someone left ${zone ? 'the monitored area' : 'the view'}.`)
           break
         case 'zone_enter':
         case 'zone_exit': {

@@ -183,7 +183,11 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
   const personas = meta?.personas?.length ? meta.personas : FALLBACK_PERSONAS
   const languages = meta?.languages?.length
     ? meta.languages
-    : [{ id: 'auto', label: 'Auto' }, { id: 'en-IN', label: 'English — Indian accent' }, { id: 'hi-IN', label: 'Hindi' }]
+    : [
+        { id: 'auto', label: 'Auto' },
+        { id: 'en-IN', label: 'English — Indian accent' },
+        { id: 'hi-IN', label: 'Hindi' },
+      ]
   const sample = (persona = prefs.persona) => (prefs.lang === 'hi-IN' ? HINDI_SAMPLE : SAMPLES[persona])
   const test = (persona) => {
     jv.unlock()
@@ -217,7 +221,11 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
             warn={mic === 'denied'}
             text={{ granted: 'allowed', denied: 'blocked', prompt: 'will ask' }[mic] || 'unknown'}
           />
-          <Stat label="Listening" on={status.listening} text={status.listening ? (status.handsFree ? 'hands-free' : 'yes') : 'no'} />
+          <Stat
+            label="Listening"
+            on={status.listening}
+            text={status.listening ? (status.handsFree ? 'hands-free' : 'yes') : 'no'}
+          />
           <Stat label="Processing" on={status.busy} text={status.busy ? 'thinking…' : 'idle'} />
           <Stat label="Speaking" on={jv.speaking} text={jv.speaking ? 'speaking' : prefs.muted ? 'muted' : 'ready'} />
           <Stat
@@ -234,7 +242,11 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
           />
         </div>
         <Waveform jv={jv} height={84} />
-        {jv.notice && <div className="jv-small" style={{ color: 'var(--jv-amber)' }}>{jv.notice}</div>}
+        {jv.notice && (
+          <div className="jv-small" style={{ color: 'var(--jv-amber)' }}>
+            {jv.notice}
+          </div>
+        )}
       </section>
 
       <div className="jv-grid">
@@ -276,8 +288,8 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
             </div>
             {prefs.boost === 'max' && (
               <div className="jv-small" style={{ color: 'var(--jv-amber)' }}>
-                <AlertTriangle size={12} /> Max is very loud. With headphones, lower the device volume first — a
-                limiter prevents distortion, not hearing damage.
+                <AlertTriangle size={12} /> Max is very loud. With headphones, lower the device volume first — a limiter
+                prevents distortion, not hearing damage.
               </div>
             )}
             <label className="jv-row jv-small">
@@ -290,9 +302,9 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
               Speech clarity enhancement (cuts rumble, lifts consonants)
             </label>
             <p className="jv-small jv-dim">
-              Every sentence is loudness-normalised, compressed and passed through a limiter, so the voice is loud,
-              even and never clips. Boost and clarity apply to the neural voice; the browser voice is capped at 100%
-              by the browser.
+              Every sentence is loudness-normalised, compressed and passed through a limiter, so the voice is loud, even
+              and never clips. Boost and clarity apply to the neural voice; the browser voice is capped at 100% by the
+              browser.
             </p>
             {jv.canPickSpeaker && (
               <label className="f">
@@ -396,7 +408,10 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
                 defaultValue={prefs.wake_word}
                 maxLength={30}
                 onBlur={(e) => {
-                  const v = e.target.value.replace(/[^A-Za-z ]/g, '').trim().toLowerCase()
+                  const v = e.target.value
+                    .replace(/[^A-Za-z ]/g, '')
+                    .trim()
+                    .toLowerCase()
                   if (v.length >= 2 && v !== prefs.wake_word) updatePrefs({ wake_word: v })
                   else e.target.value = prefs.wake_word
                 }}
@@ -404,7 +419,11 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
                 aria-label="Wake word"
               />
             </label>
-            <button className="jv-btn sm ghost" style={{ justifySelf: 'start' }} onClick={() => updatePrefs({ rate: 0, pitch: 0 })}>
+            <button
+              className="jv-btn sm ghost"
+              style={{ justifySelf: 'start' }}
+              onClick={() => updatePrefs({ rate: 0, pitch: 0 })}
+            >
               Reset speed &amp; pitch
             </button>
           </div>

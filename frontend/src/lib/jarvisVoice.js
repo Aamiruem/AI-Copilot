@@ -20,8 +20,26 @@ const PERSONA_PROSODY = {
   calm: { rate: -10, pitch: -4 },
 }
 const MALE_HINTS = [
-  'prabhat', 'madhur', 'ryan', 'thomas', 'christopher', 'guy', 'andrew', 'brian', 'davis', 'eric', 'roger',
-  'uk english male', 'daniel', 'david', 'mark', 'george', 'rishi', 'hemant', 'ravi', 'male',
+  'prabhat',
+  'madhur',
+  'ryan',
+  'thomas',
+  'christopher',
+  'guy',
+  'andrew',
+  'brian',
+  'davis',
+  'eric',
+  'roger',
+  'uk english male',
+  'daniel',
+  'david',
+  'mark',
+  'george',
+  'rishi',
+  'hemant',
+  'ravi',
+  'male',
 ]
 const SINK_KEY = 'jarvis.sink'
 
@@ -241,7 +259,13 @@ export function useJarvisVoice(prefs) {
         if (a) {
           if (a.ctx.state === 'suspended') await a.ctx.resume().catch(() => {})
           apply()
-          const body = (t) => ({ text: t, persona: prefs.persona, lang: prefs.lang, rate: prefs.rate, pitch: prefs.pitch })
+          const body = (t) => ({
+            text: t,
+            persona: prefs.persona,
+            lang: prefs.lang,
+            rate: prefs.rate,
+            pitch: prefs.pitch,
+          })
           const fetches = []
           const get = (i) => {
             if (i < chunks.length && !fetches[i])

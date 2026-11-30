@@ -7,7 +7,17 @@ import { Tracker } from '../lib/vision/tracker'
 
 // ------------------------------------------------------------ synthetic hands (display coordinates)
 const MCP = { index: [0.47, 0.6], middle: [0.5, 0.58], ring: [0.53, 0.6], pinky: [0.56, 0.62] }
-function hand({ thumb = false, index = false, middle = false, ring = false, pinky = false, dir = 'up', dx = 0, dy = 0, flip = false } = {}) {
+function hand({
+  thumb = false,
+  index = false,
+  middle = false,
+  ring = false,
+  pinky = false,
+  dir = 'up',
+  dx = 0,
+  dy = 0,
+  flip = false,
+} = {}) {
   const lm = Array.from({ length: 21 }, () => ({ x: 0, y: 0 }))
   const P = (i, x, y) => (lm[i] = { x, y })
   P(0, 0.5, 0.8)
@@ -16,7 +26,12 @@ function hand({ thumb = false, index = false, middle = false, ring = false, pink
   P(3, 0.37, 0.66)
   if (thumb) P(4, 0.31, 0.6)
   else P(4, 0.45, 0.66)
-  const fingers = [['index', 5, index], ['middle', 9, middle], ['ring', 13, ring], ['pinky', 17, pinky]]
+  const fingers = [
+    ['index', 5, index],
+    ['middle', 9, middle],
+    ['ring', 13, ring],
+    ['pinky', 17, pinky],
+  ]
   for (const [name, base, ext] of fingers) {
     const [mx, my] = MCP[name]
     P(base, mx, my)
@@ -87,7 +102,8 @@ describe('gesture engine: hold, cooldown, release, dynamic gestures', () => {
   it('ignores gestures held while the hand is moving (accidental activation)', () => {
     const e = new GestureEngine({ holdMs: 400 })
     const frames = []
-    for (let i = 0; i < 30; i++) frames.push({ t: i * 33, lm: hand({ ...OPEN, dx: Math.sin(i / 2) * 0.25 }), raised: 0 })
+    for (let i = 0; i < 30; i++)
+      frames.push({ t: i * 33, lm: hand({ ...OPEN, dx: Math.sin(i / 2) * 0.25 }), raised: 0 })
     expect(run(e, frames)).not.toContain('open_palm')
   })
   it('detects a swipe right and a wave', () => {
@@ -97,7 +113,8 @@ describe('gesture engine: hold, cooldown, release, dynamic gestures', () => {
     expect(run(e, swipe)).toContain('swipe_right')
     const e2 = new GestureEngine()
     const wave = []
-    for (let i = 0; i < 40; i++) wave.push({ t: i * 33, lm: hand({ ...OPEN, dx: (Math.floor(i / 5) % 2 ? 0.07 : -0.07) }), raised: 0 })
+    for (let i = 0; i < 40; i++)
+      wave.push({ t: i * 33, lm: hand({ ...OPEN, dx: Math.floor(i / 5) % 2 ? 0.07 : -0.07 }), raised: 0 })
     expect(run(e2, wave)).toContain('wave')
   })
   it('a quick open-close-open toggles', () => {
@@ -113,6 +130,25 @@ describe('gesture engine: hold, cooldown, release, dynamic gestures', () => {
     const both = []
     for (let t = 800; t <= 1500; t += 50) both.push({ t, raised: 2 })
     expect(run(e, both)).toEqual(['both_hands_raised'])
+  })
+  it('a hand held raised with a visible hand fires once, not every cooldown', () => {
+    // regression: the per-hand release loop used to re-arm hand_raised on every frame a hand was visible
+    const e = new GestureEngine({ holdMs: 500, cooldownMs: 1000 })
+    const f = []
+    for (let t = 0; t <= 6000; t += 50) f.push({ t, lm: hand(OPEN), raised: 1 })
+    expect(run(e, f).filter((g) => g === 'hand_raised')).toEqual(['hand_raised'])
+  })
+  it('a second hand does not re-arm the gesture the first hand is still holding', () => {
+    const e = new GestureEngine({ holdMs: 400, cooldownMs: 800 })
+    const fired = []
+    for (let t = 0; t <= 5000; t += 50) {
+      const hands = [
+        { key: 'a', lm: hand(OPEN), static: classifyHand(hand(OPEN)) },
+        { key: 'b', lm: hand({}), static: classifyHand(hand({})) },
+      ]
+      for (const ev of e.feed(t, hands, { raised: 0 })) fired.push(ev.gesture)
+    }
+    expect(fired.filter((g) => g === 'open_palm')).toEqual(['open_palm'])
   })
 })
 
@@ -136,10 +172,13 @@ describe('object tracker', () => {
   it('keeps two objects of the same class apart', () => {
     const tr = new Tracker({ minHits: 1 })
     for (let i = 0; i < 5; i++)
-      tr.update([
-        { label: 'person', score: 0.9, box: { x: 0.1, y: 0.2, w: 0.2, h: 0.6 } },
-        { label: 'person', score: 0.9, box: { x: 0.6, y: 0.2, w: 0.2, h: 0.6 } },
-      ], i * 100)
+      tr.update(
+        [
+          { label: 'person', score: 0.9, box: { x: 0.1, y: 0.2, w: 0.2, h: 0.6 } },
+          { label: 'person', score: 0.9, box: { x: 0.6, y: 0.2, w: 0.2, h: 0.6 } },
+        ],
+        i * 100,
+      )
     expect(tr.tracks.map((t) => t.id)).toEqual([1, 2])
   })
 })
@@ -167,8 +206,22 @@ describe('pose analysis', () => {
   }
   it('standing, sitting and raised hands', () => {
     expect(analyzePose(body()).posture).toBe('standing')
-    expect(analyzePose(body([[25, 0.3, 0.62], [26, 0.7, 0.62], [27, 0.3, 0.8], [28, 0.7, 0.8]])).posture).toBe('sitting')
-    const up = analyzePose(body([[15, 0.36, 0.1], [16, 0.64, 0.1]]))
+    expect(
+      analyzePose(
+        body([
+          [25, 0.3, 0.62],
+          [26, 0.7, 0.62],
+          [27, 0.3, 0.8],
+          [28, 0.7, 0.8],
+        ]),
+      ).posture,
+    ).toBe('sitting')
+    const up = analyzePose(
+      body([
+        [15, 0.36, 0.1],
+        [16, 0.64, 0.1],
+      ]),
+    )
     expect(up.raised).toBe(2)
     expect(up.activities).toContain('both hands raised')
     expect(up.facing).toBe('facing the camera')
@@ -243,7 +296,13 @@ describe('visual alerts', () => {
       { id: 'b', type: 'camera_blocked', enabled: true },
     ]
     const person = { label: 'person', box: { x: 0.4, y: 0.2, w: 0.2, h: 0.5 } }
-    let out = a.check({ t: 0, rules, events: [{ type: 'enter', track: person }], checklist: ['laptop'], camera: 'blocked' })
+    let out = a.check({
+      t: 0,
+      rules,
+      events: [{ type: 'enter', track: person }],
+      checklist: ['laptop'],
+      camera: 'blocked',
+    })
     expect(out.map((x) => x.rule.id)).toEqual(['p', 'b'])
     out = a.check({ t: 6000, rules, checklist: ['laptop'], camera: 'blocked' })
     expect(out.map((x) => x.text)).toEqual(['Your laptop is missing from view.'])

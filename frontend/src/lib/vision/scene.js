@@ -6,20 +6,77 @@
 //           poses: [{posture, activities, facing, motion}], faces: [{head, gaze}], ocr: {text}, qr: {text},
 //           events: [{t, text}], selectedId, checklist: [labels], live }
 
-const NAMES = { 'cell phone': 'mobile phone', tv: 'TV or monitor', 'dining table': 'table', couch: 'sofa',
-  'potted plant': 'potted plant', 'sports ball': 'ball', 'wine glass': 'glass', 'hair drier': 'hair dryer' }
-const PLURAL = { person: 'people', knife: 'knives', mouse: 'mice', 'mobile phone': 'mobile phones', bus: 'buses',
-  sofa: 'sofas', glass: 'glasses', bench: 'benches', sandwich: 'sandwiches', 'TV or monitor': 'TVs or monitors',
-  'hair dryer': 'hair dryers', toothbrush: 'toothbrushes', dish: 'dishes', couch: 'couches' }
+const NAMES = {
+  'cell phone': 'mobile phone',
+  tv: 'TV or monitor',
+  'dining table': 'table',
+  couch: 'sofa',
+  'potted plant': 'potted plant',
+  'sports ball': 'ball',
+  'wine glass': 'glass',
+  'hair drier': 'hair dryer',
+}
+const PLURAL = {
+  person: 'people',
+  knife: 'knives',
+  mouse: 'mice',
+  'mobile phone': 'mobile phones',
+  bus: 'buses',
+  sofa: 'sofas',
+  glass: 'glasses',
+  bench: 'benches',
+  sandwich: 'sandwiches',
+  'TV or monitor': 'TVs or monitors',
+  'hair dryer': 'hair dryers',
+  toothbrush: 'toothbrushes',
+  dish: 'dishes',
+  couch: 'couches',
+}
 // spoken words -> COCO labels
 const SYNONYMS = {
-  phone: 'cell phone', mobile: 'cell phone', 'mobile phone': 'cell phone', smartphone: 'cell phone', cellphone: 'cell phone',
-  monitor: 'tv', screen: 'tv', television: 'tv', tv: 'tv', display: 'tv', computer: 'laptop', notebook: 'laptop',
-  mug: 'cup', glass: 'cup', coffee: 'cup', sofa: 'couch', table: 'dining table', desk: 'dining table', plant: 'potted plant',
-  people: 'person', persons: 'person', person: 'person', man: 'person', woman: 'person', human: 'person', humans: 'person',
-  someone: 'person', anybody: 'person', anyone: 'person', somebody: 'person', kid: 'person', child: 'person',
-  bike: 'bicycle', motorbike: 'motorcycle', scooter: 'motorcycle', puppy: 'dog', kitten: 'cat', ball: 'sports ball',
-  remote: 'remote', bag: 'handbag', purse: 'handbag', backpack: 'backpack', specs: 'cup',
+  phone: 'cell phone',
+  mobile: 'cell phone',
+  'mobile phone': 'cell phone',
+  smartphone: 'cell phone',
+  cellphone: 'cell phone',
+  monitor: 'tv',
+  screen: 'tv',
+  television: 'tv',
+  tv: 'tv',
+  display: 'tv',
+  computer: 'laptop',
+  notebook: 'laptop',
+  mug: 'cup',
+  glass: 'cup',
+  coffee: 'cup',
+  sofa: 'couch',
+  table: 'dining table',
+  desk: 'dining table',
+  plant: 'potted plant',
+  people: 'person',
+  persons: 'person',
+  person: 'person',
+  man: 'person',
+  woman: 'person',
+  human: 'person',
+  humans: 'person',
+  someone: 'person',
+  anybody: 'person',
+  anyone: 'person',
+  somebody: 'person',
+  kid: 'person',
+  child: 'person',
+  bike: 'bicycle',
+  motorbike: 'motorcycle',
+  scooter: 'motorcycle',
+  puppy: 'dog',
+  kitten: 'cat',
+  ball: 'sports ball',
+  remote: 'remote',
+  bag: 'handbag',
+  purse: 'handbag',
+  backpack: 'backpack',
+  specs: 'cup',
 }
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 
@@ -53,7 +110,11 @@ export function where(box) {
 }
 
 export function resolveLabel(word, labels) {
-  const w = word.toLowerCase().trim().replace(/^(my|the|a|an|any|all)\s+/, '').replace(/[?.!]+$/, '')
+  const w = word
+    .toLowerCase()
+    .trim()
+    .replace(/^(my|the|a|an|any|all)\s+/, '')
+    .replace(/[?.!]+$/, '')
   if (!w) return null
   if (SYNONYMS[w]) return SYNONYMS[w]
   const all = new Set([...labels, ...Object.values(SYNONYMS)])
@@ -130,24 +191,39 @@ function activities(state, { fallback = true } = {}) {
   ;(state.poses || []).forEach((p, i) => {
     const who = state.poses.length > 1 ? `Person ${i + 1}` : 'The person in view'
     const bits = []
-    if (p.posture && p.posture !== 'unknown') bits.push(p.posture === 'upper body visible' ? 'is visible from the waist up' : `is ${p.posture}`)
+    if (p.posture && p.posture !== 'unknown')
+      bits.push(p.posture === 'upper body visible' ? 'is visible from the waist up' : `is ${p.posture}`)
     if (p.motion && p.motion !== 'still') bits.push(`is ${p.motion}`)
-    for (const a of p.activities || []) if (!['walking', 'running'].includes(a) || !bits.some((b) => b.includes(a))) bits.push(a.startsWith('a hand') || a.startsWith('both') ? `has ${a}` : `is ${a}`)
-    if (p.facing && p.facing !== 'unknown') bits.push(p.facing === 'facing the camera' ? 'is facing the camera' : `is ${p.facing}`)
+    for (const a of p.activities || [])
+      if (!['walking', 'running'].includes(a) || !bits.some((b) => b.includes(a)))
+        bits.push(a.startsWith('a hand') || a.startsWith('both') ? `has ${a}` : `is ${a}`)
+    if (p.facing && p.facing !== 'unknown')
+      bits.push(p.facing === 'facing the camera' ? 'is facing the camera' : `is ${p.facing}`)
     if (bits.length) out.push(`${who} ${joinList([...new Set(bits)])}.`)
   })
-  if (fallback && !out.length && n) out.push(`${n === 1 ? 'One person is' : `${cap(countWord(n))} people are`} in view.`)
+  if (fallback && !out.length && n)
+    out.push(`${n === 1 ? 'One person is' : `${cap(countWord(n))} people are`} in view.`)
   for (const h of state.hands || []) if (h.gesture) out.push(`A hand is showing ${gestureName(h.gesture)}.`)
-  const moving = state.objects.filter((o) => o.label !== 'person' && o.motion && !['still', 'occluded'].includes(o.motion))
+  const moving = state.objects.filter(
+    (o) => o.label !== 'person' && o.motion && !['still', 'occluded'].includes(o.motion),
+  )
   for (const o of moving.slice(0, 3)) out.push(`The ${friendly(o.label)} is ${o.motion}.`)
   return out
 }
 
 const GESTURE_NAMES = {
-  open_palm: 'an open palm', fist: 'a closed fist', thumbs_up: 'a thumbs up', thumbs_down: 'a thumbs down',
-  point_up: 'one finger pointing up', point_left: 'a finger pointing left', point_right: 'a finger pointing right',
-  point_down: 'a finger pointing down', victory: 'two fingers, a victory sign', three_fingers: 'three fingers',
-  four_fingers: 'four fingers', i_love_you: 'the I-love-you sign',
+  open_palm: 'an open palm',
+  fist: 'a closed fist',
+  thumbs_up: 'a thumbs up',
+  thumbs_down: 'a thumbs down',
+  point_up: 'one finger pointing up',
+  point_left: 'a finger pointing left',
+  point_right: 'a finger pointing right',
+  point_down: 'a finger pointing down',
+  victory: 'two fingers, a victory sign',
+  three_fingers: 'three fingers',
+  four_fingers: 'four fingers',
+  i_love_you: 'the I-love-you sign',
 }
 export const gestureName = (g) => GESTURE_NAMES[g] || g.replace(/_/g, ' ')
 
@@ -184,83 +260,169 @@ export function answer(question, state) {
   const q = strip(question)
   const labels = state.objects.map((o) => o.label)
   let m
-  if (/^(what (can|do) you see|what('s| is) (in front of (me|you)|around (me|you)|on (the )?(camera|screen))|describe (everything|the scene|what you see|my surroundings|everything around me)|look around|what are you looking at)/.test(q))
+  if (
+    /^(what (can|do) you see|what('s| is) (in front of (me|you)|around (me|you)|on (the )?(camera|screen))|describe (everything|the scene|what you see|my surroundings|everything around me)|look around|what are you looking at)/.test(
+      q,
+    )
+  )
     return { reply: describe(state), actions: [] }
   if (/(in detail|closely|detailed description|describe (this|it|the image) (fully|properly))/.test(q))
     return { reply: 'Let me take a closer look.', actions: [{ type: 'describe_detail' }] }
-  if (/(scan|read|open) (the |this |that )?qr( code)?/.test(q)) return { reply: 'Scanning for a QR code.', actions: [{ type: 'qr' }] }
-  if (/^(read (this|that|it|the text|the document|the label|out)|what does (it|this|that) say|scan (the |this )?(text|document|page)|extract (the )?text|ocr)/.test(q))
+  if (/(scan|read|open) (the |this |that )?qr( code)?/.test(q))
+    return { reply: 'Scanning for a QR code.', actions: [{ type: 'qr' }] }
+  if (
+    /^(read (this|that|it|the text|the document|the label|out)|what does (it|this|that) say|scan (the |this )?(text|document|page)|extract (the )?text|ocr)/.test(
+      q,
+    )
+  )
     return { reply: 'Reading the text in view.', actions: [{ type: 'ocr' }] }
-  if (/^(stop tracking|untrack|forget (the )?selection)/.test(q)) return { reply: 'Stopped tracking.', actions: [{ type: 'untrack' }] }
+  if (/^(stop tracking|untrack|forget (the )?selection)/.test(q))
+    return { reply: 'Stopped tracking.', actions: [{ type: 'untrack' }] }
   if ((m = q.match(/^(?:track|follow|lock on(?: to)?)\s+(.+)$/))) {
     const what = m[1]
-    if (/my hand|the hand/.test(what)) return { reply: 'Following your hand.', actions: [{ type: 'track', id: 'hand' }] }
+    if (/my hand|the hand/.test(what))
+      return { reply: 'Following your hand.', actions: [{ type: 'track', id: 'hand' }] }
     if (/^(that|this|it)( object)?$/.test(what)) {
       const { obj, how } = targetObject(state)
       if (!obj) return { reply: "I don't see an object to track.", actions: [] }
-      return { reply: `Tracking the ${friendly(obj.label)} ${how === 'you are pointing at' ? 'you are pointing at' : ''}`.trim() + '.', actions: [{ type: 'track', id: obj.id }] }
+      return {
+        reply:
+          `Tracking the ${friendly(obj.label)} ${how === 'you are pointing at' ? 'you are pointing at' : ''}`.trim() +
+          '.',
+        actions: [{ type: 'track', id: obj.id }],
+      }
     }
     const label = resolveLabel(what, labels)
     const obj = state.objects.find((o) => o.label === label)
     if (!obj) return { reply: `I can't see a ${friendly(label)} right now.`, actions: [] }
     return { reply: `Tracking the ${friendly(label)}, ${where(obj.box)}.`, actions: [{ type: 'track', id: obj.id }] }
   }
-  if (/^(how many (people|persons|humans)|count (all )?(the )?(people|persons|humans)|is (there )?any(one|body) (here|there|in (the )?(room|view|frame)))/.test(q)) {
+  if (
+    /^(how many (people|persons|humans)|count (all )?(the )?(people|persons|humans)|is (there )?any(one|body) (here|there|in (the )?(room|view|frame)))/.test(
+      q,
+    )
+  ) {
     const n = peopleCount(state)
-    return { reply: n ? `I can detect ${phrase('person', n)} in the current camera view.` : "I don't see anyone in the camera view.", actions: [] }
+    return {
+      reply: n
+        ? `I can detect ${phrase('person', n)} in the current camera view.`
+        : "I don't see anyone in the camera view.",
+      actions: [],
+    }
   }
-  if ((m = q.match(/^(?:how many|count(?: all)?(?: the)?)\s+(.+?)(?:\s+(?:are there|can you see|do you see|in view|here))?$/))) {
+  if (
+    (m = q.match(
+      /^(?:how many|count(?: all)?(?: the)?)\s+(.+?)(?:\s+(?:are there|can you see|do you see|in view|here))?$/,
+    ))
+  ) {
     if (/^(objects|things|items)$/.test(m[1])) {
       const n = state.objects.filter((o) => o.label !== 'person').length
-      return { reply: n ? `I can count ${countWord(n)} object${n === 1 ? '' : 's'}: ${joinList(inventory(state, { skipPeople: true }))}.` : 'I see no objects.', actions: [] }
+      return {
+        reply: n
+          ? `I can count ${countWord(n)} object${n === 1 ? '' : 's'}: ${joinList(inventory(state, { skipPeople: true }))}.`
+          : 'I see no objects.',
+        actions: [],
+      }
     }
     const label = resolveLabel(m[1], labels)
     const n = label === 'person' ? peopleCount(state) : state.objects.filter((o) => o.label === label).length
-    return { reply: n ? `I can see ${phrase(friendly(label), n)}.` : `I don't see any ${plural(friendly(label), 2)}.`, actions: [] }
+    return {
+      reply: n ? `I can see ${phrase(friendly(label), n)}.` : `I don't see any ${plural(friendly(label), 2)}.`,
+      actions: [],
+    }
   }
   if ((m = q.match(/^where(?:'s| is| are)\s+(.+)$/)) || (m = q.match(/^(?:find|locate|show me)\s+(.+)$/))) {
     const label = resolveLabel(m[1], labels)
     const found = state.objects.filter((o) => o.label === label)
-    if (!found.length) return { reply: `I can't see ${label === 'person' ? 'anyone' : `a ${friendly(label)}`} in the current view.`, actions: [] }
+    if (!found.length)
+      return {
+        reply: `I can't see ${label === 'person' ? 'anyone' : `a ${friendly(label)}`} in the current view.`,
+        actions: [],
+      }
     const locs = found.slice(0, 3).map((o) => where(o.box))
-    return { reply: found.length === 1 ? `The ${friendly(label)} is ${locs[0]}.` : `I see ${phrase(friendly(label), found.length)}: ${joinList(locs)}.`, actions: [{ type: 'track', id: found[0].id, silent: true }] }
+    return {
+      reply:
+        found.length === 1
+          ? `The ${friendly(label)} is ${locs[0]}.`
+          : `I see ${phrase(friendly(label), found.length)}: ${joinList(locs)}.`,
+      actions: [{ type: 'track', id: found[0].id, silent: true }],
+    }
   }
   if ((m = q.match(/^(?:is there|are there|do you see|can you see)\s+(?:a |an |any )?(.+)$/))) {
     const label = resolveLabel(m[1], labels)
     const found = label === 'person' ? peopleCount(state) : state.objects.filter((o) => o.label === label).length
-    return { reply: found ? `Yes, I can see ${phrase(friendly(label), found)}.` : `No, I don't see ${label === 'person' ? 'anyone' : `any ${plural(friendly(label), 2)}`}.`, actions: [] }
+    return {
+      reply: found
+        ? `Yes, I can see ${phrase(friendly(label), found)}.`
+        : `No, I don't see ${label === 'person' ? 'anyone' : `any ${plural(friendly(label), 2)}`}.`,
+      actions: [],
+    }
   }
-  if (/^(what (is|'s) (this|that)|what am i (holding|showing( you)?|pointing at)|identify (this|that|the object|it)|what object is (this|that))/.test(q)) {
+  if (
+    /^(what (is|'s) (this|that)|what am i (holding|showing( you)?|pointing at)|identify (this|that|the object|it)|what object is (this|that))/.test(
+      q,
+    )
+  ) {
     const hand = (state.hands || []).find((h) => h.gesture)
     const { obj, how } = targetObject(state)
     if (/showing/.test(q) && hand && (!obj || how === 'the most prominent object is'))
       return { reply: `You're showing me ${gestureName(hand.gesture)}.`, actions: [] }
-    if (!obj) return { reply: hand ? `I see your hand showing ${gestureName(hand.gesture)}, but no object I recognise.` : "I can't make out an object. Hold it closer to the camera, or ask me to describe it in detail.", actions: [] }
+    if (!obj)
+      return {
+        reply: hand
+          ? `I see your hand showing ${gestureName(hand.gesture)}, but no object I recognise.`
+          : "I can't make out an object. Hold it closer to the camera, or ask me to describe it in detail.",
+        actions: [],
+      }
     const conf = Math.round(obj.score * 100)
-    const lead = how === 'the most prominent object is' ? 'This appears to be' : `${how[0].toUpperCase()}${how.slice(1)}`
-    return { reply: `${lead} ${article(friendly(obj.label))} ${friendly(obj.label)} (${conf}% confident).`, actions: [{ type: 'track', id: obj.id, silent: true }] }
+    const lead =
+      how === 'the most prominent object is' ? 'This appears to be' : `${how[0].toUpperCase()}${how.slice(1)}`
+    return {
+      reply: `${lead} ${article(friendly(obj.label))} ${friendly(obj.label)} (${conf}% confident).`,
+      actions: [{ type: 'track', id: obj.id, silent: true }],
+    }
   }
   if (/^(what gesture|which gesture|what sign)/.test(q)) {
     const hand = (state.hands || []).find((h) => h.gesture)
-    return { reply: hand ? `That's ${gestureName(hand.gesture)}.` : "I don't see a hand gesture right now.", actions: [] }
+    return {
+      reply: hand ? `That's ${gestureName(hand.gesture)}.` : "I don't see a hand gesture right now.",
+      actions: [],
+    }
   }
-  if (/^(what('s| is) happening|explain what('s| is) happening|what are (they|people|you) doing|what am i doing|describe the activity|what is going on)/.test(q)) {
+  if (
+    /^(what('s| is) happening|explain what('s| is) happening|what are (they|people|you) doing|what am i doing|describe the activity|what is going on)/.test(
+      q,
+    )
+  ) {
     const a = activities(state)
     return { reply: a.length ? a.join(' ') : `Nothing is moving. ${describe(state)}`, actions: [] }
   }
   if (/^(where am i looking|am i looking at (you|the camera|the screen))/.test(q)) {
     const f = (state.faces || [])[0]
-    return { reply: f ? `Your head is ${f.head} and you are ${f.gaze}.` : 'Turn on face tracking in the vision settings and I will follow your head and eyes.', actions: [] }
+    return {
+      reply: f
+        ? `Your head is ${f.head} and you are ${f.gaze}.`
+        : 'Turn on face tracking in the vision settings and I will follow your head and eyes.',
+      actions: [],
+    }
   }
   if (/^(what changed|anything new|what('s| is) new|any changes)/.test(q)) {
     const ev = (state.events || []).slice(-5).map((e) => e.text)
-    return { reply: ev.length ? `Recently: ${ev.join(' ')}` : 'Nothing has changed since I started watching.', actions: [] }
+    return {
+      reply: ev.length ? `Recently: ${ev.join(' ')}` : 'Nothing has changed since I started watching.',
+      actions: [],
+    }
   }
   if (/^(what('s| is) missing|check (my |the )?checklist)/.test(q)) {
     const list = state.checklist || []
     if (!list.length) return { reply: 'Your visual checklist is empty. Add items in the EYES settings.', actions: [] }
     const missing = list.filter((l) => !labels.includes(l))
-    return { reply: missing.length ? `Missing from view: ${joinList(missing.map(friendly))}.` : 'Everything on your checklist is in view.', actions: [] }
+    return {
+      reply: missing.length
+        ? `Missing from view: ${joinList(missing.map(friendly))}.`
+        : 'Everything on your checklist is in view.',
+      actions: [],
+    }
   }
   return null
 }
@@ -272,7 +434,9 @@ export function contextText(state) {
   const items = inventory(state)
   lines.push(`Visible: ${items.length ? joinList(items) : 'nothing recognised'}.`)
   for (const o of state.objects.slice(0, 12)) {
-    lines.push(`- ${friendly(o.label)} #${o.id} ${where(o.box)}, ${Math.round(o.score * 100)}%${o.motion && o.motion !== 'still' ? `, ${o.motion}` : ''}${o.id === state.selectedId ? ' (selected/tracked)' : ''}`)
+    lines.push(
+      `- ${friendly(o.label)} #${o.id} ${where(o.box)}, ${Math.round(o.score * 100)}%${o.motion && o.motion !== 'still' ? `, ${o.motion}` : ''}${o.id === state.selectedId ? ' (selected/tracked)' : ''}`,
+    )
   }
   const act = activities(state)
   if (act.length) lines.push(`Activity: ${act.join(' ')}`)

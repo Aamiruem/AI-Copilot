@@ -18,7 +18,14 @@ const P = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh:
 /** One person's pose: posture, raised hands, pointing, facing and (with history) motion. */
 export function analyzePose(lm, history = [], t = 0) {
   const g = (k) => lm[P[k]]
-  const out = { posture: 'unknown', activities: [], raised: 0, facing: 'unknown', motion: 'still', bodyVisible: 'partial' }
+  const out = {
+    posture: 'unknown',
+    activities: [],
+    raised: 0,
+    facing: 'unknown',
+    motion: 'still',
+    bodyVisible: 'partial',
+  }
   if (!vis(g('ls')) || !vis(g('rs'))) return out
   const sh = mid(g('ls'), g('rs'))
   const shW = Math.abs(g('ls').x - g('rs').x) || 0.01
@@ -45,14 +52,18 @@ export function analyzePose(lm, history = [], t = 0) {
   } else out.posture = 'upper body visible'
 
   // raised hands and pointing
-  for (const [w, e, s] of [['lw', 'le', 'ls'], ['rw', 're', 'rs']]) {
+  for (const [w, e, s] of [
+    ['lw', 'le', 'ls'],
+    ['rw', 're', 'rs'],
+  ]) {
     const wr = g(w)
     if (!vis(wr)) continue
     if (wr.y < g(s).y - shW * 0.25) {
       out.raised += 1
     } else if (vis(g(e))) {
       const straight = angle(g(s), g(e), wr) > 150
-      if (straight && Math.abs(wr.x - g(s).x) > shW * 0.9) out.activities.push(`pointing ${wr.x < g(s).x ? 'left' : 'right'}`)
+      if (straight && Math.abs(wr.x - g(s).x) > shW * 0.9)
+        out.activities.push(`pointing ${wr.x < g(s).x ? 'left' : 'right'}`)
     }
   }
   if (out.raised === 2) out.activities.push('both hands raised')
@@ -78,7 +89,8 @@ export function analyzePose(lm, history = [], t = 0) {
     const speed = Math.hypot(vx, vy)
     if (Math.abs(grow) > 0.25 && Math.abs(grow) > speed * 2) out.motion = grow > 0 ? 'approaching' : 'moving away'
     else if (speed > 0.9) out.motion = 'running'
-    else if (speed > 0.18) out.motion = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'moving left' : 'moving right') : 'moving'
+    else if (speed > 0.18)
+      out.motion = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'moving left' : 'moving right') : 'moving'
     if (vy < -0.8 && out.posture === 'standing') out.motion = 'jumping'
     const turnedEarlier = h.some((e) => e.facing === 'facing the camera')
     if (turnedEarlier && out.facing === 'away from the camera') out.activities.push('turned around')
@@ -90,8 +102,26 @@ export function analyzePose(lm, history = [], t = 0) {
 }
 
 // ------------------------------------------------------------------ face, eyes, head
-const F = { nose: 1, cheekL: 234, cheekR: 454, eyeTop: 159, eyeBottom: 145, mouth: 13, forehead: 10, chin: 152,
-  e1o: 33, e1i: 133, e2i: 362, e2o: 263, iris1: 468, iris2: 473, e1t: 159, e1b: 145, e2t: 386, e2b: 374 }
+const F = {
+  nose: 1,
+  cheekL: 234,
+  cheekR: 454,
+  eyeTop: 159,
+  eyeBottom: 145,
+  mouth: 13,
+  forehead: 10,
+  chin: 152,
+  e1o: 33,
+  e1i: 133,
+  e2i: 362,
+  e2o: 263,
+  iris1: 468,
+  iris2: 473,
+  e1t: 159,
+  e1b: 145,
+  e2t: 386,
+  e2b: 374,
+}
 
 /** Head direction, gaze, blink state from 478 face landmarks + blendshapes. */
 export function analyzeFace(lm, blend = []) {
@@ -103,7 +133,15 @@ export function analyzeFace(lm, blend = []) {
   const eyeMidY = (p('e1t').y + p('e2t').y) / 2
   const pitch = (p('nose').y - eyeMidY) / (p('chin').y - eyeMidY || 0.01) // ~0.4 level; smaller = looking up
   const head =
-    yaw < -0.12 ? 'turned left' : yaw > 0.12 ? 'turned right' : pitch < 0.3 ? 'tilted up' : pitch > 0.55 ? 'tilted down' : 'facing forward'
+    yaw < -0.12
+      ? 'turned left'
+      : yaw > 0.12
+        ? 'turned right'
+        : pitch < 0.3
+          ? 'tilted up'
+          : pitch > 0.55
+            ? 'tilted down'
+            : 'facing forward'
   let gaze = 'unknown'
   if (lm.length > 473) {
     const ratio = (iris, a, b) => {
@@ -115,7 +153,16 @@ export function analyzeFace(lm, blend = []) {
     const v1 = (p('iris1').y - p('e1t').y) / (p('e1b').y - p('e1t').y || 0.01)
     const v2 = (p('iris2').y - p('e2t').y) / (p('e2b').y - p('e2t').y || 0.01)
     const v = (v1 + v2) / 2
-    gaze = h < 0.4 ? 'looking left' : h > 0.6 ? 'looking right' : v < 0.3 ? 'looking up' : v > 0.75 ? 'looking down' : 'looking at the camera'
+    gaze =
+      h < 0.4
+        ? 'looking left'
+        : h > 0.6
+          ? 'looking right'
+          : v < 0.3
+            ? 'looking up'
+            : v > 0.75
+              ? 'looking down'
+              : 'looking at the camera'
   }
   const eyesClosed = (bs.eyeBlinkLeft ?? 0) > 0.5 && (bs.eyeBlinkRight ?? 0) > 0.5
   return { head, gaze, yaw, pitch, eyesClosed }

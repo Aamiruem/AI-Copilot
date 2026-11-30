@@ -33,9 +33,19 @@ export const GESTURE_LABELS = {
   head_shake: 'Head shake',
 }
 export const DYNAMIC = new Set([
-  'pinch', 'spread', 'wave', 'swipe_left', 'swipe_right', 'swipe_up', 'swipe_down', 'open_close', 'circle',
-  'nod', 'head_shake',
+  'pinch',
+  'spread',
+  'wave',
+  'swipe_left',
+  'swipe_right',
+  'swipe_up',
+  'swipe_down',
+  'open_close',
+  'circle',
+  'nod',
+  'head_shake',
 ])
+const POSE_LEVEL = new Set(['hand_raised', 'both_hands_raised'])
 
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 function angle(a, b, c) {
@@ -127,6 +137,7 @@ export class GestureEngine {
   feed(t, hands, extras = {}) {
     const out = []
     const seen = new Set()
+    const present = new Set() // static hand gestures shown by any hand this frame
     for (const h of hands) {
       seen.add(h.key)
       const lm = h.lm
@@ -147,7 +158,7 @@ export class GestureEngine {
       this.hist.set(h.key, hist)
 
       // ---- static: held steadily for holdMs
-      for (const [g, rel] of this.released) if (rel === false && entry.g !== g) this.released.set(g, true)
+      if (entry.g) present.add(entry.g)
       const cur = this.hold.get(h.key)
       if (entry.g && cur && cur.g === entry.g) {
         const moved = d2(cur.wrist, entry.wrist) / palm
@@ -168,8 +179,16 @@ export class GestureEngine {
         const dy = (entry.wrist.y - a.wrist.y) / palm
         const notFist = recent.filter((e) => e.g !== 'fist').length / recent.length > 0.7
         if (notFist && Math.max(Math.abs(dx), Math.abs(dy)) > 2.4) {
-          const g = Math.abs(dx) > Math.abs(dy) * 1.5 ? (dx < 0 ? 'swipe_left' : 'swipe_right')
-            : Math.abs(dy) > Math.abs(dx) * 1.5 ? (dy < 0 ? 'swipe_up' : 'swipe_down') : null
+          const g =
+            Math.abs(dx) > Math.abs(dy) * 1.5
+              ? dx < 0
+                ? 'swipe_left'
+                : 'swipe_right'
+              : Math.abs(dy) > Math.abs(dx) * 1.5
+                ? dy < 0
+                  ? 'swipe_up'
+                  : 'swipe_down'
+                : null
           if (g) {
             this.fire(g, t, 0.8, h.key, out)
             hist.length = 0 // a swipe consumes the motion
@@ -177,7 +196,10 @@ export class GestureEngine {
         }
       }
       const win = hist.filter((e) => t - e.t < 1300)
-      if (win.length >= 8 && win.filter((e) => e.g === 'open_palm' || e.g === 'four_fingers').length / win.length > 0.6) {
+      if (
+        win.length >= 8 &&
+        win.filter((e) => e.g === 'open_palm' || e.g === 'four_fingers').length / win.length > 0.6
+      ) {
         let turns = 0
         let dir = 0
         let minX = 1
@@ -202,7 +224,8 @@ export class GestureEngine {
       }
       // open -> fist -> open within 1.5 s
       const seq = []
-      for (const e of hist) if (e.g && (e.g === 'open_palm' || e.g === 'fist') && seq[seq.length - 1] !== e.g) seq.push(e.g)
+      for (const e of hist)
+        if (e.g && (e.g === 'open_palm' || e.g === 'fist') && seq[seq.length - 1] !== e.g) seq.push(e.g)
       const fists = hist.filter((e) => e.g === 'fist')
       const quickFist = fists.length && fists[fists.length - 1].t - fists[0].t < 600
       if (quickFist && seq.slice(-3).join() === 'open_palm,fist,open_palm') {
@@ -210,14 +233,19 @@ export class GestureEngine {
         hist.length = 0
       }
       // circle drawn with the index finger
-      const cw = hist.filter((e) => t - e.t < 1500 && (e.g === 'point_up' || e.g === 'point_left' || e.g === 'point_right' || e.g === 'point_down'))
+      const cw = hist.filter(
+        (e) =>
+          t - e.t < 1500 &&
+          (e.g === 'point_up' || e.g === 'point_left' || e.g === 'point_right' || e.g === 'point_down'),
+      )
       if (cw.length >= 10) {
         const cx = cw.reduce((s, e) => s + e.tip.x, 0) / cw.length
         const cy = cw.reduce((s, e) => s + e.tip.y, 0) / cw.length
         const r = cw.reduce((s, e) => s + Math.hypot(e.tip.x - cx, e.tip.y - cy), 0) / cw.length
         let sweep = 0
         for (let i = 1; i < cw.length; i++) {
-          let da = Math.atan2(cw[i].tip.y - cy, cw[i].tip.x - cx) - Math.atan2(cw[i - 1].tip.y - cy, cw[i - 1].tip.x - cx)
+          let da =
+            Math.atan2(cw[i].tip.y - cy, cw[i].tip.x - cx) - Math.atan2(cw[i - 1].tip.y - cy, cw[i - 1].tip.x - cx)
           if (da > Math.PI) da -= 2 * Math.PI
           if (da < -Math.PI) da += 2 * Math.PI
           sweep += da
@@ -228,13 +256,21 @@ export class GestureEngine {
         }
       }
     }
-    for (const k of [...this.hist.keys()]) if (!seen.has(k)) {
-      this.hist.delete(k)
-      this.hold.delete(k)
+    // a static hand gesture re-arms only once no hand shows it any more; raised hands re-arm below, head events are dynamic
+    for (const [g, rel] of this.released) {
+      if (rel === false && !DYNAMIC.has(g) && !POSE_LEVEL.has(g) && !present.has(g)) this.released.set(g, true)
     }
+    for (const k of [...this.hist.keys()])
+      if (!seen.has(k)) {
+        this.hist.delete(k)
+        this.hold.delete(k)
+      }
     // hands raised (from pose, or a hand in the top fifth of the frame), held like a static gesture
     const raised = extras.raised ?? hands.filter((h) => h.lm[0].y < 0.2).length
-    for (const [kind, n] of [['both', 2], ['one', 1]]) {
+    for (const [kind, n] of [
+      ['both', 2],
+      ['one', 1],
+    ]) {
       if (raised >= n) {
         this.raisedSince[kind] = this.raisedSince[kind] || t
         if (t - this.raisedSince[kind] >= this.holdMs) {

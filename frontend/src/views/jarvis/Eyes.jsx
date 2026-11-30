@@ -49,18 +49,64 @@ export const DEFAULT_VISION = {
   gesture_cooldown_ms: 1500,
   gesture_min_score: 0.6,
   gesture_map: {
-    open_palm: 'listen', fist: 'stop', thumbs_up: 'confirm', thumbs_down: 'cancel', point_up: 'select',
-    point_left: 'none', point_right: 'none', point_down: 'none', victory: 'next_tab', three_fingers: 'prev_tab',
-    four_fingers: 'none', i_love_you: 'describe', pinch: 'zoom_in', spread: 'zoom_out', wave: 'greet',
-    swipe_left: 'prev_tab', swipe_right: 'next_tab', swipe_up: 'scroll_up', swipe_down: 'scroll_down',
-    open_close: 'toggle_detection', circle: 'scroll_down', hand_raised: 'listen', both_hands_raised: 'command_center',
-    nod: 'none', head_shake: 'none',
+    open_palm: 'listen',
+    fist: 'stop',
+    thumbs_up: 'confirm',
+    thumbs_down: 'cancel',
+    point_up: 'select',
+    point_left: 'none',
+    point_right: 'none',
+    point_down: 'none',
+    victory: 'next_tab',
+    three_fingers: 'prev_tab',
+    four_fingers: 'none',
+    i_love_you: 'describe',
+    pinch: 'zoom_in',
+    spread: 'zoom_out',
+    wave: 'greet',
+    swipe_left: 'prev_tab',
+    swipe_right: 'next_tab',
+    swipe_up: 'scroll_up',
+    swipe_down: 'scroll_down',
+    open_close: 'toggle_detection',
+    circle: 'scroll_down',
+    hand_raised: 'listen',
+    both_hands_raised: 'command_center',
+    nod: 'none',
+    head_shake: 'none',
   },
   announce: true,
   alerts: [
-    { id: 'person-enter', type: 'person_enter', target: '', enabled: true, voice: false, toast: true, sound: false, notify: false },
-    { id: 'camera-blocked', type: 'camera_blocked', target: '', enabled: true, voice: true, toast: true, sound: true, notify: false },
-    { id: 'camera-lost', type: 'camera_lost', target: '', enabled: true, voice: true, toast: true, sound: true, notify: false },
+    {
+      id: 'person-enter',
+      type: 'person_enter',
+      target: '',
+      enabled: true,
+      voice: false,
+      toast: true,
+      sound: false,
+      notify: false,
+    },
+    {
+      id: 'camera-blocked',
+      type: 'camera_blocked',
+      target: '',
+      enabled: true,
+      voice: true,
+      toast: true,
+      sound: true,
+      notify: false,
+    },
+    {
+      id: 'camera-lost',
+      type: 'camera_lost',
+      target: '',
+      enabled: true,
+      voice: true,
+      toast: true,
+      sound: true,
+      notify: false,
+    },
   ],
   checklist: [],
   ocr_langs: 'eng',
@@ -89,14 +135,88 @@ export const COMMANDS = {
   volume_down: 'JARVIS volume down',
   command_center: 'Open Command Center',
 }
-const COCO = ['person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat', 'traffic light',
-  'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat', 'dog', 'horse', 'sheep', 'cow', 'elephant',
-  'bear', 'zebra', 'giraffe', 'backpack', 'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee', 'skis', 'snowboard',
-  'sports ball', 'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket', 'bottle',
-  'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple', 'sandwich', 'orange', 'broccoli', 'carrot',
-  'hot dog', 'pizza', 'donut', 'cake', 'chair', 'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop',
-  'mouse', 'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator', 'book', 'clock',
-  'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush']
+const COCO = [
+  'person',
+  'bicycle',
+  'car',
+  'motorcycle',
+  'airplane',
+  'bus',
+  'train',
+  'truck',
+  'boat',
+  'traffic light',
+  'fire hydrant',
+  'stop sign',
+  'parking meter',
+  'bench',
+  'bird',
+  'cat',
+  'dog',
+  'horse',
+  'sheep',
+  'cow',
+  'elephant',
+  'bear',
+  'zebra',
+  'giraffe',
+  'backpack',
+  'umbrella',
+  'handbag',
+  'tie',
+  'suitcase',
+  'frisbee',
+  'skis',
+  'snowboard',
+  'sports ball',
+  'kite',
+  'baseball bat',
+  'baseball glove',
+  'skateboard',
+  'surfboard',
+  'tennis racket',
+  'bottle',
+  'wine glass',
+  'cup',
+  'fork',
+  'knife',
+  'spoon',
+  'bowl',
+  'banana',
+  'apple',
+  'sandwich',
+  'orange',
+  'broccoli',
+  'carrot',
+  'hot dog',
+  'pizza',
+  'donut',
+  'cake',
+  'chair',
+  'couch',
+  'potted plant',
+  'bed',
+  'dining table',
+  'toilet',
+  'tv',
+  'laptop',
+  'mouse',
+  'remote',
+  'keyboard',
+  'cell phone',
+  'microwave',
+  'oven',
+  'toaster',
+  'sink',
+  'refrigerator',
+  'book',
+  'clock',
+  'vase',
+  'scissors',
+  'teddy bear',
+  'hair drier',
+  'toothbrush',
+]
 
 /** Short alert tone (Web Audio). */
 export function beep() {
@@ -186,11 +306,18 @@ export function EyesCanvas({ eyes, height = 420, interactive = false, zoneMode =
         if (zoneMode && b.n) {
           const x = Math.max(0, Math.min(d.a.n.x, b.n.x))
           const y = Math.max(0, Math.min(d.a.n.y, b.n.y))
-          onZoneDone?.({ x, y, w: Math.min(1, Math.max(d.a.n.x, b.n.x)) - x, h: Math.min(1, Math.max(d.a.n.y, b.n.y)) - y })
+          onZoneDone?.({
+            x,
+            y,
+            w: Math.min(1, Math.max(d.a.n.x, b.n.x)) - x,
+            h: Math.min(1, Math.max(d.a.n.y, b.n.y)) - y,
+          })
           return
         }
         const n = d.a.n
-        const hit = eyes.lastFrameObjects().filter((o) => n.x >= o.box.x && n.x <= o.box.x + o.box.w && n.y >= o.box.y && n.y <= o.box.y + o.box.h)
+        const hit = eyes
+          .lastFrameObjects()
+          .filter((o) => n.x >= o.box.x && n.x <= o.box.x + o.box.w && n.y >= o.box.y && n.y <= o.box.y + o.box.h)
           .sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)[0]
         eyes.select(hit ? hit.id : null)
       }}
@@ -250,7 +377,8 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
           <span className="sp" />
           {live && (
             <span className="jv-live" title="The camera is on. Frames are processed on this device.">
-              <i /> {ui.kind === 'screen' ? 'SCREEN' : ui.kind === 'image' ? 'IMAGE' : 'CAMERA'} {ui.status === 'paused' ? 'PAUSED' : 'LIVE'}
+              <i /> {ui.kind === 'screen' ? 'SCREEN' : ui.kind === 'image' ? 'IMAGE' : 'CAMERA'}{' '}
+              {ui.status === 'paused' ? 'PAUSED' : 'LIVE'}
             </span>
           )}
           {ui.recording && (
@@ -260,7 +388,12 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
           )}
         </div>
         <div className="jv-row jv-eyes-bar">
-          <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Camera source" style={{ maxWidth: 260 }}>
+          <select
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            aria-label="Camera source"
+            style={{ maxWidth: 260 }}
+          >
             <option value="camera:">Default camera</option>
             {(ui.cameras || []).map((c) => (
               <option key={c.id} value={`camera:${c.id}`}>
@@ -272,7 +405,12 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
             <option value="url:">IP camera / stream URL…</option>
           </select>
           {source === 'url:' && (
-            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://camera-ip:port/video (MJPEG, CORS)" style={{ maxWidth: 280 }} />
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="http://camera-ip:port/video (MJPEG, CORS)"
+              style={{ maxWidth: 280 }}
+            />
           )}
           <input
             ref={fileRef}
@@ -294,7 +432,8 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                 <Camera size={14} /> Switch
               </button>
               <button className="jv-btn" onClick={ui.status === 'paused' ? eyes.resume : eyes.pause}>
-                {ui.status === 'paused' ? <Play size={14} /> : <Pause size={14} />} {ui.status === 'paused' ? 'Resume' : 'Pause'}
+                {ui.status === 'paused' ? <Play size={14} /> : <Pause size={14} />}{' '}
+                {ui.status === 'paused' ? 'Resume' : 'Pause'}
               </button>
               <button className={`jv-btn ${ui.detectionOn ? 'on' : ''}`} onClick={() => eyes.toggleDetection()}>
                 <ScanEye size={14} /> Detection {ui.detectionOn ? 'on' : 'off'}
@@ -303,7 +442,10 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                 <Camera size={14} /> Snapshot
               </button>
               {ui.kind !== 'image' && ui.kind !== 'url' && (
-                <button className={`jv-btn ${ui.recording ? 'on' : ''}`} onClick={ui.recording ? eyes.stopRecording : eyes.startRecording}>
+                <button
+                  className={`jv-btn ${ui.recording ? 'on' : ''}`}
+                  onClick={ui.recording ? eyes.stopRecording : eyes.startRecording}
+                >
                   <Video size={14} /> {ui.recording ? 'Stop recording' : 'Record'}
                 </button>
               )}
@@ -314,7 +456,11 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
               <button className="jv-btn sm" onClick={() => eyes.zoomBy(1.25)} aria-label="Zoom in">
                 <ZoomIn size={14} />
               </button>
-              <button className={`jv-btn sm ${zoneMode ? 'on' : ''}`} onClick={() => setZoneMode((z) => !z)} title="Drag on the video to draw a monitored zone">
+              <button
+                className={`jv-btn sm ${zoneMode ? 'on' : ''}`}
+                onClick={() => setZoneMode((z) => !z)}
+                title="Drag on the video to draw a monitored zone"
+              >
                 <SquareDashed size={14} /> {ui.zone ? 'Zone ✓' : 'Zone'}
               </button>
               {ui.zone && (
@@ -322,13 +468,21 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                   Clear zone
                 </button>
               )}
-              <button className="jv-btn sm" onClick={() => wrapRef.current?.requestFullscreen?.()} aria-label="Full screen">
+              <button
+                className="jv-btn sm"
+                onClick={() => wrapRef.current?.requestFullscreen?.()}
+                aria-label="Full screen"
+              >
                 <Maximize size={14} />
               </button>
             </>
           )}
         </div>
-        {ui.error && <div className="jv-small" style={{ color: 'var(--jv-red)', margin: '6px 0' }}>{ui.error}</div>}
+        {ui.error && (
+          <div className="jv-small" style={{ color: 'var(--jv-red)', margin: '6px 0' }}>
+            {ui.error}
+          </div>
+        )}
         {pending && (
           <div className="jv-pending">
             <b>Waiting for your confirmation:</b> {pending.label}
@@ -368,7 +522,8 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
           )}
           {flash && (
             <div className="jv-flash" key={flash.t}>
-              <Hand size={16} /> {GESTURE_LABELS[flash.gesture] || flash.gesture} → {COMMANDS[flash.command] || flash.command}
+              <Hand size={16} /> {GESTURE_LABELS[flash.gesture] || flash.gesture} →{' '}
+              {COMMANDS[flash.command] || flash.command}
             </div>
           )}
           <div className="jv-metrics">
@@ -388,9 +543,16 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                 </span>
               ) : null,
             )}
-            {m.size?.[0] ? <span>{m.size[0]}×{m.size[1]}</span> : null}
+            {m.size?.[0] ? (
+              <span>
+                {m.size[0]}×{m.size[1]}
+              </span>
+            ) : null}
             <span>
-              Status <b style={{ color: ui.camera === 'ok' ? 'var(--jv-green)' : 'var(--jv-amber)' }}>{ui.camera === 'ok' ? 'connected' : ui.camera}</b>
+              Status{' '}
+              <b style={{ color: ui.camera === 'ok' ? 'var(--jv-green)' : 'var(--jv-amber)' }}>
+                {ui.camera === 'ok' ? 'connected' : ui.camera}
+              </b>
             </span>
           </div>
         </section>
@@ -398,7 +560,13 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
         <section className="jv-panel jv-eyes-side">
           <div className="jv-subtabs" role="tablist" aria-label="Vision panels">
             {TABS.map(([id, label, Icon]) => (
-              <button key={id} role="tab" aria-selected={panel === id} className={panel === id ? 'on' : ''} onClick={() => setPanel(id)}>
+              <button
+                key={id}
+                role="tab"
+                aria-selected={panel === id}
+                className={panel === id ? 'on' : ''}
+                onClick={() => setPanel(id)}
+              >
                 <Icon size={13} /> {label}
               </button>
             ))}
@@ -407,10 +575,22 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
           {panel === 'scene' && (
             <div className="jv-form">
               <div className="jv-stat-row">
-                <div className="jv-big"><b>{ui.people || 0}</b><small>people</small></div>
-                <div className="jv-big"><b>{(ui.objects || []).filter((o) => o.label !== 'person').length}</b><small>objects</small></div>
-                <div className="jv-big"><b>{(ui.hands || []).length}</b><small>hands</small></div>
-                <div className="jv-big"><b>{ui.lastGesture ? (GESTURE_LABELS[ui.lastGesture.gesture] || '').split(' ')[0] : '–'}</b><small>last gesture</small></div>
+                <div className="jv-big">
+                  <b>{ui.people || 0}</b>
+                  <small>people</small>
+                </div>
+                <div className="jv-big">
+                  <b>{(ui.objects || []).filter((o) => o.label !== 'person').length}</b>
+                  <small>objects</small>
+                </div>
+                <div className="jv-big">
+                  <b>{(ui.hands || []).length}</b>
+                  <small>hands</small>
+                </div>
+                <div className="jv-big">
+                  <b>{ui.lastGesture ? (GESTURE_LABELS[ui.lastGesture.gesture] || '').split(' ')[0] : '–'}</b>
+                  <small>last gesture</small>
+                </div>
               </div>
               <div className="jv-row">
                 <button className="jv-btn" disabled={!live} onClick={() => speak(eyes.describeNow())}>
@@ -428,8 +608,15 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                   setQ('')
                 }}
               >
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about the view — “where is my phone?”" aria-label="Ask JARVIS about the camera view" />
-                <button className="jv-btn primary" disabled={!q.trim()}>Ask</button>
+                <input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Ask about the view — “where is my phone?”"
+                  aria-label="Ask JARVIS about the camera view"
+                />
+                <button className="jv-btn primary" disabled={!q.trim()}>
+                  Ask
+                </button>
               </form>
               {(detail.text || detail.meta) && (
                 <div className="jv-item">
@@ -459,7 +646,11 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
               </div>
               <div className="jv-list">
                 {(ui.objects || []).map((o) => (
-                  <button key={o.id} className={`jv-obj ${ui.selectedId === o.id ? 'on' : ''}`} onClick={() => eyes.select(ui.selectedId === o.id ? null : o.id)}>
+                  <button
+                    key={o.id}
+                    className={`jv-obj ${ui.selectedId === o.id ? 'on' : ''}`}
+                    onClick={() => eyes.select(ui.selectedId === o.id ? null : o.id)}
+                  >
                     <b>#{o.id}</b> {friendly(o.label)} <span className="jv-dim">{Math.round(o.score * 100)}%</span>
                     <small>
                       {o.where} · {o.motion}
@@ -467,33 +658,47 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                   </button>
                 ))}
               </div>
-              <p className="jv-small jv-dim">Click an object here or on the video to track it. Tracking IDs are temporary and anonymous.</p>
+              <p className="jv-small jv-dim">
+                Click an object here or on the video to track it. Tracking IDs are temporary and anonymous.
+              </p>
             </div>
           )}
 
           {panel === 'gestures' && (
             <div className="jv-form">
               <label className="jv-row jv-small">
-                <input type="checkbox" checked={vision.gestures_enabled} onChange={(e) => updateVision({ gestures_enabled: e.target.checked })} style={{ width: 'auto' }} />
+                <input
+                  type="checkbox"
+                  checked={vision.gestures_enabled}
+                  onChange={(e) => updateVision({ gestures_enabled: e.target.checked })}
+                  style={{ width: 'auto' }}
+                />
                 Gesture control on
               </label>
               <div className="jv-row">
                 {(ui.hands || []).map((h) => (
                   <span key={h.key} className="jv-chip">
-                    {h.handed}: {h.gesture ? `${(GESTURE_LABELS[h.gesture] || h.gesture)} ${Math.round(h.score * 100)}% (${h.source})` : 'no gesture'}
+                    {h.handed}:{' '}
+                    {h.gesture
+                      ? `${GESTURE_LABELS[h.gesture] || h.gesture} ${Math.round(h.score * 100)}% (${h.source})`
+                      : 'no gesture'}
                   </span>
                 ))}
                 {!(ui.hands || []).length && <span className="jv-dim jv-small">No hands in view.</span>}
               </div>
               <p className="jv-small jv-dim">
                 Hold a gesture steady for {vision.gesture_hold_ms} ms to trigger it; each gesture then rests for{' '}
-                {vision.gesture_cooldown_ms} ms. Consequential actions always wait for a 👍, “yes” or the Confirm button.
+                {vision.gesture_cooldown_ms} ms. Consequential actions always wait for a 👍, “yes” or the Confirm
+                button.
               </p>
               <div className="jv-map">
                 {Object.entries(GESTURE_LABELS).map(([g, label]) => (
                   <label key={g} className="jv-map-row">
                     <span>{label}</span>
-                    <select value={vision.gesture_map?.[g] || 'none'} onChange={(e) => updateVision({ gesture_map: { ...vision.gesture_map, [g]: e.target.value } })}>
+                    <select
+                      value={vision.gesture_map?.[g] || 'none'}
+                      onChange={(e) => updateVision({ gesture_map: { ...vision.gesture_map, [g]: e.target.value } })}
+                    >
                       {Object.entries(COMMANDS).map(([c, l]) => (
                         <option key={c} value={c}>
                           {l}
@@ -519,9 +724,18 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                   </div>
                 </div>
               ))}
-              {!(ui.poses || []).length && <div className="jv-dim jv-small">{vision.detect_pose ? 'No body in view.' : 'Pose tracking is off (Settings).'}</div>}
+              {!(ui.poses || []).length && (
+                <div className="jv-dim jv-small">
+                  {vision.detect_pose ? 'No body in view.' : 'Pose tracking is off (Settings).'}
+                </div>
+              )}
               <label className="jv-row jv-small">
-                <input type="checkbox" checked={vision.detect_face} onChange={(e) => updateVision({ detect_face: e.target.checked })} style={{ width: 'auto' }} />
+                <input
+                  type="checkbox"
+                  checked={vision.detect_face}
+                  onChange={(e) => updateVision({ detect_face: e.target.checked })}
+                  style={{ width: 'auto' }}
+                />
                 Face, eye &amp; head tracking (opt-in)
               </label>
               {(ui.faces || []).map((f, i) => (
@@ -536,8 +750,9 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                 </div>
               ))}
               <p className="jv-small jv-dim">
-                Posture, movement and head direction are geometric estimates from body and face landmarks. JARVIS does not
-                identify people or infer emotions, health or other personal traits; people get anonymous track numbers.
+                Posture, movement and head direction are geometric estimates from body and face landmarks. JARVIS does
+                not identify people or infer emotions, health or other personal traits; people get anonymous track
+                numbers.
               </p>
             </div>
           )}
@@ -551,7 +766,12 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                 <button className="jv-btn" disabled={!live} onClick={() => eyes.scanQr()}>
                   <QrCode size={14} /> Scan QR code
                 </button>
-                <select value={vision.ocr_langs} onChange={(e) => updateVision({ ocr_langs: e.target.value })} aria-label="OCR language" style={{ width: 'auto' }}>
+                <select
+                  value={vision.ocr_langs}
+                  onChange={(e) => updateVision({ ocr_langs: e.target.value })}
+                  aria-label="OCR language"
+                  style={{ width: 'auto' }}
+                >
                   <option value="eng">English</option>
                   <option value="hin">Hindi</option>
                   <option value="eng+hin">English + Hindi</option>
@@ -564,13 +784,26 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                     {ui.ocr.lines} line(s) · {ui.ocr.confidence}% confidence · {ui.ocr.region} · {ui.ocr.ms} ms
                   </small>
                   <div className="jv-row">
-                    <button className="jv-btn sm" onClick={() => navigator.clipboard?.writeText(ui.ocr.text).then(() => toast.ok('Copied'))}>
+                    <button
+                      className="jv-btn sm"
+                      onClick={() => navigator.clipboard?.writeText(ui.ocr.text).then(() => toast.ok('Copied'))}
+                    >
                       <Copy size={13} /> Copy
                     </button>
-                    <button className="jv-btn sm" onClick={() => ask(`Summarise this text I scanned:\n${ui.ocr.text.slice(0, 3000)}`)}>
+                    <button
+                      className="jv-btn sm"
+                      onClick={() => ask(`Summarise this text I scanned:\n${ui.ocr.text.slice(0, 3000)}`)}
+                    >
                       Summarise
                     </button>
-                    <button className="jv-btn sm" onClick={() => ask(`Translate this scanned text into ${/[ऀ-ॿ]/.test(ui.ocr.text) ? 'English' : 'Hindi'}:\n${ui.ocr.text.slice(0, 3000)}`)}>
+                    <button
+                      className="jv-btn sm"
+                      onClick={() =>
+                        ask(
+                          `Translate this scanned text into ${/[ऀ-ॿ]/.test(ui.ocr.text) ? 'English' : 'Hindi'}:\n${ui.ocr.text.slice(0, 3000)}`,
+                        )
+                      }
+                    >
                       <Languages size={13} /> Translate
                     </button>
                     <button className="jv-btn sm" onClick={() => ask('save the scanned text to my knowledge base')}>
@@ -579,14 +812,25 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                   </div>
                 </>
               ) : (
-                <div className="jv-dim jv-small">{ui.ocr?.error || (ui.ocr ? 'No readable text found — hold the page closer and flatter, with good light.' : 'Hold a document, label or screen in view and press Read text.')}</div>
+                <div className="jv-dim jv-small">
+                  {ui.ocr?.busy
+                    ? 'Reading text… (the first read downloads the language data, so it takes longer)'
+                    : ui.ocr?.error ||
+                      (ui.ocr
+                        ? 'No readable text found — hold the page closer and flatter, with good light.'
+                        : 'Hold a document, label or screen in view and press Read text.')}
+                </div>
               )}
               {ui.qr && (
                 <div className="jv-item">
                   <div className="g">
                     <b>QR code</b>
                     <code style={{ wordBreak: 'break-all' }}>{ui.qr.text}</code>
-                    {ui.qr.isUrl && <small className="jv-dim">Links are never opened automatically — say “open this” or press Open, then confirm.</small>}
+                    {ui.qr.isUrl && (
+                      <small className="jv-dim">
+                        Links are never opened automatically — say “open this” or press Open, then confirm.
+                      </small>
+                    )}
                     {ui.qr.isUrl && (
                       <button className="jv-btn sm" style={{ justifySelf: 'start' }} onClick={() => ask('open this')}>
                         Open…
@@ -595,7 +839,9 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                   </div>
                 </div>
               )}
-              <p className="jv-small jv-dim">Text is read in the browser (Tesseract). Handwriting and tables are recognised only partly.</p>
+              <p className="jv-small jv-dim">
+                Text is read in the browser (Tesseract). Handwriting and tables are recognised only partly.
+              </p>
             </div>
           )}
 
@@ -638,32 +884,61 @@ function AlertsPanel({ vision, updateVision, zone }) {
   return (
     <div className="jv-form">
       <label className="jv-row jv-small">
-        <input type="checkbox" checked={vision.announce} onChange={(e) => updateVision({ announce: e.target.checked })} style={{ width: 'auto' }} />
+        <input
+          type="checkbox"
+          checked={vision.announce}
+          onChange={(e) => updateVision({ announce: e.target.checked })}
+          style={{ width: 'auto' }}
+        />
         JARVIS announces alerts by voice (for rules with 🔊)
       </label>
       {rules.map((r) => (
         <div key={r.id} className="jv-rule">
           <label className="jv-row">
-            <input type="checkbox" checked={r.enabled} onChange={(e) => setRule(r.id, { enabled: e.target.checked })} style={{ width: 'auto' }} />
+            <input
+              type="checkbox"
+              checked={r.enabled}
+              onChange={(e) => setRule(r.id, { enabled: e.target.checked })}
+              style={{ width: 'auto' }}
+            />
             <b>{ALERT_TYPES[r.type]}</b>
-            {r.target && <span className="jv-chip">{r.type === 'gesture' ? GESTURE_LABELS[r.target] || r.target : friendly(r.target)}</span>}
+            {r.target && (
+              <span className="jv-chip">
+                {r.type === 'gesture' ? GESTURE_LABELS[r.target] || r.target : friendly(r.target)}
+              </span>
+            )}
           </label>
           <div className="jv-row jv-small">
-            {[['voice', '🔊 voice'], ['toast', '💬 dashboard'], ['sound', '🔔 sound'], ['notify', '📱 notification']].map(([k, l]) => (
+            {[
+              ['voice', '🔊 voice'],
+              ['toast', '💬 dashboard'],
+              ['sound', '🔔 sound'],
+              ['notify', '📱 notification'],
+            ].map(([k, l]) => (
               <label key={k} className="jv-row">
                 <input
                   type="checkbox"
                   checked={r[k]}
                   style={{ width: 'auto' }}
                   onChange={(e) => {
-                    if (k === 'notify' && e.target.checked && 'Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
+                    if (
+                      k === 'notify' &&
+                      e.target.checked &&
+                      'Notification' in window &&
+                      Notification.permission === 'default'
+                    )
+                      void Notification.requestPermission()
                     setRule(r.id, { [k]: e.target.checked })
                   }}
                 />
                 {l}
               </label>
             ))}
-            <button className="jv-btn sm ghost" onClick={() => updateVision({ alerts: rules.filter((x) => x.id !== r.id) })} aria-label="Delete rule">
+            <button
+              className="jv-btn sm ghost"
+              onClick={() => updateVision({ alerts: rules.filter((x) => x.id !== r.id) })}
+              aria-label="Delete rule"
+            >
               <Trash2 size={12} />
             </button>
           </div>
@@ -690,7 +965,20 @@ function AlertsPanel({ vision, updateVision, zone }) {
           ) : type === 'activity' ? (
             <select value={target} onChange={(e) => setTarget(e.target.value)} style={{ flex: 1 }}>
               <option value="">choose activity</option>
-              {['sitting', 'standing', 'bending', 'walking', 'running', 'jumping', 'hand raised', 'both hands raised', 'pointing', 'turned around', 'approaching', 'moving away'].map((a) => (
+              {[
+                'sitting',
+                'standing',
+                'bending',
+                'walking',
+                'running',
+                'jumping',
+                'hand raised',
+                'both hands raised',
+                'pointing',
+                'turned around',
+                'approaching',
+                'moving away',
+              ].map((a) => (
                 <option key={a}>{a}</option>
               ))}
             </select>
@@ -709,7 +997,21 @@ function AlertsPanel({ vision, updateVision, zone }) {
           disabled={(type === 'gesture' || type === 'activity') && !target}
           onClick={() => {
             if (rules.length >= 30) return toast.err('Up to 30 alert rules.')
-            updateVision({ alerts: [...rules, { id: `r${Date.now().toString(36)}`, type, target, enabled: true, voice: true, toast: true, sound: false, notify: false }] })
+            updateVision({
+              alerts: [
+                ...rules,
+                {
+                  id: `r${Date.now().toString(36)}`,
+                  type,
+                  target,
+                  enabled: true,
+                  voice: true,
+                  toast: true,
+                  sound: false,
+                  notify: false,
+                },
+              ],
+            })
             setTarget('')
           }}
         >
@@ -722,12 +1024,18 @@ function AlertsPanel({ vision, updateVision, zone }) {
       <div className="jv-ph" style={{ marginTop: 10 }}>
         <h3>Visual checklist</h3>
       </div>
-      <small className="jv-dim">Items that should stay in view — JARVIS alerts after 5 s without them (add a “Checklist item missing” rule).</small>
+      <small className="jv-dim">
+        Items that should stay in view — JARVIS alerts after 5 s without them (add a “Checklist item missing” rule).
+      </small>
       <div className="jv-row">
         {(vision.checklist || []).map((c) => (
           <span key={c} className="jv-chip">
             {friendly(c)}{' '}
-            <button className="jv-x" aria-label={`Remove ${c}`} onClick={() => updateVision({ checklist: vision.checklist.filter((x) => x !== c) })}>
+            <button
+              className="jv-x"
+              aria-label={`Remove ${c}`}
+              onClick={() => updateVision({ checklist: vision.checklist.filter((x) => x !== c) })}
+            >
               ×
             </button>
           </span>
@@ -743,7 +1051,11 @@ function AlertsPanel({ vision, updateVision, zone }) {
         </select>
         <button
           className="jv-btn sm"
-          onClick={() => !vision.checklist.includes(item) && vision.checklist.length < 20 && updateVision({ checklist: [...vision.checklist, item] })}
+          onClick={() =>
+            !vision.checklist.includes(item) &&
+            vision.checklist.length < 20 &&
+            updateVision({ checklist: [...vision.checklist, item] })
+          }
         >
           Add to checklist
         </button>
@@ -753,7 +1065,15 @@ function AlertsPanel({ vision, updateVision, zone }) {
 }
 
 function VisionSettings({ vision, updateVision, ui }) {
-  const set = (k) => (e) => updateVision({ [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' || e.target.type === 'number' ? Number(e.target.value) : e.target.value })
+  const set = (k) => (e) =>
+    updateVision({
+      [k]:
+        e.target.type === 'checkbox'
+          ? e.target.checked
+          : e.target.type === 'range' || e.target.type === 'number'
+            ? Number(e.target.value)
+            : e.target.value,
+    })
   const model = (k) => {
     const st = ui.models?.[k]
     if (!st) return ''
@@ -787,7 +1107,14 @@ function VisionSettings({ vision, updateVision, ui }) {
       </div>
       <label className="f">
         Detection confidence ≥ {Math.round(vision.min_confidence * 100)}%
-        <input type="range" min="0.2" max="0.95" step="0.05" value={vision.min_confidence} onChange={set('min_confidence')} />
+        <input
+          type="range"
+          min="0.2"
+          max="0.95"
+          step="0.05"
+          value={vision.min_confidence}
+          onChange={set('min_confidence')}
+        />
       </label>
       <div className="jv-row">
         <label className="f" style={{ flex: 1 }}>
@@ -811,34 +1138,58 @@ function VisionSettings({ vision, updateVision, ui }) {
       </div>
       <small className="jv-dim">Resolution and FPS apply the next time the camera starts (Switch).</small>
       <label className="jv-row jv-small">
-        <input type="checkbox" checked={vision.mirror} onChange={set('mirror')} style={{ width: 'auto' }} /> Mirror camera (selfie view; left/right
-        follow what you see)
+        <input type="checkbox" checked={vision.mirror} onChange={set('mirror')} style={{ width: 'auto' }} /> Mirror
+        camera (selfie view; left/right follow what you see)
       </label>
       <label className="f">
         Gesture hold time — {vision.gesture_hold_ms} ms
-        <input type="range" min="200" max="2000" step="100" value={vision.gesture_hold_ms} onChange={set('gesture_hold_ms')} />
+        <input
+          type="range"
+          min="200"
+          max="2000"
+          step="100"
+          value={vision.gesture_hold_ms}
+          onChange={set('gesture_hold_ms')}
+        />
       </label>
       <label className="f">
         Gesture cooldown — {vision.gesture_cooldown_ms} ms
-        <input type="range" min="300" max="5000" step="100" value={vision.gesture_cooldown_ms} onChange={set('gesture_cooldown_ms')} />
+        <input
+          type="range"
+          min="300"
+          max="5000"
+          step="100"
+          value={vision.gesture_cooldown_ms}
+          onChange={set('gesture_cooldown_ms')}
+        />
       </label>
       <label className="f">
         Gesture confidence ≥ {Math.round(vision.gesture_min_score * 100)}%
-        <input type="range" min="0.3" max="0.95" step="0.05" value={vision.gesture_min_score} onChange={set('gesture_min_score')} />
+        <input
+          type="range"
+          min="0.3"
+          max="0.95"
+          step="0.05"
+          value={vision.gesture_min_score}
+          onChange={set('gesture_min_score')}
+        />
       </label>
       <div className="jv-item">
         <div className="g jv-small">
           <b>Performance (measured on this device)</b>
           <span>
-            Frame skipping now: objects every {ui.metrics?.skip?.objects ?? '–'} frame(s), pose every {ui.metrics?.skip?.pose ?? '–'}, face every{' '}
-            {ui.metrics?.skip?.face ?? '–'} — adjusts automatically to keep the loop responsive.
+            Frame skipping now: objects every {ui.metrics?.skip?.objects ?? '–'} frame(s), pose every{' '}
+            {ui.metrics?.skip?.pose ?? '–'}, face every {ui.metrics?.skip?.face ?? '–'} — adjusts automatically to keep
+            the loop responsive.
           </span>
-          <span className="jv-dim">Models run with the GPU (WebGL) when the browser allows it, otherwise on the CPU.</span>
+          <span className="jv-dim">
+            Models run with the GPU (WebGL) when the browser allows it, otherwise on the CPU.
+          </span>
         </div>
       </div>
       <p className="jv-small jv-dim">
-        Privacy: video never leaves this device during detection. Snapshots and recordings are saved only to your downloads.
-        The camera turns off when you leave JARVIS.
+        Privacy: video never leaves this device during detection. Snapshots and recordings are saved only to your
+        downloads. The camera turns off when you leave JARVIS.
       </p>
     </div>
   )

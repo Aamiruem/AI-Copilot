@@ -14,7 +14,10 @@ export async function readText(canvas, langs = 'eng') {
     workerLangs = langs
   }
   const { data } = await worker.recognize(canvas)
-  const text = (data.text || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+  const text = (data.text || '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
   return { text, confidence: Math.round(data.confidence || 0), lines: text.split('\n').filter((l) => l.trim()).length }
 }
 
@@ -48,9 +51,13 @@ export function ocrCanvas(source, sw, sh, crop) {
     if (y > hi) hi = y
   }
   const span = Math.max(1, hi - lo)
+  let sum = 0
+  for (let i = 0; i < d.length; i += 4) sum += ((d[i] - lo) / span) * 255
+  // Tesseract reads dark text on a light page; light-on-dark (screens, dark mode, signs) is inverted first
+  const invert = sum / (d.length / 4) < 110
   for (let i = 0; i < d.length; i += 4) {
     const y = ((d[i] - lo) / span) * 255
-    d[i] = d[i + 1] = d[i + 2] = y
+    d[i] = d[i + 1] = d[i + 2] = invert ? 255 - y : y
   }
   g.putImageData(img, 0, 0)
   return out

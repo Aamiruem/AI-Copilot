@@ -12,10 +12,47 @@ import { GestureEngine, classifyHand } from './gestures'
 import * as scene from './scene'
 import { Tracker } from './tracker'
 
-const HAND_EDGES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
-  [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]]
-const POSE_EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27],
-  [24, 26], [26, 28], [27, 31], [28, 32], [0, 11], [0, 12]]
+const HAND_EDGES = [
+  [0, 1],
+  [1, 2],
+  [2, 3],
+  [3, 4],
+  [0, 5],
+  [5, 6],
+  [6, 7],
+  [7, 8],
+  [5, 9],
+  [9, 10],
+  [10, 11],
+  [11, 12],
+  [9, 13],
+  [13, 14],
+  [14, 15],
+  [15, 16],
+  [13, 17],
+  [17, 18],
+  [18, 19],
+  [19, 20],
+  [0, 17],
+]
+const POSE_EDGES = [
+  [11, 12],
+  [11, 13],
+  [13, 15],
+  [12, 14],
+  [14, 16],
+  [11, 23],
+  [12, 24],
+  [23, 24],
+  [23, 25],
+  [25, 27],
+  [24, 26],
+  [26, 28],
+  [27, 31],
+  [28, 32],
+  [0, 11],
+  [0, 12],
+]
 const COLORS = ['#3fd0ff', '#2ef2a0', '#ffb547', '#c084fc', '#ff7aa8', '#7dd3fc', '#fde047', '#86efac']
 const colorFor = (id) => COLORS[id % COLORS.length]
 const RES = { '640x480': [640, 480], '1280x720': [1280, 720], '1920x1080': [1920, 1080] }
@@ -35,18 +72,64 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
   P.current = prefs
   const cb = useRef({ onCommand, onAlert })
   cb.current = { onCommand, onAlert }
-  const [ui, setUi] = useState({ status: 'off', cameras: [], events: [], objects: [], hands: [], poses: [], faces: [],
-    metrics: {}, models: {}, camera: 'ok', zoom: 1, detectionOn: true })
+  const [ui, setUi] = useState({
+    status: 'off',
+    cameras: [],
+    events: [],
+    objects: [],
+    hands: [],
+    poses: [],
+    faces: [],
+    metrics: {},
+    models: {},
+    camera: 'ok',
+    zoom: 1,
+    detectionOn: true,
+  })
   const S = useRef(null)
   if (!S.current) {
     S.current = {
-      live: false, paused: false, detectionOn: true, kind: '', deviceId: '', stream: null, el: null, canvas: null,
-      tasks: {}, delegate: {}, loading: new Set(), tracker: new Tracker(), gestures: new GestureEngine(),
-      faceMotion: new FaceMotion(), alerts: new AlertEngine(), poseHist: [], lastTs: {}, frame: 0, lastVideoTime: -1,
-      latest: { tracks: [], hands: [], poses: [], faces: [], pointing: null, dets: [] }, events: [], ocr: null, qr: null,
-      selectedId: null, zone: null, zoom: 1, ms: {}, skip: { objects: 1, pose: 2, face: 3 }, camFrames: [],
-      procFrames: [], camera: 'ok', darkSince: 0, frozenSince: 0, lastPublish: 0, recorder: null, reconnect: null,
-      lastGesture: null, models: {}, blinks: 0, wanted: false, gen: 0,
+      live: false,
+      paused: false,
+      detectionOn: true,
+      kind: '',
+      deviceId: '',
+      stream: null,
+      el: null,
+      canvas: null,
+      tasks: {},
+      delegate: {},
+      loading: new Set(),
+      tracker: new Tracker(),
+      gestures: new GestureEngine(),
+      faceMotion: new FaceMotion(),
+      alerts: new AlertEngine(),
+      poseHist: [],
+      lastTs: {},
+      frame: 0,
+      lastVideoTime: -1,
+      latest: { tracks: [], hands: [], poses: [], faces: [], pointing: null, dets: [] },
+      events: [],
+      ocr: null,
+      qr: null,
+      selectedId: null,
+      zone: null,
+      zoom: 1,
+      ms: {},
+      skip: { objects: 1, pose: 2, face: 3 },
+      camFrames: [],
+      procFrames: [],
+      camera: 'ok',
+      darkSince: 0,
+      frozenSince: 0,
+      lastPublish: 0,
+      recorder: null,
+      reconnect: null,
+      lastGesture: null,
+      models: {},
+      blinks: 0,
+      wanted: false,
+      gen: 0,
     }
   }
 
@@ -83,7 +166,10 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
           s.delegate[k] = delegate
           s.models[k] = 'ready'
           if (k === 'objects') s.models.objectsModel = p.model
-          log('vision', `${k === 'objects' ? 'Object detector' : k === 'hands' ? 'Hand & gesture model' : k === 'pose' ? 'Pose model' : 'Face model'} loaded (${delegate}).`)
+          log(
+            'vision',
+            `${k === 'objects' ? 'Object detector' : k === 'hands' ? 'Hand & gesture model' : k === 'pose' ? 'Pose model' : 'Face model'} loaded (${delegate}).`,
+          )
         } catch (e) {
           s.models[k] = `error: ${e?.message || e}`
           log('vision', `Could not load the ${k} model: ${e?.message || e}`)
@@ -97,11 +183,26 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
   // live option changes
   useEffect(() => {
     const s = S.current
-    s.gestures.set({ holdMs: prefs.gesture_hold_ms, cooldownMs: prefs.gesture_cooldown_ms, minScore: prefs.gesture_min_score })
+    s.gestures.set({
+      holdMs: prefs.gesture_hold_ms,
+      cooldownMs: prefs.gesture_cooldown_ms,
+      minScore: prefs.gesture_min_score,
+    })
     s.tasks.objects?.setOptions?.({ scoreThreshold: prefs.min_confidence, maxResults: prefs.max_objects })
     if (s.live) void ensureModels()
-  }, [prefs.gesture_hold_ms, prefs.gesture_cooldown_ms, prefs.gesture_min_score, prefs.min_confidence,
-    prefs.max_objects, prefs.detect_objects, prefs.detect_hands, prefs.detect_pose, prefs.detect_face, prefs.model, ensureModels])
+  }, [
+    prefs.gesture_hold_ms,
+    prefs.gesture_cooldown_ms,
+    prefs.gesture_min_score,
+    prefs.min_confidence,
+    prefs.max_objects,
+    prefs.detect_objects,
+    prefs.detect_hands,
+    prefs.detect_pose,
+    prefs.detect_face,
+    prefs.model,
+    ensureModels,
+  ])
 
   // ---------------------------------------------------------------- helpers
   const srcSize = () => {
@@ -123,7 +224,9 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
   const refreshCameras = useCallback(async () => {
     try {
       const devs = await navigator.mediaDevices.enumerateDevices()
-      const cams = devs.filter((d) => d.kind === 'videoinput').map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 1}` }))
+      const cams = devs
+        .filter((d) => d.kind === 'videoinput')
+        .map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 1}` }))
       S.current.cameras = cams
       setUi((u) => ({ ...u, cameras: cams }))
       return cams
@@ -145,7 +248,11 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     return {
       live: s.live,
       objects: L.tracks.map((t) => ({ id: t.id, label: t.label, score: t.score, box: t.box, motion: t.motion })),
-      hands: L.hands.map((h) => ({ gesture: h.static?.score >= P.current.gesture_min_score ? h.static.gesture : null, box: h.box, lm: h.lm })),
+      hands: L.hands.map((h) => ({
+        gesture: h.static?.score >= P.current.gesture_min_score ? h.static.gesture : null,
+        box: h.box,
+        lm: h.lm,
+      })),
       pointing: L.pointing,
       poses: L.poses,
       faces: L.faces,
@@ -189,9 +296,21 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
         skip: { ...s.skip },
         size: srcSize(),
       },
-      objects: L.tracks.map((t) => ({ id: t.id, label: t.label, score: t.score, motion: t.motion, where: scene.where(t.box) })),
+      objects: L.tracks.map((t) => ({
+        id: t.id,
+        label: t.label,
+        score: t.score,
+        motion: t.motion,
+        where: scene.where(t.box),
+      })),
       people: scene.peopleCount({ objects: L.tracks, poses: L.poses }),
-      hands: L.hands.map((h) => ({ key: h.key, gesture: h.static?.gesture, score: h.static?.score, source: h.static?.source, handed: h.handed })),
+      hands: L.hands.map((h) => ({
+        key: h.key,
+        gesture: h.static?.gesture,
+        score: h.static?.score,
+        source: h.static?.source,
+        handed: h.handed,
+      })),
       poses: L.poses.map(({ sample, ...p }) => p), // eslint-disable-line no-unused-vars
       faces: L.faces,
       blinksPerMin: s.blinks,
@@ -228,7 +347,11 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
           const c = d.categories[0]
           const x = b.originX / W
           const w = b.width / W
-          return { label: c.categoryName, score: c.score, box: { x: mir ? 1 - x - w : x, y: b.originY / H, w, h: b.height / H } }
+          return {
+            label: c.categoryName,
+            score: c.score,
+            box: { x: mir ? 1 - x - w : x, y: b.originY / H, w, h: b.height / H },
+          }
         })
         s.latest.dets = dets
         const r = s.tracker.update(dets, t)
@@ -236,7 +359,10 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
         trackerEvents = r.events
         for (const e of r.events) {
           const name = scene.friendly(e.track.label)
-          log(e.track.label === 'person' ? 'person' : 'object', `${name[0].toUpperCase()}${name.slice(1)} #${e.track.id} ${e.type === 'enter' ? 'appeared' : 'left the view'}.`)
+          log(
+            e.track.label === 'person' ? 'person' : 'object',
+            `${name[0].toUpperCase()}${name.slice(1)} #${e.track.id} ${e.type === 'enter' ? 'appeared' : 'left the view'}.`,
+          )
           if (e.type === 'leave' && e.track.id === s.selectedId) {
             log('object', `Lost track of the selected ${name}.`)
           }
@@ -255,21 +381,33 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
           const handed = res.handedness?.[i]?.[0]?.categoryName || 'Hand'
           const xs = lm.map((q) => q.x)
           const ys = lm.map((q) => q.y)
-          const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+          const box = {
+            x: Math.min(...xs),
+            y: Math.min(...ys),
+            w: Math.max(...xs) - Math.min(...xs),
+            h: Math.max(...ys) - Math.min(...ys),
+          }
           return { key: `${handed}${i}`, handed, lm, box, static: classifyHand(lm, res.gestures?.[i]?.[0]) }
         })
       }
       s.latest.hands = hands
       const pointer = hands.find((h) => h.static?.gesture?.startsWith('point_'))
       s.latest.pointing = pointer
-        ? { x: pointer.lm[8].x, y: pointer.lm[8].y, dx: pointer.lm[8].x - pointer.lm[5].x, dy: pointer.lm[8].y - pointer.lm[5].y }
+        ? {
+            x: pointer.lm[8].x,
+            y: pointer.lm[8].y,
+            dx: pointer.lm[8].x - pointer.lm[5].x,
+            dy: pointer.lm[8].y - pointer.lm[5].y,
+          }
         : null
       // pose
       if (p.detect_pose && s.tasks.pose && s.frame % s.skip.pose === 0) {
         const a = performance.now()
         const res = s.tasks.pose.detectForVideo(el, nextTs('pose'))
         ema('pose', performance.now() - a)
-        const people = (res.landmarks || []).map((lm0) => lm0.map((q) => ({ x: mx(q.x), y: q.y, z: q.z, visibility: q.visibility })))
+        const people = (res.landmarks || []).map((lm0) =>
+          lm0.map((q) => ({ x: mx(q.x), y: q.y, z: q.z, visibility: q.visibility })),
+        )
         s.latest.poseLm = people
         s.latest.poses = people.map((lm, i) => {
           const hist = (s.poseHist[i] = (s.poseHist[i] || []).filter((e) => t - e.t < 1500))
@@ -308,7 +446,10 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
         for (const g of fired) {
           const command = (p.gesture_map || {})[g.gesture] || 'none'
           s.lastGesture = { gesture: g.gesture, command, t: Date.now() }
-          log('gesture', `Gesture: ${g.gesture.replace(/_/g, ' ')}${command !== 'none' ? ` → ${command.replace(/_/g, ' ')}` : ''}.`)
+          log(
+            'gesture',
+            `Gesture: ${g.gesture.replace(/_/g, ' ')}${command !== 'none' ? ` → ${command.replace(/_/g, ' ')}` : ''}.`,
+          )
           if (command !== 'none') cb.current.onCommand?.(command, g.gesture)
         }
       }
@@ -457,129 +598,146 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     const [w, h] = RES[p.resolution] || RES['1280x720']
     return navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: p.fps } },
+      video: {
+        deviceId: deviceId ? { exact: deviceId } : undefined,
+        width: { ideal: w },
+        height: { ideal: h },
+        frameRate: { ideal: p.fps },
+      },
     })
   }
 
-  const attachStream = useCallback(async (stream) => {
-    const s = S.current
-    const v = document.createElement('video')
-    v.muted = true
-    v.playsInline = true
-    v.srcObject = stream
-    await v.play()
-    s.el = v
-    s.stream = stream
-    s.lastVideoTime = -1
-    const track = stream.getVideoTracks()[0]
-    s.trackLabel = track?.label || ''
-    track?.addEventListener('ended', () => {
-      if (!S.current.wanted || S.current.stream !== stream) return
-      s.camera = 'lost'
-      log('camera', `${s.kind === 'screen' ? 'Screen sharing' : 'Camera'} stopped or was disconnected.`)
-      publish(true)
-      if (s.kind === 'camera') {
-        clearInterval(s.reconnect)
-        s.reconnect = setInterval(async () => {
-          try {
-            const st = await openCamera(s.deviceId)
-            clearInterval(s.reconnect)
-            s.reconnect = null
-            await attachStream(st)
-            s.camera = 'ok'
-            log('camera', 'Camera reconnected.')
-            s.live = true
-            s.gen += 1
-            loop()
-          } catch {
-            /* keep trying while the user wants the camera on */
-          }
-        }, 3000)
-      } else {
-        s.live = false
-        s.wanted = false
+  const attachStream = useCallback(
+    async (stream) => {
+      const s = S.current
+      const v = document.createElement('video')
+      v.muted = true
+      v.playsInline = true
+      v.srcObject = stream
+      await v.play()
+      s.el = v
+      s.stream = stream
+      s.lastVideoTime = -1
+      const track = stream.getVideoTracks()[0]
+      s.trackLabel = track?.label || ''
+      track?.addEventListener('ended', () => {
+        if (!S.current.wanted || S.current.stream !== stream) return
+        s.camera = 'lost'
+        log('camera', `${s.kind === 'screen' ? 'Screen sharing' : 'Camera'} stopped or was disconnected.`)
         publish(true)
-      }
-    })
-  }, [log, publish, loop]) // eslint-disable-line react-hooks/exhaustive-deps
+        if (s.kind === 'camera') {
+          clearInterval(s.reconnect)
+          s.reconnect = setInterval(async () => {
+            try {
+              const st = await openCamera(s.deviceId)
+              clearInterval(s.reconnect)
+              s.reconnect = null
+              await attachStream(st)
+              s.camera = 'ok'
+              log('camera', 'Camera reconnected.')
+              s.live = true
+              s.gen += 1
+              loop()
+            } catch {
+              /* keep trying while the user wants the camera on */
+            }
+          }, 3000)
+        } else {
+          s.live = false
+          s.wanted = false
+          publish(true)
+        }
+      })
+    },
+    [log, publish, loop],
+  ) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** source: {kind: 'camera'|'screen'|'image'|'url', deviceId?, file?, url?} */
-  const start = useCallback(async (source = { kind: 'camera' }) => {
-    const s = S.current
-    release()
-    s.wanted = true
-    s.kind = source.kind
-    s.deviceId = source.deviceId || ''
-    s.camera = 'ok'
-    s.error = ''
-    s.tracker.reset()
-    s.latest = { tracks: [], hands: [], poses: [], faces: [], pointing: null, dets: [] }
-    s.selectedId = null
-    setUi((u) => ({ ...u, status: 'starting', error: '' }))
-    try {
-      if (source.kind === 'camera') {
-        await attachStream(await openCamera(source.deviceId))
-        const settings = s.stream.getVideoTracks()[0]?.getSettings?.() || {}
-        s.deviceId = settings.deviceId || s.deviceId
-        await refreshCameras()
-      } else if (source.kind === 'screen') {
-        await attachStream(await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 10 } }, audio: false }))
-      } else if (source.kind === 'image') {
-        const img = new Image()
-        img.src = URL.createObjectURL(source.file)
-        await img.decode()
-        const c = document.createElement('canvas')
-        const scale = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight))
-        c.width = Math.round(img.naturalWidth * scale)
-        c.height = Math.round(img.naturalHeight * scale)
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-        URL.revokeObjectURL(img.src)
-        s.el = c
-        s.trackLabel = source.file.name
-      } else if (source.kind === 'url') {
-        if (!/^https?:\/\//i.test(source.url || '')) throw new Error('Use an http(s) camera stream or snapshot URL.')
-        if (/\.(mp4|webm|m3u8|ogg)(\?|$)/i.test(source.url)) {
-          const v = document.createElement('video')
-          v.crossOrigin = 'anonymous'
-          v.muted = true
-          v.playsInline = true
-          v.src = source.url
-          await v.play()
-          s.el = v
-        } else {
+  const start = useCallback(
+    async (source = { kind: 'camera' }) => {
+      const s = S.current
+      release()
+      s.wanted = true
+      s.kind = source.kind
+      s.deviceId = source.deviceId || ''
+      s.camera = 'ok'
+      s.error = ''
+      s.tracker.reset()
+      s.latest = { tracks: [], hands: [], poses: [], faces: [], pointing: null, dets: [] }
+      s.selectedId = null
+      setUi((u) => ({ ...u, status: 'starting', error: '' }))
+      try {
+        if (source.kind === 'camera') {
+          await attachStream(await openCamera(source.deviceId))
+          const settings = s.stream.getVideoTracks()[0]?.getSettings?.() || {}
+          s.deviceId = settings.deviceId || s.deviceId
+          await refreshCameras()
+        } else if (source.kind === 'screen') {
+          await attachStream(
+            await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 10 } }, audio: false }),
+          )
+        } else if (source.kind === 'image') {
           const img = new Image()
-          img.crossOrigin = 'anonymous'
-          img.src = source.url
-          await new Promise((ok, bad) => {
-            img.onload = ok
-            img.onerror = () => bad(new Error('The stream did not load (wrong URL, not reachable, or blocked by CORS).'))
-          })
-          s.el = img
+          img.src = URL.createObjectURL(source.file)
+          await img.decode()
+          const c = document.createElement('canvas')
+          const scale = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight))
+          c.width = Math.round(img.naturalWidth * scale)
+          c.height = Math.round(img.naturalHeight * scale)
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+          URL.revokeObjectURL(img.src)
+          s.el = c
+          s.trackLabel = source.file.name
+        } else if (source.kind === 'url') {
+          if (!/^https?:\/\//i.test(source.url || '')) throw new Error('Use an http(s) camera stream or snapshot URL.')
+          if (/\.(mp4|webm|m3u8|ogg)(\?|$)/i.test(source.url)) {
+            const v = document.createElement('video')
+            v.crossOrigin = 'anonymous'
+            v.muted = true
+            v.playsInline = true
+            v.src = source.url
+            await v.play()
+            s.el = v
+          } else {
+            const img = new Image()
+            img.crossOrigin = 'anonymous'
+            img.src = source.url
+            await new Promise((ok, bad) => {
+              img.onload = ok
+              img.onerror = () =>
+                bad(new Error('The stream did not load (wrong URL, not reachable, or blocked by CORS).'))
+            })
+            s.el = img
+          }
+          s.trackLabel = source.url
         }
-        s.trackLabel = source.url
+        s.live = true
+        s.paused = false
+        log(
+          'camera',
+          `${source.kind === 'camera' ? `Camera on: ${s.trackLabel || 'default camera'}` : source.kind === 'screen' ? 'Screen sharing on' : source.kind === 'image' ? `Analysing image ${s.trackLabel}` : `Stream on: ${s.trackLabel}`}.`,
+        )
+        publish(true)
+        loop()
+        void ensureModels().then(() => publish(true))
+        return true
+      } catch (e) {
+        s.wanted = false
+        const msg =
+          e?.name === 'NotAllowedError'
+            ? 'Camera permission was denied. Allow camera access for this site in the browser, then try again.'
+            : e?.name === 'NotFoundError' || e?.name === 'OverconstrainedError'
+              ? 'No camera found (or it does not support this resolution). Connect one or pick another.'
+              : e?.name === 'NotReadableError'
+                ? 'The camera is in use by another application. Close it there and try again.'
+                : e?.message || String(e)
+        setUi((u) => ({ ...u, status: 'error', error: msg }))
+        log('camera', msg)
+        return false
       }
-      s.live = true
-      s.paused = false
-      log('camera', `${source.kind === 'camera' ? `Camera on: ${s.trackLabel || 'default camera'}` : source.kind === 'screen' ? 'Screen sharing on' : source.kind === 'image' ? `Analysing image ${s.trackLabel}` : `Stream on: ${s.trackLabel}`}.`)
-      publish(true)
-      loop()
-      void ensureModels().then(() => publish(true))
-      return true
-    } catch (e) {
-      s.wanted = false
-      const msg =
-        e?.name === 'NotAllowedError'
-          ? 'Camera permission was denied. Allow camera access for this site in the browser, then try again.'
-          : e?.name === 'NotFoundError' || e?.name === 'OverconstrainedError'
-            ? 'No camera found (or it does not support this resolution). Connect one or pick another.'
-            : e?.name === 'NotReadableError'
-              ? 'The camera is in use by another application. Close it there and try again.'
-              : e?.message || String(e)
-      setUi((u) => ({ ...u, status: 'error', error: msg }))
-      log('camera', msg)
-      return false
-    }
-  }, [release, attachStream, refreshCameras, publish, loop, ensureModels, log])
+    },
+    [release, attachStream, refreshCameras, publish, loop, ensureModels, log],
+  )
 
   const stop = useCallback(() => {
     const s = S.current
@@ -606,13 +764,16 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     publish(true)
     loop()
   }, [log, publish, loop])
-  const toggleDetection = useCallback((on) => {
-    const s = S.current
-    s.detectionOn = on ?? !s.detectionOn
-    if (!s.detectionOn) s.latest = { ...s.latest, tracks: [], hands: [], poses: [], faces: [], pointing: null }
-    log('vision', `Detection ${s.detectionOn ? 'on' : 'off'}.`)
-    publish(true)
-  }, [log, publish])
+  const toggleDetection = useCallback(
+    (on) => {
+      const s = S.current
+      s.detectionOn = on ?? !s.detectionOn
+      if (!s.detectionOn) s.latest = { ...s.latest, tracks: [], hands: [], poses: [], faces: [], pointing: null }
+      log('vision', `Detection ${s.detectionOn ? 'on' : 'off'}.`)
+      publish(true)
+    },
+    [log, publish],
+  )
 
   // ---------------------------------------------------------------- frames out
   /** The current frame, un-mirrored (text reads correctly), optionally scaled down. */
@@ -709,7 +870,8 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
           ctx.stroke()
         }
         ctx.fillStyle = '#2ef2a0'
-        for (const q of lm) if ((q.visibility ?? 1) >= 0.5) ctx.fillRect(X(q.x) - 2 * dpr, Y(q.y) - 2 * dpr, 4 * dpr, 4 * dpr)
+        for (const q of lm)
+          if ((q.visibility ?? 1) >= 0.5) ctx.fillRect(X(q.x) - 2 * dpr, Y(q.y) - 2 * dpr, 4 * dpr, 4 * dpr)
       }
     }
     if (opts.hands !== false) {
@@ -755,39 +917,53 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       ctx.fillStyle = 'rgba(63,208,255,.7)'
       for (const lm of L.faceLm || []) {
         for (let i = 0; i < lm.length; i += 7) ctx.fillRect(X(lm[i].x) - dpr, Y(lm[i].y) - dpr, 2 * dpr, 2 * dpr)
-        for (const i of [468, 473]) if (lm[i]) {
-          ctx.beginPath()
-          ctx.arc(X(lm[i].x), Y(lm[i].y), 3 * dpr, 0, Math.PI * 2)
-          ctx.fillStyle = '#2ef2a0'
-          ctx.fill()
-          ctx.fillStyle = 'rgba(63,208,255,.7)'
-        }
+        for (const i of [468, 473])
+          if (lm[i]) {
+            ctx.beginPath()
+            ctx.arc(X(lm[i].x), Y(lm[i].y), 3 * dpr, 0, Math.PI * 2)
+            ctx.fillStyle = '#2ef2a0'
+            ctx.fill()
+            ctx.fillStyle = 'rgba(63,208,255,.7)'
+          }
       }
     }
     return { rx, ry, rw, rh, toNorm: (px, py) => ({ x: (px - rx) / (z * rw) + off, y: (py - ry) / (z * rh) + off }) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const snapshot = useCallback((withOverlay = true) => {
-    const [W, H] = srcSize()
-    if (!W) return false
-    const c = document.createElement('canvas')
-    c.width = W
-    c.height = H
-    render(c.getContext('2d'), W, H, withOverlay ? { dpr: Math.max(1, W / 900) } : { boxes: false, skeleton: false, hands: false, face: false })
-    c.toBlob((b) => b && download(b, `jarvis-snapshot-${stamp()}.png`), 'image/png')
-    log('camera', 'Snapshot saved to your downloads.')
-    return true
-  }, [render, log]) // eslint-disable-line react-hooks/exhaustive-deps
+  const snapshot = useCallback(
+    (withOverlay = true) => {
+      const [W, H] = srcSize()
+      if (!W) return false
+      const c = document.createElement('canvas')
+      c.width = W
+      c.height = H
+      render(
+        c.getContext('2d'),
+        W,
+        H,
+        withOverlay ? { dpr: Math.max(1, W / 900) } : { boxes: false, skeleton: false, hands: false, face: false },
+      )
+      c.toBlob((b) => b && download(b, `jarvis-snapshot-${stamp()}.png`), 'image/png')
+      log('camera', 'Snapshot saved to your downloads.')
+      return true
+    },
+    [render, log],
+  ) // eslint-disable-line react-hooks/exhaustive-deps
 
   const startRecording = useCallback(() => {
     const s = S.current
     if (!s.stream || s.recorder) return false
-    const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) => window.MediaRecorder?.isTypeSupported?.(t))
+    const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find((t) =>
+      window.MediaRecorder?.isTypeSupported?.(t),
+    )
     const rec = new MediaRecorder(s.stream, type ? { mimeType: type } : undefined)
     const chunks = []
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
     rec.onstop = () => {
-      download(new Blob(chunks, { type: rec.mimeType }), `jarvis-recording-${stamp()}.${rec.mimeType.includes('mp4') ? 'mp4' : 'webm'}`)
+      download(
+        new Blob(chunks, { type: rec.mimeType }),
+        `jarvis-recording-${stamp()}.${rec.mimeType.includes('mp4') ? 'mp4' : 'webm'}`,
+      )
       s.recorder = null
       log('camera', 'Recording stopped and saved to your downloads (nothing was uploaded).')
       publish(true)
@@ -813,18 +989,32 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     try {
       const { readText, ocrCanvas } = await import('./ocr')
       // read from a document-like object when one is visible (books, screens, phones), else the whole frame
-      const doc = s.latest.tracks.find((tr) => tr.id === s.selectedId && tr.label !== 'person') ||
-        s.latest.tracks.find((tr) => ['book', 'laptop', 'tv', 'cell phone'].includes(tr.label) && tr.box.w * tr.box.h > 0.05)
+      const doc =
+        s.latest.tracks.find((tr) => tr.id === s.selectedId && tr.label !== 'person') ||
+        s.latest.tracks.find(
+          (tr) => ['book', 'laptop', 'tv', 'cell phone'].includes(tr.label) && tr.box.w * tr.box.h > 0.05,
+        )
       let crop = null
       if (doc) {
         const b = doc.box
         const raw = mirrored() ? { ...b, x: 1 - b.x - b.w } : b
         const m = 0.03
-        crop = { x: Math.max(0, raw.x - m), y: Math.max(0, raw.y - m), w: Math.min(1, raw.w + 2 * m), h: Math.min(1, raw.h + 2 * m) }
+        crop = {
+          x: Math.max(0, raw.x - m),
+          y: Math.max(0, raw.y - m),
+          w: Math.min(1, raw.w + 2 * m),
+          h: Math.min(1, raw.h + 2 * m),
+        }
       }
       const a = performance.now()
       const r = await readText(ocrCanvas(s.el, W, H, crop), P.current.ocr_langs || 'eng')
-      s.ocr = { ...r, busy: false, at: Date.now(), ms: Math.round(performance.now() - a), region: doc ? scene.friendly(doc.label) : 'whole view' }
+      s.ocr = {
+        ...r,
+        busy: false,
+        at: Date.now(),
+        ms: Math.round(performance.now() - a),
+        region: doc ? scene.friendly(doc.label) : 'whole view',
+      }
       log('ocr', r.text ? `Read ${r.lines} line(s) of text (${r.confidence}% confidence).` : 'No readable text found.')
       publish(true)
       return s.ocr
@@ -848,58 +1038,73 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     return r
   }, [log, publish]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const describeDetail = useCallback(async (question = '') => {
-    const c = frameCanvas(1024)
-    if (!c) throw new Error('The camera is off.')
-    const image = c.toDataURL('image/jpeg', 0.82)
-    log('vision', 'Sent one still frame to the vision-language model.')
-    const r = await api('/api/jarvis/vision/describe', {
-      method: 'POST',
-      json: { image, question, context: scene.contextText(sceneState()).slice(0, 2000) },
-      timeout: 120000,
-    })
-    log('vision', `Detailed description by ${r.model} (${r.engine}, ${r.latency_ms} ms).`)
-    return r
-  }, [frameCanvas, sceneState, log])
+  const describeDetail = useCallback(
+    async (question = '') => {
+      const c = frameCanvas(1024)
+      if (!c) throw new Error('The camera is off.')
+      const image = c.toDataURL('image/jpeg', 0.82)
+      log('vision', 'Sent one still frame to the vision-language model.')
+      const r = await api('/api/jarvis/vision/describe', {
+        method: 'POST',
+        json: { image, question, context: scene.contextText(sceneState()).slice(0, 2000) },
+        timeout: 120000,
+      })
+      log('vision', `Detailed description by ${r.model} (${r.engine}, ${r.latency_ms} ms).`)
+      return r
+    },
+    [frameCanvas, sceneState, log],
+  )
 
   // ---------------------------------------------------------------- selection, zone, zoom
-  const select = useCallback((id) => {
-    const s = S.current
-    s.selectedId = id
-    if (id === 'hand') log('object', 'Following your hand.')
-    else if (id != null) {
-      const tr = s.latest.tracks.find((x) => x.id === id)
-      if (tr) log('object', `Tracking ${scene.friendly(tr.label)} #${id}.`)
-    }
-    publish(true)
-  }, [log, publish])
+  const select = useCallback(
+    (id) => {
+      const s = S.current
+      s.selectedId = id
+      if (id === 'hand') log('object', 'Following your hand.')
+      else if (id != null) {
+        const tr = s.latest.tracks.find((x) => x.id === id)
+        if (tr) log('object', `Tracking ${scene.friendly(tr.label)} #${id}.`)
+      }
+      publish(true)
+    },
+    [log, publish],
+  )
   /** The object the user is pointing at / holding / the most prominent one. */
   const selectTarget = useCallback(() => {
     const { obj } = scene.targetObject(sceneState())
     if (obj) select(obj.id)
     return obj
   }, [sceneState, select])
-  const setZone = useCallback((z) => {
-    S.current.zone = z && z.w > 0.02 && z.h > 0.02 ? z : null
-    log('vision', S.current.zone ? 'Monitored zone set.' : 'Monitored zone cleared.')
-    publish(true)
-  }, [log, publish])
-  const zoomBy = useCallback((f) => {
-    const s = S.current
-    s.zoom = Math.max(1, Math.min(4, +(s.zoom * f).toFixed(2)))
-    publish(true)
-  }, [publish])
+  const setZone = useCallback(
+    (z) => {
+      S.current.zone = z && z.w > 0.02 && z.h > 0.02 ? z : null
+      log('vision', S.current.zone ? 'Monitored zone set.' : 'Monitored zone cleared.')
+      publish(true)
+    },
+    [log, publish],
+  )
+  const zoomBy = useCallback(
+    (f) => {
+      const s = S.current
+      s.zoom = Math.max(1, Math.min(4, +(s.zoom * f).toFixed(2)))
+      publish(true)
+    },
+    [publish],
+  )
 
   const clearEvents = useCallback(() => {
     S.current.events = []
     publish(true)
   }, [publish])
 
-  useEffect(() => () => {
-    S.current.wanted = false
-    release()
-    for (const t of Object.values(S.current.tasks)) t?.close?.()
-  }, [release])
+  useEffect(
+    () => () => {
+      S.current.wanted = false
+      release()
+      for (const t of Object.values(S.current.tasks)) t?.close?.()
+    },
+    [release],
+  )
 
   const answer = useCallback((q) => (S.current.live ? scene.answer(q, sceneState()) : null), [sceneState])
   const contextText = useCallback(() => (S.current.live ? scene.contextText(sceneState()) : ''), [sceneState])
@@ -907,11 +1112,60 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
   const isLive = useCallback(() => S.current.live, [])
   const lastFrameObjects = useCallback(() => S.current.latest.tracks, [])
 
-  return useMemo(() => ({
-    ui, start, stop, pause, resume, toggleDetection, refreshCameras, snapshot, startRecording, stopRecording, runOcr,
-    scanQr, describeDetail, select, selectTarget, setZone, zoomBy, clearEvents, answer, contextText, describeNow,
-    render, isLive, lastFrameObjects, log,
-  }), [ui, start, stop, pause, resume, toggleDetection, refreshCameras, snapshot, startRecording, stopRecording, runOcr,
-    scanQr, describeDetail, select, selectTarget, setZone, zoomBy, clearEvents, answer, contextText, describeNow,
-    render, isLive, lastFrameObjects, log])
+  return useMemo(
+    () => ({
+      ui,
+      start,
+      stop,
+      pause,
+      resume,
+      toggleDetection,
+      refreshCameras,
+      snapshot,
+      startRecording,
+      stopRecording,
+      runOcr,
+      scanQr,
+      describeDetail,
+      select,
+      selectTarget,
+      setZone,
+      zoomBy,
+      clearEvents,
+      answer,
+      contextText,
+      describeNow,
+      render,
+      isLive,
+      lastFrameObjects,
+      log,
+    }),
+    [
+      ui,
+      start,
+      stop,
+      pause,
+      resume,
+      toggleDetection,
+      refreshCameras,
+      snapshot,
+      startRecording,
+      stopRecording,
+      runOcr,
+      scanQr,
+      describeDetail,
+      select,
+      selectTarget,
+      setZone,
+      zoomBy,
+      clearEvents,
+      answer,
+      contextText,
+      describeNow,
+      render,
+      isLive,
+      lastFrameObjects,
+      log,
+    ],
+  )
 }

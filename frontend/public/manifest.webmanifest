@@ -1,0 +1,16 @@
+{
+  "name": "Autopilot — Universal Intelligent Problem Solver",
+  "short_name": "Autopilot",
+  "description": "Multi-agent AI that understands, plans, delegates, verifies and delivers — with JARVIS voice and vision.",
+  "id": "/",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

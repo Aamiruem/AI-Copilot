@@ -151,6 +151,9 @@ const HI = {
 
   // sign-in
   'Sign in': 'साइन इन करें',
+  'Log in': 'लॉग इन',
+  'Sign up': 'साइन अप',
+  Account: 'खाता',
   'Create your account': 'अपना खाता बनाएँ',
   'Sign in with a code': 'कोड से साइन इन करें',
   'Reset your password': 'पासवर्ड रीसेट करें',

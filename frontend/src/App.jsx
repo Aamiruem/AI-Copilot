@@ -71,6 +71,7 @@ import { ConsentBanner } from './components/ConsentBanner'
 import { JarvisDock } from './components/JarvisDock'
 import { Logo } from './components/Logo'
 import { Notifications } from './components/Notifications'
+import { ShareInstall } from './components/ShareInstall'
 import { SearchPalette } from './components/SearchPalette'
 import {
   api,
@@ -472,7 +473,7 @@ function Toaster() {
       }),
     [],
   )
-  
+
   return (
     <div className="app-toasts" aria-live="polite">
       {items.map((t) => (
@@ -710,6 +711,7 @@ function Shell({ user, setUser }) {
                     : t('Backend offline')}
               </span>
             </span>
+            <ShareInstall />
             <button
               className="icon-btn"
               aria-label={theme.resolved === 'dark' ? t('Light theme') : t('Dark theme')}

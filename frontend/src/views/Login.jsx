@@ -245,19 +245,43 @@ export function Login({ initialMode = 'login' }) {
       </div>
 
       <main className="auth-panel">
-        <div className="row between">
+        <div className="row between auth-top">
           <Logo size={44} />
-          <label className="lang-pick">
-            <Languages size={14} aria-hidden="true" />
-            <span className="sr-only">{t('Language')}</span>
-            <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t('Language')}>
-              {LANGUAGES.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="auth-top-right">
+            {!firstRun && (
+              <div className="auth-tabs" role="group" aria-label={t('Account')}>
+                <button
+                  type="button"
+                  className={mode === 'login' ? 'on' : ''}
+                  aria-pressed={mode === 'login'}
+                  onClick={() => go('login')}
+                >
+                  {t('Log in')}
+                </button>
+                {config?.registration_open !== false && (
+                  <button
+                    type="button"
+                    className={mode === 'register' ? 'on' : ''}
+                    aria-pressed={mode === 'register'}
+                    onClick={() => go('register')}
+                  >
+                    {t('Sign up')}
+                  </button>
+                )}
+              </div>
+            )}
+            <label className="lang-pick">
+              <Languages size={14} aria-hidden="true" />
+              <span className="sr-only">{t('Language')}</span>
+              <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t('Language')}>
+                {LANGUAGES.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
 
         <h1>{firstRun && mode === 'register' ? t('Create the Super Admin account') : t(TITLES[mode])}</h1>

@@ -2451,6 +2451,74 @@ img {
   gap: 10px;
 }
 
+/* share & download (install app) */
+.share-wrap {
+  position: relative;
+}
+.share-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  width: min(360px, calc(100vw - 24px));
+  background: var(--panel-solid);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / calc(0.5 * var(--shadow-k)));
+  overflow: hidden;
+}
+.share-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 10px 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.share-head b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.share-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.share-body p,
+.share-body ol {
+  margin: 0;
+}
+.share-body ol {
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+.share-body b {
+  color: var(--text);
+}
+.share-ok {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--green);
+}
+.share-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.share-link code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
 /* notifications */
 .notif-wrap {
   position: relative;
@@ -4575,6 +4643,42 @@ button.brand-logo:hover .logo-mark {
 .lang-pick select {
   padding: 5px 8px;
   font-size: 12.5px;
+}
+.auth-top {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.auth-top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.auth-tabs {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: rgb(var(--tint-rgb) / 0.04);
+}
+.auth-tabs button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.auth-tabs button:hover {
+  color: var(--text);
+}
+.auth-tabs button.on {
+  background: linear-gradient(135deg, var(--accent), #7c3aed);
+  color: #fff;
 }
 
 /* two-step verification */

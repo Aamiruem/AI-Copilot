@@ -7709,3 +7709,14 @@ button.media-card.pick:hover {
     letter-spacing: 0.06em;
   }
 }
+
+/* Dashboard JARVIS launch button */
+.btn.jarvis-cta {
+  border-color: rgb(6 182 212 / 0.5);
+  color: var(--cyan);
+  background: rgb(6 182 212 / 0.08);
+}
+.btn.jarvis-cta:hover {
+  background: rgb(6 182 212 / 0.16);
+  border-color: var(--cyan);
+}

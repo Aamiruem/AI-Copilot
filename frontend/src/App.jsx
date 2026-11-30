@@ -154,10 +154,15 @@ import { Workspace } from './views/Workspace'
 // Sidebar: the 15 primary sections, grouped, plus approvals/reminders/memory/activity/admin.
 const NAV_GROUPS = [
   {
+    label: 'JARVIS',
+    items: [
+      { id: 'jarvis', label: 'JARVIS', icon: Orbit, hint: 'Local-first voice assistant, briefing, research, monitors' },
+    ],
+  },
+  {
     label: 'Workspace',
     items: [
       { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, hint: 'Live system overview and analytics' },
-      { id: 'jarvis', label: 'JARVIS', icon: Orbit, hint: 'Local-first voice assistant, briefing, research, monitors' },
       { id: 'command', label: 'Command Center', icon: CommandIcon, hint: 'Voice or text: one command, real execution' },
       {
         id: 'control',

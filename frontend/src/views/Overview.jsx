@@ -7,6 +7,7 @@ import {
   Clock3,
   Cpu,
   ListTodo,
+  Orbit,
   ShieldAlert,
   Sparkles,
   Wrench,
@@ -332,6 +333,9 @@ function DashHero({ agents, system, go, user, pending }) {
         </button>
         <button className="btn ghost" onClick={() => go('jobs')}>
           <ListTodo size={15} /> Run in background
+        </button>
+        <button className="btn jarvis-cta" onClick={() => go('jarvis')}>
+          <Orbit size={16} /> Open JARVIS
         </button>
       </div>
     </header>

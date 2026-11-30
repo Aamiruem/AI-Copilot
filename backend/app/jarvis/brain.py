@@ -37,6 +37,7 @@ GESTURES = [
     "open_palm", "fist", "thumbs_up", "thumbs_down", "point_up", "point_left", "point_right", "point_down",
     "victory", "three_fingers", "four_fingers", "i_love_you", "pinch", "spread", "wave", "swipe_left",
     "swipe_right", "swipe_up", "swipe_down", "open_close", "circle", "hand_raised", "both_hands_raised",
+    "nod", "head_shake",
 ]
 GESTURE_COMMANDS = [
     "none", "listen", "stop", "confirm", "cancel", "select", "describe", "describe_detail", "read_text",
@@ -65,7 +66,7 @@ VISION_DEFAULTS = {
         "pinch": "zoom_in", "spread": "zoom_out", "wave": "greet", "swipe_left": "prev_tab",
         "swipe_right": "next_tab", "swipe_up": "scroll_up", "swipe_down": "scroll_down",
         "open_close": "toggle_detection", "circle": "scroll_down", "hand_raised": "listen",
-        "both_hands_raised": "command_center",
+        "both_hands_raised": "command_center", "nod": "none", "head_shake": "none",
     },
     "announce": True,  # JARVIS speaks alerts
     "alerts": [

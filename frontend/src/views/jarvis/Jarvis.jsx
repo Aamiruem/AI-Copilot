@@ -15,6 +15,7 @@ import {
   Newspaper,
   Plus,
   RefreshCw,
+  ScanEye,
   Search,
   Send,
   Settings2,
@@ -33,10 +34,14 @@ import { JARVIS_GROUPS } from '../../lib/jarvisCommands'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { VoiceCenter, Waveform, DEFAULT_VOICE } from './VoiceCenter'
+import { useVisionEngine } from '../../lib/vision/engine'
+import { friendly } from '../../lib/vision/scene'
+import { COMMANDS, DEFAULT_VISION, Eyes, EyesCanvas, beep } from './Eyes'
 import './jarvis.css'
 
 const TABS = [
   ['console', 'Console', Sparkles],
+  ['eyes', 'Eyes', ScanEye],
   ['voice', 'Voice center', AudioLines],
   ['briefing', 'Briefing', Newspaper],
   ['research', 'Deep research', Search],
@@ -68,12 +73,153 @@ export function Jarvis({ go }) {
   const [prefs, setPrefs] = useState(DEFAULT_VOICE)
   const [status, setStatus] = useState({ listening: false, busy: false, handsFree: false })
   const saveTimer = useRef(null)
+  const visionTimer = useRef(null)
   const jv = useJarvisVoice(prefs)
+  const [vision, setVision] = useState(DEFAULT_VISION)
+  const [pending, setPending] = useState(null) // {label, run, expires}: actions that wait for 👍 / "yes"
+  const [flash, setFlash] = useState(null) // last gesture -> command, shown over the video
+  const bridge = useRef({}) // Console registers listen() / send() here so gestures can use them
+  const eyesRef = useRef(null)
   useEffect(() => {
     api('/api/jarvis/settings')
-      .then((s) => s?.voice && setPrefs({ ...DEFAULT_VOICE, ...s.voice }))
+      .then((s) => {
+        if (s?.voice) setPrefs({ ...DEFAULT_VOICE, ...s.voice })
+        if (s?.vision) setVision({ ...DEFAULT_VISION, ...s.vision })
+      })
       .catch(() => {})
   }, [])
+  const updateVision = useCallback((patch) => {
+    setVision((cur) => {
+      const next = { ...cur, ...patch }
+      clearTimeout(visionTimer.current)
+      visionTimer.current = setTimeout(() => {
+        api('/api/jarvis/settings', { method: 'PUT', json: { vision: next } }).catch((e) => toast.err(e))
+      }, 600)
+      return next
+    })
+  }, [])
+  // ---- actions that need confirmation (thumbs up, "yes", or the Confirm button)
+  const pendingRef = useRef(null)
+  pendingRef.current = pending
+  const askConfirm = useCallback((label, run) => setPending({ label, run, expires: Date.now() + 60000 }), [])
+  const confirmPending = useCallback(async () => {
+    const p = pendingRef.current
+    setPending(null)
+    if (!p || Date.now() > p.expires) return void jv.speak('There is nothing waiting for confirmation.')
+    try {
+      const msg = await p.run()
+      jv.speak(msg || 'Done.')
+    } catch (e) {
+      toast.err(e)
+    }
+  }, [jv])
+  const cancelPending = useCallback(() => {
+    if (!pendingRef.current) return
+    setPending(null)
+    jv.speak('Cancelled.')
+  }, [jv])
+  // ---- gestures -> JARVIS commands
+  const tabRef = useRef(tab)
+  tabRef.current = tab
+  const onVisionCommand = useCallback(
+    (cmd, gesture) => {
+      const eyes = eyesRef.current
+      setFlash({ gesture, command: cmd, t: Date.now() })
+      const ids = TABS.map((t) => t[0])
+      const step = (d) => setTab(ids[(ids.indexOf(tabRef.current) + d + ids.length) % ids.length])
+      const scroller = document.querySelector('main.main') || document.scrollingElement
+      switch (cmd) {
+        case 'listen':
+          beep()
+          bridge.current.listen?.()
+          break
+        case 'stop':
+          if (jv.speaking) jv.stop()
+          else if (pendingRef.current) cancelPending()
+          break
+        case 'confirm':
+          if (pendingRef.current) void confirmPending()
+          break
+        case 'cancel':
+          cancelPending()
+          break
+        case 'select': {
+          const o = eyes?.selectTarget()
+          jv.speak(o ? `Tracking the ${friendly(o.label)}.` : "I don't see an object there.")
+          break
+        }
+        case 'describe':
+          jv.speak(eyes?.describeNow() || '')
+          break
+        case 'describe_detail':
+          bridge.current.send?.('describe this in detail')
+          break
+        case 'read_text':
+          bridge.current.send?.('read this')
+          break
+        case 'next_tab':
+          step(1)
+          break
+        case 'prev_tab':
+          step(-1)
+          break
+        case 'scroll_down':
+          scroller?.scrollBy({ top: 420, behavior: 'smooth' })
+          break
+        case 'scroll_up':
+          scroller?.scrollBy({ top: -420, behavior: 'smooth' })
+          break
+        case 'zoom_in':
+          eyes?.zoomBy(1.25)
+          break
+        case 'zoom_out':
+          eyes?.zoomBy(0.8)
+          break
+        case 'greet':
+          jv.speak('Hello! JARVIS online and watching. How can I help?')
+          break
+        case 'snapshot':
+          eyes?.snapshot(true)
+          break
+        case 'toggle_detection':
+          eyes?.toggleDetection()
+          break
+        case 'pause_camera':
+          if (eyes?.ui.status === 'paused') eyes.resume()
+          else eyes?.pause()
+          break
+        case 'volume_up':
+          updatePrefs({ volume: Math.min(100, prefs.volume + 10) })
+          break
+        case 'volume_down':
+          updatePrefs({ volume: Math.max(0, prefs.volume - 10) })
+          break
+        case 'command_center':
+          go?.('command')
+          break
+        default:
+      }
+      eyes?.log('command', `${COMMANDS[cmd] || cmd} (by gesture).`)
+    },
+    [jv, confirmPending, cancelPending, go, prefs.volume], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  const onVisionAlert = useCallback(
+    ({ rule, text }) => {
+      if (rule.toast) toast.ok(`👁 ${text}`)
+      if (rule.sound) beep()
+      if (rule.voice && vision.announce) jv.speak(text)
+      if (rule.notify && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification('JARVIS EYES', { body: text })
+        } catch {
+          /* not allowed here */
+        }
+      }
+    },
+    [jv, vision.announce],
+  )
+  const eyes = useVisionEngine({ prefs: vision, onCommand: onVisionCommand, onAlert: onVisionAlert })
+  eyesRef.current = eyes
   // changes apply instantly; saving to the server is debounced (sliders fire many events)
   const updatePrefs = useCallback((patch) => {
     setPrefs((cur) => {
@@ -113,8 +259,27 @@ export function Jarvis({ go }) {
           prefs={prefs}
           updatePrefs={updatePrefs}
           onStatus={setStatus}
+          eyes={eyes}
+          bridge={bridge}
+          pending={pending}
+          askConfirm={askConfirm}
+          confirmPending={confirmPending}
+          cancelPending={cancelPending}
         />
       </div>
+      {tab === 'eyes' && (
+        <Eyes
+          eyes={eyes}
+          vision={vision}
+          updateVision={updateVision}
+          ask={(q) => bridge.current.send?.(q)}
+          pending={pending}
+          confirmPending={confirmPending}
+          cancelPending={cancelPending}
+          flash={flash && Date.now() - flash.t < 2500 ? flash : null}
+          speak={(t) => jv.speak(t)}
+        />
+      )}
       {tab === 'voice' && <VoiceCenter jv={jv} prefs={prefs} updatePrefs={updatePrefs} status={status} />}
       {tab === 'briefing' && <Briefing jv={jv} />}
       {tab === 'research' && <Research />}
@@ -222,7 +387,10 @@ function Core({ state, onClick }) {
   )
 }
 
-function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus }) {
+const VISUAL_RX =
+  /^(what (can|do) you see|how many (people|persons)|count .*|where('s| is| are) (my|the) |what am i (holding|showing)|identify (this|that)|read (this|that|the text)|what is (this|that)|track |follow my hand|describe (this|the scene|everything)|scan (the )?qr)/
+
+function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus, eyes, bridge, pending, askConfirm, confirmPending, cancelPending }) {
   const inputRef = useRef(null)
   const [msgs, setMsgs] = useState([])
   const [text, setText] = useState('')
@@ -283,6 +451,100 @@ function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus }) {
     }
   }
 
+  // ---- JARVIS EYES: answers from what the camera sees, camera control, confirmations
+  const say = (reply, extra = {}) => {
+    setMsgs((m) => [...m, { role: 'bot', text: reply, ...extra }])
+    if (voiceOut) void jv.speak(reply.length > 700 ? `${reply.slice(0, 700)}…` : reply)
+  }
+  const saveText = (content) => async () => {
+    await api('/api/knowledge', {
+      method: 'POST',
+      json: { title: `Scanned text ${new Date().toLocaleString()}`, content, source: 'jarvis-eyes' },
+    })
+    return 'Saved to your knowledge base.'
+  }
+  const runVisionActions = async (actions, q, t0) => {
+    for (const a of actions || []) {
+      if (a.type === 'track') eyes.select(a.id)
+      else if (a.type === 'untrack') eyes.select(null)
+      else if (a.type === 'ocr') {
+        const o = await eyes.runOcr()
+        if (o?.text) {
+          say(`Here's what I can read (${o.confidence}% confidence):\n${o.text}`, { local: Math.round(performance.now() - t0), kind: 'OCR' })
+          askConfirm('Save the scanned text to your knowledge base', saveText(o.text))
+        } else say(o?.error ? `OCR failed: ${o.error}` : "I couldn't find readable text. Hold it closer and flatter, with good light.")
+      } else if (a.type === 'qr') {
+        const r = await eyes.scanQr()
+        if (!r) say("I don't see a QR code. Hold it steady and closer to the camera.")
+        else if (r.isUrl) {
+          say(`The QR code links to ${r.text}. Shall I open it?`)
+          askConfirm(`Open ${r.text}`, async () => (window.open(r.text, '_blank', 'noopener'), 'Opening it.'))
+        } else say(`The QR code says: ${r.text}`)
+      } else if (a.type === 'describe_detail') {
+        try {
+          const r = await eyes.describeDetail(q)
+          say(r.text, { local: r.latency_ms, kind: r.model })
+        } catch (e) {
+          say(`I can't take a detailed look: ${e.message}`)
+        }
+      }
+    }
+  }
+  const handleLocal = async (q) => {
+    const low = q.toLowerCase().replace(/^(hey |ok |okay )?jarvis[,!.]?\s*/, '').replace(/[?!.]+$/, '').trim()
+    const t0 = performance.now()
+    const local = (reply, extra) => (say(reply, { local: Math.round(performance.now() - t0), ...extra }), true)
+    if (pending) {
+      if (/^(yes|yeah|yep|confirm|do it|go ahead|haan|han|ha|ok|okay|sure)\b/.test(low)) return (void confirmPending(), true)
+      if (/^(no|nope|cancel|don'?t|nahi|mat)\b/.test(low)) return (cancelPending(), true)
+    }
+    if (/^((open|turn on|start|activate|switch on) (your |the )?(eyes|camera|vision)|look at me|can you see me)$/.test(low)) {
+      const ok = await eyes.start({ kind: 'camera' })
+      return local(ok ? 'Eyes online. I can see now.' : 'I could not open the camera. Check the camera permission for this site.')
+    }
+    if (/^(look at|watch|read|share) (my |the )?screen$/.test(low)) {
+      const ok = await eyes.start({ kind: 'screen' })
+      return local(ok ? "I'm looking at your screen. Ask me to read it." : 'Screen sharing was not started.')
+    }
+    if (/^(close|turn off|stop|deactivate|switch off) (your |the )?(eyes|camera|vision)$/.test(low)) {
+      eyes.stop()
+      return local('Eyes closed. The camera is off.')
+    }
+    if (/^save (the )?(scanned |read )?text( i scanned)? to (my )?knowledge( base)?$/.test(low)) {
+      const txt = eyes.ui.ocr?.text
+      if (!txt) return local('There is no scanned text yet. Say “read this” first.')
+      askConfirm('Save the scanned text to your knowledge base', saveText(txt))
+      return local('Shall I save the scanned text to your knowledge base? Show a thumbs up or say yes.')
+    }
+    if (/^open (this|that|it)$/.test(low)) {
+      if (!eyes.isLive()) return local('My eyes are closed. Say “open your eyes” first.')
+      const qr = eyes.ui.qr
+      if (qr?.isUrl && Date.now() - qr.at < 120000) {
+        askConfirm(`Open ${qr.text}`, async () => (window.open(qr.text, '_blank', 'noopener'), 'Opening it.'))
+        return local(`That QR code links to ${qr.text}. Confirm and I'll open it.`)
+      }
+      const o = eyes.selectTarget()
+      if (!o) return local("I can't tell what you mean. Point at the object or hold it up to the camera.")
+      const name = friendly(o.label)
+      askConfirm(`Search the web for “${name}”`, async () => (window.open(`https://www.google.com/search?q=${encodeURIComponent(name)}`, '_blank', 'noopener'), `Searching for ${name}.`))
+      return local(`That's ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}. Shall I look it up on the web? Thumbs up or say yes.`)
+    }
+    if (eyes.isLive()) {
+      const r = eyes.answer(q)
+      if (r) {
+        local(r.reply, { kind: 'on-device vision' })
+        await runVisionActions(r.actions, q, t0)
+        return true
+      }
+    } else if (VISUAL_RX.test(low)) {
+      return local('My eyes are closed. Say “open your eyes”, or press Start in the Eyes tab.')
+    }
+    return false
+  }
+  useEffect(() => {
+    bridge.current = { listen: () => voice.listenOnce(), send: (q) => sendRef.current?.(q) }
+  })
+
   const send = async (value = text) => {
     const q = value.trim()
     if (!q || busy) return
@@ -291,7 +553,8 @@ function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus }) {
     setMsgs((m) => [...m, { role: 'user', text: q }])
     setBusy(true)
     try {
-      const r = await api('/api/jarvis/ask', { method: 'POST', json: { text: q, history } })
+      if (await handleLocal(q)) return
+      const r = await api('/api/jarvis/ask', { method: 'POST', json: { text: q, history, vision: eyes.contextText() } })
       const idx = msgs.length + 1 // after the user's message appended above
       setMsgs((m) => [
         ...m,
@@ -343,6 +606,26 @@ function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus }) {
           </div>
           <div className="jv-interim">{voice.interim}</div>
           <Waveform jv={jv} height={46} />
+          {eyes.ui.status === 'live' && (
+            <button className="jv-mini-eyes" onClick={() => onSpecial?.('eyes')} title="Open JARVIS EYES">
+              <EyesCanvas eyes={eyes} height={150} />
+              <small>
+                👁 {eyes.ui.people || 0} people · {(eyes.ui.objects || []).filter((o) => o.label !== 'person').length} objects
+                {eyes.ui.lastGesture ? ` · ${eyes.ui.lastGesture.gesture.replace(/_/g, ' ')}` : ''}
+              </small>
+            </button>
+          )}
+          {pending && (
+            <div className="jv-pending">
+              <b>Confirm?</b> {pending.label}
+              <button className="jv-btn sm primary" onClick={confirmPending}>
+                Yes
+              </button>
+              <button className="jv-btn sm" onClick={cancelPending}>
+                No
+              </button>
+            </div>
+          )}
           {timers.length > 0 && (
             <div className="jv-timers">
               {timers.map((t) => (
@@ -494,6 +777,12 @@ function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus }) {
                       </span>
                     ),
                   )}
+                </div>
+              )}
+              {m.local != null && (
+                <div className="jv-tele">
+                  <span className="jv-chip builtin">{m.kind || 'instant'}</span>
+                  <span className="jv-chip">{m.local} ms</span>
                 </div>
               )}
               {m.trace && (

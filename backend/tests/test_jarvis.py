@@ -297,3 +297,99 @@ def test_tts_returns_audio_or_503_for_browser_fallback(client, monkeypatch):
 
     monkeypatch.setattr(voice, "synthesize", down)
     assert client.post("/api/jarvis/tts", headers=u["headers"], json={"text": "Hi"}).status_code == 503
+
+
+# ------------------------------------------------------------------ JARVIS EYES (vision)
+JPEG = "data:image/jpeg;base64," + __import__("base64").b64encode(b"\xff\xd8\xff\xe0fake-jpeg").decode()
+
+
+def test_vision_settings_round_trip_and_validation(client):
+    u = make_user(client)
+    s = client.get("/api/jarvis/settings", headers=u["headers"]).json()["vision"]
+    assert s["detect_face"] is False and s["gesture_map"]["thumbs_up"] == "confirm" and s["gesture_hold_ms"] == 600
+    v = {**s, "model": "lite2", "detect_face": True, "checklist": ["laptop"],
+         "gesture_map": {**s["gesture_map"], "wave": "describe"}}
+    r = client.put("/api/jarvis/settings", headers=u["headers"], json={"vision": v})
+    assert r.status_code == 200, r.text
+    out = r.json()["vision"]
+    assert out["model"] == "lite2" and out["gesture_map"]["wave"] == "describe" and out["checklist"] == ["laptop"]
+    for bad in ({"gesture_map": {"rm -rf": "listen"}}, {"gesture_map": {"wave": "delete_files"}},
+                {"min_confidence": 2}, {"alerts": [{"id": "x", "type": "unlock_door"}]}):
+        assert client.put("/api/jarvis/settings", headers=u["headers"], json={"vision": {**v, **bad}}).status_code == 422
+
+
+def test_camera_context_reaches_the_brain(client, fake_engines):
+    u = make_user(client)
+    r = client.post("/api/jarvis/ask", headers=u["headers"], json={
+        "text": "is my desk tidy?", "vision": "Visible: a laptop, three cups and a book."})
+    assert r.status_code == 200
+    system = fake_engines["local"].calls[-1][0]["content"]
+    assert "JARVIS EYES is on" in system and "three cups" in system and "never guess who a person is" in system
+    ask(client, u, "hello there")  # without vision context nothing camera-related is added
+    assert "JARVIS EYES" not in fake_engines["local"].calls[-1][0]["content"]
+
+
+def test_detailed_description_uses_a_local_vision_model(client, monkeypatch):
+    from app.jarvis import vision
+
+    u = make_user(client)
+    monkeypatch.setattr(vision, "local_vision_model", lambda: "moondream:latest")
+    sent = {}
+
+    class FakeResp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "A laptop on a wooden desk with a blue mug on the right."}}
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, json=None, headers=None):
+            sent.update(url=url, body=json)
+            return FakeResp()
+
+    monkeypatch.setattr(vision.httpx, "AsyncClient", FakeClient)
+    r = client.post("/api/jarvis/vision/describe", headers=u["headers"],
+                    json={"image": JPEG, "question": "what is on my desk?", "context": "Visible: a laptop."})
+    assert r.status_code == 200, r.text
+    assert r.json()["engine"] == "local" and "blue mug" in r.json()["text"]
+    msg = sent["body"]["messages"][1]
+    assert sent["url"].endswith("/api/chat") and msg["images"] and "Visible: a laptop." in msg["content"]
+    assert "never guess who a person is" in sent["body"]["messages"][0]["content"].lower()
+
+
+def test_detailed_description_without_a_vision_model_is_an_honest_503(client, monkeypatch):
+    from app.jarvis import engines, vision
+
+    u = make_user(client)
+    monkeypatch.setattr(vision, "local_vision_model", lambda: "")
+    monkeypatch.setattr(engines, "cloud_provider", lambda: None)
+    r = client.post("/api/jarvis/vision/describe", headers=u["headers"], json={"image": JPEG})
+    assert r.status_code == 503 and "ollama pull moondream" in r.json()["detail"]
+    st = client.get("/api/jarvis/vision/status", headers=u["headers"]).json()
+    assert st["available"] is False
+
+
+def test_vision_frames_are_validated():
+    import pytest as _pytest
+
+    from app.jarvis import vision
+
+    with _pytest.raises(vision.VisionError):
+        vision.decode_image("data:text/html;base64,PGgxPg==")
+    with _pytest.raises(vision.VisionError):
+        vision.decode_image("data:image/png;base64,***not-base64***")
+    big = "data:image/jpeg;base64," + __import__("base64").b64encode(b"x" * 1_600_000).decode()
+    with _pytest.raises(vision.VisionError):
+        vision.decode_image(big)
+    raw, mime = vision.decode_image(JPEG)
+    assert mime == "image/jpeg" and raw.startswith(b"\xff\xd8")

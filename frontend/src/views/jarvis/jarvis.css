@@ -684,3 +684,328 @@
 .jv-srcs span {
   color: var(--jv-dim);
 }
+
+/* ---------------------------------------------------------------- JARVIS EYES */
+.jv-eyes {
+  display: grid;
+  gap: 14px;
+}
+.jv-eyes-bar {
+  gap: 6px;
+}
+.jv-eyes-bar select,
+.jv-eyes-bar input {
+  width: auto;
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+.jv-live,
+.jv-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font: 700 11px/1 var(--jv-mono);
+  letter-spacing: 0.08em;
+}
+.jv-live {
+  color: var(--jv-green);
+  border: 1px solid rgba(46, 242, 160, 0.5);
+  background: rgba(46, 242, 160, 0.08);
+}
+.jv-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--jv-green);
+  box-shadow: 0 0 10px var(--jv-green);
+  animation: jv-blink 1.2s ease-in-out infinite;
+}
+.jv-rec {
+  color: #fff;
+  background: var(--jv-red);
+  animation: jv-blink 1s ease-in-out infinite;
+}
+.jv-pending {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 181, 71, 0.55);
+  background: rgba(255, 181, 71, 0.1);
+  font-size: 13px;
+}
+.jv-pending .sp {
+  flex: 1;
+}
+.jv-eyes-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+  align-items: start;
+}
+@media (max-width: 1150px) {
+  .jv-eyes-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.jv-eyes-feed {
+  position: relative;
+  padding: 8px;
+}
+.jv-eyes-feed:fullscreen {
+  background: #000;
+  display: grid;
+  align-content: center;
+}
+.jv-eyes-feed:fullscreen .jv-eyes-canvas {
+  height: 92vh !important;
+}
+.jv-eyes-canvas {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  background: #01060d;
+  cursor: crosshair;
+  touch-action: none;
+}
+.jv-eyes-canvas.zone {
+  outline: 2px dashed var(--jv-amber);
+}
+.jv-eyes-off {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  text-align: center;
+  min-height: 340px;
+  padding: 30px;
+  color: var(--jv-dim);
+  border-radius: 12px;
+  background: repeating-linear-gradient(0deg, rgba(63, 208, 255, 0.03) 0 2px, transparent 2px 4px), #01060d;
+}
+.jv-eyes-off svg {
+  color: var(--jv-cyan);
+  opacity: 0.7;
+}
+.jv-eyes-off b {
+  color: var(--jv-text);
+  font-size: 16px;
+}
+.jv-eyes-off span {
+  max-width: 460px;
+  font-size: 12.5px;
+}
+.jv-flash {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(3, 16, 25, 0.88);
+  border: 1px solid var(--jv-cyan);
+  color: var(--jv-text);
+  font-weight: 700;
+  font-size: 13px;
+  box-shadow: 0 0 24px rgba(63, 208, 255, 0.45);
+  animation: jv-flash 2.5s ease forwards;
+  pointer-events: none;
+}
+@keyframes jv-flash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.jv-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 8px 4px 2px;
+  font: 11.5px var(--jv-mono);
+  color: var(--jv-dim);
+}
+.jv-metrics b {
+  color: var(--jv-cyan);
+}
+.jv-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.jv-subtabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--jv-line);
+  background: transparent;
+  color: var(--jv-dim);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.jv-subtabs button.on {
+  color: var(--jv-text);
+  border-color: var(--jv-cyan);
+  background: rgba(63, 208, 255, 0.12);
+}
+.jv-stat-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.jv-big {
+  display: grid;
+  justify-items: center;
+  padding: 10px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--jv-line);
+  background: rgba(2, 8, 18, 0.5);
+}
+.jv-big b {
+  font: 700 22px var(--jv-mono);
+  color: var(--jv-cyan);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jv-big small {
+  font-size: 10.5px;
+  color: var(--jv-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.jv-list {
+  display: grid;
+  gap: 5px;
+  max-height: 420px;
+  overflow: auto;
+}
+.jv-obj {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 6px;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--jv-line);
+  background: rgba(2, 8, 18, 0.5);
+  color: var(--jv-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.jv-obj small {
+  grid-column: 1 / -1;
+  color: var(--jv-dim);
+  font-size: 11.5px;
+}
+.jv-obj.on {
+  border-color: var(--jv-red);
+  box-shadow: 0 0 12px rgba(255, 84, 112, 0.3);
+}
+.jv-map {
+  display: grid;
+  gap: 4px;
+  max-height: 420px;
+  overflow: auto;
+  padding-right: 4px;
+}
+.jv-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.jv-map-row select {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.jv-rule {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--jv-line);
+  background: rgba(2, 8, 18, 0.45);
+}
+.jv-rule input[type='checkbox'] {
+  accent-color: var(--jv-cyan);
+}
+.jv-x {
+  border: 0;
+  background: none;
+  color: var(--jv-dim);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 14px;
+}
+.jv-events {
+  display: grid;
+  gap: 3px;
+  max-height: 460px;
+  overflow: auto;
+  font-size: 12.5px;
+}
+.jv-ev {
+  padding: 4px 8px;
+  border-left: 2px solid var(--jv-line2);
+}
+.jv-ev time {
+  font: 11px var(--jv-mono);
+  color: var(--jv-dim);
+  margin-right: 6px;
+}
+.jv-ev .k {
+  font: 700 10px var(--jv-mono);
+  text-transform: uppercase;
+  color: var(--jv-cyan);
+  margin-right: 4px;
+}
+.jv-ev.alert {
+  border-left-color: var(--jv-amber);
+}
+.jv-ev.alert .k {
+  color: var(--jv-amber);
+}
+.jv-ev.gesture .k,
+.jv-ev.command .k {
+  color: var(--jv-green);
+}
+.jv-mini-eyes {
+  display: grid;
+  gap: 4px;
+  width: min(360px, 100%);
+  margin-top: 8px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--jv-line2);
+  background: rgba(2, 8, 18, 0.6);
+  color: var(--jv-dim);
+  font: inherit;
+  cursor: pointer;
+}
+.jv-mini-eyes small {
+  font-size: 11.5px;
+}

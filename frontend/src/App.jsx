@@ -472,6 +472,7 @@ function Toaster() {
       }),
     [],
   )
+  
   return (
     <div className="app-toasts" aria-live="polite">
       {items.map((t) => (

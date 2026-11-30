@@ -39,7 +39,7 @@ services:
           name: aamir-ai-db
           property: connectionString
       - key: CORS_ORIGINS
-        value: https://aamir-ai.onrender.com
+        value: https://aamir-ai.onrender.com,https://ai-copilot-pi-orpin.vercel.app
       - key: PUBLIC_API_URL
         value: https://aamir-ai-api.onrender.com
       # Language model (demo mode until set). Fill these in on Render, never in git.

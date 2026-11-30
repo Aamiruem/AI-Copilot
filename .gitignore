@@ -23,3 +23,6 @@ Thumbs.db
 .idea/
 *.log
 *.tsbuildinfo
+
+.vercel
+.env*.local

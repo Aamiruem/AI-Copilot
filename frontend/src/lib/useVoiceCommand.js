@@ -7,7 +7,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  * - barge-in: as soon as you start speaking, any reply being read aloud stops
  * Speech is processed by the browser; nothing is recorded by this app.
  */
-export function useVoiceCommand({ onCommand, lang = 'en-IN', wakeWord = 'jarvis', handsFree = false, rate = 1 }) {
+export function useVoiceCommand({
+  onCommand,
+  lang = 'en-IN',
+  wakeWord = 'jarvis',
+  handsFree = false,
+  rate = 1,
+  onBargeIn,
+}) {
   const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
   const sttSupported = Boolean(Recognition)
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -19,11 +26,14 @@ export function useVoiceCommand({ onCommand, lang = 'en-IN', wakeWord = 'jarvis'
   const wantRef = useRef(false) // hands-free: keep listening until turned off
   const cbRef = useRef(onCommand)
   cbRef.current = onCommand
+  const bargeRef = useRef(onBargeIn) // e.g. stop JARVIS's neural voice when the user starts talking
+  bargeRef.current = onBargeIn
   const opts = useRef({ wakeWord, handsFree })
   opts.current = { wakeWord, handsFree }
 
   const silence = useCallback(() => {
     if (ttsSupported) window.speechSynthesis.cancel()
+    bargeRef.current?.()
     setSpeaking(false)
   }, [ttsSupported])
 
@@ -47,7 +57,11 @@ export function useVoiceCommand({ onCommand, lang = 'en-IN', wakeWord = 'jarvis'
       rec.lang = lang
       rec.interimResults = true
       rec.continuous = continuous
-      rec.onspeechstart = () => silence() // barge-in
+      // barge-in: push-to-talk interrupts on any speech; hands-free only on the wake word or "stop", so the
+      // assistant's own (loud) voice coming back through the microphone cannot cut itself off
+      const interrupts = (t) =>
+        !continuous || new RegExp(`\\b(${opts.current.wakeWord || 'jarvis'}|stop|ruko|bas)\\b`, 'i').test(t)
+      rec.onspeechstart = () => !continuous && silence()
       rec.onresult = (e) => {
         let finalText = ''
         let interimText = ''
@@ -57,7 +71,7 @@ export function useVoiceCommand({ onCommand, lang = 'en-IN', wakeWord = 'jarvis'
           else interimText += r[0].transcript
         }
         if (interimText) {
-          silence()
+          if (interrupts(interimText)) silence()
           setInterim(interimText)
         }
         if (finalText.trim()) {

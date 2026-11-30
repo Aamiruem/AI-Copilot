@@ -104,7 +104,7 @@ def estimate_cost(model: str, usage: dict) -> float | None:
     return None
 
 
-def plan(policy: str, prefer_cloud: bool, local_model: str) -> list[tuple[str, object, str]]:
+def plan(policy: str, prefer_cloud: bool, local_model: str, cloud_reason: str = "") -> list[tuple[str, object, str]]:
     """Ordered list of (engine, provider, reason) to try."""
     loc, cld = local_provider(local_model), cloud_provider()
     order: list[tuple[str, object, str]] = []
@@ -113,15 +113,19 @@ def plan(policy: str, prefer_cloud: bool, local_model: str) -> list[tuple[str, o
     elif policy == "local_only":
         order = [("local", loc, "policy: local only")]
     elif prefer_cloud and cld:
-        order = [("cloud", cld, "learned: local answers rejected for this category"), ("local", loc, "fallback")]
+        why = cloud_reason or "learned: local answers rejected for this category"
+        order = [("cloud", cld, why), ("local", loc, "fallback")]
     else:
         order = [("local", loc, "local-first"), ("cloud", cld, "fallback: local unavailable or failed")]
     return [(e, p, why) for e, p, why in order if p is not None]
 
 
-async def answer(messages: list[dict], policy: str = "local_first", prefer_cloud: bool = False, local_model: str = "") -> Answer:
+async def answer(
+    messages: list[dict], policy: str = "local_first", prefer_cloud: bool = False, local_model: str = "",
+    cloud_reason: str = "",
+) -> Answer:
     errors: list[str] = []
-    for engine, provider, why in plan(policy, prefer_cloud, local_model):
+    for engine, provider, why in plan(policy, prefer_cloud, local_model, cloud_reason):
         t0 = time.perf_counter()
         try:
             res: LLMResult = await provider.complete(messages)

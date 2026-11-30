@@ -19,3 +19,4 @@ numpy>=2.0,<3
 joblib>=1.4,<2
 Pillow>=10.4,<13  # social media graphics (posters, carousels, PDF)
 psutil>=6,<8  # CPU / memory monitoring in the control center
+edge-tts>=7,<8  # JARVIS neural voice (optional at runtime: falls back to the browser voice)

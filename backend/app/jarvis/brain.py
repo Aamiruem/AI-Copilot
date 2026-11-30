@@ -1,9 +1,14 @@
-"""JARVIS request handling: instant skills -> (skills + persona + short memory) -> local-first model -> trace.
+"""JARVIS request handling: memory commands -> instant skills -> (skills + persona + long-term memory + knowledge
+base + conversation context) -> smart local-first model routing -> trace.
+
+Smart routing: simple questions go to the fast local model; complex ones (multi-step, analysis, code, long
+requests) go to the stronger cloud model first when one is configured and the policy is local-first.
 
 Learning loop (after OpenJarvis's "learning from local traces"): every answer is stored as a trace with its
 engine and category. When the user marks local answers in a category down (at least 3 ratings, under 50% positive)
 and a cloud engine exists, that category is routed to the cloud first; good local ratings route it back."""
 
+import json
 import re
 import shutil
 from collections import defaultdict
@@ -12,8 +17,27 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import JarvisSettings, JarvisSkill, JarvisTrace, Task, iso
-from . import actions, engines, skills
+from ..memory import knowledge
+from ..models import JarvisSettings, JarvisSkill, JarvisTrace, Memory, Task, iso
+from . import actions, engines, skills, voice
+
+VOICE_DEFAULTS = {
+    "engine": "neural",  # neural (online, natural, amplifiable) | browser (on-device speechSynthesis)
+    "persona": "professional",
+    "lang": "auto",
+    "volume": 100,  # master volume, 0-100 %
+    "boost": "loud",  # normal | loud | max: amplification on top of loudness normalization (limiter-protected)
+    "clarity": True,  # speech clarity EQ (rumble cut + presence lift)
+    "rate": 0,  # % on top of the persona
+    "pitch": 0,  # Hz on top of the persona
+    "wake_word": "jarvis",
+    "muted": False,
+}
+COMPLEX_RX = re.compile(
+    r"\b(step[- ]by[- ]step|plan|strategy|analy[sz]e|analysis|compare|comparison|design|architecture|debug|"
+    r"optimi[sz]e|evaluate|pros and cons|trade-?offs?|in detail|detailed|research|essay|report|proposal|"
+    r"roadmap|interview|prepare|why does|how does|explain how|refactor|algorithm|business plan)\b"
+)
 
 CATEGORY_RULES = [
     ("code", r"\b(code|python|javascript|function|bug|error|sql|regex|api|script|compile|class)\b"),
@@ -57,8 +81,93 @@ def settings_dict(s: JarvisSettings) -> dict:
             "digest_time",
             "tz_offset_min",
             "last_digest",
+            "smart_routing",
         )
-    }
+    } | {"voice": voice_prefs(s)}
+
+
+def voice_prefs(s: JarvisSettings) -> dict:
+    try:
+        saved = json.loads(s.voice_prefs or "{}")
+    except ValueError:
+        saved = {}
+    return {**VOICE_DEFAULTS, **{k: v for k, v in saved.items() if k in VOICE_DEFAULTS}}
+
+
+def is_complex(text: str, category: str) -> bool:
+    """Heuristic difficulty: worth the stronger model when it needs reasoning rather than a quick fact."""
+    low = text.lower()
+    if len(text) > 280 or low.count("?") > 1 or len(re.findall(r"\b(and then|then|also|after that)\b", low)) >= 2:
+        return True
+    if category in ("code", "math") and len(text) > 60:
+        return True
+    return bool(COMPLEX_RX.search(low))
+
+
+# ------------------------------------------------------------------ long-term memory (user-controlled)
+def _memories(db: Session, user_id: str) -> list[Memory]:
+    return db.query(Memory).filter(Memory.user_id == user_id).order_by(Memory.created_at).limit(60).all()
+
+
+REMEMBER_RX = re.compile(
+    r"(?:(?:hey |ok |okay )?jarvis,? )?(?:please )?(?:remember|note|yaad rakh(?:o|na)?)(?: that| ki)?[:,]? (?!to )(.{3,500})",
+    re.I,
+)
+RECALL_RX = re.compile(
+    r"(?:what do you (?:remember|know) about me|what have you remembered|show (?:my )?memor(?:y|ies)|"
+    r"list (?:my )?memor(?:y|ies)|tumhe mere baare mein kya yaad hai)"
+)
+FORGET_RX = re.compile(r"(?:please )?forget(?: that| about)? (.{2,200})")
+
+
+def memory_command(db: Session, user_id: str, text: str) -> dict | None:
+    """'remember that ...', 'what do you remember about me', 'forget ...' - explicit, so the user decides."""
+    low = re.sub(r"[?!.]+$", "", text.strip()).strip()
+    lower = low.lower()
+    if m := REMEMBER_RX.fullmatch(low):
+        fact = m.group(1).strip()
+        dup = db.query(Memory).filter(Memory.user_id == user_id, Memory.content == fact).first()
+        if not dup:
+            db.add(Memory(user_id=user_id, kind="fact", content=fact))
+            db.commit()
+        return {"intent": "memory_save", "category": "memory", "reply": f"Noted. I'll remember that {fact}.",
+                "actions": [], "sources": []}
+    if RECALL_RX.fullmatch(lower):
+        mems = _memories(db, user_id)
+        if not mems:
+            reply = "I haven't saved anything about you yet. Say \"remember that ...\" and I will."
+        else:
+            reply = "Here's what I remember:\n" + "\n".join(f"- {x.content}" for x in mems[-15:])
+        return {"intent": "memory_list", "category": "memory", "reply": reply, "actions": [], "sources": []}
+    if m := FORGET_RX.fullmatch(lower):
+        needle = m.group(1).strip()
+        if needle in ("everything", "all", "it all"):
+            n = db.query(Memory).filter(Memory.user_id == user_id).delete()
+        else:
+            rows = [x for x in _memories(db, user_id) if needle in x.content.lower()]
+            n = len(rows)
+            for x in rows:
+                db.delete(x)
+        db.commit()
+        reply = (f"Done. I've forgotten {n} saved item{'s' if n != 1 else ''}." if n
+                 else f"I had nothing saved about \"{needle}\".")
+        return {"intent": "memory_forget", "category": "memory", "reply": reply, "actions": [], "sources": []}
+    return None
+
+
+def _knowledge(db: Session, user_id: str, text: str) -> tuple[str, list[dict]]:
+    """Passages from the user's own knowledge base that clearly match the request (cheap keyword search)."""
+    if len(knowledge.tokenize(text)) < 3:
+        return "", []
+    try:
+        hits = [h for h in knowledge.search(db, text, k=3, user_id=user_id) if h.score >= 3.0]
+    except Exception:  # noqa: BLE001 - grounding is a bonus; never fail the answer over it
+        return "", []
+    if not hits:
+        return "", []
+    return knowledge.format_for_agent(hits, "keyword"), [
+        {"title": f"{h.title} (your knowledge base)", "url": ""} for h in hits
+    ]
 
 
 def learned_routes(db: Session, user_id: str) -> dict[str, dict]:
@@ -83,15 +192,35 @@ def learned_routes(db: Session, user_id: str) -> dict[str, dict]:
     return dict(stats)
 
 
-def _system_prompt(s: JarvisSettings, picked: list, user_name: str) -> str:
+def _system_prompt(
+    s: JarvisSettings, picked: list, user_name: str, memories: list[str], kb: str, complex_task: bool
+) -> str:
     now = datetime.now(UTC) + timedelta(minutes=s.tz_offset_min)
     base = (
-        f"You are {s.persona}, a calm, capable personal AI assistant (in the spirit of Tony Stark's JARVIS) inside "
-        f"the Autopilot platform, speaking with {user_name}. Local time: {now:%A %d %B %Y %H:%M}. "
-        "Be concise and natural — replies are often read aloud, so prefer short sentences and avoid tables unless "
-        "asked. Be honest about uncertainty. You cannot see the user's screen or files unless they paste them. "
+        f"You are {s.persona}, a highly intelligent personal AI assistant in the spirit of Tony Stark's JARVIS, "
+        f"inside the Autopilot platform, speaking with {user_name}. Local time: {now:%A %d %B %Y %H:%M}.\n"
+        "How you think:\n"
+        "- Work out what the user actually wants, including indirect requests and the emotion behind them; "
+        "use the conversation so far and what you remember about them. Never ask for information you already have.\n"
+        "- Ask one short clarifying question only when the request is genuinely ambiguous and a wrong guess "
+        "would waste their time; otherwise make the sensible assumption and state it in a few words.\n"
+        "- For multi-step goals, give a short numbered plan, then do the first steps yourself in the answer.\n"
+        "- Check your reasoning before answering; if a fact is uncertain, say so instead of inventing it.\n"
+        "- When asked what to do next, recommend the single most useful next action and why.\n"
+        "How you speak:\n"
+        "- Replies are usually read aloud: lead with the answer, short natural sentences, a warm and confident "
+        "tone, no tables, no emoji, minimal markdown.\n"
+        "- Reply in the user's language: Hindi (Devanagari) if they write Hindi, Hinglish if they mix Hindi and "
+        "English in Latin script, otherwise English.\n"
+        "Limits: you cannot see the screen or files unless pasted; you only act through the app's own skills. "
         "Refuse to help with harming people, malware, or accessing systems without authorization."
     )
+    if complex_task:
+        base += "\nThis request is complex: reason it through carefully and be complete, but stay well organised."
+    if memories:
+        base += "\n\nWhat the user asked you to remember (respect it):\n" + "\n".join(f"- {m}" for m in memories)
+    if kb:
+        base += "\n\nFrom the user's knowledge base - use it only if relevant and cite [n]:\n" + kb
     for sk in picked:
         base += f"\n\n[Skill: {sk.name}] {sk.body[:4000]}"
     return base
@@ -100,7 +229,9 @@ def _system_prompt(s: JarvisSettings, picked: list, user_name: str) -> str:
 async def ask(db: Session, user, text: str, history: list[dict], ctx=None) -> dict:
     s = get_settings(db, user.id)
     started = datetime.now(UTC)
-    q = await actions.quick(text, tz_min=s.tz_offset_min, location=s.location, news_topic=s.news_topic, ctx=ctx)
+    q = memory_command(db, user.id, text) or await actions.quick(
+        text, tz_min=s.tz_offset_min, location=s.location, news_topic=s.news_topic, ctx=ctx
+    )
     if q and q["intent"] == "remind":
         due = (datetime.now(UTC) + timedelta(seconds=q["seconds"])).isoformat() if q.get("seconds") else ""
         task = Task(user_id=user.id, title=q["title"][:300], due=due, created_by="jarvis")
@@ -128,16 +259,34 @@ async def ask(db: Session, user, text: str, history: list[dict], ctx=None) -> di
     category = categorize(text)
     routes = learned_routes(db, user.id) if s.learn_routing else {}
     prefer_cloud = bool(routes.get(category, {}).get("prefer_cloud"))
+    cloud_reason = ""
+    complex_task = is_complex(text, category)
+    if not prefer_cloud and complex_task and s.smart_routing and s.policy == "local_first":
+        prefer_cloud, cloud_reason = True, "smart: complex task -> stronger model"
     user_skills = db.query(JarvisSkill).filter(JarvisSkill.user_id == user.id).all()
     picked = skills.match(user_skills, text)
     for sk in picked:
         sk.uses += 1
-    msgs = [{"role": "system", "content": _system_prompt(s, picked, user.name or user.email.split("@")[0])}]
-    for h in history[-8:]:
-        if h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str):
-            msgs.append({"role": h["role"], "content": h["content"][:4000]})
+    memories = [m.content for m in _memories(db, user.id)]
+    kb, kb_sources = _knowledge(db, user.id, text)
+    prompt = _system_prompt(s, picked, user.name or user.email.split("@")[0], memories, kb, complex_task)
+    msgs = [{"role": "system", "content": prompt}]
+    turns = [h for h in history[-12:] if h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str)]
+    if not turns:  # continuity across reloads: the last few exchanges of the past 3 hours
+        since = datetime.now(UTC) - timedelta(hours=3)
+        recent = (
+            db.query(JarvisTrace)
+            .filter(JarvisTrace.user_id == user.id, JarvisTrace.created_at >= since)
+            .order_by(JarvisTrace.created_at.desc())
+            .limit(4)
+            .all()
+        )
+        for t in reversed(recent):
+            turns += [{"role": "user", "content": t.query}, {"role": "assistant", "content": t.reply}]
+    for h in turns:
+        msgs.append({"role": h["role"], "content": h["content"][:4000]})
     msgs.append({"role": "user", "content": text[:8000]})
-    ans = await engines.answer(msgs, s.policy, prefer_cloud, s.local_model)
+    ans = await engines.answer(msgs, s.policy, prefer_cloud, s.local_model, cloud_reason=cloud_reason)
     if ans.engine == "none":
         reply = (
             "I have no language model available. Start Ollama on this machine (ollama run llama3.2) or configure a "
@@ -167,8 +316,10 @@ async def ask(db: Session, user, text: str, history: list[dict], ctx=None) -> di
         "intent": "chat",
         "category": category,
         "reply": reply,
+        "lang": "hi" if voice.is_hindi(reply) else "en",
+        "complex": complex_task,
         "actions": [],
-        "sources": [],
+        "sources": kb_sources,
         "skills": [sk.name for sk in picked],
         "trace": {**trace_dict(trace), "cost_known": ans.cost_usd is not None, "errors": ans.errors},
     }

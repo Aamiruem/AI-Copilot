@@ -3,6 +3,7 @@
 // open-source Jarvis projects. All answers, telemetry and statuses come from /api/jarvis.
 import {
   Activity,
+  AudioLines,
   BookOpen,
   Brain,
   Cpu,
@@ -30,10 +31,13 @@ import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { JARVIS_GROUPS } from '../../lib/jarvisCommands'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
+import { useJarvisVoice } from '../../lib/jarvisVoice'
+import { VoiceCenter, Waveform, DEFAULT_VOICE } from './VoiceCenter'
 import './jarvis.css'
 
 const TABS = [
   ['console', 'Console', Sparkles],
+  ['voice', 'Voice center', AudioLines],
   ['briefing', 'Briefing', Newspaper],
   ['research', 'Deep research', Search],
   ['monitors', 'Monitors', Eye],
@@ -61,8 +65,28 @@ function useLoad(path, deps = []) {
 
 export function Jarvis({ go }) {
   const [tab, setTab] = useState('console')
+  const [prefs, setPrefs] = useState(DEFAULT_VOICE)
+  const [status, setStatus] = useState({ listening: false, busy: false, handsFree: false })
+  const saveTimer = useRef(null)
+  const jv = useJarvisVoice(prefs)
+  useEffect(() => {
+    api('/api/jarvis/settings')
+      .then((s) => s?.voice && setPrefs({ ...DEFAULT_VOICE, ...s.voice }))
+      .catch(() => {})
+  }, [])
+  // changes apply instantly; saving to the server is debounced (sliders fire many events)
+  const updatePrefs = useCallback((patch) => {
+    setPrefs((cur) => {
+      const next = { ...cur, ...patch }
+      clearTimeout(saveTimer.current)
+      saveTimer.current = setTimeout(() => {
+        api('/api/jarvis/settings', { method: 'PUT', json: { voice: next } }).catch((e) => toast.err(e))
+      }, 600)
+      return next
+    })
+  }, [])
   return (
-    <div className="jv">
+    <div className="jv" onPointerDown={jv.unlock}>
       <div className="jv-head">
         <h1>J.A.R.V.I.S</h1>
         <small>Local-first assistant · inspired by OpenJarvis (Apache-2.0) and the open-source Jarvis community</small>
@@ -81,9 +105,18 @@ export function Jarvis({ go }) {
         ))}
       </div>
       <div hidden={tab !== 'console'}>
-        <Console go={go} visible={tab === 'console'} onSpecial={(t) => setTab(t)} />
+        <Console
+          go={go}
+          visible={tab === 'console'}
+          onSpecial={(t) => setTab(t)}
+          jv={jv}
+          prefs={prefs}
+          updatePrefs={updatePrefs}
+          onStatus={setStatus}
+        />
       </div>
-      {tab === 'briefing' && <Briefing />}
+      {tab === 'voice' && <VoiceCenter jv={jv} prefs={prefs} updatePrefs={updatePrefs} status={status} />}
+      {tab === 'briefing' && <Briefing jv={jv} />}
       {tab === 'research' && <Research />}
       {tab === 'monitors' && <Monitors />}
       {tab === 'skills' && <Skills />}
@@ -189,21 +222,26 @@ function Core({ state, onClick }) {
   )
 }
 
-function Console({ go, visible, onSpecial }) {
+function Console({ go, visible, onSpecial, jv, prefs, updatePrefs, onStatus }) {
   const inputRef = useRef(null)
   const [msgs, setMsgs] = useState([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [handsFree, setHandsFree] = useState(false)
-  const [voiceOut, setVoiceOut] = useState(true)
   const [timers, setTimers] = useState([])
   const chatRef = useRef(null)
   const sendRef = useRef(null)
+  const voiceOut = !prefs.muted
   const voice = useVoiceCommand({
-    onCommand: (cmd) => (cmd ? sendRef.current?.(cmd) : voice.speak('Yes?')),
-    wakeWord: 'jarvis',
+    onCommand: (cmd) => (cmd ? sendRef.current?.(cmd) : jv.speak('Yes, sir?')),
+    wakeWord: prefs.wake_word || 'jarvis',
+    lang: prefs.lang === 'auto' ? 'en-IN' : prefs.lang,
     handsFree: handsFree && visible,
+    onBargeIn: jv.stop,
   })
+  useEffect(() => {
+    onStatus?.({ listening: voice.listening, busy, handsFree })
+  }, [voice.listening, busy, handsFree, onStatus])
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
   }, [msgs.length])
@@ -222,7 +260,7 @@ function Console({ go, visible, onSpecial }) {
           setTimers((t) => t.filter((x) => x.id !== id))
           const say = `${a.label === 'Timer' ? 'Your timer is done' : `Reminder: ${a.label}`}.`
           toast.ok(say)
-          voice.speak(say)
+          jv.speak(say)
           try {
             if ('Notification' in window && Notification.permission === 'granted')
               new Notification('JARVIS', { body: say })
@@ -260,7 +298,7 @@ function Console({ go, visible, onSpecial }) {
         { role: 'bot', text: r.reply, trace: r.trace, sources: r.sources, actions: r.actions, skills: r.skills },
       ])
       runActions(r.actions, idx)
-      if (voiceOut) voice.speak(r.reply)
+      if (voiceOut) void jv.speak(r.reply, { lang: r.lang })
     } catch (e) {
       setMsgs((m) => [...m, { role: 'bot', text: `⚠ ${e.message}` }])
     } finally {
@@ -282,7 +320,7 @@ function Console({ go, visible, onSpecial }) {
       toast.err(e)
     }
   }
-  const state = busy ? 'thinking' : voice.speaking ? 'speaking' : voice.listening ? 'listening' : 'idle'
+  const state = busy ? 'thinking' : jv.speaking ? 'speaking' : voice.listening ? 'listening' : 'idle'
   const press = (item) => {
     if (item.special === 'briefing') return onSpecial?.('briefing')
     if (item.fill) {
@@ -304,6 +342,7 @@ function Console({ go, visible, onSpecial }) {
             {state === 'idle' ? (handsFree ? 'say “Hey Jarvis”' : 'online') : state}
           </div>
           <div className="jv-interim">{voice.interim}</div>
+          <Waveform jv={jv} height={46} />
           {timers.length > 0 && (
             <div className="jv-timers">
               {timers.map((t) => (
@@ -335,11 +374,34 @@ function Console({ go, visible, onSpecial }) {
           )}
           <button
             className={`jv-btn ${voiceOut ? 'on' : ''}`}
-            onClick={() => (voiceOut ? (voice.silence(), setVoiceOut(false)) : setVoiceOut(true))}
+            onClick={() => (voiceOut ? (jv.stop(), updatePrefs({ muted: true })) : updatePrefs({ muted: false }))}
           >
             {voiceOut ? <Volume2 size={15} /> : <VolumeX size={15} />} Voice replies
           </button>
+          {jv.speaking && (
+            <button className="jv-btn on" onClick={jv.stop}>
+              <VolumeX size={15} /> Interrupt
+            </button>
+          )}
         </div>
+        <div className="jv-vol" title="Master volume (more options in Voice center)">
+          <Volume2 size={14} />
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={prefs.volume}
+            onChange={(e) => updatePrefs({ volume: Number(e.target.value) })}
+            aria-label="JARVIS volume"
+          />
+          <span>{prefs.volume}%</span>
+          <select value={prefs.boost} onChange={(e) => updatePrefs({ boost: e.target.value })} aria-label="Loudness boost">
+            <option value="normal">Normal</option>
+            <option value="loud">Loud</option>
+            <option value="max">Max</option>
+          </select>
+        </div>
+        {jv.notice && <div className="jv-small jv-dim" style={{ textAlign: 'center' }}>{jv.notice}</div>}
         <form
           className="jv-ask"
           onSubmit={(e) => {
@@ -421,11 +483,17 @@ function Console({ go, visible, onSpecial }) {
                 ))}
               {m.sources?.length > 0 && (
                 <div className="jv-srcs">
-                  {m.sources.slice(0, 5).map((s, k) => (
-                    <a key={k} href={s.url} target="_blank" rel="noreferrer">
-                      [{k + 1}] {s.title}
-                    </a>
-                  ))}
+                  {m.sources.slice(0, 5).map((s, k) =>
+                    s.url ? (
+                      <a key={k} href={s.url} target="_blank" rel="noreferrer">
+                        [{k + 1}] {s.title}
+                      </a>
+                    ) : (
+                      <span key={k}>
+                        [{k + 1}] {s.title}
+                      </span>
+                    ),
+                  )}
                 </div>
               )}
               {m.trace && (
@@ -498,10 +566,9 @@ function TimerChip({ t }) {
 }
 
 // ------------------------------------------------------------------ briefing
-function Briefing() {
+function Briefing({ jv }) {
   const [d, setD] = useState(null)
   const [busy, setBusy] = useState(false)
-  const voice = useVoiceCommand({ onCommand: () => {} })
   const run = async () => {
     setBusy(true)
     try {
@@ -522,8 +589,8 @@ function Briefing() {
           {busy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Generate now
         </button>
         {d && (
-          <button className="jv-btn" onClick={() => (voice.speaking ? voice.silence() : voice.speak(d.spoken))}>
-            {voice.speaking ? <VolumeX size={14} /> : <Volume2 size={14} />} {voice.speaking ? 'Stop' : 'Read aloud'}
+          <button className="jv-btn" onClick={() => (jv.speaking ? jv.stop() : void jv.speak(d.spoken))}>
+            {jv.speaking ? <VolumeX size={14} /> : <Volume2 size={14} />} {jv.speaking ? 'Stop' : 'Read aloud'}
           </button>
         )}
       </div>
@@ -1033,7 +1100,7 @@ function SettingsTab() {
   const save = async () => {
     setBusy(true)
     try {
-      const { last_digest, ...body } = s // eslint-disable-line no-unused-vars
+      const { last_digest, voice, ...body } = s // eslint-disable-line no-unused-vars
       setS(
         await api('/api/jarvis/settings', {
           method: 'PUT',
@@ -1078,6 +1145,11 @@ function SettingsTab() {
         <label className="jv-row jv-small">
           <input type="checkbox" checked={s.learn_routing} onChange={set('learn_routing')} style={{ width: 'auto' }} />{' '}
           Learn routing from my 👍/👎
+        </label>
+        <label className="jv-row jv-small">
+          <input type="checkbox" checked={s.smart_routing} onChange={set('smart_routing')} style={{ width: 'auto' }} />{' '}
+          Smart routing — send complex tasks (plans, analysis, code, long requests) to the stronger cloud model when
+          one is configured
         </label>
         <div className="jv-row">
           <label className="f" style={{ flex: 1 }}>

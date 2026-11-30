@@ -268,6 +268,33 @@ async function request(path, { json, form, auth = true, retry = true, headers, t
 
 export const api = (path, init) => request(path, init)
 
+/** Authenticated POST that returns binary data (e.g. JARVIS speech audio) as a Blob. */
+export async function apiBlob(path, { json, signal, timeout = 30000 } = {}) {
+  const go = async (retry) => {
+    const headers = { 'Content-Type': 'application/json' }
+    if (session.accessToken) headers.Authorization = `Bearer ${session.accessToken}`
+    const res = await fetchWithTimeout(`${getApiBase()}${path}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(json ?? {}),
+      signal,
+      timeout,
+    })
+    if (res.status === 401 && retry && (await refreshSession())) return go(false)
+    if (!res.ok) {
+      let detail = res.statusText
+      try {
+        detail = (await res.json()).detail || detail
+      } catch {
+        /* not JSON */
+      }
+      throw new ApiError(detail, res.status)
+    }
+    return res.blob()
+  }
+  return go(true)
+}
+
 /** Authenticated download (e.g. conversation export). Saves the file through a temporary link. */
 export async function download(path, filename) {
   const go = async (retry) => {

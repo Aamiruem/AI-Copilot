@@ -1,0 +1,313 @@
+// JARVIS voice output: natural neural speech made loud and clear.
+//
+// Neural engine: the server turns each sentence into MP3 (/api/jarvis/tts), and the browser plays it through
+//   high-pass (cuts rumble) -> presence + air EQ (clarity) -> per-sentence loudness normalization
+//   -> master volume x boost -> compressor (evens out quiet syllables) -> brick-wall limiter (never clips)
+//   -> analyser (live waveform) -> the selected speaker.
+// Sentences are fetched ahead while the previous one plays, so JARVIS starts talking after the first sentence.
+// Browser engine (fallback, on-device): speechSynthesis with the best male voice installed; it cannot be
+// amplified beyond 100% or visualised — the browser does not expose its audio.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { apiBlob } from './api'
+
+export const BOOST = { normal: 1, loud: 1.8, max: 2.8 }
+const TARGET_RMS = 0.12 // ≈ -18 dBFS speech loudness before the master volume
+const PERSONA_PROSODY = {
+  professional: { rate: 0, pitch: -2 },
+  deep: { rate: -6, pitch: -14 },
+  natural: { rate: 0, pitch: 0 },
+  command: { rate: 4, pitch: -6 },
+  calm: { rate: -10, pitch: -4 },
+}
+const MALE_HINTS = [
+  'prabhat', 'madhur', 'ryan', 'thomas', 'christopher', 'guy', 'andrew', 'brian', 'davis', 'eric', 'roger',
+  'uk english male', 'daniel', 'david', 'mark', 'george', 'rishi', 'hemant', 'ravi', 'male',
+]
+const SINK_KEY = 'jarvis.sink'
+
+/** Plain speakable text: no code blocks, link targets, markdown symbols or bare URLs. */
+export function speakable(markdown) {
+  return String(markdown || '')
+    .replace(/```[\s\S]*?```/g, ' (code omitted) ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' link ')
+    .replace(/[`*_#>|~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 4000)
+}
+
+/** Sentence chunks: a short first chunk (fast start), then up to ~240 characters each. */
+export function chunkSentences(text) {
+  const parts = text.match(/[^.!?।\n]+[.!?।]*\s*/g) || [text]
+  const out = []
+  let cur = ''
+  for (const p of parts) {
+    // the first sentence goes alone (unless it is tiny) so audio starts as soon as possible
+    const full = out.length === 0 ? cur.trim().length >= 12 : (cur + p).length > 240
+    if (cur && full) {
+      out.push(cur.trim())
+      cur = p
+    } else cur += p
+  }
+  if (cur.trim()) out.push(cur.trim())
+  return out.flatMap((c) => (c.length > 1400 ? c.match(/.{1,1400}(\s|$)/g) : [c])).filter((c) => c.trim())
+}
+
+const isHindi = (t) => {
+  const letters = t.match(/\p{L}/gu) || []
+  return letters.length > 0 && (t.match(/[ऀ-ॿ]/g) || []).length / letters.length > 0.3
+}
+
+function pickBrowserVoice(lang) {
+  const voices = window.speechSynthesis?.getVoices?.() || []
+  const want = lang.toLowerCase()
+  const base = want.slice(0, 2)
+  const score = (v) => {
+    const n = v.name.toLowerCase()
+    const l = v.lang.toLowerCase().replace('_', '-')
+    let s = l === want ? 40 : l.startsWith(base) ? 20 : 0
+    if (/natural|online|neural/.test(n)) s += 15
+    if (MALE_HINTS.some((h) => n.includes(h))) s += 10
+    if (/female|zira|heera|kalpana|swara|aria|jenny|samantha/.test(n)) s -= 12
+    return s
+  }
+  return voices.slice().sort((a, b) => score(b) - score(a))[0] || null
+}
+
+/** Play one decoded sentence with per-sentence loudness normalization (RMS of the voiced part). */
+function playBuffer(a, buffer, onSource) {
+  return new Promise((resolve) => {
+    const data = buffer.getChannelData(0)
+    let sum = 0
+    let n = 0
+    for (let i = 0; i < data.length; i += 4) {
+      const x = data[i]
+      if (Math.abs(x) > 0.01) {
+        sum += x * x
+        n += 1
+      }
+    }
+    const rms = n ? Math.sqrt(sum / n) : TARGET_RMS
+    const norm = a.ctx.createGain()
+    norm.gain.value = Math.min(4, Math.max(0.5, TARGET_RMS / rms))
+    const src = a.ctx.createBufferSource()
+    src.buffer = buffer
+    src.connect(norm).connect(a.hp)
+    src.onended = () => resolve()
+    onSource(src)
+    src.start()
+  })
+}
+
+export function useJarvisVoice(prefs) {
+  const p = useRef(prefs)
+  p.current = prefs
+  const [speaking, setSpeaking] = useState(false)
+  const [engineUsed, setEngineUsed] = useState('')
+  const [notice, setNotice] = useState('')
+  const [sinkId, setSinkIdState] = useState(() => {
+    try {
+      return localStorage.getItem(SINK_KEY) || ''
+    } catch {
+      return ''
+    }
+  })
+  const audio = useRef(null) // { ctx, input, hp, presence, air, master, comp, limiter, analyser }
+  const gen = useRef(0)
+  const current = useRef(null) // playing AudioBufferSourceNode
+  const neuralDownUntil = useRef(0)
+
+  const graph = useCallback(() => {
+    if (audio.current) return audio.current
+    const AC = window.AudioContext || window.webkitAudioContext
+    if (!AC) return null
+    const ctx = new AC()
+    const hp = Object.assign(ctx.createBiquadFilter(), { type: 'highpass' })
+    const presence = Object.assign(ctx.createBiquadFilter(), { type: 'peaking' })
+    presence.frequency.value = 3000
+    presence.Q.value = 0.9
+    const air = Object.assign(ctx.createBiquadFilter(), { type: 'highshelf' })
+    air.frequency.value = 7000
+    const master = ctx.createGain()
+    const comp = ctx.createDynamicsCompressor()
+    comp.threshold.value = -22
+    comp.knee.value = 10
+    comp.ratio.value = 4
+    comp.attack.value = 0.003
+    comp.release.value = 0.25
+    const limiter = ctx.createDynamicsCompressor()
+    limiter.threshold.value = -1.5
+    limiter.knee.value = 0
+    limiter.ratio.value = 20
+    limiter.attack.value = 0.001
+    limiter.release.value = 0.08
+    const analyser = ctx.createAnalyser()
+    analyser.fftSize = 1024
+    hp.connect(presence).connect(air).connect(master).connect(comp).connect(limiter).connect(analyser)
+    analyser.connect(ctx.destination)
+    audio.current = { ctx, hp, presence, air, master, comp, limiter, analyser }
+    return audio.current
+  }, [])
+
+  // live settings: volume, boost and clarity apply immediately, even mid-sentence
+  const apply = useCallback(() => {
+    const a = audio.current
+    if (!a) return
+    const { volume = 100, boost = 'loud', clarity = true, muted = false } = p.current
+    const t = a.ctx.currentTime
+    a.master.gain.setTargetAtTime(muted ? 0 : (volume / 100) * (BOOST[boost] || 1), t, 0.03)
+    a.hp.frequency.setTargetAtTime(clarity ? 90 : 20, t, 0.03)
+    a.presence.gain.setTargetAtTime(clarity ? 4.5 : 0, t, 0.03)
+    a.air.gain.setTargetAtTime(clarity ? 2.5 : 0, t, 0.03)
+  }, [])
+  useEffect(apply, [apply, prefs.volume, prefs.boost, prefs.clarity, prefs.muted])
+
+  /** Call from a click/tap: browsers only allow audio after a user gesture. */
+  const unlock = useCallback(() => {
+    const a = graph()
+    if (!a) return
+    if (a.ctx.state === 'suspended') void a.ctx.resume()
+    apply()
+    if (sinkId && a.ctx.setSinkId && a.sinkApplied !== sinkId) {
+      a.sinkApplied = sinkId
+      a.ctx.setSinkId(sinkId).catch(() => setNotice('That speaker is not available; using the default output.'))
+    }
+  }, [graph, apply, sinkId])
+
+  const setSinkId = useCallback(
+    async (id) => {
+      setSinkIdState(id)
+      try {
+        localStorage.setItem(SINK_KEY, id)
+      } catch {
+        /* per-device preference only */
+      }
+      const a = graph()
+      if (a?.ctx.setSinkId) {
+        a.sinkApplied = id
+        await a.ctx.setSinkId(id || '')
+      }
+    },
+    [graph],
+  )
+
+  const stop = useCallback(() => {
+    gen.current += 1
+    try {
+      current.current?.stop()
+    } catch {
+      /* already stopped */
+    }
+    current.current = null
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+    setSpeaking(false)
+  }, [])
+
+  const speakBrowser = useCallback((text, lang, myGen) => {
+    if (!('speechSynthesis' in window)) return Promise.resolve()
+    const { persona = 'professional', rate = 0, pitch = 0, volume = 100, muted } = p.current
+    const pr = PERSONA_PROSODY[persona] || PERSONA_PROSODY.professional
+    return new Promise((resolve) => {
+      if (myGen !== gen.current || muted) return resolve()
+      const u = new SpeechSynthesisUtterance(text)
+      u.lang = lang
+      const v = pickBrowserVoice(lang)
+      if (v) u.voice = v
+      u.rate = Math.min(2, Math.max(0.5, 1 + (pr.rate + rate) / 100))
+      u.pitch = Math.min(2, Math.max(0, 1 + (pr.pitch + pitch) / 40))
+      u.volume = Math.min(1, volume / 100)
+      u.onend = () => resolve()
+      u.onerror = () => resolve()
+      window.speechSynthesis.speak(u)
+    })
+  }, [])
+
+  /** Speak a reply. Returns when finished or interrupted. `lang` is a hint from the server ('hi' / 'en'). */
+  const speak = useCallback(
+    async (markdown, { lang: hint } = {}) => {
+      stop()
+      const myGen = gen.current
+      const text = speakable(markdown)
+      const prefs = p.current
+      if (!text || prefs.muted) return
+      const hindi = hint === 'hi' || isHindi(text)
+      const sttLang = prefs.lang === 'auto' ? (hindi ? 'hi-IN' : 'en-IN') : prefs.lang
+      const chunks = chunkSentences(text)
+      setSpeaking(true)
+      setNotice('')
+      const a = prefs.engine === 'neural' && Date.now() > neuralDownUntil.current ? graph() : null
+      try {
+        if (a) {
+          if (a.ctx.state === 'suspended') await a.ctx.resume().catch(() => {})
+          apply()
+          const body = (t) => ({ text: t, persona: prefs.persona, lang: prefs.lang, rate: prefs.rate, pitch: prefs.pitch })
+          const fetches = []
+          const get = (i) => {
+            if (i < chunks.length && !fetches[i])
+              fetches[i] = apiBlob('/api/jarvis/tts', { json: body(chunks[i]) })
+                .then((b) => b.arrayBuffer())
+                .then((buf) => a.ctx.decodeAudioData(buf))
+            return fetches[i]
+          }
+          for (let i = 0; i < chunks.length; i++) {
+            get(i)
+            get(i + 1) // prefetch the next sentence while this one plays
+            let buffer
+            try {
+              buffer = await get(i)
+            } catch (e) {
+              if (myGen !== gen.current) return
+              // neural voice unavailable: finish this reply with the on-device voice and retry neural later
+              neuralDownUntil.current = Date.now() + 60000
+              setNotice(`Neural voice unavailable (${e.message}). Using the browser voice for now.`)
+              setEngineUsed('browser')
+              for (const c of chunks.slice(i)) await speakBrowser(c, sttLang, myGen)
+              return
+            }
+            if (myGen !== gen.current) return
+            setEngineUsed('neural')
+            await playBuffer(a, buffer, (src) => (current.current = src))
+          }
+        } else {
+          setEngineUsed('browser')
+          for (const c of chunks) await speakBrowser(c, sttLang, myGen)
+        }
+      } finally {
+        if (myGen === gen.current) setSpeaking(false)
+      }
+    },
+    [stop, graph, apply, speakBrowser],
+  )
+
+  useEffect(
+    () => () => {
+      gen.current += 1
+      try {
+        current.current?.stop()
+      } catch {
+        /* ignore */
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+      void audio.current?.ctx.close()
+    },
+    [],
+  )
+
+  const analyser = useCallback(() => audio.current?.analyser || null, [])
+  return useMemo(
+    () => ({
+      speak,
+      stop,
+      unlock,
+      speaking,
+      engineUsed,
+      notice,
+      analyser,
+      sinkId,
+      setSinkId,
+      canPickSpeaker: typeof window !== 'undefined' && 'setSinkId' in (window.AudioContext?.prototype || {}),
+    }),
+    [speak, stop, unlock, speaking, engineUsed, notice, analyser, sinkId, setSinkId],
+  )
+}

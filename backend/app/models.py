@@ -1179,6 +1179,8 @@ class JarvisSettings(Base):
     digest_time: Mapped[str] = mapped_column(String(5), default="08:00")  # HH:MM in the user's timezone
     tz_offset_min: Mapped[int] = mapped_column(Integer, default=330)  # minutes east of UTC (IST default)
     last_digest: Mapped[str] = mapped_column(String(10), default="")  # date the scheduled digest last ran
+    smart_routing: Mapped[bool] = mapped_column(Boolean, default=True)  # complex questions -> stronger cloud model
+    voice_prefs: Mapped[str] = mapped_column(Text, default="{}")  # JSON: persona, language, volume, boost, ...
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 

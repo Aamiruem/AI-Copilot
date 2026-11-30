@@ -207,3 +207,93 @@ def test_news_parsing_and_doctor(client, monkeypatch):
     checks = {c["check"]: c for c in client.get("/api/jarvis/doctor", headers=u["headers"]).json()["checks"]}
     assert checks["Local engine (Ollama)"]["status"] == "fail" and checks["Local engine (Ollama)"]["fix"]
     assert "Background worker (monitors, briefing)" in checks
+
+
+# ------------------------------------------------------------------ JARVIS 2: memory, smart routing, voice
+def test_memory_commands_save_recall_and_forget(client, db, fake_engines):
+    from app.models import Memory
+
+    u = make_user(client)
+    r = ask(client, u, "Jarvis, remember that my favourite language is Python")
+    assert r["intent"] == "memory_save" and "favourite language is Python" in r["reply"]
+    ask(client, u, "remember that my favourite language is Python")  # no duplicate
+    assert db.query(Memory).filter(Memory.user_id == u["user"]["id"]).count() == 1
+    assert "favourite language is Python" in ask(client, u, "what do you remember about me")["reply"]
+    # saved memories reach the model's system prompt
+    ask(client, u, "suggest a weekend project for me")
+    assert "favourite language is Python" in fake_engines["local"].calls[-1][0]["content"]
+    assert ask(client, u, "forget python")["intent"] == "memory_forget"
+    assert db.query(Memory).filter(Memory.user_id == u["user"]["id"]).count() == 0
+    # "remember to ..." is a reminder-style request, not a fact
+    assert ask(client, u, "remember to drink water")["intent"] != "memory_save"
+
+
+def test_smart_routing_sends_complex_tasks_to_the_cloud(client, fake_engines):
+    from app.jarvis import brain
+
+    assert brain.is_complex("Make a step by step plan to prepare for a system design interview", "general")
+    assert not brain.is_complex("who wrote hamlet", "knowledge")
+    u = make_user(client)
+    fake_engines["cloud"] = FakeLLM("openai", "gpt-4o-mini", "cloud answer")
+    r = ask(client, u, "Make a step by step plan to prepare for a system design interview")
+    assert r["trace"]["engine"] == "cloud" and r["trace"]["routed_by"].startswith("smart:") and r["complex"]
+    assert ask(client, u, "who wrote hamlet")["trace"]["engine"] == "local"
+    client.put("/api/jarvis/settings", headers=u["headers"], json={"smart_routing": False})
+    r = ask(client, u, "Make a step by step plan to prepare for a system design interview")
+    assert r["trace"]["engine"] == "local"
+
+
+def test_conversation_continuity_after_reload(client, fake_engines):
+    u = make_user(client)
+    ask(client, u, "my project is called Falcon, explain what a vector database is")
+    ask(client, u, "what was my project called")  # no history sent, as after a page reload
+    sent = fake_engines["local"].calls[-1]
+    assert any("Falcon" in m["content"] for m in sent if m["role"] == "user")
+
+
+def test_hindi_reply_is_tagged_for_the_hindi_voice(client, fake_engines):
+    u = make_user(client)
+    fake_engines["local"].reply = "नमस्ते! मैं आपकी मदद कर सकता हूँ।"
+    assert ask(client, u, "namaste jarvis, kaise ho")["lang"] == "hi"
+
+
+def test_voice_selection_and_cleanup():
+    from app.jarvis import voice
+
+    assert voice.pick_voice("deep", "auto", "Hello there") == "en-US-ChristopherNeural"
+    assert voice.pick_voice("professional", "auto", "आप कैसे हैं") == "hi-IN-MadhurNeural"
+    assert voice.pick_voice("calm", "en-IN", "Hello") == "en-IN-PrabhatNeural"
+    assert voice.pick_voice("deep", "en-GB", "Hello") == "en-GB-RyanNeural"
+    assert voice.clean_for_speech("**Done** see [docs](https://x.y) https://a.b ```x=1```") == "Done see docs link (code omitted)"
+
+
+def test_voice_settings_round_trip_and_validation(client):
+    u = make_user(client)
+    s = client.get("/api/jarvis/settings", headers=u["headers"]).json()
+    assert s["voice"]["persona"] == "professional" and s["voice"]["volume"] == 100 and s["smart_routing"] is True
+    v = {**s["voice"], "persona": "deep", "volume": 80, "boost": "max", "lang": "hi-IN"}
+    r = client.put("/api/jarvis/settings", headers=u["headers"], json={"voice": v})
+    assert r.status_code == 200 and r.json()["voice"]["persona"] == "deep" and r.json()["voice"]["boost"] == "max"
+    bad = client.put("/api/jarvis/settings", headers=u["headers"], json={"voice": {**v, "volume": 150}})
+    assert bad.status_code == 422
+    vs = client.get("/api/jarvis/voices", headers=u["headers"]).json()
+    assert [p["id"] for p in vs["personas"]] == ["professional", "deep", "natural", "command", "calm"]
+
+
+def test_tts_returns_audio_or_503_for_browser_fallback(client, monkeypatch):
+    from app.jarvis import voice
+
+    u = make_user(client)
+
+    async def fake(text, persona, lang, rate, pitch):
+        return b"ID3fake-mp3"
+
+    monkeypatch.setattr(voice, "synthesize", fake)
+    r = client.post("/api/jarvis/tts", headers=u["headers"], json={"text": "All systems online.", "persona": "command"})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg" and r.content == b"ID3fake-mp3"
+
+    async def down(*a):
+        raise voice.VoiceError("offline")
+
+    monkeypatch.setattr(voice, "synthesize", down)
+    assert client.post("/api/jarvis/tts", headers=u["headers"], json={"text": "Hi"}).status_code == 503

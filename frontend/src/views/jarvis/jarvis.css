@@ -496,3 +496,188 @@
   opacity: 0.5;
   cursor: wait;
 }
+
+/* ---------------------------------------------------------------- voice: controls, waveform, command center */
+.jv input[type='range'] {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--jv-cyan);
+  height: 22px;
+}
+.jv .f:not(label) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--jv-dim);
+}
+.jv-wave {
+  display: block;
+  width: 100%;
+  margin: 4px 0 6px;
+}
+.jv-vol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+  margin: 10px auto 4px;
+  font-size: 12px;
+  color: var(--jv-dim);
+}
+.jv-vol svg {
+  color: var(--jv-cyan);
+  flex-shrink: 0;
+}
+.jv-vol input[type='range'] {
+  flex: 1;
+  min-width: 0;
+}
+.jv-vol span {
+  width: 38px;
+  text-align: right;
+  font-family: var(--jv-mono);
+}
+.jv-vol select {
+  width: auto;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.jv-vc {
+  display: grid;
+  gap: 14px;
+}
+.jv-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.jv-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--jv-line);
+  border-radius: 12px;
+  background: rgba(2, 8, 18, 0.5);
+}
+.jv-stat i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--jv-dim);
+  opacity: 0.5;
+}
+.jv-stat.on i {
+  background: var(--jv-green);
+  opacity: 1;
+  box-shadow: 0 0 10px var(--jv-green);
+  animation: jv-blink 1.4s ease-in-out infinite;
+}
+.jv-stat.warn i {
+  background: var(--jv-amber);
+  opacity: 1;
+  box-shadow: 0 0 10px var(--jv-amber);
+}
+.jv-stat small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--jv-dim);
+}
+.jv-stat b {
+  font-size: 13px;
+  font-weight: 600;
+}
+@keyframes jv-blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+.jv-seg {
+  display: inline-flex;
+  border: 1px solid var(--jv-line2);
+  border-radius: 10px;
+  overflow: hidden;
+  align-self: flex-start;
+}
+.jv-seg button {
+  padding: 7px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--jv-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.jv-seg button + button {
+  border-left: 1px solid var(--jv-line2);
+}
+.jv-seg button small {
+  color: var(--jv-dim);
+  font-weight: 400;
+}
+.jv-seg button.on {
+  background: rgba(63, 208, 255, 0.18);
+  box-shadow: inset 0 0 12px rgba(63, 208, 255, 0.25);
+}
+.jv-personas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.jv-persona {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--jv-line);
+  background: rgba(2, 8, 18, 0.5);
+  color: var(--jv-text);
+  font: inherit;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.jv-persona b {
+  font-size: 13px;
+}
+.jv-persona small {
+  font-size: 11.5px;
+  color: var(--jv-dim);
+  line-height: 1.35;
+}
+.jv-persona:hover {
+  border-color: var(--jv-line2);
+}
+.jv-persona.on {
+  border-color: var(--jv-cyan);
+  box-shadow: 0 0 16px rgba(63, 208, 255, 0.25);
+  background: rgba(63, 208, 255, 0.08);
+}
+.jv-miccheck {
+  display: grid;
+  gap: 6px;
+}
+.jv-meter {
+  height: 8px;
+  border-radius: 6px;
+  background: rgba(2, 8, 18, 0.85);
+  border: 1px solid var(--jv-line);
+  overflow: hidden;
+}
+.jv-meter span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--jv-green), var(--jv-cyan) 70%, var(--jv-amber));
+  transition: width 0.06s linear;
+}
+.jv-srcs span {
+  color: var(--jv-dim);
+}

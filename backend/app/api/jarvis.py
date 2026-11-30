@@ -3,12 +3,15 @@ briefing, deep research, monitors and doctor."""
 
 from typing import Literal
 
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..jarvis import agents, brain, engines, skills
+from ..jarvis import agents, brain, engines, skills, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -18,6 +21,7 @@ from ..tools import ToolContext, ToolError
 router = APIRouter(prefix="/api/jarvis", tags=["jarvis"])
 ask_limiter = RateLimiter(40)
 heavy_limiter = RateLimiter(6)  # research / digest / skill installs per minute
+tts_limiter = RateLimiter(90)  # replies are spoken sentence by sentence
 
 
 def _ctx(db: Session, user: User) -> ToolContext:
@@ -45,6 +49,49 @@ async def ask(req: AskIn, user: User = Depends(current_user), db: Session = Depe
     return out
 
 
+# ------------------------------------------------------------------ voice
+class VoicePrefs(BaseModel):
+    engine: Literal["neural", "browser"] = "neural"
+    persona: Literal["professional", "deep", "natural", "command", "calm"] = "professional"
+    lang: Literal["auto", "en-IN", "en-GB", "en-US", "hi-IN"] = "auto"
+    volume: int = Field(default=100, ge=0, le=100)
+    boost: Literal["normal", "loud", "max"] = "loud"
+    clarity: bool = True
+    rate: int = Field(default=0, ge=-50, le=50)
+    pitch: int = Field(default=0, ge=-20, le=20)
+    wake_word: str = Field(default="jarvis", min_length=2, max_length=30, pattern=r"^[A-Za-z][A-Za-z ]*$")
+    muted: bool = False
+
+
+@router.get("/voices")
+def voices(user: User = Depends(current_user)):
+    return {
+        "neural_available": voice.available(),
+        "personas": [{"id": k, **v} for k, v in voice.PERSONAS.items()],
+        "languages": [{"id": k, "label": v} for k, v in voice.LANGUAGES],
+    }
+
+
+class TtsIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+    persona: Literal["professional", "deep", "natural", "command", "calm"] = "professional"
+    lang: Literal["auto", "en-IN", "en-GB", "en-US", "hi-IN"] = "auto"
+    rate: int = Field(default=0, ge=-50, le=50)
+    pitch: int = Field(default=0, ge=-20, le=20)
+
+
+@router.post("/tts")
+async def tts(req: TtsIn, user: User = Depends(current_user)):
+    """Neural speech (MP3) for one sentence or short passage. 503 means: use the browser voice."""
+    if not tts_limiter.allow(f"jtts:{user.id}"):
+        raise HTTPException(429, "Too much speech this minute.")
+    try:
+        audio = await voice.synthesize(req.text, req.persona, req.lang, req.rate, req.pitch)
+    except voice.VoiceError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
 # ------------------------------------------------------------------ settings & engines
 class SettingsIn(BaseModel):
     persona: str | None = Field(default=None, min_length=1, max_length=40)
@@ -56,6 +103,8 @@ class SettingsIn(BaseModel):
     digest_enabled: bool | None = None
     digest_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     tz_offset_min: int | None = Field(default=None, ge=-720, le=840)
+    smart_routing: bool | None = None
+    voice: VoicePrefs | None = None
 
 
 @router.get("/settings")
@@ -67,6 +116,9 @@ def get_settings(user: User = Depends(current_user), db: Session = Depends(get_d
 def put_settings(req: SettingsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     s = brain.get_settings(db, user.id)
     for k, v in req.model_dump(exclude_none=True).items():
+        if k == "voice":
+            s.voice_prefs = json.dumps(v)
+            continue
         setattr(s, k, v.strip() if isinstance(v, str) else v)
     s.updated_at = now_utc()
     db.commit()

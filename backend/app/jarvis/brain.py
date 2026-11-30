@@ -120,6 +120,20 @@ RECALL_RX = re.compile(
 FORGET_RX = re.compile(r"(?:please )?forget(?: that| about)? (.{2,200})")
 
 
+_PRONOUNS = {"i": "you", "i'm": "you're", "im": "you're", "am": "are", "my": "your", "mine": "yours", "me": "you",
+             "myself": "yourself", "i've": "you've", "i'll": "you'll", "i'd": "you'd", "was": "were"}
+
+
+def _second_person(fact: str) -> str:
+    """'I am preparing for my interview' -> 'you are preparing for your interview' (for the spoken reply only)."""
+    words = fact.split(" ")
+    has_i = any(w.lower() in ("i", "i'm", "im") for w in words)
+    return " ".join(
+        _PRONOUNS[w.lower()] if w.lower() in _PRONOUNS and (w.lower() not in ("am", "was") or has_i) else w
+        for w in words
+    )
+
+
 def memory_command(db: Session, user_id: str, text: str) -> dict | None:
     """'remember that ...', 'what do you remember about me', 'forget ...' - explicit, so the user decides."""
     low = re.sub(r"[?!.]+$", "", text.strip()).strip()
@@ -130,7 +144,7 @@ def memory_command(db: Session, user_id: str, text: str) -> dict | None:
         if not dup:
             db.add(Memory(user_id=user_id, kind="fact", content=fact))
             db.commit()
-        return {"intent": "memory_save", "category": "memory", "reply": f"Noted. I'll remember that {fact}.",
+        return {"intent": "memory_save", "category": "memory", "reply": f"Noted. I'll remember that {_second_person(fact)}.",
                 "actions": [], "sources": []}
     if RECALL_RX.fullmatch(lower):
         mems = _memories(db, user_id)

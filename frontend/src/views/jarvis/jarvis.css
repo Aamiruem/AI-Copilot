@@ -665,6 +665,9 @@
   display: grid;
   gap: 6px;
 }
+.jv-miccheck .jv-btn {
+  justify-self: start;
+}
 .jv-meter {
   height: 8px;
   border-radius: 6px;

@@ -34,7 +34,7 @@ PERSONAS: dict[str, dict] = {
 LANG_VOICES = {"en-IN": "en-IN-PrabhatNeural", "hi-IN": "hi-IN-MadhurNeural"}
 HINDI_VOICE = "hi-IN-MadhurNeural"
 LANGUAGES = [
-    ("auto", "Auto (English, Hindi when replying in Hindi)"),
+    ("auto", "Auto (English / Hindi)"),
     ("en-IN", "English — Indian accent"),
     ("en-GB", "English — British"),
     ("en-US", "English — American"),

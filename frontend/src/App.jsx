@@ -68,6 +68,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ConsentBanner } from './components/ConsentBanner'
+import { JarvisDock } from './components/JarvisDock'
 import { Logo } from './components/Logo'
 import { Notifications } from './components/Notifications'
 import { SearchPalette } from './components/SearchPalette'
@@ -683,6 +684,13 @@ function Shell({ user, setUser }) {
             <kbd>Ctrl K</kbd>
           </button>
           <div className="topbar-right">
+            <button
+              className="jarvis-top"
+              onClick={() => go('jarvis')}
+              title="Open JARVIS (Ctrl+J for the quick panel)"
+            >
+              <Orbit size={16} /> <span className="lbl">JARVIS</span>
+            </button>
             <button className="hack-top" onClick={() => go('cyber-hack')} title="Open the HACK execution center">
               <Zap size={14} /> HACK
             </button>
@@ -811,6 +819,7 @@ function Shell({ user, setUser }) {
         openConversation={openConversation}
         askAI={askAI}
       />
+      <JarvisDock go={go} hidden={view === 'jarvis'} />
       <Toaster />
     </div>
   )

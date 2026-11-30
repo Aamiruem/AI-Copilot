@@ -456,3 +456,43 @@
   padding: 3px 10px;
   font-size: 12px;
 }
+
+/* grouped quick-command buttons */
+.jv-groups {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.jv-group-title {
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--jv-dim);
+  margin-bottom: 6px;
+}
+.jv-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--jv-line2);
+  background: linear-gradient(180deg, rgba(63, 208, 255, 0.1), rgba(63, 208, 255, 0.03));
+  color: var(--jv-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.jv-cmd svg {
+  color: var(--jv-cyan);
+}
+.jv-cmd:hover:not(:disabled) {
+  border-color: var(--jv-cyan);
+  box-shadow: 0 0 14px rgba(63, 208, 255, 0.3);
+  transform: translateY(-1px);
+}
+.jv-cmd:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}

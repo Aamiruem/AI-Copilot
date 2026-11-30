@@ -28,6 +28,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
+import { JARVIS_GROUPS } from '../../lib/jarvisCommands'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import './jarvis.css'
 
@@ -80,7 +81,7 @@ export function Jarvis({ go }) {
         ))}
       </div>
       <div hidden={tab !== 'console'}>
-        <Console go={go} visible={tab === 'console'} />
+        <Console go={go} visible={tab === 'console'} onSpecial={(t) => setTab(t)} />
       </div>
       {tab === 'briefing' && <Briefing />}
       {tab === 'research' && <Research />}
@@ -188,7 +189,8 @@ function Core({ state, onClick }) {
   )
 }
 
-function Console({ go, visible }) {
+function Console({ go, visible, onSpecial }) {
+  const inputRef = useRef(null)
   const [msgs, setMsgs] = useState([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -281,16 +283,15 @@ function Console({ go, visible }) {
     }
   }
   const state = busy ? 'thinking' : voice.speaking ? 'speaking' : voice.listening ? 'listening' : 'idle'
-  const examples = [
-    'What time is it?',
-    'Weather in Delhi',
-    'Latest news',
-    'Set a timer for 2 minutes',
-    'Who is Ada Lovelace',
-    'Open calculator',
-    'Explain recursion simply',
-    'System status',
-  ]
+  const press = (item) => {
+    if (item.special === 'briefing') return onSpecial?.('briefing')
+    if (item.fill) {
+      setText(item.fill)
+      setTimeout(() => inputRef.current?.focus(), 0)
+      return
+    }
+    void send(item.send)
+  }
   return (
     <div className="jv-grid">
       <section className="jv-panel">
@@ -347,6 +348,7 @@ function Console({ go, visible }) {
           }}
         >
           <input
+            ref={inputRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Ask JARVIS anything…"
@@ -356,11 +358,27 @@ function Console({ go, visible }) {
             {busy ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
           </button>
         </form>
-        <div className="jv-row" style={{ marginTop: 10 }}>
-          {examples.map((e) => (
-            <button key={e} className="jv-btn sm ghost" onClick={() => send(e)}>
-              {e}
-            </button>
+        <div className="jv-groups">
+          {JARVIS_GROUPS.map((g) => (
+            <div key={g.title} className="jv-group">
+              <div className="jv-group-title">{g.title}</div>
+              <div className="jv-row">
+                {g.items.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <button
+                      key={item.label}
+                      className="jv-cmd"
+                      onClick={() => press(item)}
+                      disabled={busy && !item.fill}
+                      title={item.send || item.fill || 'Open the briefing'}
+                    >
+                      <Icon size={16} /> {item.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
           ))}
         </div>
       </section>

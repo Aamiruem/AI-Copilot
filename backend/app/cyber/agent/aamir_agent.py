@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AAMIR AI device agent — reports this device's inventory and health to your AAMIR AI Cyber Command.
+"""Autopilot device agent — reports this device's inventory and health to your Autopilot Cyber Command.
 
 Transparent by design:
 - runs in the foreground and prints every report it sends (stop it any time with Ctrl+C);
@@ -213,14 +213,14 @@ def send(server: str, token: str, report: dict) -> dict:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="AAMIR AI device agent (inventory and health reporting only)")
+    ap = argparse.ArgumentParser(description="Autopilot device agent (inventory and health reporting only)")
     ap.add_argument("--server", required=True, help="API base URL, e.g. https://aamir-ai-api.onrender.com")
     ap.add_argument("--token", required=True, help="one-time enrollment token from Cyber Command -> Devices")
     ap.add_argument("--interval", type=int, default=60, help="seconds between reports (min 15)")
     ap.add_argument("--once", action="store_true", help="send one report and exit")
     args = ap.parse_args()
     host = re.sub(r"^https?://", "", args.server).split("/")[0].split(":")[0]
-    print(f"AAMIR AI agent {VERSION} — reporting inventory & health of {socket.gethostname()} to {args.server}")
+    print(f"Autopilot agent {VERSION} — reporting inventory & health of {socket.gethostname()} to {args.server}")
     print("This agent only sends information; it never runs commands from the server. Press Ctrl+C to stop.\n")
     interval = max(15, args.interval)
     while True:

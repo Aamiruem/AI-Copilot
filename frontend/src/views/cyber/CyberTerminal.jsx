@@ -192,7 +192,7 @@ export function CyberTerminal({ go }) {
           </div>
           <div className="cy-console term" ref={outRef} onClick={() => inRef.current?.focus()}>
             <div className="l-dim">
-              AAMIR AI Cyber Command terminal — type “help”. Commands are allowlisted and scope-checked.
+              Autopilot Cyber Command terminal — type “help”. Commands are allowlisted and scope-checked.
             </div>
             {s.lines.map((l, i) =>
               l.kind === 'cmd' ? (

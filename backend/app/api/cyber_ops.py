@@ -91,7 +91,7 @@ def enroll_server(user: User = Depends(current_user), db: Session = Depends(get_
     if d is None:
         d = CyberDevice(
             user_id=user.id,
-            name="AAMIR AI server",
+            name="Autopilot server",
             category="server",
             owner=user.name or user.email,
             source="server",
@@ -197,7 +197,7 @@ def network_map(user: User = Depends(current_user), db: Session = Depends(get_db
         threats[f.host] += 1
         if f.host not in worst or SEV_ORDER.index(f.severity) < SEV_ORDER.index(worst[f.host]):
             worst[f.host] = f.severity
-    nodes = [{"id": "platform", "label": "AAMIR AI", "type": "platform"}]
+    nodes = [{"id": "platform", "label": "Autopilot", "type": "platform"}]
     links = []
     inventory = []
 

@@ -1,4 +1,4 @@
-# Render Blueprint: AAMIR AI in the cloud (API + web app + PostgreSQL).
+# Render Blueprint: Autopilot in the cloud (API + web app + PostgreSQL).
 #
 # First deploy: Render dashboard > New + > Blueprint > pick this GitHub repo > Apply.
 # Then open https://aamir-ai.onrender.com and create the first account (it becomes Super Admin).
@@ -24,7 +24,7 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: APP_NAME
-        value: AAMIR AI
+        value: Autopilot
       # Cyber Command: never let users scan this shared server's own loopback ports
       - key: CYBER_ALLOW_LOCAL_TARGETS
         value: "false"

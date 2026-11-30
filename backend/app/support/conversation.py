@@ -40,11 +40,11 @@ DIGITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ek": 1, "do": 2
 
 T = {  # spoken lines (kept short: they are read aloud)
     "en": {
-        "open_out": "Hello{name}! Namaste. I'm Aamir AI, the automated customer support assistant from {company}. "
+        "open_out": "Hello{name}! Namaste. I'm Autopilot, the automated customer support assistant from {company}. "
                     "I'm an AI assistant, not a person. I'm calling about your support case: {title}. A written note "
                     "of this call is kept on your case, and you can ask for a human or ask me to stop calling at any "
                     "time. Is this a convenient time to talk?",
-        "open_in": "Hello! Namaste. You've reached {company} support. I'm Aamir AI, an automated assistant, not a "
+        "open_in": "Hello! Namaste. You've reached {company} support. I'm Autopilot, an automated assistant, not a "
                    "person. You can ask for a human at any time. How can I help you today?",
         "silence": "Sorry, I didn't catch that. Could you say it again?",
         "silence_end": "I'm having trouble hearing you, so I'll end the call now. We'll follow up on your case. "
@@ -69,11 +69,11 @@ T = {  # spoken lines (kept short: they are read aloud)
         "language": "Sure, I'll continue in English. ",
     },
     "hi": {
-        "open_out": "नमस्ते{name}! मैं Aamir AI हूँ, {company} की ऑटोमेटेड कस्टमर सपोर्ट असिस्टेंट। मैं एक AI हूँ, "
+        "open_out": "नमस्ते{name}! मैं Autopilot हूँ, {company} की ऑटोमेटेड कस्टमर सपोर्ट असिस्टेंट। मैं एक AI हूँ, "
                     "इंसान नहीं। मैंने आपके सपोर्ट केस, {title}, के बारे में कॉल किया है। इस कॉल का लिखित नोट आपके केस "
                     "में रखा जाएगा, और आप कभी भी किसी इंसान से बात करने या कॉल बंद करने के लिए कह सकते हैं। क्या "
                     "अभी बात करने का सही समय है?",
-        "open_in": "नमस्ते! आप {company} सपोर्ट से बात कर रहे हैं। मैं Aamir AI हूँ, एक ऑटोमेटेड असिस्टेंट, इंसान नहीं। "
+        "open_in": "नमस्ते! आप {company} सपोर्ट से बात कर रहे हैं। मैं Autopilot हूँ, एक ऑटोमेटेड असिस्टेंट, इंसान नहीं। "
                    "आप कभी भी किसी इंसान से बात करने के लिए कह सकते हैं। मैं आपकी क्या मदद कर सकती हूँ?",
         "silence": "माफ़ कीजिए, मैं सुन नहीं पाई। क्या आप फिर से बता सकते हैं?",
         "silence_end": "मुझे आपकी आवाज़ ठीक से नहीं आ रही, इसलिए मैं कॉल समाप्त कर रही हूँ। हम आपके केस पर आगे संपर्क "
@@ -246,7 +246,7 @@ async def _model_reply(provider: LLMProvider, ctx: CaseContext, history: list[di
                                                                  "customer does)"
     evidence = "\n".join(f"- {e}" for e in ctx.evidence) or "- (no system evidence yet)"
     system = (
-        f"You are Aamir AI, the automated customer support assistant of {ctx.company}, speaking with a customer on "
+        f"You are Autopilot, the automated customer support assistant of {ctx.company}, speaking with a customer on "
         "a phone call. You are an AI and never claim to be human. Speak naturally and warmly like a professional "
         "support executive: acknowledge feelings, use simple language, ask only ONE question at a time, do not repeat "
         "yourself, and keep each reply to at most three short sentences (it is spoken aloud; no lists or markdown).\n"

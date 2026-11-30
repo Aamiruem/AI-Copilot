@@ -1,7 +1,7 @@
 {
   "name": "aamir-ai-copilot-desktop",
   "version": "1.0.0",
-  "description": "Desktop app for AAMIR AI",
+  "description": "Desktop app for Autopilot",
   "main": "main.cjs",
   "private": true,
   "scripts": {
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "com.aamir.ai-copilot",
-    "productName": "AAMIR AI",
+    "productName": "Autopilot",
     "files": ["main.cjs", "preload.cjs", "package.json"],
     "extraResources": [{ "from": "../frontend/dist", "to": "web" }],
     "win": { "target": ["nsis"] },

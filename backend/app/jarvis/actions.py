@@ -336,7 +336,7 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
         return _r(
             "identity",
             "chat",
-            "I'm JARVIS, your local-first assistant inside AAMIR AI. I prefer the model on "
+            "I'm JARVIS, your local-first assistant inside Autopilot. I prefer the model on "
             "your own machine and use the cloud only when I need to.",
         )
     if re.fullmatch(r"(thank you|thanks|shukriya|dhanyavad)( jarvis)?", low):

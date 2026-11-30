@@ -354,7 +354,7 @@ export function Workspace({
               <h2>{t('What problem should we solve today?')}</h2>
               <p className="sub">
                 {t(
-                  'Describe your goal or problem. AAMIR AI understands it, asks only what it must, plans the work, hands it to specialist agents, checks the result and asks before anything risky.',
+                  'Describe your goal or problem. Autopilot understands it, asks only what it must, plans the work, hands it to specialist agents, checks the result and asks before anything risky.',
                 )}
               </p>
               <div className="starters">
@@ -568,7 +568,7 @@ function MessageView({ m, agents, isLast, busy, onRegenerate, onFeedback }) {
       </div>
       <div className="msg-body">
         <div className="msg-name" style={{ color }}>
-          {a ? a.name : 'AAMIR AI'}
+          {a ? a.name : 'Autopilot'}
         </div>
         <Markdown text={m.content} />
         <div className="msg-actions" role="toolbar" aria-label="Answer actions">

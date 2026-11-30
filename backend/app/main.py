@@ -95,7 +95,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan,
-            description="Multi-agent AI Copilot API: orchestrator, specialist agents, gated tools, approvals.",
+            description="Autopilot multi-agent API: orchestrator, specialist agents, gated tools, approvals.",
             docs_url=None if settings.environment == "production" else "/docs",
             redoc_url=None)
 

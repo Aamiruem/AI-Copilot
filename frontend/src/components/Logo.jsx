@@ -2,7 +2,8 @@ import { useId } from 'react'
 import { BRAND } from '../lib/brand'
 
 /**
- * AAMIR AI mark: a conductor's arc linking three agent nodes to a central hub.
+ * Autopilot mark: a heading arrow that doubles as the letter "A", flying a dashed route that it holds by
+ * itself towards the next waypoint (the dot) -- set a goal, Autopilot plans the path and gets there.
  * The gradient follows the user's accent colors (Settings > Appearance).
  */
 export function LogoMark({ size = 40, title = `${BRAND.name} logo` }) {
@@ -21,19 +22,21 @@ export function LogoMark({ size = 40, title = `${BRAND.name} logo` }) {
       </defs>
       <rect width="40" height="40" rx="11" fill={`url(#${id}-bg)`} />
       <rect width="40" height="40" rx="11" fill={`url(#${id}-glow)`} />
-      {/* spokes: hub -> agents */}
-      <g stroke="#fff" strokeOpacity="0.55" strokeWidth="1.4" strokeLinecap="round">
-        <line x1="20" y1="21" x2="20" y2="11" />
-        <line x1="20" y1="21" x2="11.3" y2="26" />
-        <line x1="20" y1="21" x2="28.7" y2="26" />
-      </g>
-      {/* conductor's arc */}
-      <path d="M11.3 26 A10 10 0 1 1 28.7 26" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
-      <circle cx="20" cy="11" r="2.6" fill="#fff" />
-      <circle cx="11.3" cy="26" r="2.6" fill="#fff" />
-      <circle cx="28.7" cy="26" r="2.6" fill="#fff" />
-      <circle cx="20" cy="21" r="3.6" fill="#fff" />
-      <circle cx="20" cy="21" r="1.5" fill={`url(#${id}-bg)`} />
+      {/* the planned route, held automatically */}
+      <path
+        d="M7.9 27 A14 14 0 0 1 29.9 10.1"
+        fill="none"
+        stroke="#fff"
+        strokeOpacity="0.6"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeDasharray="0.1 3.4"
+      />
+      {/* next waypoint */}
+      <circle cx="29.9" cy="10.1" r="2.4" fill="#fff" />
+      {/* heading arrow / "A": lit left face, shaded right face */}
+      <path d="M20 9.5 L12 30 L20 24.8 Z" fill="#fff" />
+      <path d="M20 9.5 L28 30 L20 24.8 Z" fill="#fff" fillOpacity="0.72" />
     </svg>
   )
 }

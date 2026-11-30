@@ -1,6 +1,6 @@
 """Device management: consent-based enrollment, telemetry ingest, health and posture checks.
 
-A device is enrolled only when its owner runs the AAMIR AI agent with a one-time token (or, for the API server
+A device is enrolled only when its owner runs the Autopilot agent with a one-time token (or, for the API server
 itself, an explicit "enroll this server" action). Devices report; the server never pushes commands."""
 
 import hashlib

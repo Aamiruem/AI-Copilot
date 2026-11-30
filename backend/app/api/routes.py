@@ -161,7 +161,7 @@ def export_conversation(conversation_id: str, format: str = Query(default="md", 
         names = {a.id: a.name for a in AGENTS.values()}
         parts = [f"# {conv.title}", f"_Exported from {settings.app_name} on {iso(now_utc())}_", ""]
         for m in conv.messages:
-            who = "You" if m.role == "user" else names.get(m.agent, "AAMIR AI")
+            who = "You" if m.role == "user" else names.get(m.agent, "Autopilot")
             parts += [f"## {who} · {iso(m.created_at)}", "", m.content, ""]
         body, media, ext = "\n".join(parts), "text/markdown; charset=utf-8", "md"
     record(db, "conversation.exported", f"id={conv.id}; format={format}", actor=user.email, user_id=user.id)

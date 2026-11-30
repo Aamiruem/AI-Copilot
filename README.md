@@ -1,4 +1,4 @@
-# AAMIR AI — Universal Intelligent Problem Solver
+# Autopilot — Universal Intelligent Problem Solver
 
 A multi-agent AI platform for **web and Windows desktop** that helps people solve real problems. It runs **locally or in the cloud**. Every request goes through a 10-step engine (*receive → understand → clarify → analyze → plan → delegate → execute → verify → deliver → improve*): the Master Orchestrator works out the intent and root cause, asks only the questions it must, and hands the steps to 27 specialist agents; independent agents work in parallel, exchange structured messages, and a QA reviewer checks multi-agent work before the final answer. Agents act through a permission-checked tool layer. Risky actions wait for a person to approve them, and every action is written to an audit log. Each user signs in to a private workspace and can queue many tasks at once; independent tasks run in parallel with live progress.
 
@@ -243,7 +243,7 @@ The AI Assistant and the Personal Assistant can call `get_weather` (current cond
 
 ## Customer support: problem detection and AI voice resolution
 
-**Customer support** in the sidebar turns AAMIR AI into an AI support team for your business. It detects customer problems, prioritises them, calls customers who gave consent, talks naturally in Indian English or Hindi, and resolves cases with evidence.
+**Customer support** in the sidebar turns Autopilot into an AI support team for your business. It detects customer problems, prioritises them, calls customers who gave consent, talks naturally in Indian English or Hindi, and resolves cases with evidence.
 
 **How a case flows.** Every step is written to the case timeline with the agent that did it, so every case has a traceable lifecycle.
 

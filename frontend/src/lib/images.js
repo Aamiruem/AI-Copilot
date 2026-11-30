@@ -52,7 +52,7 @@ export const IMAGES = {
     1600,
     'A glowing blue voice-assistant orb with a sound wave and the words “Hi, how can I help you…”',
     'Voice assistant',
-    'Talk to AAMIR AI hands-free: it listens, solves the problem with its agents and answers aloud — in English or Hindi.',
+    'Talk to Autopilot hands-free: it listens, solves the problem with its agents and answers aloud — in English or Hindi.',
   ),
   agentMetrics: image(
     'agent-metrics',

@@ -155,7 +155,7 @@ def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
         trend.append({"day": d, "score": round(100 - sum(hosts.values()) / len(hosts), 1) if hosts else None})
     targets = db.query(CyberTarget).filter(CyberTarget.user_id == user.id).all()
     # topology: platform -> targets -> hosts -> open services / discovered assets (all from recorded results)
-    nodes, links = [{"id": "platform", "label": "AAMIR AI", "type": "platform", "severity": None}], []
+    nodes, links = [{"id": "platform", "label": "Autopilot", "type": "platform", "severity": None}], []
     worst: dict[str, str] = {}
     order = ["critical", "high", "medium", "low", "info"]
     for f in open_f:

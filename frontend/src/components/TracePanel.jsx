@@ -78,7 +78,7 @@ export function TracePanel({ trace, onOpenApprovals }) {
           <Circle size={26} strokeWidth={1.2} />
           <p>
             {t(
-              'Send a task to watch AAMIR AI receive, understand, clarify, analyze, plan, delegate, execute, verify, deliver and improve — live.',
+              'Send a task to watch Autopilot receive, understand, clarify, analyze, plan, delegate, execute, verify, deliver and improve — live.',
             )}
           </p>
         </div>

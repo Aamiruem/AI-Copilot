@@ -433,7 +433,7 @@ function ServerOfflineBanner({ onRetry, onDismiss }) {
     <div className="server-offline" role="alert">
       <span>
         {t(
-          'Cannot reach the AAMIR AI server at {url}. Start the backend (python run.py in the backend folder), then retry.',
+          'Cannot reach the Autopilot server at {url}. Start the backend (python run.py in the backend folder), then retry.',
           {
             url: getApiBase(),
           },

@@ -1108,7 +1108,7 @@ class CyberProgress(Base):
 
 
 class CyberDevice(Base):
-    """An enrolled device. Enrollment needs the owner to run the visible AAMIR AI agent with a one-time token
+    """An enrolled device. Enrollment needs the owner to run the visible Autopilot agent with a one-time token
     (or, for the API server itself, an explicit "enroll this server"). The agent only REPORTS inventory and
     health; the server never sends it commands."""
 

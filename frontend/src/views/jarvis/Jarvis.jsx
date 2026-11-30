@@ -239,7 +239,7 @@ function Console({ go, visible, onSpecial }) {
         if (isDesktop) {
           window.copilotDesktop.launchApp(a.app).then((r) => !r?.ok && toast.err(r?.error || 'Could not open the app'))
         } else {
-          toast.err(`Opening ${a.label} works in the AAMIR AI desktop app (browsers cannot start programs).`)
+          toast.err(`Opening ${a.label} works in the Autopilot desktop app (browsers cannot start programs).`)
         }
       }
     }

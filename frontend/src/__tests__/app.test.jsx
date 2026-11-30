@@ -48,7 +48,7 @@ describe('public website', () => {
     mockFetch({ 'GET /api/site/facts': () => [200, { agents: 27, tools: 31, languages: ['English', 'Hindi'] }] })
     render(<PublicSite user={null} />)
     expect(await screen.findByText('31')).toBeInTheDocument()
-    expect(document.title).toContain('AAMIR AI')
+    expect(document.title).toContain('Autopilot')
     expect(screen.getAllByRole('link', { name: /Get started|Start free/ }).length).toBeGreaterThan(0)
   })
 

@@ -1,4 +1,4 @@
-"""Live security monitoring of the machine running AAMIR AI (psutil) plus the platform's own authentication log.
+"""Live security monitoring of the machine running Autopilot (psutil) plus the platform's own authentication log.
 
 Everything here is observed, not generated: CPU/memory/disk, network throughput (delta of OS counters), listening
 sockets, established connections, processes, and failed sign-ins recorded in the audit log. Heuristics flag

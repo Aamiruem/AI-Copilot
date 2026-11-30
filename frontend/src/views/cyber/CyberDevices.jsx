@@ -1,4 +1,4 @@
-// Device Management Center: consent-based enrollment through the visible AAMIR AI agent, inventory,
+// Device Management Center: consent-based enrollment through the visible Autopilot agent, inventory,
 // health telemetry, security posture checks and installed-software inventory.
 import {
   Copy,

@@ -49,8 +49,8 @@ const HI = {
   'Still waiting for the server at {url}. It may be starting up or stuck.':
     '{url} पर सर्वर का इंतज़ार है। हो सकता है वह शुरू हो रहा हो या अटका हुआ हो।',
   'Continue without waiting': 'बिना इंतज़ार किए आगे बढ़ें',
-  'Cannot reach the AAMIR AI server at {url}. Start the backend (python run.py in the backend folder), then retry.':
-    '{url} पर AAMIR AI सर्वर से जुड़ नहीं पा रहे। बैकएंड शुरू करें (backend फ़ोल्डर में python run.py), फिर दोबारा कोशिश करें।',
+  'Cannot reach the Autopilot server at {url}. Start the backend (python run.py in the backend folder), then retry.':
+    '{url} पर Autopilot सर्वर से जुड़ नहीं पा रहे। बैकएंड शुरू करें (backend फ़ोल्डर में python run.py), फिर दोबारा कोशिश करें।',
   Retry: 'दोबारा कोशिश करें',
   Dismiss: 'बंद करें',
 
@@ -68,8 +68,8 @@ const HI = {
   New: 'नई चैट',
   'Universal problem solver': 'यूनिवर्सल प्रॉब्लम सॉल्वर',
   'What problem should we solve today?': 'आज हम कौन-सी समस्या हल करें?',
-  'Describe your goal or problem. AAMIR AI understands it, asks only what it must, plans the work, hands it to specialist agents, checks the result and asks before anything risky.':
-    'अपना लक्ष्य या समस्या बताइए। AAMIR AI उसे समझता है, केवल ज़रूरी सवाल पूछता है, काम की योजना बनाता है, विशेषज्ञ एजेंटों को सौंपता है, नतीजे की जाँच करता है और किसी भी जोखिम भरे काम से पहले आपसे पूछता है।',
+  'Describe your goal or problem. Autopilot understands it, asks only what it must, plans the work, hands it to specialist agents, checks the result and asks before anything risky.':
+    'अपना लक्ष्य या समस्या बताइए। Autopilot उसे समझता है, केवल ज़रूरी सवाल पूछता है, काम की योजना बनाता है, विशेषज्ञ एजेंटों को सौंपता है, नतीजे की जाँच करता है और किसी भी जोखिम भरे काम से पहले आपसे पूछता है।',
   'Describe your problem or task…': 'अपनी समस्या या काम लिखिए…',
   'Listening…': 'सुन रहा हूँ…',
   'Risky actions require your approval': 'जोखिम भरे काम आपकी अनुमति से ही होंगे',
@@ -146,8 +146,8 @@ const HI = {
   'QA review': 'गुणवत्ता जाँच',
   parallel: 'समानांतर',
   'Safety notice added': 'सुरक्षा सूचना जोड़ी गई',
-  'Send a task to watch AAMIR AI receive, understand, clarify, analyze, plan, delegate, execute, verify, deliver and improve — live.':
-    'कोई काम भेजिए और देखिए कि AAMIR AI उसे कैसे प्राप्त करता है, समझता है, स्पष्ट करता है, विश्लेषण करता है, योजना बनाता है, सौंपता है, पूरा करता है, जाँचता है, प्रस्तुत करता है और सुधारता है — लाइव।',
+  'Send a task to watch Autopilot receive, understand, clarify, analyze, plan, delegate, execute, verify, deliver and improve — live.':
+    'कोई काम भेजिए और देखिए कि Autopilot उसे कैसे प्राप्त करता है, समझता है, स्पष्ट करता है, विश्लेषण करता है, योजना बनाता है, सौंपता है, पूरा करता है, जाँचता है, प्रस्तुत करता है और सुधारता है — लाइव।',
 
   // sign-in
   'Sign in': 'साइन इन करें',

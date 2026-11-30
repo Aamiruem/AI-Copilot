@@ -137,7 +137,7 @@ export function CyberLab({ go }) {
             <li>Web labs publish their port on 127.0.0.1 only — never on your LAN.</li>
             <li>Shell labs (Ubuntu, Kali) run on an internal network with no internet egress.</li>
             <li>Each container is limited to 1 CPU, 1 GB RAM and 512 processes, with no-new-privileges.</li>
-            <li>Only containers labelled by AAMIR AI are ever started, stopped or destroyed.</li>
+            <li>Only containers labelled by Autopilot are ever started, stopped or destroyed.</li>
             <li>
               Test labs from <b>⚡ HACK</b> using the “Practice labs (this machine)” target with the lab URL (for
               example a Web Application test with <code>http://127.0.0.1:PORT/</code>).

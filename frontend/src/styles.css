@@ -1857,6 +1857,24 @@ nav {
   .pill span:last-child {
     display: none;
   }
+  /* phone top bar: keep every action on screen */
+  .topbar {
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .topbar .crumb {
+    display: none;
+  }
+  .topbar-right {
+    gap: 4px;
+  }
+  .topbar-right .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .hack-top .lbl {
+    display: none;
+  }
   .composer-foot > span {
     display: none;
   }
@@ -2517,6 +2535,16 @@ img {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
+}
+@media (max-width: 520px) {
+  /* the top bar's backdrop-filter makes it the containing block, so this spans the bar's width */
+  .share-panel {
+    position: fixed;
+    top: 60px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+  }
 }
 
 /* notifications */
@@ -4649,6 +4677,7 @@ button.brand-logo:hover .logo-mark {
   gap: 12px;
 }
 .auth-top-right {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 10px;

@@ -698,8 +698,13 @@ function Shell({ user, setUser }) {
             >
               <Orbit size={16} /> <span className="lbl">JARVIS</span>
             </button>
-            <button className="hack-top" onClick={() => go('cyber-hack')} title="Open the HACK execution center">
-              <Zap size={14} /> HACK
+            <button
+              className="hack-top"
+              aria-label="HACK"
+              onClick={() => go('cyber-hack')}
+              title="Open the HACK execution center"
+            >
+              <Zap size={14} /> <span className="lbl">HACK</span>
             </button>
             <span className={`pill ${health}`}>
               <span className={`led ${health}`} />

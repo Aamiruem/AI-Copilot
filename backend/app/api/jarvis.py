@@ -4,6 +4,7 @@ briefing, deep research, monitors and doctor."""
 from typing import Literal
 
 import json
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -11,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..jarvis import agents, brain, engines, skills, vision, voice
+from ..jarvis import agents, brain, engines, skills, slides, vision, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -354,6 +355,36 @@ async def run_research(req: ResearchIn, user: User = Depends(current_user), db: 
     db.commit()
     record(db, "jarvis.research", req.question[:200], user.email, user.id)
     return out
+
+
+class PresentationIn(BaseModel):
+    topic: str = Field(min_length=2, max_length=200)
+    slides: int = Field(default=8, ge=4, le=15)
+
+
+@router.post("/presentation")
+async def make_presentation(req: PresentationIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Presentation maker (from JARVIS-MARK5's Powerpointer): outline by the model or Wikipedia -> .pptx download."""
+    if not heavy_limiter.allow(f"jslides:{user.id}"):
+        raise HTTPException(429, "Too many presentations this minute.")
+    try:
+        deck = await slides.make_outline(req.topic.strip(), req.slides, brain.get_settings(db, user.id))
+    except LookupError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    data = slides.build_pptx(deck)
+    record(db, "jarvis.presentation", f"{deck.get('source')}: {req.topic[:200]}", user.email, user.id)
+    name = slides.filename(deck["title"])
+    return Response(
+        data,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "X-Deck-Title": quote(deck["title"][:150]),
+            "X-Deck-Source": deck.get("source", "ai"),
+            "X-Deck-Slides": str(len(deck["slides"]) + 1),
+            "Access-Control-Expose-Headers": "Content-Disposition, X-Deck-Title, X-Deck-Source, X-Deck-Slides",
+        },
+    )
 
 
 class MonitorIn(BaseModel):

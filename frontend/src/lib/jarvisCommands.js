@@ -1,6 +1,7 @@
 // JARVIS quick-command buttons, shared by the JARVIS console and the floating JARVIS panel.
 // send: text sent to JARVIS as-is · fill: puts a starter phrase in the input for you to finish ·
 // special: handled by the caller (briefing, open the JARVIS page).
+import { apiBlob } from './api'
 import {
   Bot,
   Calculator,
@@ -18,6 +19,7 @@ import {
   Mail,
   Music,
   Newspaper,
+  Presentation,
   NotebookPen,
   Search,
   Shield,
@@ -44,6 +46,7 @@ export const JARVIS_GROUPS = [
       { label: 'Timer 5 min', icon: Timer, send: 'Set a timer for 5 minutes' },
       { label: 'Focus 25 min', icon: Coffee, send: 'Set a timer for 25 minutes' },
       { label: 'Remind me…', icon: NotebookPen, fill: 'Remind me to ' },
+      { label: 'Presentation…', icon: Presentation, fill: 'Make a presentation about ' },
     ],
   },
   {
@@ -62,6 +65,7 @@ export const JARVIS_GROUPS = [
       { label: 'Google', icon: Globe, send: 'Open Google' },
       { label: 'Gmail', icon: Mail, send: 'Open Gmail' },
       { label: 'GitHub', icon: Github, send: 'Open GitHub' },
+      { label: 'GitHub search…', icon: Github, fill: 'Search GitHub for ' },
       { label: 'Music', icon: Music, send: 'Play lo-fi music on YouTube' },
       { label: 'Calculator app', icon: Calculator, send: 'Open calculator' },
       { label: 'Notepad', icon: NotebookPen, send: 'Open notepad' },
@@ -82,6 +86,28 @@ export const JARVIS_GROUPS = [
 export const JARVIS_DOCK_BUTTONS = ['Time', 'Weather', 'News', 'Briefing', 'Timer 5 min', 'Joke', 'System', 'Explain…']
   .map((label) => JARVIS_GROUPS.flatMap((g) => g.items).find((i) => i.label === label))
   .filter(Boolean)
+
+/**
+ * Presentation maker (from JARVIS-MARK5's Powerpointer): the server writes the .pptx, the browser saves it.
+ * Resolves to { name, seconds }.
+ */
+export async function downloadPresentation(topic) {
+  const t0 = Date.now()
+  const blob = await apiBlob('/api/jarvis/presentation', { json: { topic }, timeout: 180000 })
+  const name = `${
+    topic
+      .replace(/[^A-Za-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 60) || 'presentation'
+  }.pptx`
+  const url = URL.createObjectURL(blob)
+  const link = Object.assign(document.createElement('a'), { href: url, download: name })
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
+  return { name, seconds: Math.max(1, Math.round((Date.now() - t0) / 1000)) }
+}
 
 /** Execute client-side actions returned by /api/jarvis/ask. Returns URLs the browser blocked (popup blocker). */
 export function runJarvisActions(actions, { go, speak, toast, onTimer }) {
@@ -110,6 +136,11 @@ export function runJarvisActions(actions, { go, speak, toast, onTimer }) {
       } catch {
         /* ignore */
       }
+    } else if (a.type === 'presentation') {
+      downloadPresentation(a.topic).then(
+        ({ name }) => toast.ok(`Presentation ready: ${name}`),
+        (e) => toast.err(`Presentation failed: ${e.message}`),
+      )
     } else if (a.type === 'launch_app') {
       if (window.copilotDesktop?.launchApp) {
         window.copilotDesktop.launchApp(a.app).then((r) => !r?.ok && toast.err(r?.error || 'Could not open the app'))

@@ -1,10 +1,11 @@
 """Instant JARVIS skills — the features common to the open-source Jarvis assistants (github.com/topics/jarvis-ai):
 time and date, open websites and app pages, play on YouTube, Wikipedia, weather, news headlines, dictionary,
-calculator, jokes, system status, timers, reminders, coin/dice and (desktop app only) launching allow-listed apps.
+calculator, jokes, system status, timers, reminders, coin/dice, GitHub repository search, presentations (.pptx,
+from JARVIS-MARK5) and (desktop app only) launching allow-listed apps.
 
 They are recognised deterministically and answered without a language model, so they are fast and work offline
 where the source allows. Each returns {intent, category, reply, actions, sources}. Client actions are executed by
-the browser/desktop app: open_url, navigate, timer, launch_app, speak."""
+the browser/desktop app: open_url, navigate, timer, launch_app, speak, presentation."""
 
 import ast
 import operator
@@ -232,6 +233,42 @@ def _duration(text: str) -> int | None:
     return n * (1 if unit.startswith("sec") else 60 if unit.startswith("min") else 3600)
 
 
+async def github_search(query: str) -> dict:
+    """Top GitHub repositories for a query (public search API, no token). Idea from JARVIS-MARK5's GitHub extension."""
+    url = f"https://github.com/search?q={quote_plus(query)}&type=repositories"
+    try:
+        async with httpx.AsyncClient(timeout=10, headers={**UA, "Accept": "application/vnd.github+json"}) as c:
+            r = await c.get(
+                "https://api.github.com/search/repositories",
+                params={"q": query, "sort": "stars", "order": "desc", "per_page": 5},
+            )
+        items = r.json().get("items", []) if r.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        items = None
+    link = [{"type": "link", "url": url, "label": "Open on GitHub"}]
+    if items is None:
+        return _r("github", "web", f"GitHub search is unavailable right now (rate limit or network). Opening the search for {query}.",
+                  [{"type": "open_url", "url": url}])
+    if not items:
+        return _r("github", "web", f"I found no GitHub repositories for “{query}”.", link)
+
+    def stars(n: int) -> str:
+        return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
+
+    top = "; ".join(f"{x['full_name']} ({stars(x['stargazers_count'])} stars)" for x in items[:3])
+    return _r(
+        "github",
+        "web",
+        f"Top GitHub repositories for {query}: {top}.",
+        link,
+        [
+            {"title": f"{x['full_name']} · ★ {stars(x['stargazers_count'])}", "url": x["html_url"],
+             "snippet": (x.get("description") or "")[:200]}
+            for x in items
+        ],
+    )
+
+
 async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic: str = "", ctx=None) -> dict | None:
     """Return an instant answer, or None when the request needs the language model."""
     t = text.strip()
@@ -254,6 +291,28 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
             return _r("open_url", "web", f"Opening {target}.", [{"type": "open_url", "url": SITES[target]}])
         if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?", target):
             return _r("open_url", "web", f"Opening {target}.", [{"type": "open_url", "url": f"https://{target}"}])
+    if m := re.fullmatch(
+        r"(?:jarvis,? )?(?:please )?(?:make|create|generate|build|prepare|design|write)(?: me)? (?:a |an |the )?"
+        r"(?:ppt|powerpoint|power point|presentation|slides?|slide ?deck|deck)(?: presentation)?"
+        r"(?: (?:on|about|for|of|regarding|covering) (.+))?",
+        low,
+    ):
+        topic = (m.group(1) or "").strip()
+        if not topic:
+            return _r("presentation", "productivity", "On what topic? Say “make a presentation about solar energy”.")
+        return _r(
+            "presentation",
+            "productivity",
+            f"Building a presentation on {topic}. It will download in a moment.",
+            [{"type": "presentation", "topic": topic[:200]}],
+        )
+    if m := re.fullmatch(
+        r"(?:search|find|look up|show(?: me)?)(?: on)? (?:github|git hub)(?: repos?| repositories| projects)? (?:for |about |on )?(.+)"
+        r"|(?:search|find|look up|show(?: me)?) (.+?) (?:repos?|repositories|projects )?(?:on|in) (?:github|git hub)"
+        r"|(?:github|git hub) (?:repos?|repositories|projects|search)(?: for| about| on)? (.+)",
+        low,
+    ):
+        return await github_search(next(g for g in m.groups() if g).strip())
     if m := re.fullmatch(r"play (.+?)(?: on youtube)?", low):
         q = m.group(1)
         return _r(

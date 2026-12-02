@@ -369,8 +369,9 @@ processes/connections in the SOC view are shown to admins only.
 
 **JARVIS** (sidebar, top of Workspace) is a personal assistant that runs on your own machine first. It combines the
 ideas of [OpenJarvis](https://github.com/open-jarvis/openjarvis) (Stanford Hazy Research, Apache-2.0) with the features
-common across the open-source projects under [topics/jarvis-ai](https://github.com/topics/jarvis-ai). It is a native
-re-implementation on this stack; no third-party code was copied.
+common across the open-source projects under [topics/jarvis-ai](https://github.com/topics/jarvis-ai), plus the
+presentation maker, GitHub search and clap detector of [JARVIS-MARK5](https://github.com/Likhithsai2580/JARVIS-MARK5)
+(MIT). It is a native re-implementation on this stack; no third-party code was copied.
 
 | Feature | How it works |
 |---|---|
@@ -381,6 +382,7 @@ re-implementation on this stack; no third-party code was copied.
 | Voice center | Live mic / listening / processing / speaking / engine status, real-time waveform, test, interrupt, mute, microphone check, wake word, language — saved per user |
 | Intelligence | Long-term memory you control (“remember that …”, “what do you remember about me”, “forget …”; also on the Memory page), answers grounded in your knowledge base with citations, conversation continuity across reloads, smart routing (complex tasks → stronger cloud model when configured), replies in English, Hindi or Hinglish to match you |
 | Skills | agentskills.io `SKILL.md` files installed from GitHub or pasted; applied when a request matches. Instructions only — bundled scripts are never run |
+| From JARVIS-MARK5 | **Presentations**: “make a presentation about solar energy” → a themed 16:9 PowerPoint (.pptx) downloads; the outline comes from the local-first model, or from the Wikipedia article when no model is available (`POST /api/jarvis/presentation`). **GitHub search**: “search GitHub for …” → top repositories by stars (public API, no token). **Clap to wake**: clap twice to start listening; detection runs in the browser on the microphone level, nothing is recorded |
 | Agents | Morning briefing (date, weather, reminders, security, monitors, headlines; read aloud; optional daily notification), deep research (3 searches → read pages → answer with [n] citations), monitors (page change / keyword / uptime, alerts in notifications) |
 | Doctor | Checks local and cloud engines, search, weather, news, Wikipedia, the background worker, disk space and the emergency stop |
 

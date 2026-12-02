@@ -393,3 +393,67 @@ def test_vision_frames_are_validated():
         vision.decode_image(big)
     raw, mime = vision.decode_image(JPEG)
     assert mime == "image/jpeg" and raw.startswith(b"\xff\xd8")
+
+
+# ------------------------------------------------------------------ JARVIS-MARK5 features
+DECK = """# Solar Power
+> Energy from the sun
+## Overview
+- Sunlight becomes electricity
+- Panels & inverters <do the work>
+## Slide 2: How it works
+1. Photons free electrons
+2. Inverters convert DC to AC
+## Summary
+- Clean and cheap
+"""
+
+
+def test_presentation_outline_and_pptx():
+    import io
+    import xml.dom.minidom
+    import zipfile
+
+    from app.jarvis import slides
+
+    deck = slides.parse_outline("Sure, here you go:\n" + DECK)
+    assert deck["title"] == "Solar Power" and deck["subtitle"] == "Energy from the sun"
+    assert [s["title"] for s in deck["slides"]] == ["Overview", "How it works", "Summary"]
+    assert deck["slides"][1]["bullets"] == ["Photons free electrons", "Inverters convert DC to AC"]
+    data = slides.build_pptx(deck)
+    z = zipfile.ZipFile(io.BytesIO(data))
+    assert "ppt/presentation.xml" in z.namelist() and "ppt/slides/slide4.xml" in z.namelist()
+    for name in z.namelist():  # every part is well-formed XML; text is escaped
+        xml.dom.minidom.parseString(z.read(name))
+    assert b"&lt;do the work&gt;" in z.read("ppt/slides/slide2.xml")
+    assert slides.filename("Solar Power: 2026!") == "Solar-Power-2026.pptx"
+
+
+
+async def test_presentation_and_github_skills(monkeypatch):
+    r = await actions.quick("Make a presentation about black holes")
+    assert r["intent"] == "presentation" and r["actions"] == [{"type": "presentation", "topic": "black holes"}]
+    assert (await actions.quick("create a ppt"))["actions"] == []
+
+    seen = []
+
+    async def fake_github(q):
+        seen.append(q)
+        return actions._r("github", "web", "ok")
+
+    monkeypatch.setattr(actions, "github_search", fake_github)
+    for text in ("search github for jarvis assistant", "find jarvis assistant on github", "github repos for jarvis assistant"):
+        assert (await actions.quick(text))["intent"] == "github"
+    assert seen == ["jarvis assistant"] * 3
+    assert (await actions.quick("open github"))["intent"] == "open_url"
+
+
+def test_presentation_endpoint(client, fake_engines):
+    u = make_user(client)
+    fake_engines["local"].reply = DECK
+    r = client.post("/api/jarvis/presentation", headers=u["headers"], json={"topic": "solar power"})
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.presentationml")
+    assert r.headers["x-deck-source"] == "ai" and r.headers["x-deck-slides"] == "4"
+    assert r.content[:2] == b"PK"
+    assert client.post("/api/jarvis/presentation", json={"topic": "x y"}).status_code == 401

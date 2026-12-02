@@ -9,6 +9,7 @@ import {
   Cpu,
   ExternalLink,
   Eye,
+  Hand,
   Loader2,
   Mic,
   MicOff,
@@ -29,8 +30,9 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
+import { useClapWake } from '../../lib/useClapWake'
 import { toast } from '../../lib/toast'
-import { JARVIS_GROUPS } from '../../lib/jarvisCommands'
+import { JARVIS_GROUPS, downloadPresentation } from '../../lib/jarvisCommands'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { VoiceCenter, Waveform, DEFAULT_VOICE } from './VoiceCenter'
@@ -411,6 +413,13 @@ function Console({
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [handsFree, setHandsFree] = useState(false)
+  const [clapWake, setClapWake] = useState(() => {
+    try {
+      return localStorage.getItem('jarvis.clapWake') === '1'
+    } catch {
+      return false
+    }
+  })
   const [timers, setTimers] = useState([])
   const chatRef = useRef(null)
   const sendRef = useRef(null)
@@ -422,12 +431,42 @@ function Console({
     handsFree: handsFree && visible,
     onBargeIn: jv.stop,
   })
+  // Clap to wake (from JARVIS-MARK5): a double clap starts one push-to-talk turn. Paused while JARVIS talks or works.
+  const clap = useClapWake({
+    enabled: clapWake && visible && voice.sttSupported,
+    paused: jv.speaking || busy || voice.listening,
+    onDoubleClap: () => {
+      beep()
+      setTimeout(() => voice.listenOnce(), 350)
+    },
+  })
+  const toggleClap = () =>
+    setClapWake((on) => {
+      try {
+        localStorage.setItem('jarvis.clapWake', on ? '0' : '1')
+      } catch {
+        /* storage unavailable */
+      }
+      return !on
+    })
   useEffect(() => {
     onStatus?.({ listening: voice.listening, busy, handsFree })
   }, [voice.listening, busy, handsFree, onStatus])
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
   }, [msgs.length])
+
+  // Presentation maker (from JARVIS-MARK5's Powerpointer): the server writes the .pptx, the browser saves it.
+  const makePresentation = async (topic) => {
+    try {
+      const { name, seconds } = await downloadPresentation(topic)
+      say(
+        `Your presentation on ${topic} is ready (${name}, ${seconds} s). Open it in PowerPoint, Keynote or Google Slides.`,
+      )
+    } catch (e) {
+      say(`I couldn't make the presentation: ${e.message}`)
+    }
+  }
 
   const runActions = (acts, idx) => {
     for (const a of acts || []) {
@@ -456,6 +495,8 @@ function Console({
         } catch {
           /* ignore */
         }
+      } else if (a.type === 'presentation') {
+        void makePresentation(a.topic)
       } else if (a.type === 'launch_app') {
         if (isDesktop) {
           window.copilotDesktop.launchApp(a.app).then((r) => !r?.ok && toast.err(r?.error || 'Could not open the app'))
@@ -677,6 +718,11 @@ function Console({
             </div>
           )}
         </div>
+        {clap.error && clapWake && (
+          <div className="jv-small" style={{ color: 'var(--jv-red)', textAlign: 'center' }}>
+            {clap.error}
+          </div>
+        )}
         {voice.error && (
           <div className="jv-small" style={{ color: 'var(--jv-red)', textAlign: 'center' }}>
             {voice.error}
@@ -693,6 +739,13 @@ function Console({
               </button>
               <button className={`jv-btn ${handsFree ? 'on' : ''}`} onClick={() => setHandsFree((h) => !h)}>
                 <Activity size={15} /> Hands-free “Hey Jarvis” {handsFree ? 'on' : 'off'}
+              </button>
+              <button
+                className={`jv-btn ${clapWake ? 'on' : ''}`}
+                onClick={toggleClap}
+                title="Clap twice to start listening (audio stays on this device)"
+              >
+                <Hand size={15} /> Clap to wake {clapWake ? (clap.active ? 'on' : '…') : 'off'}
               </button>
             </>
           ) : (

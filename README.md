@@ -147,6 +147,25 @@ Without a model, the app runs in **demo mode**. The full pipeline (routing, jobs
 
 Tool calling needs a model that supports function calling. For example, `llama3.1` and `qwen2.5` on Ollama support it.
 
+To let people pick a model in the AI Chat, list extra ones in `LLM_MODEL_CHOICES` (comma-separated, same provider), for example `LLM_MODEL_CHOICES=gpt-4o-mini,gpt-4o`. With Ollama, every installed model is offered automatically. A chat request can only name a model from that list; anything else falls back to the default.
+
+## AI Chat
+
+The chat (**Workspace**) is a three-column screen: conversations on the left, the chat in the middle and the live trace on the right. On phones the conversation list is a drawer and the trace sits below the chat.
+
+| Area | What works |
+|---|---|
+| Conversations | New chat; search (titles and message text); Pinned, Recent and Archived lists; rename, pin, archive and restore, export (.md, .txt, .json) and delete with a confirmation step; clear all history (Settings) |
+| Composer | Enter to send and Shift+Enter for a new line (configurable); grows as you type; drag and drop files; paste images; voice input; voice mode; camera; record audio; up to 5 attachments with progress, preview and remove; Stop |
+| Attachments | **Documents:** PDF, DOCX, PPTX, XLSX, CSV/TSV, TXT, MD, JSON, HTML, XML, RTF (.doc/.xls/.ppt give a "save as" hint). **Images:** text read on the device, plus a description when a vision model is connected. **Audio:** MP3, WAV, M4A, AAC, OGG, FLAC, WEBM. **Video:** MP4, MOV, WEBM, MKV/AVI when the browser can play them |
+| Audio and video | Transcribed **on your device** with Whisper (transformers.js in a Web Worker), with `[mm:ss]` timestamps. Video frames are also read across the clip. The transcript is saved to the knowledge base and attached, so follow-up questions use it too. The media file itself is never uploaded |
+| Answer modes | Auto, Quick, Deep thinking, Research, Coding, Mathematics, Data analysis, Creative, Guided learning, Homework, Business consultant, Troubleshooting, Document analysis, Personal assistant, Agentic task, Problem-solving |
+| Answers | Markdown with tables, task lists, callouts and syntax-coloured code (copy and download); LaTeX math via KaTeX; Mermaid diagrams; ` ```chart ` JSON rendered as bar or line charts. KaTeX and Mermaid load only when an answer needs them, and run in safe modes (`trust:false`, `securityLevel:'strict'`) |
+| Answer actions | Copy, read aloud and stop, regenerate, improve, make shorter or longer, explain simply, translate (23 languages), save as Markdown or TXT, print or save as PDF, share, thumbs up or down with a note. Edit and resend your last question |
+| Settings | Model (from `GET /api/chat/models`), default mode, style, length, reply language, knowledge base on or off, voice and speed, speech-to-text model (tiny or base), Enter behaviour, show or hide the list and trace, reset, clear history |
+
+Speech-to-text runs on ONNX Runtime WASM, which is **self-hosted** under `/ort/` (like Tesseract under `/tesseract/`) because the Content-Security-Policy blocks CDN scripts. The Whisper weights download once from huggingface.co (about 40 MB for tiny) and are cached by the browser.
+
 ## Concurrent tasks
 
 Submit tasks in the **Task Manager** or through the API:

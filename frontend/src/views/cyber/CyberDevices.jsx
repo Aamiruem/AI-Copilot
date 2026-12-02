@@ -54,7 +54,7 @@ export function CyberDevices({ go, initialDevice }) {
         </button>
       }
     >
-      <div className="cy-grid" style={{ gridTemplateColumns: 'minmax(300px, 380px) minmax(0, 1fr)' }}>
+      <div className="cy-grid master">
         <div className="cy-col">
           <Register
             onCreated={(r) => {

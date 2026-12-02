@@ -48,7 +48,7 @@ export function CyberIncidents({ go, initialIncident }) {
           })}
         </div>
       </Panel>
-      <div className="cy-grid" style={{ gridTemplateColumns: 'minmax(280px, 380px) minmax(0, 1fr)', marginTop: 14 }}>
+      <div className="cy-grid master" style={{ marginTop: 14 }}>
         <div className="cy-col">
           <NewIncident
             playbooks={data?.playbooks || []}

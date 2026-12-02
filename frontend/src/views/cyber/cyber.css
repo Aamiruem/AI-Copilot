@@ -152,6 +152,15 @@
 .cy-grid.wide {
   grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr);
 }
+/* list + detail (devices, incidents): side by side on wide screens, stacked on phones and small tablets */
+.cy-grid.master {
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  .cy-grid.master {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .cy-grid.four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }

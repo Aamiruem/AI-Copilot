@@ -249,3 +249,14 @@
 :root[data-skin='jarvis'] h1 {
   text-shadow: 0 0 24px rgb(0 217 255 / 0.18);
 }
+
+/* keep the status pill on one line next to the wider search pill */
+.topbar .pill {
+  white-space: nowrap;
+  flex: none;
+}
+@media (max-width: 1280px) {
+  .topbar .pill > span:not(.led) {
+    display: none; /* the dot alone on mid-size screens; the full text returns on wide ones */
+  }
+}

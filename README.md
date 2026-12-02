@@ -317,6 +317,13 @@ What it does on a call, 24/7:
 
 Safety is shared with support calls: AI disclosure in the greeting, “stop calling” opt-out, human transfer, call-back-later, and an inbound caller with an open support case always gets support. Screens: **Leads & bookings** (funnel, test calls, leads, bookings) and **Catalog & pricing**; settings under *Support settings → AI call agent*. API: `/api/support/catalog`, `/leads`, `/appointments`, `/crm/test`; calls take `purpose` (`sales`, `booking`, `follow_up`, `reminder`, `survey`).
 
+## Themes, phone layout and JARVIS states
+
+- **Themes:** Light, Dark, **JARVIS** (holographic: deep navy #080D18, cards #111B2B, cyan #00D9FF, blue #4285F4, purple #8B5CF6, Google-style status colours) and **Auto** (follows the device). Pick it from the theme menu in the top bar or in Settings; it is remembered per browser.
+- **Phones (under 760px):** a rounded search pill with voice search (mic) at the top, and a bottom navigation bar (Home, Chat, a raised JARVIS button, Tasks, Menu); the floating JARVIS panel sits above it. iOS: visible-height layout (`dvh`), no zoom on focus, safe-area insets.
+- **JARVIS states:** IDLE, LISTENING, THINKING, PROCESSING (answer takes over 1.2 s), EXECUTING (running actions), SPEAKING, COMPLETED, ERROR, each with its own colour and motion on the console core and the Command Center reactor.
+- **No dead buttons:** a browser audit inspects every visible button and link on all 60 app screens for a real handler (2026-12-02: 5,245 checked, 0 dead).
+
 ## Command Center and Control Center
 
 Two connected pages in the sidebar (under Workspace).

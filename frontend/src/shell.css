@@ -260,11 +260,176 @@
     display: none; /* the dot alone on mid-size screens; the full text returns on wide ones */
   }
 }
+/* ---------------------------------------------------------------- brand (sidebar): flush left, one-line wordmark */
+.sidebar {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.sidebar-brand .brand {
+  padding: 0;
+  gap: 10px;
+  min-width: 0;
+}
+.sidebar-brand .brand-text b {
+  font: 800 21px / 1 var(--display);
+  letter-spacing: -0.03em;
+  background: linear-gradient(100deg, var(--text) 0%, var(--accent-text) 55%, var(--accent-2) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.sidebar-brand .brand-text small {
+  margin-top: 4px;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  white-space: nowrap; /* "UNIVERSAL PROBLEM SOLVER" on one line, never three */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------- account menu (top bar, right-most) */
+.account-menu {
+  position: relative;
+  flex: none;
+}
+.account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: rgb(var(--surface-rgb) / 0.6);
+  color: var(--text);
+  font: 600 13px var(--font);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.account-btn:hover,
+.account-btn.on {
+  border-color: rgb(var(--accent-rgb) / 0.6);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.12);
+}
+.account-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  color: #fff;
+  font: 700 13px var(--font);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+.account-avatar.lg {
+  width: 42px;
+  height: 42px;
+  font-size: 17px;
+}
+.account-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-chev {
+  color: var(--muted);
+}
+.account-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 45;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-solid);
+  box-shadow: 0 22px 50px rgb(0 0 0 / calc(0.38 * var(--shadow-k)));
+  animation: theme-pop-in 0.14s ease-out;
+}
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px;
+}
+.account-head > div {
+  display: grid;
+  min-width: 0;
+}
+.account-head b {
+  font-size: 15px;
+}
+.account-head small {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account-head em {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font: 600 11px var(--font);
+  font-style: normal;
+  color: var(--accent-text);
+  background: rgb(var(--accent-rgb) / 0.12);
+}
+.account-group {
+  display: grid;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.account-group button,
+.account-back {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: 500 13.5px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.account-group button svg {
+  color: var(--muted);
+}
+.account-group button:hover,
+.account-back:hover {
+  background: rgb(var(--accent-rgb) / 0.1);
+}
+.account-group button.danger,
+.account-group button.danger svg {
+  color: var(--red);
+}
+.account-back {
+  font-weight: 700;
+}
+@media (max-width: 1100px) {
+  .account-name,
+  .account-chev {
+    display: none; /* avatar only */
+  }
+  .account-btn {
+    padding: 3px;
+  }
+}
+
 /* breadcrumb: one line, shortened with … instead of wrapping under the search pill */
 .topbar .crumb {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 0 0 auto; /* the search pill shrinks first */
+  max-width: 260px;
 }

@@ -74,7 +74,7 @@ import { ConsentBanner } from './components/ConsentBanner'
 import { JarvisDock } from './components/JarvisDock'
 import { Logo } from './components/Logo'
 import { Notifications } from './components/Notifications'
-import { ShareInstall } from './components/ShareInstall'
+import { AccountMenu } from './components/AccountMenu'
 import { SearchPalette } from './components/SearchPalette'
 import {
   api,
@@ -749,9 +749,9 @@ function Shell({ user, setUser }) {
                     : t('Backend offline')}
               </span>
             </span>
-            <ShareInstall />
             <ThemeMenu />
             <Notifications go={go} />
+            <AccountMenu user={user} go={go} />
           </div>
         </header>
 

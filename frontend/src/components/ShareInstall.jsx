@@ -52,15 +52,7 @@ export async function shareApp() {
 
 export function ShareInstall() {
   const [open, setOpen] = useState(false)
-  const [, refresh] = useState(0)
-  const [copied, setCopied] = useState(false)
   const wrap = useRef(null)
-
-  useEffect(() => {
-    const fn = () => refresh((n) => n + 1)
-    subscribers.add(fn)
-    return () => subscribers.delete(fn)
-  }, [])
   useEffect(() => {
     if (!open) return
     const close = (e) => !wrap.current?.contains(e.target) && setOpen(false)
@@ -73,29 +65,6 @@ export function ShareInstall() {
     }
   }, [open])
 
-  const install = async () => {
-    if (!deferredPrompt) return
-    const p = deferredPrompt
-    deferredPrompt = null
-    await p.prompt()
-    const { outcome } = await p.userChoice
-    if (outcome === 'accepted') {
-      toast.ok(`${BRAND.name} is being installed.`)
-      setOpen(false)
-    }
-    refresh((n) => n + 1)
-  }
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl())
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1800)
-    } catch {
-      toast.err('Could not copy the link.')
-    }
-  }
-
-  const installed = isStandalone()
   return (
     <>
       <button className="icon-btn" aria-label="Share" title="Share" onClick={() => void shareApp()}>
@@ -122,51 +91,84 @@ export function ShareInstall() {
                 <X size={15} />
               </button>
             </div>
-            <div className="share-body">
-              {installed ? (
-                <p className="share-ok">
-                  <Check size={15} /> You are using the installed app.
-                </p>
-              ) : deferredPrompt ? (
-                <>
-                  <p>
-                    Install it on this device — it opens in its own window, like a native app, and stays up to date.
-                  </p>
-                  <button className="btn primary" onClick={install}>
-                    <Download size={15} /> Install app
-                  </button>
-                </>
-              ) : isIos() ? (
-                <ol>
-                  <li>
-                    Tap the <b>Share</b> button in Safari.
-                  </li>
-                  <li>
-                    Choose <b>Add to Home Screen</b>, then <b>Add</b>.
-                  </li>
-                </ol>
-              ) : (
-                <ol>
-                  <li>
-                    <b>Phone (Android):</b> open the browser menu <b>⋮</b> → <b>Install app</b> or{' '}
-                    <b>Add to Home screen</b>.
-                  </li>
-                  <li>
-                    <b>Computer (Chrome / Edge):</b> click the install icon in the address bar, or menu <b>⋮</b> →{' '}
-                    <b>Cast, save and share</b> → <b>Install page as app</b>.
-                  </li>
-                </ol>
-              )}
-              <div className="share-link">
-                <code>{shareUrl()}</code>
-                <button className="btn ghost sm" onClick={copy}>
-                  {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy link'}
-                </button>
-              </div>
-            </div>
+            <InstallInfo onInstalled={() => setOpen(false)} />
           </div>
         )}
       </div>
     </>
+  )
+}
+
+/** Install instructions for this device (PWA prompt, iPhone steps, or browser menu steps) + copy-link row. */
+export function InstallInfo({ onInstalled }) {
+  const [, refresh] = useState(0)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    const fn = () => refresh((n) => n + 1)
+    subscribers.add(fn)
+    return () => subscribers.delete(fn)
+  }, [])
+  const install = async () => {
+    if (!deferredPrompt) return
+    const p = deferredPrompt
+    deferredPrompt = null
+    await p.prompt()
+    const { outcome } = await p.userChoice
+    if (outcome === 'accepted') {
+      toast.ok(`${BRAND.name} is being installed.`)
+      onInstalled?.()
+    }
+    refresh((n) => n + 1)
+  }
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl())
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      toast.err('Could not copy the link.')
+    }
+  }
+  const installed = isStandalone()
+  return (
+    <div className="share-body">
+      {installed ? (
+        <p className="share-ok">
+          <Check size={15} /> You are using the installed app.
+        </p>
+      ) : deferredPrompt ? (
+        <>
+          <p>Install it on this device — it opens in its own window, like a native app, and stays up to date.</p>
+          <button className="btn primary" onClick={install}>
+            <Download size={15} /> Install app
+          </button>
+        </>
+      ) : isIos() ? (
+        <ol>
+          <li>
+            Tap the <b>Share</b> button in Safari.
+          </li>
+          <li>
+            Choose <b>Add to Home Screen</b>, then <b>Add</b>.
+          </li>
+        </ol>
+      ) : (
+        <ol>
+          <li>
+            <b>Phone (Android):</b> open the browser menu <b>⋮</b> → <b>Install app</b> or <b>Add to Home screen</b>.
+          </li>
+          <li>
+            <b>Computer (Chrome / Edge):</b> click the install icon in the address bar, or menu <b>⋮</b> →{' '}
+            <b>Cast, save and share</b> → <b>Install page as app</b>.
+          </li>
+        </ol>
+      )}
+      <div className="share-link">
+        <code>{shareUrl()}</code>
+        <button className="btn ghost sm" onClick={copy}>
+          {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy link'}
+        </button>
+      </div>
+    </div>
   )
 }

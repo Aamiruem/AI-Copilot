@@ -7,6 +7,7 @@ of the same text as wrong options. Every card and question comes from the source
 """
 from __future__ import annotations
 
+import asyncio
 import random
 import re
 from collections import Counter
@@ -17,6 +18,7 @@ import httpx
 from ..agents.orchestrator import extract_json
 
 UA = {"User-Agent": "Autopilot-Study/1.0"}
+MODEL_SECONDS = 25  # then fall back to the extractive generator
 STOP = set("""a an the and or but if then than that this these those there their they them it its is are was were be been
 being of in on at to for from by with as into about over under after before between through during without within
 which who whom whose what when where why how not no yes can could may might will would shall should must do does did
@@ -184,7 +186,10 @@ async def generate(kind: str, text: str, count: int, title: str) -> tuple[list[d
 
     msgs = [{"role": "system", "content": PROMPT[kind].format(n=count)},
             {"role": "user", "content": f"TITLE: {title}\nSOURCE:\n{text[:9000]}"}]
-    ans = await engines.answer(msgs, "local_first", False, "")
+    try:  # a slow model must not keep the student waiting: the built-in generator answers instantly
+        ans = await asyncio.wait_for(engines.answer(msgs, "local_first", False, ""), MODEL_SECONDS)
+    except TimeoutError:
+        ans = engines.Answer(text="", engine="none")
     if ans.engine != "none":
         items = _valid(kind, extract_json(ans.text), count)
         if len(items) >= min(3, count):

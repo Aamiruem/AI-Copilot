@@ -105,3 +105,16 @@ async def test_model_output_is_validated(monkeypatch):
     monkeypatch.setattr(engines, "answer", model)
     items, engine, _ = await study.generate("quiz", TEXT, 4, "Bio")
     assert engine == "builtin" and all(len(q["options"]) == 4 for q in items)  # bad model JSON -> extractive
+
+
+async def test_slow_model_falls_back_quickly(monkeypatch):
+    import asyncio
+
+    async def slow(*a, **k):
+        await asyncio.sleep(5)
+        return engines.Answer(text="{}", engine="local")
+
+    monkeypatch.setattr(engines, "answer", slow)
+    monkeypatch.setattr(study, "MODEL_SECONDS", 0.2)
+    items, engine, _ = await study.generate("flashcards", TEXT, 3, "Bio")
+    assert engine == "builtin" and len(items) == 3

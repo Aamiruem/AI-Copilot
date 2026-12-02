@@ -24,7 +24,6 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Markdown } from '../components/Markdown'
-import { ResponsiveImage } from '../components/Media'
 import { TracePanel } from '../components/TracePanel'
 import { api, download, streamChat } from '../lib/api'
 import { agentColor, agentIcon, timeAgo } from '../lib/agents'
@@ -32,7 +31,6 @@ import { BRAND } from '../lib/brand'
 import { emptyTrace, reduceTrace } from '../lib/events'
 import { VoiceMode } from '../components/VoiceMode'
 import { useI18n } from '../lib/i18n'
-import { IMAGES } from '../lib/images'
 import { toast } from '../lib/toast'
 import { useSpeech } from '../lib/useSpeech'
 import { MODES, isImage, readImage, uploadDocument } from '../lib/chatTools'
@@ -432,12 +430,6 @@ export function Workspace({
         <div className="messages">
           {messages.length === 0 ? (
             <div className="welcome">
-              <ResponsiveImage
-                image={IMAGES.commandHub}
-                sizes="(max-width: 700px) 90vw, 520px"
-                eager
-                className="welcome-img"
-              />
               <div className="eyebrow">
                 <span className="pulse" /> {BRAND.name} · {t('Universal problem solver')}
               </div>

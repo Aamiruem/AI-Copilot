@@ -118,12 +118,24 @@ def ensure_dependencies() -> None:
                            "-r", str(REQUIREMENTS)])
 
 
+def _resolved(entry: str) -> Path | None:
+    try:
+        return Path(entry or ".").resolve()
+    except OSError:
+        return None
+
+
 def main() -> None:
     ensure_venv()
     ensure_dependencies()
     import uvicorn
 
     os.chdir(BACKEND_DIR)  # so backend/.env and relative paths resolve the same way every time
+    # `python main.py` from inside backend/app puts backend/app itself on sys.path. Its sub-packages (app/mcp,
+    # app/llm, ...) would then shadow the real libraries of the same name (`import mcp` -> app/mcp, the
+    # "cannot import name 'ClientSession' from 'mcp'" crash), and uvicorn's reload worker inherits sys.path.
+    app_pkg = (BACKEND_DIR / "app").resolve()
+    sys.path[:] = [p for p in sys.path if _resolved(p) != app_pkg]
     if str(BACKEND_DIR) not in sys.path:
         sys.path.insert(0, str(BACKEND_DIR))  # make the `app` package importable from anywhere
     host = os.getenv("HOST", "127.0.0.1")

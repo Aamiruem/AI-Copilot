@@ -5017,6 +5017,13 @@ button.brand-logo:hover .logo-mark {
   object-fit: contain;
   z-index: auto;
 }
+/* The framed header image is content, not a backdrop: the older "faint background" rules (opacity 0.16 + grayscale
+   + blur in light, 0.55 in dark) must not apply to it, in any theme. */
+:root[data-theme] .page-hero-figure .page-hero-img,
+:root .page-hero-figure .page-hero-img {
+  opacity: 1;
+  filter: none;
+}
 @media (max-width: 900px) {
   .page-hero {
     grid-template-columns: 1fr;

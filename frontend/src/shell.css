@@ -260,3 +260,11 @@
     display: none; /* the dot alone on mid-size screens; the full text returns on wide ones */
   }
 }
+/* breadcrumb: one line, shortened with … instead of wrapping under the search pill */
+.topbar .crumb {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}

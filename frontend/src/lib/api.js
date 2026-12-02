@@ -25,8 +25,33 @@ function storageSet(key, value) {
   }
 }
 
+const LOOPBACK = /^(localhost|127(\.\d+){3}|\[?::1\]?|0\.0\.0\.0)$/i
+
+function isLoopbackUrl(url) {
+  try {
+    return LOOPBACK.test(new URL(url).hostname)
+  } catch {
+    return false
+  }
+}
+
+function pageIsLocal() {
+  try {
+    return LOOPBACK.test(window.location.hostname)
+  } catch {
+    return true
+  }
+}
+
 export function getApiBase() {
-  return (storageGet(BASE_KEY) || DEFAULT_BASE).replace(/\/+$/, '')
+  let saved = storageGet(BASE_KEY)
+  // A localhost server saved while developing can never be reached from the deployed site (the
+  // visitor's own machine is not running the API), so drop it and fall back to the built-in default.
+  if (saved && isLoopbackUrl(saved) && !pageIsLocal()) {
+    storageSet(BASE_KEY, null)
+    saved = null
+  }
+  return (saved || DEFAULT_BASE).replace(/\/+$/, '')
 }
 
 export function setApiBase(url) {

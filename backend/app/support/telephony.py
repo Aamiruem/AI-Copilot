@@ -67,18 +67,35 @@ def verify(path_with_query: str, params: dict[str, str], header: str) -> bool:
 
 
 # ------------------------------------------------------------------------- TwiML
+def lang_code(lang: str) -> str:
+    """Twilio speech/TTS language for one of playbooks.LANGUAGES (en-IN when unknown)."""
+    from .playbooks import LANGUAGES
+
+    return LANG_CODE.get(lang) or LANGUAGES.get(lang, LANGUAGES["en"])[1]
+
+
+def _voice(lang: str) -> str:
+    from .playbooks import LANGUAGES
+
+    if lang == "hi":
+        return settings.voice_hi
+    if lang in LANGUAGES and LANGUAGES[lang][2]:
+        return LANGUAGES[lang][2]
+    return settings.voice_en
+
+
 def _say(text: str, lang: str) -> str:
-    voice = settings.voice_hi if lang == "hi" else settings.voice_en
-    return f'<Say voice="{escape(voice)}" language="{LANG_CODE.get(lang, "en-IN")}">{escape(text)}</Say>'
+    return f'<Say voice="{escape(_voice(lang))}" language="{lang_code(lang)}">{escape(text)}</Say>'
 
 
 def twiml_gather(call_id: str, text: str, lang: str) -> str:
     """Speak, then listen for speech. actionOnEmptyResult makes Twilio call back on silence too."""
     action = escape(_url("/api/voice/twilio/gather", call_id))
     return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
-            f'<Gather input="speech" action="{action}" method="POST" language="{LANG_CODE.get(lang, "en-IN")}" '
+            f'<Gather input="speech" action="{action}" method="POST" language="{lang_code(lang)}" '
             f'speechTimeout="auto" speechModel="phone_call" actionOnEmptyResult="true" '
-            f'hints="refund,payment,order,delivery,OTP,login,human,stop calling">{_say(text, lang)}</Gather>'
+            f'hints="refund,payment,order,delivery,OTP,login,human,stop calling,site visit,price,availability,'
+            f'book,appointment,tomorrow,lakh,crore,BHK">{_say(text, lang)}</Gather>'
             "</Response>")
 
 
@@ -118,3 +135,25 @@ async def hangup(provider_sid: str) -> None:
     async with httpx.AsyncClient(timeout=20, transport=TRANSPORT) as client:
         await client.post(f"{TWILIO_API}/Accounts/{settings.twilio_account_sid}/Calls/{provider_sid}.json",
                           data={"Status": "completed"}, auth=(settings.twilio_account_sid, settings.twilio_auth_token))
+
+
+# ------------------------------------------------------------------------ SMS
+def sms_configured() -> bool:
+    return bool(settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_from_number)
+
+
+async def send_sms(to: str, body: str) -> str:
+    """Send one SMS through Twilio Messaging. Returns the Message SID. Raises TelephonyError."""
+    if not sms_configured():
+        raise TelephonyError("SMS is not configured (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER).")
+    try:
+        async with httpx.AsyncClient(timeout=20, transport=TRANSPORT) as client:
+            resp = await client.post(f"{TWILIO_API}/Accounts/{settings.twilio_account_sid}/Messages.json",
+                                     data={"To": to, "From": settings.twilio_from_number, "Body": body[:1500]},
+                                     auth=(settings.twilio_account_sid, settings.twilio_auth_token))
+    except httpx.HTTPError as exc:
+        raise TelephonyError(f"Twilio unreachable ({type(exc).__name__}).") from exc
+    data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
+    if resp.status_code >= 400:
+        raise TelephonyError(f"Twilio error {data.get('code', resp.status_code)}: {data.get('message', resp.text[:200])}")
+    return str(data.get("sid", ""))

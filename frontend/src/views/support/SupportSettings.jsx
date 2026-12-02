@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, getApiBase } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { PageHeader } from '../../components/PageHeader'
+import './sales.css'
 
 /** Company identity, calling rules (window, attempts, daily cap), escalation line, priority rules, ingestion key. */
 export function SupportSettings() {
@@ -74,7 +75,7 @@ export function SupportSettings() {
         )}
       </section>
 
-      <form className="panel stack" onSubmit={save}>
+      <form className="panel stack span-all" onSubmit={save}>
         <div className="panel-head">
           <h3>Company and calling rules</h3>
         </div>
@@ -227,6 +228,7 @@ export function SupportSettings() {
             <Plus size={14} /> Add rule
           </button>
         </div>
+        <CallAgentSettings s={s} set={set} />
         {error && <div className="alert">{error}</div>}
         <button className="btn primary" disabled={busy}>
           {busy ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Save settings
@@ -273,6 +275,125 @@ export function SupportSettings() {
           </button>
         </div>
       </section>
+    </div>
+  )
+}
+
+/** Industry playbook, inbound call purpose, languages, automatic follow-ups and the CRM webhook. */
+function CallAgentSettings({ s, set }) {
+  const [testing, setTesting] = useState(false)
+  const pb = s.playbooks?.find((p) => p.id === s.industry)
+  const langs = new Set(s.languages || [])
+  const toggle = (code) => {
+    const next = new Set(langs)
+    if (next.has(code)) next.delete(code)
+    else next.add(code)
+    set({ languages: [...next] })
+  }
+  async function testCrm() {
+    setTesting(true)
+    try {
+      await api('/api/support/crm/test', { method: 'POST' })
+      toast.ok('The CRM accepted a test event')
+    } catch (err) {
+      toast.err(err)
+    } finally {
+      setTesting(false)
+    }
+  }
+  return (
+    <div className="stack call-agent-settings">
+      <div className="panel-head">
+        <h3>AI call agent: playbook, languages and CRM</h3>
+      </div>
+      <div className="form-grid">
+        <label className="field">
+          Industry playbook
+          <select value={s.industry} onChange={(e) => set({ industry: e.target.value })}>
+            {(s.playbooks || []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Calls to your number are treated as
+          <select value={s.inbound_purpose} onChange={(e) => set({ inbound_purpose: e.target.value })}>
+            {Object.entries(s.purposes || {})
+              .filter(([k]) => ['support', 'sales', 'booking', 'survey'].includes(k))
+              .map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="field">
+          Automatic follow-up call for warm leads after (days, 0 = off)
+          <input
+            type="number"
+            min={0}
+            max={30}
+            value={s.follow_up_days}
+            onChange={(e) => set({ follow_up_days: Number(e.target.value) })}
+          />
+        </label>
+      </div>
+      {pb && (
+        <p className="muted small" style={{ margin: 0 }}>
+          {pb.label}: the agent answers questions about your {pb.items} from the catalog, books a {pb.booking}, and
+          asks: {pb.questions.join(' · ')} Callers with an open support case always get support.
+        </p>
+      )}
+      <fieldset className="lang-grid">
+        <legend className="small">Languages the agent may switch to (the caller can say “speak in Tamil”)</legend>
+        {(s.all_languages || []).map((l) => (
+          <label key={l.code} className="chip-check">
+            <input type="checkbox" checked={langs.has(l.code)} onChange={() => toggle(l.code)} /> {l.name}
+          </label>
+        ))}
+      </fieldset>
+      <p className="muted small" style={{ margin: 0 }}>
+        Sending details after a call: SMS {s.channels?.sms ? 'is ready' : 'needs TWILIO_FROM_NUMBER'} · email{' '}
+        {s.channels?.email ? 'is ready' : 'needs SMTP settings'} (in <code>backend/.env</code>). Without them the agent
+        tells the caller your team will send the details, and the lead is flagged for you.
+      </p>
+      <div className="form-grid">
+        <label className="field">
+          CRM webhook (HubSpot, Zoho, Salesforce via Zapier/Make, or your own API)
+          <input
+            type="url"
+            placeholder="https://hooks.zapier.com/…"
+            value={s.crm_webhook_url || ''}
+            onChange={(e) => set({ crm_webhook_url: e.target.value })}
+          />
+        </label>
+        <label className="field">
+          Signing secret {s.crm_secret_set ? '(set — type to replace)' : '(optional)'}
+          <input
+            type="password"
+            autoComplete="new-password"
+            placeholder={s.crm_secret_set ? '••••••••' : 'used for X-Autopilot-Signature'}
+            value={s.crm_webhook_secret ?? ''}
+            onChange={(e) => set({ crm_webhook_secret: e.target.value })}
+          />
+        </label>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        Every new or updated lead and booking is POSTed as JSON with the header{' '}
+        <code>X-Autopilot-Signature: sha256=…</code> (HMAC of the body with your secret). Save, then test.
+      </p>
+      <div>
+        <button
+          type="button"
+          className="btn ghost sm"
+          onClick={() => void testCrm()}
+          disabled={testing || !s.crm_webhook_url}
+        >
+          {testing ? <Loader2 size={14} className="spin" /> : <CheckCircle2 size={14} />} Send a test event
+        </button>
+      </div>
     </div>
   )
 }

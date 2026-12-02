@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import SupportCall, SupportCustomer, SupportIssue, SupportSettings, dumps
-from ..support import conversation, service, telephony
+from ..support import service, telephony
 
 router = APIRouter(prefix="/api/voice/twilio", tags=["voice"])
 log = logging.getLogger("copilot.voice")
@@ -47,8 +47,7 @@ async def answer(request: Request, db: Session = Depends(get_db)):
     customer = db.get(SupportCustomer, call.customer_id) if call.customer_id else None
     issue = db.get(SupportIssue, call.issue_id) if call.issue_id else None
     settings = service.get_settings(db, call.user_id)
-    ctx = service._case_context(db, call, customer, issue, settings)
-    greeting = conversation.opening(ctx, call.language, call.direction)
+    greeting = service.call_opening(db, call, customer, issue, settings)
     call.status, call.answered_at = "in_conversation", call.answered_at or datetime.now(UTC)
     call.state = dumps({"stage": "greeting", "language": call.language, "last_say": greeting})
     service._append(call, "agent", greeting)
@@ -103,11 +102,12 @@ async def inbound(request: Request, db: Session = Depends(get_db)):
                        issue_id=issue.id if issue else None, direction="inbound", mode="phone", provider="twilio",
                        provider_sid=params.get("CallSid", ""), status="in_conversation",
                        language=customer.language if customer else "en", started_at=datetime.now(UTC),
-                       answered_at=datetime.now(UTC))
+                       answered_at=datetime.now(UTC),
+                       # a caller with an open case gets support; everyone else the line's configured purpose
+                       purpose="support" if issue is not None else (settings.inbound_purpose or "support"))
     db.add(call)
     db.commit()
-    ctx = service._case_context(db, call, customer, issue, settings)
-    greeting = conversation.opening(ctx, call.language, "inbound")
+    greeting = service.call_opening(db, call, customer, issue, settings, "inbound")
     call.state = dumps({"stage": "discuss", "language": call.language, "last_say": greeting})
     service._append(call, "agent", greeting)
     db.commit()

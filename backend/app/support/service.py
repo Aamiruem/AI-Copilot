@@ -35,7 +35,7 @@ from ..models import (Job, SupportCall, SupportCustomer, SupportEvent, SupportIs
 from ..services.audit import record
 from ..services.events import bus
 from ..services.notifications import notify
-from . import conversation, detection, telephony
+from . import conversation, detection, leads, sales, telephony
 
 log = logging.getLogger("copilot.support")
 OPEN_STATUSES = {"new", "investigating", "contacting", "awaiting_customer", "escalated", "reopened"}
@@ -141,7 +141,8 @@ def call_dict(c: SupportCall, customer: SupportCustomer | None = None) -> dict:
             "scheduled_at": iso(c.scheduled_at), "started_at": iso(c.started_at), "answered_at": iso(c.answered_at),
             "ended_at": iso(c.ended_at), "duration_seconds": duration, "attempt": c.attempt,
             "transcript": loads(c.transcript, []), "stage": loads(c.state, {}).get("stage", ""),
-            "summary": c.summary, "outcome": c.outcome, "error": c.error, "created_at": iso(c.created_at)}
+            "summary": c.summary, "outcome": c.outcome, "error": c.error, "created_at": iso(c.created_at),
+            "purpose": c.purpose, "lead_id": c.lead_id}
 
 
 def _publish(user_id: str | None, kind: str, data: dict) -> None:
@@ -362,7 +363,8 @@ async def intake(db: Session, user_id: str, *, text: str, source: str = "message
 
 # ------------------------------------------------------------------ calls
 def schedule_call(db: Session, issue: SupportIssue | None, customer: SupportCustomer, *, mode: str = "phone",
-                  when: datetime | None = None, actor: str = "user", attempt: int = 1) -> SupportCall:
+                  when: datetime | None = None, actor: str = "user", attempt: int = 1, purpose: str = "support",
+                  lead_id: str | None = None) -> SupportCall:
     if mode == "phone":
         if customer.opted_out_at:
             raise SupportError("This customer opted out of calls.")
@@ -373,7 +375,7 @@ def schedule_call(db: Session, issue: SupportIssue | None, customer: SupportCust
     call = SupportCall(user_id=customer.user_id, customer_id=customer.id, issue_id=issue.id if issue else None,
                        mode=mode, status="scheduled" if when else "waiting", language=customer.language,
                        scheduled_at=when or datetime.now(UTC), attempt=attempt,
-                       provider="twilio" if mode == "phone" else "browser")
+                       provider="twilio" if mode == "phone" else "browser", purpose=purpose, lead_id=lead_id)
     db.add(call)
     if issue is not None:
         issue.status = "contacting" if issue.status in {"new", "investigating", "reopened"} else issue.status
@@ -398,6 +400,15 @@ def _case_context(db: Session, call: SupportCall, customer: SupportCustomer | No
         has_human_line=bool(settings.human_transfer_number) and call.mode == "phone")
 
 
+def call_opening(db: Session, call: SupportCall, customer: SupportCustomer | None, issue: SupportIssue | None,
+                 settings: SupportSettings, direction: str | None = None) -> str:
+    """First thing the agent says: the support-case greeting, or the playbook greeting for other call types."""
+    direction = direction or call.direction
+    if call.purpose != "support":
+        return sales.opening(leads.sales_context(db, call, customer, settings), call.language, direction)
+    return conversation.opening(_case_context(db, call, customer, issue, settings), call.language, direction)
+
+
 def _append(call: SupportCall, role: str, text: str) -> None:
     transcript = loads(call.transcript, [])
     transcript.append({"role": role, "text": text, "ts": iso(datetime.now(UTC))})
@@ -411,8 +422,7 @@ async def start_call(db: Session, call: SupportCall) -> SupportCall:
     settings = get_settings(db, call.user_id)
     now = datetime.now(UTC)
     if call.mode == "browser":
-        ctx = _case_context(db, call, customer, issue, settings)
-        greeting = conversation.opening(ctx, call.language, call.direction)
+        greeting = call_opening(db, call, customer, issue, settings)
         call.status, call.started_at, call.answered_at = "in_conversation", now, now
         call.state = dumps({"stage": "greeting", "language": call.language, "last_say": greeting})
         _append(call, "agent", greeting)
@@ -457,10 +467,15 @@ async def handle_turn(db: Session, call: SupportCall, text: str) -> conversation
     knowledge = ""
     if text and call.user_id:
         knowledge, _ = await _knowledge(db, call.user_id, f"{issue.title if issue else ''} {text}"[:500])
-    ctx = _case_context(db, call, customer, issue, settings, knowledge)
     history = loads(call.transcript, [])[:-1] if text else loads(call.transcript, [])
     provider = get_provider()
-    turn = await conversation.respond(provider, ctx, state, history, text)
+    if call.purpose != "support":  # sales / booking / follow-up / reminder / survey: playbook engine
+        sctx = leads.sales_context(db, call, customer, settings, knowledge)
+        turn = await sales.respond(provider, sctx, state, history, text)
+        await leads.apply_turn(db, call, customer, settings, turn.meta)
+    else:
+        ctx = _case_context(db, call, customer, issue, settings, knowledge)
+        turn = await conversation.respond(provider, ctx, state, history, text)
     state["last_say"] = turn.say
     if turn.stage:
         state["stage"] = turn.stage
@@ -521,9 +536,12 @@ async def finish_call(db: Session, call: SupportCall, outcome: str) -> None:
     if provider.available and len(transcript) > 1:
         try:
             reply = await provider.complete([
-                {"role": "system", "content": "Summarise this support call for the case file in 3-5 short bullet "
-                                              "points: the problem, what was explained or done, what the customer "
-                                              "confirmed, and the next step. Only include what was actually said."},
+                {"role": "system", "content": (
+                    "Summarise this support call for the case file in 3-5 short bullet points: the problem, what "
+                    "was explained or done, what the customer confirmed, and the next step." if call.purpose ==
+                    "support" else "Summarise this sales/booking call in 3-5 short bullet points: what the caller "
+                    "wants (budget, location, type, timeline), which offers interested them, anything booked, and "
+                    "the next step.") + " Only include what was actually said."},
                 {"role": "user", "content": "\n".join(f"{t['role']}: {t['text']}" for t in transcript[-60:])}])
             summary = reply.content.strip()[:3000]
         except Exception:  # noqa: BLE001
@@ -550,6 +568,8 @@ async def finish_call(db: Session, call: SupportCall, outcome: str) -> None:
             issue.assigned_agent = "followup"
         log_event(db, issue, "crm_updated", "crm", f"Case updated: status {issue.status}.", commit=False)
     db.commit()
+    if call.purpose != "support":
+        await leads.finish(db, call, customer, get_settings(db, call.user_id), schedule_call)
     record(db, "support.call_finished", f"call={call.id}; outcome={call.outcome}", actor="voice",
            user_id=call.user_id)
     _publish(call.user_id, "support_call", call_dict(call, customer))

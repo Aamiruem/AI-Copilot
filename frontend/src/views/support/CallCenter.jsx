@@ -8,7 +8,60 @@ import { CALL_LABEL, CALL_TONE, Chip, duration } from './shared'
 import { PageHeader } from '../../components/PageHeader'
 
 const ACTIVE = ['initiating', 'ringing', 'connected', 'in_conversation', 'on_hold']
-const SPEECH = { en: 'en-IN', hi: 'hi-IN' }
+// browser speech recognition / synthesis language per call language (same set as the phone agent)
+const SPEECH = {
+  en: 'en-IN',
+  hi: 'hi-IN',
+  ta: 'ta-IN',
+  te: 'te-IN',
+  mr: 'mr-IN',
+  bn: 'bn-IN',
+  gu: 'gu-IN',
+  kn: 'kn-IN',
+  ml: 'ml-IN',
+  pa: 'pa-IN',
+  ur: 'ur-IN',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  de: 'de-DE',
+  ar: 'ar-SA',
+  pt: 'pt-BR',
+}
+const LANG_NAME = {
+  en: 'English',
+  hi: 'Hindi',
+  ta: 'Tamil',
+  te: 'Telugu',
+  mr: 'Marathi',
+  bn: 'Bengali',
+  gu: 'Gujarati',
+  kn: 'Kannada',
+  ml: 'Malayalam',
+  pa: 'Punjabi',
+  ur: 'Urdu',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  ar: 'Arabic',
+  pt: 'Portuguese',
+}
+const PURPOSE = {
+  support: 'Support',
+  sales: 'Enquiry',
+  booking: 'Booking',
+  follow_up: 'Follow-up',
+  reminder: 'Reminder',
+  survey: 'Survey',
+}
+const HINT = {
+  support: 'Answer as the customer (try “call me later”, “I want a human”, “Hindi mein baat karo”)',
+  sales:
+    'Answer as the caller (try “what is the price?”, “3 BHK in Whitefield, budget 1 crore”, “visit Saturday 11 am”)',
+  booking: 'Answer as the caller (try “tomorrow at 4 pm”, “yes”, “send it by SMS”)',
+  follow_up: 'Answer as the lead (try “any new offers?”, “book a visit Sunday morning”, “not interested”)',
+  reminder: 'Answer as the customer (try “yes I will come” or “can we do Monday 5 pm instead?”)',
+  survey: 'Answer as the customer (try “4”, then a comment)',
+}
 
 /** Live voice call center: active calls, history, transcripts, and browser test calls. */
 export function CallCenter({ callId, setCallId }) {
@@ -72,8 +125,8 @@ function CallList({ calls, selected, onSelect, empty }) {
             <span>
               <b>{c.customer?.name || c.customer?.phone || 'Unknown caller'}</b>
               <small className="muted">
-                {c.mode === 'browser' ? 'Browser test' : c.direction} · {c.language === 'hi' ? 'Hindi' : 'English'} ·{' '}
-                {duration(c.duration_seconds)} · {timeAgo(c.created_at)}
+                {PURPOSE[c.purpose] || 'Support'} · {c.mode === 'browser' ? 'browser test' : c.direction} ·{' '}
+                {LANG_NAME[c.language] || c.language} · {duration(c.duration_seconds)} · {timeAgo(c.created_at)}
               </small>
             </span>
             {c.outcome && <Chip>{c.outcome.replace('_', ' ')}</Chip>}
@@ -178,7 +231,7 @@ function CallDetail({ id, onChanged }) {
           <h3>{call.customer?.name || call.customer?.phone || 'Call'}</h3>
           <p className="muted small" style={{ margin: 0 }}>
             {call.customer?.phone} · {isTest ? 'browser test call (not a phone call)' : `${call.direction} phone call`}{' '}
-            · {lang === 'hi' ? 'Hindi' : 'English'} · attempt {call.attempt}
+            · {LANG_NAME[lang] || lang} · {PURPOSE[call.purpose] || 'Support'} call · attempt {call.attempt}
             {call.customer?.opted_out && ' · opted out of calls'}
           </p>
         </div>
@@ -224,7 +277,7 @@ function CallDetail({ id, onChanged }) {
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Answer as the customer (try “call me later”, “I want a human”, “Hindi mein baat karo”)"
+            placeholder={HINT[call.purpose] || HINT.support}
             aria-label="Customer reply"
             style={{ flex: 1 }}
           />

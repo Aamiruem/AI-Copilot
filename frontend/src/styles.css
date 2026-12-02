@@ -5494,7 +5494,7 @@ button.brand-logo:hover .logo-mark {
 /* customer support */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
 }
 .kpi-tile {
@@ -6600,7 +6600,7 @@ a.btn:hover {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .kpi-grid {
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   }
 }
 
@@ -8087,5 +8087,26 @@ a,
   .main {
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
+  }
+}
+/* a select sizes itself to its longest option; inside forms it must never push past the screen edge */
+.field,
+.form-grid > * {
+  min-width: 0;
+}
+.field select,
+.field input,
+.field textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+/* two-column settings pages: a long form spans both columns so no column is left empty beside it,
+   and the short panels pack side by side above it */
+@media (min-width: 1280px) {
+  .page.narrow:has(> .span-all) {
+    grid-auto-flow: row dense;
+  }
+  .page.narrow > .span-all {
+    grid-column: 1 / -1;
   }
 }

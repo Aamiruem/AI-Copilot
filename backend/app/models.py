@@ -553,7 +553,73 @@ class SupportCall(Base):
     # resolved | unresolved | callback | opted_out | human | no_answer | failed | busy | ended
     outcome: Mapped[str] = mapped_column(String(20), default="")
     error: Mapped[str] = mapped_column(Text, default="")
+    # why the call happens (playbooks.PURPOSES): support | sales | booking | follow_up | reminder | survey
+    purpose: Mapped[str] = mapped_column(String(12), default="support")
+    lead_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CallCatalogItem(Base):
+    """What the voice agent may quote: projects, properties, services, courses, models ... with live price and
+    availability. The agent answers pricing/availability ONLY from these rows."""
+    __tablename__ = "call_catalog_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(160))
+    category: Mapped[str] = mapped_column(String(60), default="")  # e.g. 2BHK flat, villa, cardiology, SUV
+    location: Mapped[str] = mapped_column(String(160), default="")
+    price_min: Mapped[float | None] = mapped_column(Float, nullable=True)
+    price_max: Mapped[float | None] = mapped_column(Float, nullable=True)
+    currency: Mapped[str] = mapped_column(String(8), default="INR")
+    price_note: Mapped[str] = mapped_column(String(160), default="")  # "onwards", "per night", "+ GST"
+    availability: Mapped[str] = mapped_column(String(12), default="available")  # available | limited | sold_out
+    units_left: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    details: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str] = mapped_column(String(500), default="")
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CallLead(Base):
+    """A lead captured and qualified by the voice agent (or added by hand)."""
+    __tablename__ = "call_leads"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    customer_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    call_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    name: Mapped[str] = mapped_column(String(160), default="")
+    phone: Mapped[str] = mapped_column(String(20), default="")
+    email: Mapped[str] = mapped_column(String(320), default="")
+    industry: Mapped[str] = mapped_column(String(30), default="general")
+    requirements: Mapped[str] = mapped_column(Text, default="{}")  # JSON {field: answer}
+    interests: Mapped[str] = mapped_column(Text, default="[]")  # JSON [catalog item names]
+    score: Mapped[int] = mapped_column(Integer, default=0)
+    temperature: Mapped[str] = mapped_column(String(8), default="cold")  # hot | warm | cold
+    # new | qualified | visit_booked | follow_up | won | lost | not_interested
+    status: Mapped[str] = mapped_column(String(16), default="new", index=True)
+    next_follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    details_sent: Mapped[str] = mapped_column(String(60), default="")  # "sms,email" once shared
+    crm_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    crm_error: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CallAppointment(Base):
+    """A site visit / appointment / test drive booked on a call."""
+    __tablename__ = "call_appointments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    lead_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    customer_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    call_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    kind: Mapped[str] = mapped_column(String(40), default="appointment")  # site visit | test drive | ...
+    item: Mapped[str] = mapped_column(String(160), default="")  # catalog item name
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="booked")  # booked | confirmed | cancelled | done | no_show
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
 class SupportSettings(Base):
@@ -573,6 +639,14 @@ class SupportSettings(Base):
     inbound_number: Mapped[str] = mapped_column(String(20), default="", index=True)
     ingest_key_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
     priority_rules: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{keyword, category, priority}]
+    # call playbooks (support/playbooks.py): industry preset, the purpose inbound calls get, languages offered
+    industry: Mapped[str] = mapped_column(String(30), default="general")
+    inbound_purpose: Mapped[str] = mapped_column(String(12), default="support")
+    languages: Mapped[str] = mapped_column(Text, default='["en", "hi"]')
+    follow_up_days: Mapped[int] = mapped_column(Integer, default=2)  # auto follow-up call for warm leads (0 = off)
+    # CRM: every new/updated lead and booking is POSTed here, signed with HMAC-SHA256 (X-Autopilot-Signature)
+    crm_webhook_url: Mapped[str] = mapped_column(String(500), default="")
+    crm_webhook_secret: Mapped[str] = mapped_column(Text, default="")  # encrypted at rest
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 

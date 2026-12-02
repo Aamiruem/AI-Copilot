@@ -35,7 +35,7 @@ A multi-agent AI platform for **web and Windows desktop** that helps people solv
 | **Learning from feedback** | Your notes on answers ("too long, use bullet points") are given to every agent in your later runs. *Analytics → Answer quality* shows satisfaction per agent. |
 | **Languages** | English and Hindi interface. With Hindi selected, agents answer in Hindi and voice input / read-aloud use `hi-IN`. Strings not yet translated fall back to English. |
 | **Accounts** | Registration and sign-in with Argon2 password hashing, 15-minute access tokens and rotating refresh tokens. **Two-step verification** with any authenticator app (TOTP + 10 recovery codes) and **Sign in with Google** (OpenID Connect + PKCE). The first account becomes admin. Each user's data is private to them. |
-| **Customer support** | Problem detection from messages and system events, priority rules, consent-checked AI phone calls (Twilio) in Indian English and Hindi, browser test calls, evidence-based resolution, human handover, follow-ups and CSAT (see *Customer support*). |
+| **Customer support** | Problem detection from messages and system events, priority rules, consent-checked AI phone calls (Twilio) in 16 languages, browser test calls, evidence-based resolution, human handover, follow-ups and CSAT, plus an AI sales and booking call agent for every industry: catalog answers, lead scoring, visit booking, reminders, CRM sync (see *Customer support*). |
 | **Automation & knowledge** | Workflow builder with schedules, parallel steps and approval checkpoints; Knowledge Ask with Web Search / Thinking / Deep Search; hands-free voice mode; agent performance charts. |
 | **Public website** | Home, features, AI solutions, pricing, about, blog (admin-managed), docs, contact form (saved + admin inbox), privacy, terms and 404, each with its own URL, title, canonical link and structured data. |
 | **ML Studio** | Train scikit-learn models on published datasets or your CSV, with held-out metrics vs a baseline, explained predictions, history and versions. |
@@ -295,6 +295,27 @@ The AI Assistant and the Personal Assistant can call `get_weather` (current cond
 - *Delete data* removes a customer's personal data and call transcripts, and anonymises their cases.
 
 These controls help you follow DPDP and TRAI rules, but they don't replace legal advice for your use case.
+
+### AI call agent for every type of call (leads, bookings, follow-ups)
+
+The same voice agent also runs **sales and booking calls**, configured by an **industry playbook** and a **call type**:
+
+| | |
+|---|---|
+| Industries | Real estate · Healthcare / clinic · Education / coaching · Automobile dealer · Hotel / restaurant · Salon / spa · Insurance / finance · Retail / e-commerce · Any business |
+| Call types | Support case · Enquiry (answer, qualify, book) · Booking · Follow-up · Appointment reminder · Feedback survey |
+| Languages | English, Hindi, Tamil, Telugu, Marathi, Bengali, Gujarati, Kannada, Malayalam, Punjabi, Urdu, Spanish, French, German, Arabic, Portuguese (“speak in Tamil” switches) |
+
+What it does on a call, 24/7:
+- **Answers price and availability questions** from *Catalog & pricing* (projects, properties, services, models…, editable or imported from CSV; “85 lakh” / “1.2 crore” understood). It never invents a price: anything not in the catalog is passed to your team.
+- **Qualifies the caller** with the playbook's questions (real estate: area, flat/villa/BHK, budget, timeline, home loan, self-use or investment) and scores the lead 0–100: hot / warm / cold.
+- **Books the visit / appointment / test drive** from natural speech (“Saturday 11 am”, “kal shaam 5 baje”) after the caller confirms, and queues a **reminder call** the day before.
+- **Sends the details by SMS or email** only after the caller says yes, and only promises it when SMS (`TWILIO_FROM_NUMBER`) or SMTP is configured; otherwise it says your team will send them and flags the lead.
+- **Follows up warm leads** automatically after *N* days (Support settings), through the same consent, DND and calling-window rules.
+- **Syncs your CRM**: every new/updated lead and booking is POSTed as JSON to your webhook (HubSpot, Zoho, Salesforce via Zapier/Make, or your API) with `X-Autopilot-Signature: sha256=<HMAC of the body>`; the secret is stored encrypted, the URL must be public https.
+- **Works without an AI model** (rule-based understanding); with a model the replies are more natural, but prices still come only from the catalog.
+
+Safety is shared with support calls: AI disclosure in the greeting, “stop calling” opt-out, human transfer, call-back-later, and an inbound caller with an open support case always gets support. Screens: **Leads & bookings** (funnel, test calls, leads, bookings) and **Catalog & pricing**; settings under *Support settings → AI call agent*. API: `/api/support/catalog`, `/leads`, `/appointments`, `/crm/test`; calls take `purpose` (`sales`, `booking`, `follow_up`, `reminder`, `survey`).
 
 ## Command Center and Control Center
 

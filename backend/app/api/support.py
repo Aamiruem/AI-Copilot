@@ -12,7 +12,9 @@ from ..models import SupportCall, SupportCustomer, SupportEvent, SupportIssue, U
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter, chat_limiter
 from ..services.audit import record
-from ..support import detection, service
+from ..security.secrets import encrypt_map
+from ..services import mailer
+from ..support import detection, playbooks, service
 from ..support.service import SupportError
 
 router = APIRouter(prefix="/api/support", tags=["support"])
@@ -287,6 +289,8 @@ class CallIn(BaseModel):
     customer_id: str | None = None
     mode: Literal["phone", "browser"] = "phone"
     scheduled_at: datetime | None = None
+    purpose: Literal["support", "sales", "booking", "follow_up", "reminder", "survey"] = "support"
+    lead_id: str | None = None
 
 
 @router.post("/calls", status_code=201)
@@ -301,7 +305,8 @@ async def create_call(req: CallIn, user: User = Depends(current_user), db: Sessi
     if busy:
         raise HTTPException(409, "A call with this customer is already in progress.")
     try:
-        call = service.schedule_call(db, issue, customer, mode=req.mode, when=req.scheduled_at, actor=user.email)
+        call = service.schedule_call(db, issue, customer, mode=req.mode, when=req.scheduled_at, actor=user.email,
+                                     purpose=req.purpose, lead_id=req.lead_id)
     except SupportError as exc:
         raise _err(exc) from exc
     if req.mode == "browser" or not req.scheduled_at:
@@ -377,6 +382,13 @@ class SettingsIn(BaseModel):
     human_transfer_number: str = Field(default="", max_length=32)
     inbound_number: str = Field(default="", max_length=32)
     priority_rules: list[dict] = Field(default_factory=list, max_length=50)
+    # call playbooks
+    industry: str = Field(default="general", max_length=30)
+    inbound_purpose: Literal["support", "sales", "booking", "survey"] = "support"
+    languages: list[str] = Field(default_factory=lambda: ["en", "hi"], max_length=20)
+    follow_up_days: int = Field(default=2, ge=0, le=30)
+    crm_webhook_url: str = Field(default="", max_length=500)
+    crm_webhook_secret: str | None = Field(default=None, max_length=200)  # None keeps, "" clears
 
 
 def _settings_dict(s) -> dict:
@@ -387,7 +399,13 @@ def _settings_dict(s) -> dict:
             "human_transfer_number": s.human_transfer_number, "inbound_number": s.inbound_number,
             "priority_rules": loads(s.priority_rules, []), "ingest_key_set": bool(s.ingest_key_hash),
             "categories": detection.CATEGORIES, "default_priority": detection.DEFAULT_PRIORITY,
-            "telephony": service.telephony.status_detail()}
+            "telephony": service.telephony.status_detail(),
+            "industry": s.industry, "inbound_purpose": s.inbound_purpose, "languages": loads(s.languages, ["en"]),
+            "follow_up_days": s.follow_up_days, "crm_webhook_url": s.crm_webhook_url,
+            "crm_secret_set": bool(s.crm_webhook_secret), "playbooks": playbooks.catalog(),
+            "purposes": playbooks.PURPOSES,
+            "all_languages": [{"code": k, "name": v[0]} for k, v in playbooks.LANGUAGES.items()],
+            "channels": {"sms": service.telephony.sms_configured(), "email": mailer.configured()}}
 
 
 @router.get("/settings")
@@ -418,6 +436,16 @@ def put_settings(req: SettingsIn, user: User = Depends(current_user), db: Sessio
     for field in ("company_name", "call_window_start", "call_window_end", "utc_offset_minutes", "max_attempts",
                   "retry_minutes", "max_calls_per_customer_day", "auto_call"):
         setattr(s, field, getattr(req, field))
+    if req.industry not in playbooks.PLAYBOOKS:
+        raise HTTPException(422, f"Unknown industry '{req.industry}'.")
+    langs = [code for code in dict.fromkeys(req.languages) if code in playbooks.LANGUAGES] or ["en"]
+    url = req.crm_webhook_url.strip()
+    if url and not url.startswith("https://"):
+        raise HTTPException(422, "The CRM webhook must be an https:// URL.")
+    s.industry, s.inbound_purpose, s.follow_up_days = req.industry, req.inbound_purpose, req.follow_up_days
+    s.languages, s.crm_webhook_url = dumps(langs), url
+    if req.crm_webhook_secret is not None:
+        s.crm_webhook_secret = encrypt_map({"secret": req.crm_webhook_secret}) if req.crm_webhook_secret else ""
     s.priority_rules, s.updated_at = dumps(rules), datetime.now(UTC)
     db.commit()
     record(db, "support.settings_updated", f"auto_call={s.auto_call}; rules={len(rules)}", actor=user.email,

@@ -1,4 +1,6 @@
 import {
+  Building2,
+  Target,
   Activity,
   Orbit,
   Bug,
@@ -104,6 +106,8 @@ import { Automation } from './views/Automation'
 import { MlStudio } from './views/MlStudio'
 import { SiteContent } from './views/SiteContent'
 import { CallCenter } from './views/support/CallCenter'
+import { SalesLeads } from './views/support/SalesLeads'
+import { CallCatalog } from './views/support/CallCatalog'
 import { SupportCases } from './views/support/SupportCases'
 import { SupportCustomers } from './views/support/SupportCustomers'
 import { SupportOverview } from './views/support/SupportOverview'
@@ -239,6 +243,18 @@ const NAV_GROUPS = [
       { id: 'support-issues', label: 'Cases', icon: ClipboardList, hint: 'Customer issues and their full lifecycle' },
       { id: 'support-customers', label: 'Customers', icon: Users, hint: 'Customer records, consent and preferences' },
       { id: 'support-calls', label: 'Call center', icon: PhoneCall, hint: 'Live calls, transcripts and test calls' },
+      {
+        id: 'support-leads',
+        label: 'Leads & bookings',
+        icon: Target,
+        hint: 'Leads the AI call agent qualified, visits booked, follow-ups',
+      },
+      {
+        id: 'support-catalog',
+        label: 'Catalog & pricing',
+        icon: Building2,
+        hint: 'Projects, services and products with live price and availability',
+      },
       {
         id: 'support-settings',
         label: 'Support settings',
@@ -764,6 +780,8 @@ function Shell({ user, setUser }) {
           {view === 'support-issues' && <SupportCases issueId={supportIssue} setIssueId={setSupportIssue} go={go} />}
           {view === 'support-customers' && <SupportCustomers openIssue={(id) => go('support-issues', id)} />}
           {view === 'support-calls' && <CallCenter callId={supportCall} setCallId={setSupportCall} />}
+          {view === 'support-leads' && <SalesLeads openCall={(id) => go('support-calls', id)} />}
+          {view === 'support-catalog' && <CallCatalog />}
           {view === 'support-settings' && <SupportSettings />}
           {view === 'ml' && <MlStudio />}
           {view === 'admin-content' && allowed('content.manage') && <SiteContent />}

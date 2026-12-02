@@ -112,8 +112,8 @@ GAPS = [
         re.compile(
             r"\b(?:organi[sz]e|clean ?up|tidy|sort|delete|move|rename)\b.*\b(?:downloads?|files|folders?|desktop|documents)\b"
         ),
-        "I can't change files on your computer: JARVIS has no file-system access yet. "
-        "Open File Explorer and I can suggest a folder structure if you tell me what's there.",
+        "I only change files in one way: tidying your Downloads folder into sub-folders, after you confirm, with undo. "
+        "I never delete, rename or move other files. I can also list or search Downloads, Documents and Desktop.",
     ),
     (
         re.compile(
@@ -338,6 +338,31 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
             f"Building a presentation on {topic}. It will download in a moment.",
             [{"type": "presentation", "topic": topic[:200]}],
         )
+    # computer control (phase 5): the browser/desktop app runs these against /api/jarvis/computer/* (opt-in, local)
+    if re.fullmatch(
+        r"(?:please )?(?:organi[sz]e|clean ?up|tidy(?: up)?|sort(?: out)?|arrange) (?:my |the )?downloads?(?: folder)?", low
+    ):
+        return _r(
+            "organize",
+            "system",
+            "Let me look at your Downloads folder. I'll show you the plan before I move anything.",
+            [{"type": "organize", "folder": "downloads"}],
+        )
+    if m := re.fullmatch(
+        r"(?:show|list|open|what(?:'s| is) in)(?: me)? (?:my |the )?(downloads|documents|desktop)(?: folder| files)?"
+        r"|(?:show|list)(?: me)? (?:the )?files (?:in|on) (?:my |the )?(downloads|documents|desktop)(?: folder)?",
+        low,
+    ):
+        folder = m.group(1) or m.group(2)
+        return _r("list_files", "system", f"Here's what's in your {folder}.", [{"type": "list_files", "folder": folder}])
+    if m := re.fullmatch(
+        r"(?:find|search for|search|look for|locate) (?:the |my |a )?(?:files? )?(?:named |called )?(.+?) "
+        r"(?:in|on|from) (?:my |the )?(?:files|computer|pc|laptop|downloads|documents|desktop)(?: folder)?"
+        r"|(?:find|search) (?:my |the )?files? (?:named |called |for |about )?(.+)",
+        low,
+    ):
+        q = (m.group(1) or m.group(2)).strip().strip("\"'“”")
+        return _r("search_files", "system", f"Searching your files for “{q}”.", [{"type": "search_files", "q": q[:100]}])
     if m := re.fullmatch(
         r"(?:search|find|look up|show(?: me)?)(?: on)? (?:github|git hub)(?: repos?| repositories| projects)? (?:for |about |on )?(.+)"
         r"|(?:search|find|look up|show(?: me)?) (.+?) (?:repos?|repositories|projects )?(?:on|in) (?:github|git hub)"

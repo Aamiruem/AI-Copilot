@@ -499,3 +499,85 @@ def test_hud(client, fake_engines):
     assert h["today"]["requests"] >= 1 and h["activity"][0]["intent"] == "coin"
     assert {"tasks", "engines", "monitors", "halt", "workers", "notifications"} <= set(h)
     assert client.get("/api/jarvis/hud").status_code == 401
+
+
+# ------------------------------------------------------------------ computer control (phase 5)
+@pytest.fixture()
+def pc(monkeypatch, tmp_path):
+    """Computer control against temporary folders: flag on, the test client counted as this machine."""
+    from app.config import settings
+    from app.jarvis import computer
+
+    dl, docs = tmp_path / "Downloads", tmp_path / "Documents"
+    dl.mkdir()
+    docs.mkdir()
+    (docs / "Projects").mkdir()
+    (docs / "Projects" / "resume-2026.pdf").write_bytes(b"%PDF")
+    for name in ("photo.JPG", "report.pdf", "song.mp3", "setup.exe", "notes.txt", "weird.xyz", "half.crdownload"):
+        (dl / name).write_bytes(b"x" * 10)
+    (dl / "Images").mkdir()
+    (dl / "Images" / "photo.JPG").write_bytes(b"old")  # name clash: the move must not overwrite it
+    monkeypatch.setattr(settings, "jarvis_allow_computer_control", True)
+    monkeypatch.setattr(computer, "LOOPBACK", computer.LOOPBACK | {"testclient"})
+    monkeypatch.setattr(computer, "roots", lambda: {"downloads": dl.resolve(), "documents": docs.resolve()})
+    monkeypatch.setattr(computer, "UNDO_DIR", tmp_path / "undo")
+    return {"dl": dl, "docs": docs, "computer": computer}
+
+
+def test_computer_control_is_off_by_default_and_local_only(client, monkeypatch):
+    from app.config import settings
+
+    u = make_user(client)
+    r = client.get("/api/jarvis/computer/status", headers=u["headers"]).json()
+    assert r["enabled"] is False and "JARVIS_ALLOW_COMPUTER_CONTROL" in r["reason"]
+    assert client.post("/api/jarvis/computer/organize/plan", headers=u["headers"]).status_code == 403
+    monkeypatch.setattr(settings, "jarvis_allow_computer_control", True)  # on, but the caller is not this machine
+    r = client.get("/api/jarvis/computer/files", headers=u["headers"])
+    assert r.status_code == 403 and "own computer" in r.json()["detail"]
+
+
+def test_computer_list_search_launch(client, pc, monkeypatch):
+    u = make_user(client)
+    h = u["headers"]
+    files = client.get("/api/jarvis/computer/files?folder=downloads", headers=h).json()
+    assert files["files"] == 7 and files["dirs"] == 1
+    hits = client.get("/api/jarvis/computer/search?q=resume", headers=h).json()["results"]
+    assert [x["path"] for x in hits] == [str(__import__("pathlib").Path("Projects/resume-2026.pdf"))]
+    launched = []
+    monkeypatch.setattr(pc["computer"].subprocess, "Popen", lambda args, **kw: launched.append(args))
+    monkeypatch.setattr(pc["computer"].sys, "platform", "linux")
+    assert client.post("/api/jarvis/computer/launch", headers=h, json={"app": "calculator"}).status_code == 200
+    assert launched == [["gnome-calculator"]]
+    assert client.post("/api/jarvis/computer/launch", headers=h, json={"app": "cmd"}).status_code == 400
+
+
+def test_computer_organize_preview_apply_undo(client, pc):
+    u = make_user(client)
+    h, dl = u["headers"], pc["dl"]
+    plan = client.post("/api/jarvis/computer/organize/plan", headers=h).json()
+    assert plan["count"] == 5 and plan["left_alone"] == 1  # weird.xyz stays; partial downloads are never touched
+    assert plan["groups"] == {"Images": 1, "PDFs": 1, "Audio": 1, "Installers": 1, "Documents": 1}
+    assert (dl / "report.pdf").exists()  # a preview moves nothing
+
+    other = make_user(client, email="other@example.com")
+    assert client.post(f"/api/jarvis/computer/organize/{plan['id']}/apply", headers=other["headers"]).status_code == 410
+    out = client.post(f"/api/jarvis/computer/organize/{plan['id']}/apply", headers=h).json()
+    assert out["moved"] == 5 and not out["failed"]
+    assert (dl / "PDFs" / "report.pdf").exists() and (dl / "Images" / "photo (1).JPG").exists()
+    assert (dl / "Images" / "photo.JPG").read_bytes() == b"old"  # never overwritten
+    assert (dl / "half.crdownload").exists() and (dl / "weird.xyz").exists()
+    assert client.post(f"/api/jarvis/computer/organize/{plan['id']}/apply", headers=h).status_code == 410  # once
+
+    back = client.post(f"/api/jarvis/computer/organize/{plan['id']}/undo", headers=h).json()
+    assert back["restored"] == 5 and (dl / "report.pdf").exists() and (dl / "photo.JPG").exists()
+    assert not (dl / "PDFs").exists()  # folders the run created are removed again ...
+    assert (dl / "Images" / "photo.JPG").exists()  # ... but a folder that was already there stays
+    assert client.post(f"/api/jarvis/computer/organize/{plan['id']}/undo", headers=h).status_code == 404
+
+
+async def test_computer_intents():
+    assert (await actions.quick("organize my downloads"))["actions"] == [{"type": "organize", "folder": "downloads"}]
+    assert (await actions.quick("show my documents"))["actions"] == [{"type": "list_files", "folder": "documents"}]
+    assert (await actions.quick("find resume on my computer"))["actions"] == [{"type": "search_files", "q": "resume"}]
+    assert (await actions.quick("delete my files"))["intent"] == "unsupported"
+    assert (await actions.quick("search for cats"))["intent"] == "search"

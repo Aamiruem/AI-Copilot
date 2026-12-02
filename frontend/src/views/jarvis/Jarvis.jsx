@@ -15,6 +15,7 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Monitor,
   Newspaper,
   Plus,
   RefreshCw,
@@ -26,6 +27,7 @@ import {
   Stethoscope,
   ThumbsDown,
   ThumbsUp,
+  Undo2,
   Trash2,
   Volume2,
   VolumeX,
@@ -34,6 +36,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { useClapWake } from '../../lib/useClapWake'
+import { applyOrganize, describeFolder, launchOnPc, planOrganize, searchFiles, undoOrganize } from '../../lib/computer'
 import { toast } from '../../lib/toast'
 import { JARVIS_GROUPS, downloadPresentation } from '../../lib/jarvisCommands'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
@@ -524,9 +527,56 @@ function Console({
         if (isDesktop) {
           window.copilotDesktop.launchApp(a.app).then((r) => !r?.ok && toast.err(r?.error || 'Could not open the app'))
         } else {
-          toast.err(`Opening ${a.label} works in the Autopilot desktop app (browsers cannot start programs).`)
+          // browsers cannot start programs; a backend running on this PC with computer control on can
+          launchOnPc(a.app).catch((e) =>
+            say(
+              e.status === 403
+                ? `I can't open ${a.label} from the browser: ${e.message} The Autopilot desktop app can open it too.`
+                : `I couldn't open ${a.label}: ${e.message}`,
+            ),
+          )
         }
-      }
+      } else if (a.type === 'organize') void organize()
+      else if (a.type === 'list_files') void fileReport(() => describeFolder(a.folder))
+      else if (a.type === 'search_files') void fileReport(() => searchFiles(a.q))
+    }
+  }
+
+  // ---- computer control (phase 5): list / search folders, organize Downloads with confirmation and undo
+  const lastRun = useRef(null)
+  const pcError = (e) => say(e.status === 403 ? e.message : `That didn't work: ${e.message}`)
+  const fileReport = async (load) => {
+    try {
+      const r = await load()
+      say(r.text, { files: r.items })
+    } catch (e) {
+      pcError(e)
+    }
+  }
+  const organize = async () => {
+    try {
+      const { plan, text } = await planOrganize()
+      say(text)
+      if (!plan.count) return
+      askConfirm(`Move ${plan.count} files in Downloads into sub-folders`, async () => {
+        const msg = await applyOrganize(plan.id)
+        lastRun.current = plan.id
+        setMsgs((m) => [...m, { role: 'bot', text: msg, undo: plan.id }])
+        return msg
+      })
+    } catch (e) {
+      pcError(e)
+    }
+  }
+  const undo = async (id = lastRun.current) => {
+    if (!id) return say('There is nothing to undo.')
+    try {
+      const msg = await undoOrganize(id)
+      if (lastRun.current === id) lastRun.current = null
+      setMsgs((m) => m.map((x) => (x.undo === id ? { ...x, undo: null } : x)))
+      say(msg)
+    } catch (e) {
+      pcError(e)
     }
   }
 
@@ -589,6 +639,10 @@ function Console({
       if (/^(yes|yeah|yep|confirm|do it|go ahead|haan|han|ha|ok|okay|sure)\b/.test(low))
         return void confirmPending(), true
       if (/^(no|nope|cancel|don'?t|nahi|mat)\b/.test(low)) return cancelPending(), true
+    }
+    if (/^undo( that| it| the organi[sz](e|ing)| organi[sz](e|ing)( my downloads)?)?$/.test(low) && lastRun.current) {
+      await undo()
+      return true
     }
     if (
       /^((open|turn on|start|activate|switch on) (your |the )?(eyes|camera|vision)|look at me|can you see me)$/.test(
@@ -901,6 +955,21 @@ function Console({
                     </li>
                   ))}
                 </ol>
+              )}
+              {m.files?.length > 0 && (
+                <ul className="jv-files">
+                  {m.files.map((f, k) => (
+                    <li key={k}>
+                      <span>{f.name}</span>
+                      <small>{f.meta}</small>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {m.undo && (
+                <button className="jv-btn sm" style={{ marginTop: 8, display: 'flex' }} onClick={() => undo(m.undo)}>
+                  <Undo2 size={13} /> Undo
+                </button>
               )}
               {m.blocked?.map((u) => (
                 <div key={u}>
@@ -1634,6 +1703,37 @@ function SettingsTab() {
           {busy ? <Loader2 size={14} className="spin" /> : null} Save
         </button>
       </div>
+      <ComputerControlCard />
     </section>
+  )
+}
+
+function ComputerControlCard() {
+  const [pc, reload] = useLoad('/api/jarvis/computer/status')
+  if (!pc) return null
+  return (
+    <div className="jv-panel" style={{ marginTop: 16 }}>
+      <div className="jv-ph">
+        <Monitor size={15} className="jv-dim" />
+        <h3>Computer control</h3>
+        <span className="sp" />
+        <b className={pc.enabled ? 'jv-pc-on' : 'jv-pc-off'}>{pc.enabled ? 'ON' : 'OFF'}</b>
+        <button className="jv-btn sm ghost" onClick={reload} aria-label="Refresh status">
+          <RefreshCw size={13} />
+        </button>
+      </div>
+      {pc.enabled ? (
+        <div className="jv-small">
+          JARVIS may open allow-listed apps ({pc.apps.join(', ')}), list and search{' '}
+          {Object.values(pc.folders).join(', ') || 'your folders'}, and tidy Downloads into sub-folders after you
+          confirm (with undo; nothing is ever deleted). Try “organize my downloads” or “find invoice on my computer”.
+        </div>
+      ) : (
+        <div className="jv-small">
+          {pc.reason} When it's on, JARVIS can open apps, list and search Downloads, Documents and Desktop, and tidy
+          Downloads after you confirm. It never deletes files or runs commands.
+        </div>
+      )}
+    </div>
   )
 }

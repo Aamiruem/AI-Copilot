@@ -7,13 +7,13 @@ import json
 import re
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..jarvis import agents, brain, engines, skills, slides, vision, voice
+from ..jarvis import agents, brain, computer, engines, skills, slides, vision, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -539,3 +539,81 @@ async def hud(user: User = Depends(current_user), db: Session = Depends(get_db))
         "halt": control.halt_state(),
         "workers": control.workers(),
     }
+
+
+# ------------------------------------------------------------------ computer control (phase 5, opt-in, local only)
+computer_limiter = RateLimiter(30)
+
+
+def _computer(request: Request, user: User, action: str) -> None:
+    """Gate every computer-control call: the opt-in flag, a loopback client, and a rate limit."""
+    try:
+        computer.require(request.client.host if request.client else None)
+    except computer.ControlError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    if not computer_limiter.allow(f"jpc:{user.id}"):
+        raise HTTPException(429, "Too many computer actions this minute.")
+
+
+def _run(fn, *args):
+    try:
+        return fn(*args)
+    except computer.ControlError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
+@router.get("/computer/status")
+def computer_status(request: Request, user: User = Depends(current_user)):
+    a = computer.access(request.client.host if request.client else None)
+    folders = {k: str(v) for k, v in computer.roots().items()} if a["enabled"] else {}
+    return {**a, "folders": folders, "apps": sorted(computer.APPS["win32"])}
+
+
+class LaunchIn(BaseModel):
+    app: str = Field(min_length=2, max_length=40, pattern=r"^[a-z]+$")
+
+
+@router.post("/computer/launch")
+def computer_launch(req: LaunchIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _computer(request, user, "launch")
+    _run(computer.launch, req.app)
+    record(db, "jarvis.computer.launch", req.app, user.email, user.id)
+    return {"ok": True, "app": req.app}
+
+
+@router.get("/computer/files")
+def computer_files(request: Request, folder: Literal["downloads", "documents", "desktop"] = "downloads",
+                   user: User = Depends(current_user)):
+    _computer(request, user, "list")
+    return _run(computer.list_folder, folder)
+
+
+@router.get("/computer/search")
+def computer_search(request: Request, q: str = Query(min_length=2, max_length=100), user: User = Depends(current_user)):
+    _computer(request, user, "search")
+    return _run(computer.search, q)
+
+
+@router.post("/computer/organize/plan")
+def computer_organize_plan(request: Request, user: User = Depends(current_user)):
+    _computer(request, user, "plan")
+    return _run(computer.plan_organize, user.id, "downloads")
+
+
+@router.post("/computer/organize/{plan_id}/apply")
+def computer_organize_apply(plan_id: str, request: Request, user: User = Depends(current_user),
+                            db: Session = Depends(get_db)):
+    _computer(request, user, "apply")
+    out = _run(computer.apply_organize, user.id, plan_id)
+    record(db, "jarvis.computer.organize", f"run={plan_id} moved={out['moved']} failed={len(out['failed'])}",
+           user.email, user.id)
+    return out
+
+
+@router.post("/computer/organize/{plan_id}/undo")
+def computer_organize_undo(plan_id: str, request: Request, user: User = Depends(current_user),
+                           db: Session = Depends(get_db)):
+    _computer(request, user, "undo")
+    out = _run(computer.undo_organize, user.id, plan_id)
+    record(db, "jarvis.computer.undo", f"run={plan_id} restored={out['restored']}", user.email, user.id)
+    return out

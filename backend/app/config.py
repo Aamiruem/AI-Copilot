@@ -151,6 +151,9 @@ class Settings(BaseSettings):
     # --- JARVIS (local-first assistant) ----------------------------------------
     jarvis_ollama_url: str = "http://127.0.0.1:11434"  # local engine; JARVIS prefers it when it is running
     jarvis_worker_seconds: int = 60  # monitors and the scheduled briefing (0 = off)
+    # Computer control (open allow-listed apps, list/search your folders, organize Downloads with undo). Off by
+    # default; even when on it only answers requests from this same machine (loopback), never a hosted server's users.
+    jarvis_allow_computer_control: bool = False
     cyber_allow_local_targets: bool = True
     cyber_max_concurrent: int = 3  # assessments running at once per installation
     cyber_lab_runtime: str = "docker"  # container CLI used for practice labs (labs need it installed)

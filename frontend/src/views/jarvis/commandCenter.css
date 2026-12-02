@@ -740,6 +740,43 @@
     display: none;
   }
 }
+/* computer control: file lists in the console */
+.jv-files {
+  list-style: none;
+  margin: 8px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  max-height: 260px;
+  overflow: auto;
+}
+.jv-files li {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(63, 208, 255, 0.05);
+  font-size: 12px;
+}
+.jv-files span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jv-files small {
+  flex: none;
+  color: var(--jv-dim);
+  font: 11px var(--jv-mono);
+}
+.jv-pc-off {
+  color: var(--jv-amber);
+}
+.jv-pc-on {
+  color: var(--jv-green);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .jv-hud-grid,
   .jv-hud-scan::after,

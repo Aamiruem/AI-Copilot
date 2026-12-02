@@ -47,8 +47,8 @@ function seo(env) {
         const s = escapeAttr(site)
         tags.push(
           `<link rel="canonical" href="${s}/" />`,
-          `<link rel="alternate" hreflang="en" href="${s}/" />`,
-          `<link rel="alternate" hreflang="hi" href="${s}/" />`,
+          // English and Hindi share one URL (the language switch is client-side), so only x-default is valid;
+          // en/hi alternates pointing at the same URL are reported as broken hreflang pairs.
           `<link rel="alternate" hreflang="x-default" href="${s}/" />`,
           `<meta property="og:url" content="${s}/" />`,
           `<meta property="og:image" content="${s}/og-image.jpg" />`,

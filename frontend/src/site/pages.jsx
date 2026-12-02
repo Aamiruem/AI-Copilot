@@ -253,7 +253,7 @@ export function FeaturesPage() {
         sub="Built for people who need real answers and businesses that need accountable automation."
         crumbs={crumbs('Features', '/features')}
       />
-      <section className="site-wrap site-grid-3">
+      <section className="site-wrap site-grid-3 cols-3">
         {groups.map(([icon, hue, title, text]) => (
           <Tile key={title} icon={icon} hue={hue} title={title}>
             {text}
@@ -364,7 +364,7 @@ export function SolutionsPage() {
 export function PricingPage() {
   useSeo({
     title: 'Pricing',
-    description: `${BRAND.name} has no platform fee when you self-host. You pay only for the services you connect.`,
+    description: `${BRAND.name} pricing: free to self-host with every feature included. Pay only for the AI model, phone or email services you choose to connect.`,
     path: '/pricing',
     jsonLd: breadcrumbLd(crumbs('Pricing', '/pricing')),
   })
@@ -376,8 +376,9 @@ export function PricingPage() {
         sub="No hidden plans. You choose where it runs and which paid services, if any, to connect."
         crumbs={crumbs('Pricing', '/pricing')}
       />
-      <section className="site-wrap site-grid-2">
-        <article className="site-card price">
+      <section className="site-wrap site-grid-2 plans">
+        <article className="site-card price featured">
+          <span className="price-badge">Free</span>
           <h2>Self-hosted</h2>
           <p className="price-tag">
             No platform fee <small>run it on your own computer or server</small>
@@ -434,7 +435,7 @@ export function PricingPage() {
 export function AboutPage() {
   useSeo({
     title: 'About',
-    description: `Why ${BRAND.name} exists and the principles it is built on: truthfulness, human control and privacy.`,
+    description: `Why ${BRAND.name} exists and the principles behind it: truthful answers, human approval for risky actions, privacy and AI that helps you finish real work.`,
     path: '/about',
     jsonLd: breadcrumbLd(crumbs('About', '/about')),
   })
@@ -478,7 +479,7 @@ export function BlogPage() {
   const [error, setError] = useState('')
   useSeo({
     title: 'Blog',
-    description: `News, guides and product updates from ${BRAND.name}.`,
+    description: `Guides, tutorials and product updates from ${BRAND.name}: multi-agent AI, local models with Ollama, automation workflows, voice assistants and more.`,
     path: '/blog',
     jsonLd: breadcrumbLd(crumbs('Blog', '/blog')),
   })
@@ -696,7 +697,7 @@ export function ContactPage() {
   const [state, setState] = useState({ busy: false, done: false, error: '' })
   useSeo({
     title: 'Contact',
-    description: `Questions, partnerships or a deployment for your team — contact the ${BRAND.name} team.`,
+    description: `Contact the ${BRAND.name} team about questions, partnerships or a deployment for your business, with integrations, onboarding and support.`,
     path: '/contact',
     jsonLd: breadcrumbLd(crumbs('Contact', '/contact')),
   })
@@ -823,8 +824,8 @@ export function ContactPage() {
 }
 
 // ----------------------------------------------------------------------------- legal
-function Legal({ title, path, children }) {
-  useSeo({ title, description: `${title} of ${BRAND.name}.`, path, jsonLd: breadcrumbLd(crumbs(title, path)) })
+function Legal({ title, path, description, children }) {
+  useSeo({ title, description, path, jsonLd: breadcrumbLd(crumbs(title, path)) })
   return (
     <>
       <PageTop eyebrow="Legal" title={title} crumbs={crumbs(title, path)} />
@@ -835,7 +836,11 @@ function Legal({ title, path, children }) {
 
 export function PrivacyPage() {
   return (
-    <Legal title="Privacy policy" path="/privacy">
+    <Legal
+      title="Privacy policy"
+      path="/privacy"
+      description={`How ${BRAND.name} stores, protects and deletes your data: account details, conversations, uploaded documents, cookies and your rights.`}
+    >
       <p className="muted small">Applies to this installation of {BRAND.name}.</p>
       <h2>What we store</h2>
       <p>
@@ -870,7 +875,11 @@ export function PrivacyPage() {
 
 export function TermsPage() {
   return (
-    <Legal title="Terms and conditions" path="/terms">
+    <Legal
+      title="Terms and conditions"
+      path="/terms"
+      description={`The terms for using ${BRAND.name}: your account, acceptable use, AI-generated answers, approvals for risky actions, liability and termination.`}
+    >
       <p className="muted small">By creating an account you agree to these terms.</p>
       <h2>The service</h2>
       <p>

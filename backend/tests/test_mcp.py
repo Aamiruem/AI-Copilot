@@ -148,7 +148,11 @@ def test_launcher_allow_list_and_url_validation(client, db):
 
 def test_timeout_unreachable_and_rate_limit(client, db):
     a = admin(client, db)
-    server = refreshed(client, a["headers"], timeout_seconds=3)
+    # Discover tools with the normal timeout: starting the test server process alone can take over 3 s on a busy
+    # machine, which made this test fail at random during setup. Then lower it for the call that must time out.
+    server = refreshed(client, a["headers"])
+    r = client.patch(f"/api/mcp/servers/{server['id']}", json={"timeout_seconds": 3}, headers=a["headers"])
+    assert r.status_code == 200, r.text
     r = client.post(f"/api/mcp/servers/{server['id']}/tools/slow/call", json={"arguments": {"seconds": 10}},
                     headers=a["headers"])
     assert r.status_code == 504 and "Timed out" in r.json()["detail"]

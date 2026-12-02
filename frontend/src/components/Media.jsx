@@ -16,7 +16,8 @@ export function ResponsiveImage({ image, sizes = '(max-width: 900px) 100vw, 50vw
       alt={image.alt}
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
-      fetchPriority={eager ? 'high' : 'auto'}
+      // lowercase: React 18 drops the camelCase prop (React 19 maps it); the hint speeds up the hero image (LCP)
+      {...{ fetchpriority: eager ? 'high' : 'auto' }}
     />
   )
 }

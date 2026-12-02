@@ -29,6 +29,7 @@ import {
 } from '../lib/api'
 import { LANGUAGES, setLang, useI18n } from '../lib/i18n'
 import { IMAGES } from '../lib/images'
+import { useSeo } from '../lib/seo'
 
 const CHANNELS = [
   { id: 'email', label: 'Email', icon: Mail },
@@ -88,6 +89,15 @@ export function Login({ initialMode = 'login' }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [config, setConfig] = useState(null)
+  const signup = mode === 'register'
+  useSeo({
+    title: signup ? 'Create your free account' : 'Sign in',
+    description: signup
+      ? 'Create a free Autopilot account: specialist AI agents that plan, do and verify your work, with approval before anything risky.'
+      : 'Sign in to your Autopilot workspace: AI agents, knowledge base, automation, JARVIS voice assistant and more.',
+    path: signup ? '/register' : '/login',
+    noindex: !signup, // the sign-in form has no search value; the sign-up page is in the sitemap
+  })
   const [server, setServer] = useState(getApiBase())
   const [showServer, setShowServer] = useState(false)
 

@@ -6026,9 +6026,11 @@ textarea:focus-visible {
 .site-hero h1,
 .site-pagetop h1,
 .site-article h1 {
-  font: 800 clamp(32px, 5vw, 56px) / 1.06 var(--display);
-  letter-spacing: -1.4px;
+  font: 800 clamp(32px, 5vw, 56px) / 1.08 var(--display);
+  letter-spacing: -0.02em;
+  word-spacing: 0.06em; /* Plus Jakarta's spaces are narrow at display sizes; words ran together */
   margin: 12px 0 14px;
+  text-wrap: balance;
 }
 .site-hero h1 em {
   font-style: normal;
@@ -6097,9 +6099,11 @@ textarea:focus-visible {
 .site-section h2,
 .site-split h2,
 .site-cta h2 {
-  font: 800 clamp(24px, 3vw, 34px) / 1.15 var(--display);
-  letter-spacing: -0.6px;
+  font: 800 clamp(24px, 3vw, 34px) / 1.18 var(--display);
+  letter-spacing: -0.015em;
+  word-spacing: 0.05em;
   margin: 0 0 16px;
+  text-wrap: balance;
 }
 .site-grid-3 {
   display: grid;
@@ -6127,6 +6131,63 @@ textarea:focus-visible {
 .site-tile h3 {
   margin: 14px 0 6px;
   font-size: 17px;
+  letter-spacing: 0;
+  word-spacing: 0.04em;
+}
+.site-card h2,
+.site-card h3 {
+  letter-spacing: -0.005em;
+  word-spacing: 0.04em;
+}
+/* an exact 3 x N grid for 9 / 6 items: auto-fit made 4 columns at desktop and left one card alone */
+@media (min-width: 980px) {
+  .site-grid-3.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* pricing: equal-height plans; the free self-hosted plan is the highlighted one */
+.site-grid-2.plans {
+  align-items: stretch;
+  padding-top: 14px; /* room for the badge */
+}
+.site-card.price {
+  display: flex;
+  flex-direction: column;
+  padding: 26px;
+}
+.site-card.price .site-checks li {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.site-card.price .btn {
+  align-self: flex-start;
+  margin-top: auto;
+}
+.site-card.price .site-checks {
+  margin-bottom: 22px;
+}
+.site-card.price.featured {
+  position: relative;
+  border-color: transparent;
+  background:
+    linear-gradient(rgb(var(--surface-rgb) / 0.92), rgb(var(--surface-rgb) / 0.92)) padding-box,
+    linear-gradient(135deg, #60a5fa, #a78bfa, #22d3ee) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 24px 60px rgb(96 165 250 / calc(0.18 * var(--shadow-k)));
+}
+.price-badge {
+  position: absolute;
+  top: -12px;
+  right: 22px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font: 700 11.5px var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  box-shadow: 0 8px 22px rgb(99 102 241 / 0.35);
 }
 .site-tile p,
 .site-card p {
@@ -7437,7 +7498,8 @@ button.media-card.pick:hover {
   font-size: 16px;
   font-weight: 700;
 }
-.price {
+b.price {
+  /* travel offer prices only: a bare .price also matched the website's pricing cards (.site-card.price) */
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.01em;

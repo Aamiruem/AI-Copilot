@@ -1,4 +1,5 @@
-/* Cyber Command: a dark SOC look scoped to .cy (always dark, whatever the app theme is). */
+/* Cyber Command / HACK: a SOC look scoped to .cy. Follows the app theme (light SOC or dark SOC); terminal-style
+   "screens" (consoles, terminal, code output, network map) stay dark in both, like a real terminal. */
 .cy {
   --cy-bg: #050912;
   --cy-panel: rgba(11, 18, 33, 0.88);
@@ -16,6 +17,27 @@
   --cy-orange: #fb923c;
   --cy-yellow: #facc15;
   --cy-blue: #60a5fa;
+  /* surfaces */
+  --cy-well: rgba(8, 14, 22, 0.6); /* tabs, options: sunken in the panel */
+  --cy-well-2: rgba(3, 8, 14, 0.55); /* findings, matrix cells */
+  --cy-input: rgba(3, 8, 14, 0.8);
+  --cy-pop: #0b1222;
+  --cy-screen: #02060b; /* terminal / console background: dark in every theme */
+  --cy-fill: #2563eb; /* filled buttons and the active tab: white text passes contrast (5.2:1) */
+  /* pale text on tinted chips (dark theme); the light theme swaps in deep shades */
+  --cy-red-soft: #fecdd3;
+  --cy-rose-soft: #fca5a5;
+  --cy-amber-soft: #fde68a;
+  --cy-yellow-soft: #fef08a;
+  --cy-orange-soft: #fed7aa;
+  --cy-violet-soft: #ddd6fe;
+  --cy-violet-soft-2: #c4b5fd;
+  --cy-blue-soft: #bfdbfe;
+  --cy-blue-soft-2: #c7d8ff;
+  --cy-blue-soft-3: #a9c4ff;
+  --cy-green-soft: #a7f3d0;
+  --cy-green-soft-2: #86efac;
+  --cy-slate-soft: #cbd5e1;
   --cy-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'SFMono-Regular', Menlo, monospace;
   color: var(--cy-text);
   background: radial-gradient(1200px 600px at 10% -10%, rgba(79, 140, 255, 0.1), transparent 60%),
@@ -118,7 +140,7 @@
   padding: 7px 12px;
   border-radius: 999px;
   border: 1px solid var(--cy-line);
-  background: rgba(8, 14, 22, 0.6);
+  background: var(--cy-well);
   color: var(--cy-dim);
   font-size: 12.5px;
   cursor: pointer;
@@ -130,7 +152,7 @@
 }
 .cy-tab.on {
   color: #fff;
-  background: var(--cy-cyan);
+  background: var(--cy-fill);
   border-color: var(--cy-cyan);
   box-shadow: 0 0 16px rgba(79, 140, 255, 0.45);
 }
@@ -139,9 +161,16 @@
   border-color: rgba(244, 63, 94, 0.6);
 }
 .cy-tab.hack.on {
-  background: linear-gradient(90deg, #f43f5e, #e879f9);
+  background: linear-gradient(90deg, #e11d48, #c026d3); /* deeper ends: white text stays readable (4.6:1+) */
   border-color: transparent;
   box-shadow: 0 0 18px rgba(244, 63, 94, 0.5);
+  color: #fff;
+}
+/* the HACK tab when it is not the open one: white text only works on the dark page */
+:root[data-theme='light'] .cy .cy-tab.hack:not(.on) {
+  color: #be123c;
+  border-color: rgba(190, 18, 60, 0.45);
+  background: rgba(244, 63, 94, 0.06);
 }
 
 /* panels & grid */
@@ -279,7 +308,7 @@
   cursor: not-allowed;
 }
 .cy-btn.primary {
-  background: var(--cy-cyan);
+  background: var(--cy-fill);
   color: #fff;
   border-color: var(--cy-cyan);
   box-shadow: 0 0 14px rgba(79, 140, 255, 0.35);
@@ -287,17 +316,17 @@
 .cy-btn.green {
   background: rgba(52, 211, 153, 0.15);
   border-color: rgba(52, 211, 153, 0.55);
-  color: #a7f3d0;
+  color: var(--cy-green-soft);
 }
 .cy-btn.amber {
   background: rgba(250, 204, 21, 0.12);
   border-color: rgba(250, 204, 21, 0.5);
-  color: #fde68a;
+  color: var(--cy-amber-soft);
 }
 .cy-btn.red {
   background: rgba(244, 63, 94, 0.14);
   border-color: rgba(244, 63, 94, 0.55);
-  color: #fecdd3;
+  color: var(--cy-red-soft);
 }
 .cy-btn.ghost {
   background: transparent;
@@ -317,7 +346,7 @@
 .cy select,
 .cy textarea {
   width: 100%;
-  background: rgba(3, 8, 14, 0.8);
+  background: var(--cy-input);
   border: 1px solid var(--cy-line-2);
   color: var(--cy-text);
   border-radius: 9px;
@@ -425,27 +454,27 @@
   white-space: nowrap;
 }
 .sev.critical {
-  color: #fecdd3;
+  color: var(--cy-red-soft);
   border-color: rgba(244, 63, 94, 0.6);
   background: rgba(244, 63, 94, 0.16);
 }
 .sev.high {
-  color: #fed7aa;
+  color: var(--cy-orange-soft);
   border-color: rgba(251, 146, 60, 0.6);
   background: rgba(251, 146, 60, 0.14);
 }
 .sev.medium {
-  color: #fef08a;
+  color: var(--cy-yellow-soft);
   border-color: rgba(250, 204, 21, 0.5);
   background: rgba(250, 204, 21, 0.1);
 }
 .sev.low {
-  color: #bfdbfe;
+  color: var(--cy-blue-soft);
   border-color: rgba(96, 165, 250, 0.5);
   background: rgba(96, 165, 250, 0.1);
 }
 .sev.info {
-  color: #cbd5e1;
+  color: var(--cy-slate-soft);
   border-color: rgba(148, 163, 184, 0.4);
   background: rgba(148, 163, 184, 0.08);
 }
@@ -464,7 +493,7 @@
 .st.approved,
 .st.completed,
 .st.installed {
-  color: #a7f3d0;
+  color: var(--cy-green-soft);
   border-color: rgba(52, 211, 153, 0.5);
   background: rgba(52, 211, 153, 0.1);
 }
@@ -473,13 +502,13 @@
 .st.pending_verification,
 .st.pending_approval,
 .st.stopped {
-  color: #fde68a;
+  color: var(--cy-amber-soft);
   border-color: rgba(250, 204, 21, 0.5);
 }
 .st.failed,
 .st.cancelled,
 .st.revoked {
-  color: #fecdd3;
+  color: var(--cy-red-soft);
   border-color: rgba(244, 63, 94, 0.5);
 }
 
@@ -691,7 +720,7 @@
   font-family: var(--cy-mono);
   font-size: 12.5px;
   line-height: 1.55;
-  background: #02060b;
+  background: var(--cy-screen);
   border: 1px solid var(--cy-line);
   border-radius: 10px;
   padding: 10px 12px;
@@ -723,7 +752,7 @@
   align-items: center;
   gap: 8px;
   font-family: var(--cy-mono);
-  background: #02060b;
+  background: var(--cy-screen);
   border: 1px solid var(--cy-line);
   border-radius: 10px;
   padding: 4px 10px;
@@ -785,7 +814,7 @@
   padding: 12px;
   border-radius: 12px;
   border: 1px solid var(--cy-line);
-  background: rgba(8, 14, 22, 0.7);
+  background: var(--cy-well);
   color: var(--cy-text);
   cursor: pointer;
   transition: 0.15s;
@@ -876,7 +905,7 @@
   border: 1px solid var(--cy-line);
   border-radius: 11px;
   padding: 10px 12px;
-  background: rgba(3, 8, 14, 0.55);
+  background: var(--cy-well-2);
   margin-bottom: 8px;
 }
 .finding summary {
@@ -896,7 +925,7 @@
   min-width: 0;
 }
 .finding pre {
-  background: #02060b;
+  background: var(--cy-screen);
   border: 1px solid var(--cy-line);
   border-radius: 8px;
   padding: 8px 10px;
@@ -917,7 +946,7 @@
   padding: 1px 6px;
   border-radius: 5px;
   border: 1px solid rgba(167, 139, 250, 0.45);
-  color: #ddd6fe;
+  color: var(--cy-violet-soft);
   margin: 0 4px 4px 0;
 }
 .cy-table {
@@ -965,12 +994,12 @@
   border-radius: 6px;
   border: 1px solid var(--cy-line);
   margin-bottom: 4px;
-  background: rgba(3, 8, 14, 0.55);
+  background: var(--cy-well-2);
 }
 .attack-cell.hit {
   border-color: rgba(244, 63, 94, 0.6);
   background: rgba(244, 63, 94, 0.12);
-  color: #fecdd3;
+  color: var(--cy-red-soft);
 }
 .mode-card {
   border-radius: 12px;
@@ -1023,7 +1052,7 @@
 }
 .cy-note.warn {
   border-color: rgba(250, 204, 21, 0.45);
-  color: #fde68a;
+  color: var(--cy-amber-soft);
 }
 
 /* ---------- v2: enterprise overview, network map, devices, incidents ---------- */
@@ -1058,7 +1087,7 @@
   align-items: center;
   gap: 10px;
   border: 1px solid var(--cy-line);
-  background: rgba(14, 22, 40, 0.75);
+  background: var(--cy-panel-2);
   border-radius: 10px;
   padding: 9px 12px;
   margin-top: 8px;
@@ -1077,7 +1106,7 @@
   font-family: var(--cy-mono);
   font-size: 12px;
   background: rgba(79, 140, 255, 0.18);
-  color: #c7d8ff;
+  color: var(--cy-blue-soft-2);
   border-radius: 6px;
   padding: 1px 8px;
 }
@@ -1087,7 +1116,7 @@
   padding: 3px 9px;
   border-radius: 7px;
   background: rgba(79, 140, 255, 0.15);
-  color: #a9c4ff;
+  color: var(--cy-blue-soft-3);
   border: 1px solid rgba(79, 140, 255, 0.35);
   white-space: nowrap;
 }
@@ -1159,20 +1188,20 @@
   text-transform: capitalize;
 }
 .stage-chip.detect {
-  color: #fca5a5;
+  color: var(--cy-rose-soft);
 }
 .stage-chip.analyse {
-  color: #fde68a;
+  color: var(--cy-amber-soft);
 }
 .stage-chip.contain {
   color: #7dd3fc;
 }
 .stage-chip.respond {
-  color: #c4b5fd;
+  color: var(--cy-violet-soft-2);
 }
 .stage-chip.recover,
 .stage-chip.closed {
-  color: #86efac;
+  color: var(--cy-green-soft-2);
 }
 
 /* network map */
@@ -1227,7 +1256,7 @@
   height: 34px;
   border-radius: 9px;
   border: 1px solid var(--cy-line-2);
-  background: rgba(11, 18, 33, 0.92);
+  background: var(--cy-panel);
   color: var(--cy-text);
   display: grid;
   place-items: center;
@@ -1289,7 +1318,7 @@
   border: 1px solid var(--cy-line);
   border-radius: 10px;
   padding: 10px 12px;
-  background: rgba(14, 22, 40, 0.8);
+  background: var(--cy-panel-2);
   cursor: pointer;
 }
 .device-card.on {
@@ -1359,7 +1388,7 @@
   min-width: 230px;
   border: 1px solid var(--cy-line-2);
   border-radius: 12px;
-  background: #0b1222;
+  background: var(--cy-pop);
   padding: 6px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
@@ -1381,13 +1410,13 @@
   background: rgba(79, 140, 255, 0.12);
 }
 .ops-pop button.danger {
-  color: #fecdd3;
+  color: var(--cy-red-soft);
 }
 .lib-card {
   border: 1px solid var(--cy-line);
   border-radius: 12px;
   padding: 12px 14px;
-  background: rgba(10, 16, 30, 0.75);
+  background: var(--cy-panel-2);
 }
 .lib-card h4 {
   margin: 0;
@@ -1402,22 +1431,111 @@
   border: 1px solid;
 }
 .risk.read-only {
-  color: #86efac;
+  color: var(--cy-green-soft-2);
   border-color: rgba(34, 229, 139, 0.45);
 }
 .risk.low {
-  color: #bfdbfe;
+  color: var(--cy-blue-soft);
   border-color: rgba(96, 165, 250, 0.5);
 }
 .risk.medium {
-  color: #fde68a;
+  color: var(--cy-amber-soft);
   border-color: rgba(250, 204, 21, 0.5);
 }
 .risk.high {
-  color: #fecdd3;
+  color: var(--cy-red-soft);
   border-color: rgba(244, 63, 94, 0.55);
 }
 /* the header (and its Operations dropdown) must stack above the page panels below it */
 .cy > .cy-head {
   z-index: 20;
+}
+
+/* ======================================================================= light SOC theme */
+:root[data-theme='light'] .cy {
+  --cy-bg: #eef2f8;
+  --cy-panel: rgba(255, 255, 255, 0.96);
+  --cy-panel-2: #f5f8fd;
+  --cy-line: rgba(30, 64, 140, 0.13);
+  --cy-line-2: rgba(30, 64, 140, 0.26);
+  --cy-text: #0f172a;
+  --cy-dim: #475569;
+  --cy-cyan: #1d4ed8;
+  --cy-sky: #0369a1;
+  --cy-green: #047857;
+  --cy-violet: #6d28d9;
+  --cy-pink: #a21caf;
+  --cy-red: #be123c;
+  --cy-orange: #c2410c;
+  --cy-yellow: #a16207;
+  --cy-blue: #1d4ed8;
+  --cy-well: #f1f5fb;
+  --cy-well-2: #f4f7fc;
+  --cy-input: #ffffff;
+  --cy-pop: #ffffff;
+  --cy-fill: #2563eb;
+  --cy-red-soft: #be123c;
+  --cy-rose-soft: #b91c1c;
+  --cy-amber-soft: #b45309;
+  --cy-yellow-soft: #a16207;
+  --cy-orange-soft: #c2410c;
+  --cy-violet-soft: #6d28d9;
+  --cy-violet-soft-2: #6d28d9;
+  --cy-blue-soft: #1d4ed8;
+  --cy-blue-soft-2: #1d4ed8;
+  --cy-blue-soft-3: #1d4ed8;
+  --cy-green-soft: #047857;
+  --cy-green-soft-2: #15803d;
+  --cy-slate-soft: #475569;
+  color-scheme: light;
+  background: radial-gradient(1200px 600px at 10% -10%, rgba(37, 99, 235, 0.08), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(109, 40, 217, 0.06), transparent 60%),
+    linear-gradient(180deg, #f4f7fb, var(--cy-bg));
+}
+:root[data-theme='light'] .cy::before {
+  background-image: linear-gradient(rgba(30, 64, 140, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30, 64, 140, 0.05) 1px, transparent 1px);
+}
+:root[data-theme='light'] .cy .cy-panel,
+:root[data-theme='light'] .cy .device-card,
+:root[data-theme='light'] .cy .lib-card,
+:root[data-theme='light'] .cy .hack-opt {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 8px 24px rgba(15, 23, 42, 0.06);
+}
+/* screens keep the dark terminal palette inside the light page */
+:root[data-theme='light'] .cy .cy-console,
+:root[data-theme='light'] .cy .term-input,
+:root[data-theme='light'] .cy .finding pre,
+:root[data-theme='light'] .cy .netmap-canvas,
+:root[data-theme='light'] .cy .lock-screen {
+  --cy-text: #e7eefc;
+  --cy-dim: #8a9bb8;
+  --cy-cyan: #4f8cff;
+  --cy-sky: #38bdf8;
+  --cy-green: #22e58b;
+  --cy-violet: #a78bfa;
+  --cy-pink: #e879f9;
+  --cy-red: #f43f5e;
+  --cy-orange: #fb923c;
+  --cy-yellow: #facc15;
+  --cy-blue: #60a5fa;
+  --cy-line: rgba(96, 140, 220, 0.16);
+  --cy-line-2: rgba(96, 140, 220, 0.3);
+  --cy-red-soft: #fecdd3;
+  --cy-rose-soft: #fca5a5;
+  --cy-amber-soft: #fde68a;
+  --cy-yellow-soft: #fef08a;
+  --cy-orange-soft: #fed7aa;
+  --cy-violet-soft: #ddd6fe;
+  --cy-violet-soft-2: #c4b5fd;
+  --cy-blue-soft: #bfdbfe;
+  --cy-blue-soft-2: #c7d8ff;
+  --cy-blue-soft-3: #a9c4ff;
+  --cy-green-soft: #a7f3d0;
+  --cy-green-soft-2: #86efac;
+  --cy-slate-soft: #cbd5e1;
+  color: var(--cy-text);
+  color-scheme: dark;
 }

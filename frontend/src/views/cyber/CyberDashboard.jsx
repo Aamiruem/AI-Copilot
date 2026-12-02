@@ -123,7 +123,8 @@ function Overview({ d, go }) {
         <div className="cy-col" style={{ gridColumn: 'span 2', minWidth: 0 }}>
           <Panel title="Asset discovery trends" icon={LineChart} right={<small className="cy-dim">last 30 days</small>}>
             <p className="cy-dim cy-small" style={{ margin: '-4px 0 6px' }}>
-              Distinct assets observed per day <span style={{ color: '#f43f5e' }}>· dashed: security findings</span>
+              Distinct assets observed per day{' '}
+              <span style={{ color: 'var(--cy-red)' }}>· dashed: security findings</span>
             </p>
             <AreaTrend points={trend} series2={trend2} height={230} />
           </Panel>

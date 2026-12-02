@@ -392,7 +392,7 @@ function Configure({ option, targets, allTargets, policy, go, onStarted }) {
 
 function ScopeReview({ option, target, host, intensity, timeLimit, needs, file }) {
   return (
-    <div className="cy-panel" style={{ background: 'rgba(3,8,14,.6)' }}>
+    <div className="cy-panel" style={{ background: 'var(--cy-well-2)' }}>
       <div className="cy-ph">
         <h3>Scope review</h3>
       </div>

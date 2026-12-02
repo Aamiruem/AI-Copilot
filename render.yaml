@@ -97,8 +97,9 @@ services:
       - key: VITE_API_BASE
         value: https://aamir-ai-api.onrender.com
       # SEO: canonical URL, absolute Open Graph image and sitemap.xml
+      # one canonical address for every copy of the site, so search engines do not see duplicates
       - key: VITE_SITE_URL
-        value: https://aamir-ai.onrender.com
+        value: https://ai-copilot-7jkj.vercel.app
       # Optional: Google Analytics 4 (asked for consent first) and Search Console verification
       - key: VITE_GA_MEASUREMENT_ID
         sync: false
@@ -108,6 +109,26 @@ services:
       - type: rewrite
         source: /*
         destination: /index.html
+    # same security headers as frontend/vercel.json (Content-Security-Policy blocks injected scripts)
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; media-src 'self' blob: data:; worker-src 'self' blob:; frame-src 'none'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(self), microphone=(self), geolocation=(), payment=()"
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
     headers:
       - path: /*
         name: X-Frame-Options

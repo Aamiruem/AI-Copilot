@@ -19,6 +19,36 @@ function layout(agents) {
   return [...ring(agents.slice(0, 8), 250, 125, Math.PI / 8), ...ring(agents.slice(8), 440, 215)]
 }
 
+const LINE_CHARS = 13 // what fits beside the icon in a 136px node at 12px
+
+/** One line when the name fits, otherwise two balanced lines (never overflowing the node box). */
+function NodeLabel({ name, fill }) {
+  if (name.length <= LINE_CHARS)
+    return (
+      <text x={36} y={25} className="node-label" style={{ fill }}>
+        {name}
+      </text>
+    )
+  const words = name.split(' ')
+  let best = [name, '']
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(' ')
+    const b = words.slice(i).join(' ')
+    if (Math.max(a.length, b.length) < Math.max(best[0].length, best[1].length || 99)) best = [a, b]
+  }
+  const clip = (s) => (s.length > LINE_CHARS + 2 ? `${s.slice(0, LINE_CHARS + 1)}…` : s)
+  return (
+    <text x={36} className="node-label two" style={{ fill }}>
+      <tspan x={36} y={18}>
+        {clip(best[0])}
+      </tspan>
+      <tspan x={36} y={31}>
+        {clip(best[1])}
+      </tspan>
+    </text>
+  )
+}
+
 /** Central orchestrator hub with every specialist agent wired to it. */
 export function OrchestratorMap({ agents, active = new Set(), live = null, onSelect }) {
   const nodes = layout(agents)
@@ -121,9 +151,7 @@ export function OrchestratorMap({ agents, active = new Set(), live = null, onSel
               strokeWidth={on ? 1.6 : 1}
             />
             <Icon x={11} y={11} width={18} height={18} color={color} strokeWidth={1.8} />
-            <text x={36} y={25} className="node-label" style={{ fill: on ? 'var(--text)' : 'var(--muted)' }}>
-              {agent.name.replace(' Agent', '')}
-            </text>
+            <NodeLabel name={agent.name.replace(' Agent', '')} fill={on ? 'var(--text)' : 'var(--muted)'} />
             {agent.status === 'restricted' && (
               <circle cx={NODE_W - 10} cy={10} r={3.5} style={{ fill: 'var(--amber)' }} />
             )}

@@ -1627,7 +1627,7 @@ function SettingsTab() {
     }
   }
   return (
-    <section className="jv-panel" style={{ maxWidth: 760 }}>
+    <section className="jv-panel">
       <div className="jv-ph">
         <Settings2 size={15} className="jv-dim" />
         <h3>Settings</h3>

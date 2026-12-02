@@ -721,6 +721,9 @@ nav {
 .node-label {
   font: 600 12px var(--font);
 }
+.node-label.two {
+  font-size: 11px;
+}
 .hub-ring {
   transform-box: fill-box;
   transform-origin: center;
@@ -4127,7 +4130,126 @@ button.brand-mark {
   background: rgb(255 255 255 / 0.1);
 }
 
-/* decorative orbit (CSS only, behind content) */
+/* decorative "AI core" orbit: one self-contained SVG (unique class names, so no other .ring rule can move it) */
+.dash-orbit {
+  position: absolute;
+  z-index: -1;
+  right: clamp(230px, 20vw, 280px);
+  top: 50%;
+  width: 240px;
+  height: 240px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.dash-orbit svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.dash-orbit .s1 {
+  stop-color: var(--accent);
+}
+.dash-orbit .s2 {
+  stop-color: var(--accent-2);
+}
+.dash-orbit .g1 {
+  stop-color: rgb(var(--accent-rgb) / 0.28);
+}
+.dash-orbit .g2 {
+  stop-color: rgb(var(--accent-rgb) / 0);
+}
+.dash-orbit .track {
+  fill: none;
+  stroke: url(#dashOrbitGrad);
+  stroke-width: 1.2;
+  opacity: 0.45;
+}
+.dash-orbit .track.faint {
+  opacity: 0.18;
+}
+.dash-orbit .track.dashed {
+  stroke-dasharray: 3 7;
+  opacity: 0.6;
+}
+.dash-orbit .arc {
+  fill: none;
+  stroke: url(#dashOrbitGrad);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 70 295; /* a quarter "scanner" sweep on a 364-long circle */
+}
+.dash-orbit .link {
+  stroke: rgb(var(--accent-2-rgb) / 0.45);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 3;
+}
+.dash-orbit .node {
+  filter: drop-shadow(0 0 6px currentColor);
+}
+.dash-orbit .node.a {
+  fill: var(--accent);
+  color: var(--accent);
+}
+.dash-orbit .node.b {
+  fill: var(--accent-2);
+  color: var(--accent-2);
+}
+.dash-orbit .spin {
+  transform-origin: 120px 120px;
+  transform-box: view-box;
+  animation: orbit 48s linear infinite;
+}
+.dash-orbit .spin.rev {
+  animation-duration: 30s;
+  animation-direction: reverse;
+}
+.dash-orbit .spin.fast {
+  animation-duration: 9s;
+}
+.dash-orbit-core {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow:
+    0 0 0 6px rgb(var(--accent-rgb) / 0.1),
+    0 14px 34px rgb(var(--accent-rgb) / 0.45);
+  animation: dash-core-pulse 3.6s ease-in-out infinite;
+}
+@keyframes dash-core-pulse {
+  50% {
+    box-shadow:
+      0 0 0 12px rgb(var(--accent-rgb) / 0.06),
+      0 14px 40px rgb(var(--accent-rgb) / 0.55);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-orbit .spin,
+  .dash-orbit-core {
+    animation: none;
+  }
+}
+/* the orbit sits between the text and the buttons: keep the text clear of it, and hide it where it can't fit */
+@media (min-width: 1300px) {
+  .dash-hero-main {
+    padding-right: clamp(270px, 22vw, 320px);
+  }
+}
+@media (max-width: 1299px) {
+  .dash-orbit {
+    display: none;
+  }
+}
+
+/* legacy decorative orbit (no longer rendered) */
 .dash-hero-art {
   position: absolute;
   z-index: -1;

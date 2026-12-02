@@ -296,11 +296,37 @@ function DashHero({ agents, system, go, user, pending }) {
     : 'Checking model…'
   return (
     <header className="dash-hero">
-      <div className="dash-hero-art" aria-hidden="true">
-        <span className="ring r1" />
-        <span className="ring r2" />
-        <span className="ring r3" />
-        <span className="core">
+      <div className="dash-orbit" aria-hidden="true">
+        <svg viewBox="0 0 240 240">
+          <defs>
+            <linearGradient id="dashOrbitGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" className="s1" />
+              <stop offset="100%" className="s2" />
+            </linearGradient>
+            <radialGradient id="dashOrbitGlow">
+              <stop offset="0%" className="g1" />
+              <stop offset="100%" className="g2" />
+            </radialGradient>
+          </defs>
+          <circle cx="120" cy="120" r="86" fill="url(#dashOrbitGlow)" />
+          <circle cx="120" cy="120" r="112" className="track faint" />
+          <g className="spin slow">
+            <circle cx="120" cy="120" r="112" className="track dashed" />
+            <circle cx="232" cy="120" r="5" className="node a" />
+            <circle cx="8" cy="120" r="3" className="node b" />
+          </g>
+          <circle cx="120" cy="120" r="84" className="track" />
+          <g className="spin rev">
+            <circle cx="120" cy="36" r="4.5" className="node b" />
+            <circle cx="120" cy="204" r="3" className="node a" />
+            <path d="M120 36 L120 64" className="link" />
+          </g>
+          <g className="spin fast">
+            <circle cx="120" cy="120" r="58" className="arc" />
+          </g>
+          <circle cx="120" cy="120" r="58" className="track faint" />
+        </svg>
+        <span className="dash-orbit-core">
           <BrainCircuit size={30} />
         </span>
       </div>

@@ -5,10 +5,12 @@ import {
   Activity,
   AudioLines,
   BookOpen,
+  CheckCircle2,
   Brain,
   Cpu,
   ExternalLink,
   Eye,
+  Gauge,
   Hand,
   Loader2,
   Mic,
@@ -27,6 +29,7 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
@@ -40,8 +43,11 @@ import { useVisionEngine } from '../../lib/vision/engine'
 import { friendly } from '../../lib/vision/scene'
 import { COMMANDS, DEFAULT_VISION, Eyes, EyesCanvas, beep } from './Eyes'
 import './jarvis.css'
+import './commandCenter.css'
+import { CommandCenter } from './CommandCenter'
 
 const TABS = [
+  ['hud', 'Command Center', Gauge],
   ['console', 'Console', Sparkles],
   ['eyes', 'Eyes', ScanEye],
   ['voice', 'Voice center', AudioLines],
@@ -55,6 +61,10 @@ const TABS = [
 ]
 const isDesktop = typeof window !== 'undefined' && Boolean(window.copilotDesktop?.launchApp)
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/** What JARVIS says aloud after a multi-task command: the outcome, then the first sentence of each answer. */
+const spokenSummary = (r) =>
+  [firstLine(r.reply), ...r.tasks.map((t) => `${t.text}: ${String(t.reply || '').split(/(?<=[.!?])\s/)[0]}`)].join(' ')
+const firstLine = (text) => String(text || '').split('\n')[0]
 
 function useLoad(path, deps = []) {
   const [data, setData] = useState(null)
@@ -72,7 +82,8 @@ function useLoad(path, deps = []) {
 }
 
 export function Jarvis({ go }) {
-  const [tab, setTab] = useState('console')
+  const [tab, setTab] = useState('hud')
+  const [lastExchange, setLastExchange] = useState(null) // latest command + reply, mirrored on the Command Center
   const [prefs, setPrefs] = useState(DEFAULT_VOICE)
   const [status, setStatus] = useState({ listening: false, busy: false, handsFree: false })
   const saveTimer = useRef(null)
@@ -256,8 +267,9 @@ export function Jarvis({ go }) {
       <div hidden={tab !== 'console'}>
         <Console
           go={go}
-          visible={tab === 'console'}
+          visible={tab === 'console' || tab === 'hud'}
           onSpecial={(t) => setTab(t)}
+          onExchange={setLastExchange}
           jv={jv}
           prefs={prefs}
           updatePrefs={updatePrefs}
@@ -270,6 +282,16 @@ export function Jarvis({ go }) {
           cancelPending={cancelPending}
         />
       </div>
+      {tab === 'hud' && (
+        <CommandCenter
+          jv={jv}
+          status={status}
+          lastExchange={lastExchange}
+          send={(q) => bridge.current.send?.(q)}
+          listen={() => bridge.current.listen?.()}
+          go={go}
+        />
+      )}
       {tab === 'eyes' && (
         <Eyes
           eyes={eyes}
@@ -407,6 +429,7 @@ function Console({
   askConfirm,
   confirmPending,
   cancelPending,
+  onExchange,
 }) {
   const inputRef = useRef(null)
   const [msgs, setMsgs] = useState([])
@@ -639,13 +662,24 @@ function Console({
       if (await handleLocal(q)) return
       const r = await api('/api/jarvis/ask', { method: 'POST', json: { text: q, history, vision: eyes.contextText() } })
       const idx = msgs.length + 1 // after the user's message appended above
+      const multi = Array.isArray(r.tasks)
       setMsgs((m) => [
         ...m,
-        { role: 'bot', text: r.reply, trace: r.trace, sources: r.sources, actions: r.actions, skills: r.skills },
+        {
+          role: 'bot',
+          text: multi ? firstLine(r.reply) : r.reply,
+          trace: r.trace,
+          sources: r.sources,
+          actions: r.actions,
+          skills: r.skills,
+          tasks: r.tasks,
+        },
       ])
+      onExchange?.({ q, r, at: Date.now() })
       runActions(r.actions, idx)
-      if (voiceOut) void jv.speak(r.reply, { lang: r.lang })
+      if (voiceOut) void jv.speak(multi ? spokenSummary(r) : r.reply, { lang: r.lang })
     } catch (e) {
+      onExchange?.({ q, error: e.message, at: Date.now() })
       setMsgs((m) => [...m, { role: 'bot', text: `⚠ ${e.message}` }])
     } finally {
       setBusy(false)
@@ -852,6 +886,22 @@ function Console({
           {msgs.map((m, i) => (
             <div key={i} className={`jv-msg ${m.role}`}>
               {m.text}
+              {m.tasks && (
+                <ol className="jv-hud-tasks">
+                  {m.tasks.map((t) => (
+                    <li key={t.n} className={t.status}>
+                      {t.status === 'done' ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                      <div>
+                        <b>{t.text}</b>
+                        <span>{t.reply}</span>
+                      </div>
+                      <small>
+                        {t.engine === 'builtin' ? 'instant' : t.engine} · {t.ms} ms
+                      </small>
+                    </li>
+                  ))}
+                </ol>
+              )}
               {m.blocked?.map((u) => (
                 <div key={u}>
                   <a href={u} target="_blank" rel="noreferrer">

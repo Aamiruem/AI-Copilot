@@ -375,6 +375,9 @@ presentation maker, GitHub search and clap detector of [JARVIS-MARK5](https://gi
 
 | Feature | How it works |
 |---|---|
+| Command Center | The default JARVIS view: a holographic workshop HUD. Live telemetry of the machine running the API (CPU per core, memory, disk, network rate, battery, uptime), engine status, the task command center (pause / resume / cancel / retry background jobs), JARVIS activity feed, alerts (approvals, monitors, stalled workers, notifications) and the emergency stop (admins). Command bar and mic drive the same JARVIS console. Data: `GET /api/jarvis/hud`, polled every 2.5 s |
+| Multi-task commands | “Open YouTube, weather in Delhi and research fusion power” is split into independent tasks that run in parallel (instant skills, deep research, or the model), each with its own status, timing and trace; one failure never sinks the others, duplicates are dropped. Phrases like “Tom and Jerry” stay one request |
+| Honest limits | Requests JARVIS can't do yet (read your email, organise files on your PC, move the mouse) get a plain “not connected yet” answer instead of a made-up result |
 | Local-first engines | Auto-detects Ollama (`JARVIS_OLLAMA_URL`, default `http://127.0.0.1:11434`) and answers on-device; the platform's cloud model is only a fallback. Policies: local first / local only / cloud only. Every answer shows engine, model, latency, tokens and cost ($0 on-device) |
 | Learning loop | 👍/👎 on answers are stored as traces. If ≥3 rated local answers in a category are mostly 👎, that category routes to the cloud first; good ratings route it back |
 | Instant skills | Time/date, open websites and app pages, play on YouTube, Wikipedia, weather, Google News headlines, dictionary, safe calculator, jokes, system status, timers, reminders, coin/dice — no model needed. In the desktop app: open allow-listed PC apps (Calculator, Notepad, Explorer, Paint, Task Manager, Settings, browser) |

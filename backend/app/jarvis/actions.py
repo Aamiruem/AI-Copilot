@@ -91,7 +91,39 @@ APPS = {  # desktop-app allowlist: spoken name -> (app id, label). Electron maps
     "paint": ("paint", "Paint"),
     "task manager": ("taskmgr", "Task Manager"),
     "browser": ("browser", "Browser"),
+    "chrome": ("browser", "Browser"),
+    "google chrome": ("browser", "Browser"),
+    "web browser": ("browser", "Browser"),
+    "vs code": ("vscode", "VS Code"),
+    "vscode": ("vscode", "VS Code"),
+    "visual studio code": ("vscode", "VS Code"),
+    "code editor": ("vscode", "VS Code"),
+    "my development environment": ("vscode", "VS Code"),
+    "development environment": ("vscode", "VS Code"),
 }
+# Things people ask JARVIS that it cannot do yet: answer honestly instead of letting a model pretend.
+GAPS = [
+    (
+        re.compile(r"\b(?:summari[sz]e|read|check|open|show|clean)\b.*\b(?:e-?mails?|inbox|gmail|mailbox)\b"),
+        "I can't read your email: no mailbox (Gmail or IMAP) is connected to Autopilot yet. "
+        "I can write one for you, though: say “draft an email to …”.",
+    ),
+    (
+        re.compile(
+            r"\b(?:organi[sz]e|clean ?up|tidy|sort|delete|move|rename)\b.*\b(?:downloads?|files|folders?|desktop|documents)\b"
+        ),
+        "I can't change files on your computer: JARVIS has no file-system access yet. "
+        "Open File Explorer and I can suggest a folder structure if you tell me what's there.",
+    ),
+    (
+        re.compile(
+            r"\b(?:move|click|control|use)\b.*\b(?:mouse|cursor|keyboard)\b"
+            r"|\b(?:brightness|shut ?down|restart) (?:my |the )?(?:pc|computer|laptop|screen)\b"
+        ),
+        "I can't control the mouse, keyboard, brightness or power yet: that needs operating-system automation, "
+        "which JARVIS doesn't have. In the desktop app I can open allow-listed apps.",
+    ),
+]
 JOKES = [
     "I would tell you a UDP joke, but you might not get it.",
     "There are 10 kinds of people: those who understand binary and those who don't.",
@@ -391,6 +423,9 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
         return _r("coin", "fun", f"It's {random.choice(['heads', 'tails'])}.")
     if re.search(r"\broll (a )?(die|dice)\b", low):
         return _r("dice", "fun", f"You rolled a {random.randint(1, 6)}.")
+    for rx, msg in GAPS:
+        if rx.search(low) and not low.startswith(("draft", "write", "compose", "how")):
+            return _r("unsupported", "system", msg)
     if re.fullmatch(r"(who are you|what('?s| is) your name|introduce yourself)", low):
         return _r(
             "identity",

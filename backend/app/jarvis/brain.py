@@ -304,20 +304,28 @@ def _system_prompt(
     return base
 
 
+def apply_remind(db: Session, user, q: dict) -> None:
+    """Save a "remind me ..." instant-skill result as a task (and a timer when it has a delay)."""
+    due = (datetime.now(UTC) + timedelta(seconds=q["seconds"])).isoformat() if q.get("seconds") else ""
+    db.add(Task(user_id=user.id, title=q["title"][:300], due=due, created_by="jarvis"))
+    db.commit()
+    q["reply"] = f"Okay, I'll remind you to {q['title']}" + (" at the set time." if due else ". It's on your reminders list.")
+    if q.get("seconds"):
+        q["actions"] = [{"type": "timer", "seconds": q["seconds"], "label": q["title"]}]
+
+
 async def ask(db: Session, user, text: str, history: list[dict], ctx=None, vision: str = "") -> dict:
+    from . import multitask  # local import: multitask builds on this module
+
+    if len(parts := multitask.split(text)) >= 2:
+        return await multitask.run(db, user, parts, ctx)
     s = get_settings(db, user.id)
     started = datetime.now(UTC)
     q = memory_command(db, user.id, text) or await actions.quick(
         text, tz_min=s.tz_offset_min, location=s.location, news_topic=s.news_topic, ctx=ctx
     )
     if q and q["intent"] == "remind":
-        due = (datetime.now(UTC) + timedelta(seconds=q["seconds"])).isoformat() if q.get("seconds") else ""
-        task = Task(user_id=user.id, title=q["title"][:300], due=due, created_by="jarvis")
-        db.add(task)
-        db.commit()
-        q["reply"] = f"Okay, I'll remind you to {q['title']}" + (" at the set time." if due else ". It's on your reminders list.")
-        if q.get("seconds"):
-            q["actions"] = [{"type": "timer", "seconds": q["seconds"], "label": q["title"]}]
+        apply_remind(db, user, q)
     if q:
         trace = JarvisTrace(
             user_id=user.id,

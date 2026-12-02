@@ -4,6 +4,7 @@ briefing, deep research, monitors and doctor."""
 from typing import Literal
 
 import json
+import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -449,3 +450,92 @@ def delete_monitor(mid: str, user: User = Depends(current_user), db: Session = D
 @router.get("/doctor")
 async def doctor(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return {"checks": await brain.doctor(db, user)}
+
+
+# ------------------------------------------------------------------ command center (HUD)
+MONITOR_ALERT = re.compile(r"unreachable|HTTP [45]\d\d|\bDOWN\b|; changed|keyword found")
+
+
+@router.get("/hud")
+async def hud(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Everything the JARVIS Command Center shows, in one poll: host telemetry, engines, tasks, activity, alerts.
+    Telemetry is of the machine running the API (your PC when it runs locally, the server when hosted)."""
+    import asyncio
+    import os
+    import platform
+    import time
+
+    import psutil
+    from sqlalchemy import func
+
+    from ..models import Approval, Job, Notification, Task
+    from ..services import control
+    from ..services.jobs import job_dict
+
+    def battery():
+        try:
+            b = psutil.sensors_battery()
+        except (AttributeError, NotImplementedError, OSError):
+            b = None
+        return {"percent": round(b.percent), "plugged": bool(b.power_plugged)} if b else None
+
+    vm, disk, net = psutil.virtual_memory(), psutil.disk_usage(os.path.abspath(os.sep)), psutil.net_io_counters()
+    models, local_err = await asyncio.to_thread(engines.local_models)
+    cloud = engines.cloud_provider()
+    s = brain.get_settings(db, user.id)
+    counts = dict(db.query(Job.status, func.count(Job.id)).filter(Job.user_id == user.id).group_by(Job.status).all())
+    jobs = (
+        db.query(Job)
+        .filter(Job.user_id == user.id)
+        .order_by((Job.status == "running").desc(), Job.created_at.desc())
+        .limit(10)
+        .all()
+    )
+    traces = (
+        db.query(JarvisTrace).filter(JarvisTrace.user_id == user.id).order_by(JarvisTrace.created_at.desc()).limit(10).all()
+    )
+    since = now_utc().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = db.query(JarvisTrace).filter(JarvisTrace.user_id == user.id, JarvisTrace.created_at >= since)
+    monitors = db.query(JarvisMonitor).filter(JarvisMonitor.user_id == user.id, JarvisMonitor.enabled.is_(True)).all()
+    notes = (
+        db.query(Notification)
+        .filter(Notification.user_id == user.id, Notification.read.is_(False))
+        .order_by(Notification.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    return {
+        "host": {
+            "os": f"{platform.system()} {platform.release()}",
+            "cpu": psutil.cpu_percent(interval=None),
+            "cores": psutil.cpu_percent(interval=None, percpu=True),
+            "mem": {"percent": vm.percent, "used": vm.used, "total": vm.total},
+            "disk": {"percent": disk.percent, "used": disk.used, "total": disk.total},
+            "net": {"sent": net.bytes_sent, "recv": net.bytes_recv},
+            "battery": battery(),
+            "uptime_s": int(time.time() - psutil.boot_time()),
+            "processes": len(psutil.pids()),
+        },
+        "engines": {
+            "policy": s.policy,
+            "local": {"ok": bool(models), "models": [m["name"] for m in models][:6], "error": local_err},
+            "cloud": {"ok": cloud is not None, "model": getattr(cloud, "model", "") if cloud else ""},
+        },
+        "tasks": {"counts": counts, "items": [job_dict(j) for j in jobs]},
+        "activity": [brain.trace_dict(t) for t in traces],
+        "today": {
+            "requests": today.count(),
+            "local": today.filter(JarvisTrace.engine == "local").count(),
+            "instant": today.filter(JarvisTrace.engine == "builtin").count(),
+            "avg_ms": int(today.with_entities(func.avg(JarvisTrace.latency_ms)).scalar() or 0),
+        },
+        "monitors": {
+            "total": len(monitors),
+            "alerts": [m.name for m in monitors if MONITOR_ALERT.search(m.last_status or "")][:5],
+        },
+        "reminders": db.query(Task).filter(Task.user_id == user.id, Task.status == "open").count(),
+        "notifications": [{"title": n.title, "kind": n.kind, "link": n.link} for n in notes],
+        "approvals": db.query(Approval).filter(Approval.user_id == user.id, Approval.status == "pending").count(),
+        "halt": control.halt_state(),
+        "workers": control.workers(),
+    }

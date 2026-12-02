@@ -80,16 +80,17 @@ function createWindow() {
 const LAUNCH = {
   win32: {
     calculator: ['calc.exe'], notepad: ['notepad.exe'], explorer: ['explorer.exe'], paint: ['mspaint.exe'],
-    taskmgr: ['taskmgr.exe'], settings: 'ms-settings:', browser: 'https://www.google.com',
+    taskmgr: ['taskmgr.exe'], settings: 'ms-settings:', browser: 'https://www.google.com', vscode: 'vscode://',
   },
   darwin: {
     calculator: ['open', '-a', 'Calculator'], notepad: ['open', '-a', 'TextEdit'], explorer: ['open', '-a', 'Finder'],
     taskmgr: ['open', '-a', 'Activity Monitor'], settings: ['open', '-a', 'System Settings'],
-    browser: 'https://www.google.com',
+    browser: 'https://www.google.com', vscode: 'vscode://',
   },
   linux: {
     calculator: ['gnome-calculator'], notepad: ['gedit'], explorer: ['xdg-open', process.env.HOME || '/'],
     taskmgr: ['gnome-system-monitor'], settings: ['gnome-control-center'], browser: 'https://www.google.com',
+    vscode: 'vscode://',
   },
 }
 

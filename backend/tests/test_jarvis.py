@@ -457,3 +457,45 @@ def test_presentation_endpoint(client, fake_engines):
     assert r.headers["x-deck-source"] == "ai" and r.headers["x-deck-slides"] == "4"
     assert r.content[:2] == b"PK"
     assert client.post("/api/jarvis/presentation", json={"topic": "x y"}).status_code == 401
+
+
+# ------------------------------------------------------------------ multi-task + command center
+def test_multitask_split():
+    from app.jarvis.multitask import split
+
+    assert split("JARVIS, open Chrome, search for AI jobs, summarize my emails and prepare a project report.") == [
+        "open Chrome", "search for AI jobs", "summarize my emails", "prepare a project report",
+    ]
+    for one in ("tell me about Tom and Jerry", "remind me to buy milk and eggs", "compare python and java",
+                "set a timer for 5 minutes and 30 seconds", "make a presentation about pros and cons of AI"):
+        assert split(one) == [one]
+    assert split("open youtube and open youtube and flip a coin") == ["open youtube", "flip a coin"]  # de-duplicated
+
+
+def test_multitask_runs_in_parallel_and_isolates_failures(client, db, fake_engines):
+    u = make_user(client)
+    fake_engines["local"].reply = "Here is your report outline."
+    r = ask(client, u, "open youtube, summarize my emails, remind me to stretch and prepare a project report")
+    assert r["intent"] == "multi" and len(r["tasks"]) == 4
+    by = {t["text"]: t for t in r["tasks"]}
+    assert by["open youtube"]["intent"] == "open_url" and by["open youtube"]["status"] == "done"
+    assert by["summarize my emails"]["intent"] == "unsupported"  # honest, never a made-up inbox summary
+    assert by["prepare a project report"]["reply"] == "Here is your report outline."
+    assert db.query(Task).filter(Task.title == "stretch").count() == 1
+    assert {"type": "open_url", "url": "https://www.youtube.com"} in r["actions"]
+    assert r["reply"].startswith("All 4 tasks done")
+
+    fake_engines["local"].fail = True  # the model task fails; the instant one still succeeds
+    r = ask(client, u, "flip a coin and write a poem about rain")
+    assert [t["status"] for t in r["tasks"]] == ["done", "failed"]
+    assert r["reply"].startswith("1 of 2 tasks done")
+
+
+def test_hud(client, fake_engines):
+    u = make_user(client)
+    ask(client, u, "flip a coin")
+    h = client.get("/api/jarvis/hud", headers=u["headers"]).json()
+    assert 0 <= h["host"]["cpu"] <= 100 and h["host"]["mem"]["total"] > 0
+    assert h["today"]["requests"] >= 1 and h["activity"][0]["intent"] == "coin"
+    assert {"tasks", "engines", "monitors", "halt", "workers", "notifications"} <= set(h)
+    assert client.get("/api/jarvis/hud").status_code == 401

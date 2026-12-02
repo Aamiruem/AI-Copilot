@@ -783,6 +783,7 @@ function Shell({ user, setUser }) {
               onPromptSent={() => setPromptToSend(null)}
               onOpenApprovals={() => go('approvals')}
               onRunFinished={() => void refresh()}
+              go={go}
             />
           </div>
           {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} />}

@@ -35,6 +35,13 @@ import { useI18n } from '../lib/i18n'
 import { IMAGES } from '../lib/images'
 import { toast } from '../lib/toast'
 import { useSpeech } from '../lib/useSpeech'
+import { MODES, isImage, readImage, uploadDocument } from '../lib/chatTools'
+import { ComposerPlus } from '../components/chat/ComposerPlus'
+import { CameraCapture } from '../components/chat/CameraCapture'
+import { StudyPanel } from '../components/chat/StudyPanel'
+import { ToolsGallery } from '../components/chat/ToolsGallery'
+import { PresentationMaker } from '../components/chat/PresentationMaker'
+import './chat-tools.css'
 
 // [title, English prompt, Hindi prompt] — one starter per kind of problem the platform solves
 const STARTERS = [
@@ -92,6 +99,7 @@ export function Workspace({
   promptToSend,
   onPromptSent,
   draftToFill,
+  go,
 }) {
   const { t, lang, speechLang } = useI18n()
   const [messages, setMessages] = useState([])
@@ -106,6 +114,14 @@ export function Workspace({
   const [speakReplies, setSpeakReplies] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  // "+" menu: answer mode, data sources, attachments (documents -> knowledge base, photos -> on-device OCR), tools
+  const [mode, setMode] = useState('')
+  const [useKnowledge, setUseKnowledge] = useState(true)
+  const [attachments, setAttachments] = useState([]) // {key, kind: doc|image, name, status: reading|ready|error, ...}
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [study, setStudy] = useState(null) // 'quiz' | 'flashcards'
+  const [presOpen, setPresOpen] = useState(false)
+  const inputRef = useRef(null)
   const convRef = useRef(null) // latest conversation id, for callbacks created before it changed
   const sendRef = useRef(null)
   useEffect(() => {
@@ -131,21 +147,85 @@ export function Workspace({
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, busy, streaming])
 
+  const patchAttachment = (key, patch) =>
+    setAttachments((list) => list.map((a) => (a.key === key ? { ...a, ...patch } : a)))
+  function addFiles(files) {
+    for (const file of files.slice(0, 5)) {
+      const key = `${Date.now()}-${Math.random()}`
+      const kind = isImage(file) ? 'image' : 'doc'
+      setAttachments((list) => [...list, { key, kind, name: file.name, status: 'reading', step: 'Uploading…' }])
+      const job =
+        kind === 'image'
+          ? readImage(file, file.name, (step) => patchAttachment(key, { step })).then((image) => ({ image }))
+          : uploadDocument(file).then((doc) => ({ doc }))
+      job
+        .then((r) => patchAttachment(key, { ...r, status: 'ready', preview: r.image?.preview }))
+        .catch((e) => patchAttachment(key, { status: 'error', error: e.message }))
+    }
+  }
+  function addPhoto(dataUrl) {
+    const key = `${Date.now()}-photo`
+    setAttachments((list) => [
+      ...list,
+      { key, kind: 'image', name: 'camera-photo.jpg', status: 'reading', preview: dataUrl },
+    ])
+    readImage(dataUrl, 'camera-photo.jpg', (step) => patchAttachment(key, { step }))
+      .then((image) => patchAttachment(key, { image, status: 'ready' }))
+      .catch((e) => patchAttachment(key, { status: 'error', error: e.message }))
+  }
+  function runTool(id) {
+    const focus = () => setTimeout(() => inputRef.current?.focus(), 0)
+    if (id === 'quiz' || id === 'flashcards') return setStudy(id)
+    if (id === 'slides') return setPresOpen(true)
+    if (id === 'notebooks') return go?.('knowledge')
+    const prefill = { homework: '', learning: 'Teach me ', research: 'Research ', coding: '' }[id]
+    setMode(id)
+    if (prefill !== undefined && !input.trim()) setInput(prefill)
+    toast.ok(`${MODES.find((m) => m.id === id)?.label || 'Mode'} is on — type or photograph your question.`)
+    focus()
+  }
+
   async function send(text = input, convId = conversationId, { regenerate = false } = {}) {
-    const message = text.trim()
+    const ready = attachments.filter((a) => a.status === 'ready')
+    if (attachments.some((a) => a.status === 'reading')) return toast.err(t('Wait until the attachments are ready.'))
+    const message = text.trim() || (ready.length && !regenerate ? 'Please analyse the attached files.' : '')
     if (!message || busy) return
+    const docs = ready.filter((a) => a.doc).map((a) => a.doc)
+    const images = ready.filter((a) => a.image).map((a) => a.image)
+    const names = [...docs.map((d) => d.title), ...images.map((i) => i.name)]
+    setAttachments([])
     setInput('')
     setError('')
     setBusy(true)
     setStreaming('')
     setSide('trace')
     setTrace({ ...emptyTrace(), phase: 'receive', runId: 'pending' })
-    setMessages((m) => [...m, { role: 'user', content: message }])
+    setMessages((m) => [
+      ...m,
+      {
+        role: 'user',
+        content: names.length
+          ? `${message}
+
+📎 Attached: ${names.join(', ')}`
+          : message,
+      },
+    ])
     const controller = new AbortController()
     abortRef.current = controller
     try {
       const final = await streamChat(
-        { message, agent, conversation_id: convId, regenerate, language: lang === 'hi' ? 'hi' : null },
+        {
+          message,
+          agent,
+          conversation_id: convId,
+          regenerate,
+          language: lang === 'hi' ? 'hi' : null,
+          mode: mode || null,
+          use_knowledge: useKnowledge,
+          attachments: docs.map((d) => d.id),
+          images: images.map(({ name, text, description }) => ({ name, text, description })),
+        },
         (ev) => {
           if (ev.type === 'token') {
             setStreaming((s) => (ev.data.reset ? '' : s + ev.data.text))
@@ -289,6 +369,16 @@ export function Workspace({
   return (
     <div className="workspace">
       <VoiceMode open={voiceOpen} onClose={() => setVoiceOpen(false)} ask={voiceAsk} busy={busy} stop={stop} />
+      <CameraCapture open={cameraOpen} onClose={() => setCameraOpen(false)} onPhoto={addPhoto} />
+      {study && (
+        <StudyPanel
+          kind={study}
+          onClose={() => setStudy(null)}
+          docs={attachments.filter((a) => a.doc).map((a) => a.doc)}
+          initialTopic={input.trim()}
+        />
+      )}
+      {presOpen && <PresentationMaker onClose={() => setPresOpen(false)} />}
       <section className="chat panel">
         <div className="chat-head">
           <div className="agent-picker">
@@ -357,6 +447,7 @@ export function Workspace({
                   'Describe your goal or problem. Autopilot understands it, asks only what it must, plans the work, hands it to specialist agents, checks the result and asks before anything risky.',
                 )}
               </p>
+              <ToolsGallery onTool={runTool} onFiles={addFiles} />
               <div className="starters">
                 {STARTERS.map(([title, en, hi]) => (
                   <button key={title} className="starter" onClick={() => setInput(lang === 'hi' ? hi : en)}>
@@ -405,7 +496,41 @@ export function Workspace({
 
         <div className="composer">
           {awaitingAnswers && <div className="composer-hint">{t('Answer the questions above to continue.')}</div>}
+          {(attachments.length > 0 || mode) && (
+            <div className="composer-attach">
+              {mode && (
+                <span className="att-chip mode">
+                  {MODES.find((m) => m.id === mode)?.label}
+                  <button aria-label="Turn off the answer mode" onClick={() => setMode('')}>
+                    ×
+                  </button>
+                </span>
+              )}
+              {attachments.map((a) => (
+                <span key={a.key} className={`att-chip ${a.status}`} title={a.error || a.image?.note || a.step || ''}>
+                  {a.preview ? <img src={a.preview} alt="" /> : <FileText size={14} />}
+                  <span className="att-name">{a.name}</span>
+                  <small>
+                    {a.status === 'reading'
+                      ? a.step || 'Reading…'
+                      : a.status === 'error'
+                        ? a.error
+                        : a.image
+                          ? a.image.note
+                          : 'Ready'}
+                  </small>
+                  <button
+                    aria-label={`Remove ${a.name}`}
+                    onClick={() => setAttachments((l) => l.filter((x) => x.key !== a.key))}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <textarea
+            ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -423,6 +548,16 @@ export function Workspace({
               <ShieldCheck size={13} /> {t('Risky actions require your approval')}
             </span>
             <div className="composer-actions">
+              <ComposerPlus
+                onFiles={addFiles}
+                onCamera={() => setCameraOpen(true)}
+                mode={mode}
+                setMode={setMode}
+                useKnowledge={useKnowledge}
+                setUseKnowledge={setUseKnowledge}
+                onStudy={setStudy}
+                goKnowledge={() => go?.('knowledge')}
+              />
               <button
                 className="icon-btn"
                 title="Voice mode: talk hands-free"
@@ -467,7 +602,11 @@ export function Workspace({
                   <Square size={14} /> {t('Stop')}
                 </button>
               ) : (
-                <button className="btn primary" onClick={() => void send()} disabled={!input.trim()}>
+                <button
+                  className="btn primary"
+                  onClick={() => void send()}
+                  disabled={!input.trim() && !attachments.some((a) => a.status === 'ready')}
+                >
                   <Send size={15} /> {t('Send')}
                 </button>
               )}

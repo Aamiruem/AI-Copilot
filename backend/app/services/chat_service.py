@@ -14,6 +14,7 @@ from ..llm import get_provider
 from ..models import Conversation, Message, Run, RunEvent, dumps, iso, new_id, now_utc
 from ..schemas import ChatRequest, ChatResponse
 from .audit import record
+from .chat_context import compose as compose_task
 
 log = logging.getLogger("copilot.chat")
 
@@ -43,11 +44,16 @@ def cancel_run(run_id: str, user_id: str | None) -> bool:
     return True
 
 
+def _plain(text: str) -> str:
+    """The question without the "📎 Attached: …" note the chat adds."""
+    return text.split("\n\n📎 Attached:")[0].strip()
+
+
 def _drop_last_exchange(db: Session, conv: Conversation, message: str) -> None:
     """Regenerate: remove the last user message (if it is this question) and everything after it."""
     msgs = list(conv.messages)
     last_user = next((i for i in range(len(msgs) - 1, -1, -1) if msgs[i].role == "user"), None)
-    if last_user is None or msgs[last_user].content.strip() != message.strip():
+    if last_user is None or _plain(msgs[last_user].content) != _plain(message):
         return
     for m in msgs[last_user:]:
         db.delete(m)
@@ -81,7 +87,8 @@ async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink:
 
     run = Run(id=new_id(), user_id=user_id, conversation_id=conv.id, request=req.message[:4000])
     db.add(run)
-    db.add(Message(conversation_id=conv.id, run_id=run.id, role="user", content=req.message, agent="user"))
+    task_text, stored, _attached = compose_task(db, user_id, req)  # "+" menu: mode, attachments, photo, sources
+    db.add(Message(conversation_id=conv.id, run_id=run.id, role="user", content=stored, agent="user"))
     db.commit()
 
     events: list[dict[str, Any]] = []
@@ -120,7 +127,7 @@ async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink:
                                 provider_factory=get_provider, language=req.language,
                                 on_token=on_token if sink else None)
     try:
-        outcome = await orchestrator.run(req.message, req.agent, history, allow_clarify=allow_clarify)
+        outcome = await orchestrator.run(task_text, req.agent, history, allow_clarify=allow_clarify)
     except asyncio.CancelledError:
         db.rollback()
         partial = "".join(streamed).strip()

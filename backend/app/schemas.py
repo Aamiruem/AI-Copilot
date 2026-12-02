@@ -4,6 +4,13 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
+class ImageNote(BaseModel):
+    name: str = Field(default="image", max_length=200)
+    text: str = Field(default="", max_length=6000)  # OCR text
+    labels: list[str] = Field(default_factory=list, max_length=30)  # on-device object labels, if any
+    description: str = Field(default="", max_length=4000)  # from a vision-language model, when one is connected
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     conversation_id: str | None = Field(default=None, max_length=36)
@@ -12,6 +19,14 @@ class ChatRequest(BaseModel):
     regenerate: bool = False
     # Preferred answer language; None = answer in the language the user writes in.
     language: str | None = Field(default=None, pattern="^(en|hi)$")
+    # Answer mode (chat "+" menu): quick | deep | research | learning | coding | problem | homework
+    mode: str | None = Field(default=None, pattern="^(quick|deep|research|learning|coding|problem|homework)$")
+    # Knowledge-base documents attached to this message (ids from /api/knowledge/upload)
+    attachments: list[str] = Field(default_factory=list, max_length=5)
+    # Text read from attached photos / screenshots in the browser (OCR); never the image bytes
+    images: list[ImageNote] = Field(default_factory=list, max_length=4)
+    # Data sources: answer from the user's knowledge base too (on by default)
+    use_knowledge: bool = True
 
 
 class ChatResponse(BaseModel):

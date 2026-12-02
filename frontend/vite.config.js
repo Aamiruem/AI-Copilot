@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -62,7 +64,13 @@ function seo(env) {
       return tags.length ? html.replace('</head>', `    ${tags.join('\n    ')}\n  </head>`) : html
     },
     generateBundle() {
-      const robots = ['User-agent: *', 'Allow: /', 'Disallow: /app', ...(site ? ['', `Sitemap: ${site}/sitemap.xml`] : []), '']
+      const robots = [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /app',
+        ...(site ? ['', `Sitemap: ${site}/sitemap.xml`] : []),
+        '',
+      ]
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots.join('\n') })
       if (site) {
         const today = new Date().toISOString().slice(0, 10)
@@ -85,10 +93,42 @@ function seo(env) {
   }
 }
 
+/**
+ * Self-host the OCR engine (Tesseract.js worker + LSTM WebAssembly cores) under /tesseract/. By default the library
+ * loads these scripts from a CDN, which the Content-Security-Policy (script-src 'self') blocks, and a self-hosted
+ * copy also works offline in the desktop app. Copied from node_modules at build time (nothing large in git); the
+ * dev server serves the same paths. Language data is a plain download (connect-src), not a script.
+ */
+const TESSERACT_FILES = {
+  'tesseract/worker.min.js': 'node_modules/tesseract.js/dist/worker.min.js',
+  'tesseract/core/tesseract-core-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
+  'tesseract/core/tesseract-core-simd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+  'tesseract/core/tesseract-core-relaxedsimd-lstm.wasm.js':
+    'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
+}
+function selfHostTesseract() {
+  return {
+    name: 'self-host-tesseract',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const key = (req.url || '').split('?')[0].replace(/^\//, '')
+        if (!TESSERACT_FILES[key]) return next()
+        res.setHeader('Content-Type', 'text/javascript')
+        res.end(fs.readFileSync(path.resolve(TESSERACT_FILES[key])))
+      })
+    },
+    generateBundle() {
+      for (const [fileName, src] of Object.entries(TESSERACT_FILES)) {
+        this.emitFile({ type: 'asset', fileName, source: fs.readFileSync(path.resolve(src)) })
+      }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   return {
-    plugins: [react(), seo(env)],
+    plugins: [react(), seo(env), selfHostTesseract()],
     base: '/', // absolute paths: public pages live at nested URLs (/blog/...); Electron serves the build at app://copilot/
     server: { port: 5173, host: '127.0.0.1' },
     test: {

@@ -10,7 +10,12 @@ export async function readText(canvas, langs = 'eng') {
   const { createWorker } = await import('tesseract.js')
   if (!worker || workerLangs !== langs) {
     await worker?.terminate()
-    worker = await createWorker(langs)
+    // self-hosted worker + engine (see vite.config.js): the CSP allows scripts from this site only
+    worker = await createWorker(langs, 1, {
+      workerPath: '/tesseract/worker.min.js',
+      corePath: '/tesseract/core',
+      workerBlobURL: false,
+    })
     workerLangs = langs
   }
   const { data } = await worker.recognize(canvas)

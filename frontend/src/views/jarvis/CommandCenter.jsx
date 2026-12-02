@@ -199,7 +199,16 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go }) {
     if (lastExchange) void load() // a command may have created tasks or traces
   }, [lastExchange, load])
 
-  const state = status.busy ? 'thinking' : jv.speaking ? 'speaking' : status.listening ? 'listening' : 'idle'
+  const state =
+    status.state && status.state !== 'idle'
+      ? status.state
+      : status.busy
+        ? 'thinking'
+        : jv.speaking
+          ? 'speaking'
+          : status.listening
+            ? 'listening'
+            : 'idle'
   const submit = (e) => {
     e?.preventDefault()
     const q = text.trim()

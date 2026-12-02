@@ -63,6 +63,14 @@ const TABS = [
   ['settings', 'Settings', Settings2],
 ]
 const isDesktop = typeof window !== 'undefined' && Boolean(window.copilotDesktop?.launchApp)
+const STATE_COLOR = {
+  listening: 'var(--jv-green)',
+  thinking: 'var(--jv-amber)',
+  processing: '#a78bfa',
+  executing: '#4285f4',
+  completed: 'var(--jv-green)',
+  error: 'var(--jv-red)',
+}
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** What JARVIS says aloud after a multi-task command: the outcome, then the first sentence of each answer. */
 const spokenSummary = (r) =>
@@ -86,7 +94,8 @@ function useLoad(path, deps = []) {
 
 export function Jarvis({ go }) {
   const [tab, setTab] = useState('hud')
-  const [lastExchange, setLastExchange] = useState(null) // latest command + reply, mirrored on the Command Center
+  const [lastExchange, setLastExchange] = useState(null)
+  const [phase, setPhase] = useState('idle') // the console's 8-state machine, mirrored on the Command Center // latest command + reply, mirrored on the Command Center
   const [prefs, setPrefs] = useState(DEFAULT_VOICE)
   const [status, setStatus] = useState({ listening: false, busy: false, handsFree: false })
   const saveTimer = useRef(null)
@@ -273,6 +282,7 @@ export function Jarvis({ go }) {
           visible={tab === 'console' || tab === 'hud'}
           onSpecial={(t) => setTab(t)}
           onExchange={setLastExchange}
+          onPhase={setPhase}
           jv={jv}
           prefs={prefs}
           updatePrefs={updatePrefs}
@@ -288,7 +298,7 @@ export function Jarvis({ go }) {
       {tab === 'hud' && (
         <CommandCenter
           jv={jv}
-          status={status}
+          status={{ ...status, state: phase }}
           lastExchange={lastExchange}
           send={(q) => bridge.current.send?.(q)}
           listen={() => bridge.current.listen?.()}
@@ -322,7 +332,16 @@ export function Jarvis({ go }) {
 
 // ------------------------------------------------------------------ console
 function Core({ state, onClick }) {
-  const color = { idle: '#3fd0ff', listening: '#2ef2a0', thinking: '#ffb547', speaking: '#3fd0ff' }[state]
+  const color = {
+    idle: '#3fd0ff',
+    listening: '#2ef2a0',
+    thinking: '#ffb547',
+    processing: '#a78bfa',
+    executing: '#4285f4',
+    speaking: '#3fd0ff',
+    completed: '#34d399',
+    error: '#ff5470',
+  }[state]
   return (
     <button
       className={`jv-core ${state}`}
@@ -433,11 +452,22 @@ function Console({
   confirmPending,
   cancelPending,
   onExchange,
+  onPhase,
 }) {
   const inputRef = useRef(null)
   const [msgs, setMsgs] = useState([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [phase, setPhase] = useState(null) // processing | executing | completed | error (see the state below)
+  const phaseTimer = useRef(null)
+  const showPhase = useCallback((p, ms = 1800) => {
+    setPhase(p)
+    if (p === 'completed' || p === 'error') {
+      clearTimeout(phaseTimer.current)
+      phaseTimer.current = setTimeout(() => setPhase(null), ms)
+    }
+  }, [])
+  useEffect(() => () => clearTimeout(phaseTimer.current), [])
   const [handsFree, setHandsFree] = useState(false)
   const [clapWake, setClapWake] = useState(() => {
     try {
@@ -709,6 +739,9 @@ function Console({
     const q = value.trim()
     if (!q || busy) return
     setText('')
+    showPhase(null)
+    clearTimeout(phaseTimer.current)
+    phaseTimer.current = setTimeout(() => setPhase('processing'), 1200) // a long answer: show it is working
     const history = msgs.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }))
     setMsgs((m) => [...m, { role: 'user', text: q }])
     setBusy(true)
@@ -730,10 +763,18 @@ function Console({
         },
       ])
       onExchange?.({ q, r, at: Date.now() })
+      clearTimeout(phaseTimer.current)
+      const acts = (r.actions || []).filter((a) => a.type !== 'link')
+      if (acts.length || r.tasks) {
+        setPhase('executing')
+        phaseTimer.current = setTimeout(() => showPhase('completed'), 900)
+      } else showPhase('completed')
       runActions(r.actions, idx)
       if (voiceOut) void jv.speak(multi ? spokenSummary(r) : r.reply, { lang: r.lang })
     } catch (e) {
       onExchange?.({ q, error: e.message, at: Date.now() })
+      clearTimeout(phaseTimer.current)
+      showPhase('error', 3500)
       setMsgs((m) => [...m, { role: 'bot', text: `⚠ ${e.message}` }])
     } finally {
       setBusy(false)
@@ -754,7 +795,20 @@ function Console({
       toast.err(e)
     }
   }
-  const state = busy ? 'thinking' : jv.speaking ? 'speaking' : voice.listening ? 'listening' : 'idle'
+  const state = busy
+    ? phase === 'processing'
+      ? 'processing'
+      : 'thinking'
+    : phase === 'executing'
+      ? 'executing'
+      : jv.speaking
+        ? 'speaking'
+        : voice.listening
+          ? 'listening'
+          : phase || 'idle'
+  useEffect(() => {
+    onPhase?.(state)
+  }, [state, onPhase])
   const press = (item) => {
     if (item.special === 'briefing') return onSpecial?.('briefing')
     if (item.fill) {
@@ -769,10 +823,7 @@ function Console({
       <section className="jv-panel">
         <div className="jv-core-wrap">
           <Core state={state} onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())} />
-          <div
-            className="jv-core-state"
-            style={{ color: state === 'listening' ? 'var(--jv-green)' : 'var(--jv-cyan)' }}
-          >
+          <div className="jv-core-state" style={{ color: STATE_COLOR[state] || 'var(--jv-cyan)' }}>
             {state === 'idle' ? (handsFree ? 'say “Hey Jarvis”' : 'online') : state}
           </div>
           <div className="jv-interim">{voice.interim}</div>

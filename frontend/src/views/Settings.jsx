@@ -1,4 +1,5 @@
 import {
+  Orbit,
   ArrowRight,
   BarChart3,
   CheckCircle2,
@@ -82,7 +83,8 @@ export function Settings({ system, onSaved, go }) {
             {[
               ['dark', 'Dark', Moon],
               ['light', 'Light', Sun],
-              ['system', 'System', Monitor],
+              ['jarvis', 'JARVIS', Orbit],
+              ['system', 'Auto', Monitor],
             ].map(([id, label, Icon]) => (
               <button
                 key={id}

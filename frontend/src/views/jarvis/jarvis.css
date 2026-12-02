@@ -244,6 +244,55 @@
 .jv-core.speaking .pulse {
   animation: jv-talk 0.35s ease-in-out infinite alternate;
 }
+/* the four extra states: each has its own motion, not just a colour */
+.jv-core.processing .r1 {
+  animation-duration: 6s;
+}
+.jv-core.processing .r2,
+.jv-core.processing .r3 {
+  animation-duration: 0.8s;
+}
+.jv-core.processing .pulse {
+  animation-duration: 1.4s;
+}
+.jv-core.executing .r2 {
+  animation: jv-spin 0.6s steps(8) infinite; /* "working" ratchet */
+}
+.jv-core.executing .pulse {
+  animation: jv-talk 0.5s ease-in-out infinite alternate;
+}
+.jv-core.completed svg {
+  animation: jv-done 0.7s ease-out;
+}
+.jv-core.completed .r1,
+.jv-core.completed .r2,
+.jv-core.completed .r3 {
+  animation-play-state: paused;
+}
+.jv-core.error svg {
+  animation: jv-shake 0.45s ease-in-out 2;
+}
+.jv-core.error .r1,
+.jv-core.error .r2,
+.jv-core.error .r3 {
+  animation-play-state: paused;
+}
+@keyframes jv-done {
+  40% {
+    transform: scale(1.06);
+    filter: drop-shadow(0 0 22px #34d399);
+  }
+}
+@keyframes jv-shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
 @keyframes jv-spin {
   to {
     transform: rotate(360deg);

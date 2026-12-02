@@ -1,4 +1,5 @@
 import {
+  Mic,
   Building2,
   Target,
   Activity,
@@ -93,7 +94,8 @@ import { BRAND } from './lib/brand'
 import { HUES, PAGES } from './lib/pages'
 import { useI18n } from './lib/i18n'
 import { live } from './lib/live'
-import { getTheme, onThemeChange, setThemeMode } from './lib/theme'
+import { ThemeMenu } from './components/ThemeMenu'
+import { BottomNav } from './components/BottomNav'
 import { Admin } from './views/Admin'
 import { Agents } from './views/Agents'
 import { Analytics } from './views/Analytics'
@@ -521,14 +523,14 @@ function Shell({ user, setUser }) {
   const [agent, setAgent] = useState('auto')
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const voiceSearchSupported =
+    typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
+  const [searchVoice, setSearchVoice] = useState(false) // open search already listening (mic in the search pill)
   const [conversationToOpen, setConversationToOpen] = useState(null)
   const [promptToSend, setPromptToSend] = useState(null)
   const [draftToFill, setDraftToFill] = useState(null)
-  const [theme, setTheme] = useState(getTheme())
   const { t, lang } = useI18n()
   const allowed = useCallback((permission) => can(user, permission), [user])
-
-  useEffect(() => onThemeChange(setTheme), [])
 
   const refresh = useCallback(async () => {
     const h = await checkHealth()
@@ -701,11 +703,26 @@ function Shell({ user, setUser }) {
           <span className="crumb">
             {BRAND.name} <i>/</i> {title}
           </span>
-          <button className="search-trigger" onClick={() => setSearchOpen(true)} aria-label="Search (Ctrl+K)">
-            <Search size={15} />
-            <span>{t('Search or ask anything…')}</span>
-            <kbd>Ctrl K</kbd>
-          </button>
+          <div className="search-pill">
+            <button className="search-trigger" onClick={() => setSearchOpen(true)} aria-label="Search (Ctrl+K)">
+              <Search size={15} />
+              <span>{t('Search or ask anything…')}</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            {voiceSearchSupported && (
+              <button
+                className="search-mic"
+                aria-label={t('Voice search')}
+                title={t('Voice search')}
+                onClick={() => {
+                  setSearchVoice(true)
+                  setSearchOpen(true)
+                }}
+              >
+                <Mic size={16} />
+              </button>
+            )}
+          </div>
           <div className="topbar-right">
             <button
               className="jarvis-top"
@@ -733,14 +750,7 @@ function Shell({ user, setUser }) {
               </span>
             </span>
             <ShareInstall />
-            <button
-              className="icon-btn"
-              aria-label={theme.resolved === 'dark' ? t('Light theme') : t('Dark theme')}
-              title={theme.resolved === 'dark' ? t('Light theme') : t('Dark theme')}
-              onClick={() => setThemeMode(theme.resolved === 'dark' ? 'light' : 'dark')}
-            >
-              {theme.resolved === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
+            <ThemeMenu />
             <Notifications go={go} />
           </div>
         </header>
@@ -844,13 +854,18 @@ function Shell({ user, setUser }) {
 
       <SearchPalette
         open={searchOpen}
-        onClose={() => setSearchOpen(false)}
+        listen={searchVoice}
+        onClose={() => {
+          setSearchOpen(false)
+          setSearchVoice(false)
+        }}
         pages={pages}
         go={go}
         openConversation={openConversation}
         askAI={askAI}
       />
       <JarvisDock go={go} hidden={view === 'jarvis'} />
+      <BottomNav view={view} go={go} openMenu={() => setMenuOpen(true)} />
       <Toaster />
     </div>
   )

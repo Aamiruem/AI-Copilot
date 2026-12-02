@@ -301,6 +301,31 @@
 .jv-hud-reactor.thinking {
   --hud-c: var(--jv-amber);
 }
+.jv-hud-reactor.processing {
+  --hud-c: #a78bfa;
+}
+.jv-hud-reactor.executing {
+  --hud-c: #4285f4;
+}
+.jv-hud-reactor.completed {
+  --hud-c: var(--jv-green);
+}
+.jv-hud-reactor.error {
+  --hud-c: var(--jv-red);
+}
+.jv-hud-reactor.processing .spin,
+.jv-hud-reactor.executing .spin {
+  animation-duration: 3s;
+}
+.jv-hud-reactor.executing .spin.rev {
+  animation: jv-spin 0.8s steps(8) infinite reverse;
+}
+.jv-hud-reactor.completed svg {
+  animation: jv-done 0.7s ease-out;
+}
+.jv-hud-reactor.error svg {
+  animation: jv-shake 0.45s ease-in-out 2;
+}
 .jv-hud-reactor svg {
   width: 100%;
   aspect-ratio: 1;

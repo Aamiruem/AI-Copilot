@@ -1,0 +1,251 @@
+/* App shell v8: Google-style search pill with voice search, theme menu (Light / Dark / JARVIS / Auto),
+   phone bottom navigation with a raised JARVIS button, and the JARVIS holographic theme. */
+
+/* ---------------------------------------------------------------- search pill */
+.search-pill {
+  display: flex;
+  align-items: center;
+  flex: 0 1 440px;
+  min-width: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: rgb(var(--surface-rgb) / 0.6);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.search-pill:hover,
+.search-pill:focus-within {
+  border-color: rgb(var(--accent-rgb) / 0.6);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.12);
+}
+.search-pill .search-trigger {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 9px 6px 9px 16px;
+  box-shadow: none;
+}
+.search-pill .search-trigger:hover {
+  box-shadow: none;
+}
+.search-mic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-right: 3px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.search-mic:hover {
+  background: rgb(var(--accent-rgb) / 0.12);
+}
+
+/* ---------------------------------------------------------------- theme menu */
+.theme-menu {
+  position: relative;
+}
+.theme-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 40;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-solid);
+  box-shadow: 0 18px 40px rgb(0 0 0 / calc(0.35 * var(--shadow-k)));
+  animation: theme-pop-in 0.14s ease-out;
+}
+.theme-pop button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: 500 13.5px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.theme-pop button:hover {
+  background: rgb(var(--accent-rgb) / 0.1);
+}
+.theme-pop button.on {
+  color: var(--accent-text);
+  background: rgb(var(--accent-rgb) / 0.12);
+}
+.theme-pop .tick {
+  margin-left: auto;
+}
+@keyframes theme-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+/* ---------------------------------------------------------------- phone: bottom navigation */
+.bottom-nav {
+  display: none;
+}
+@media (max-width: 760px) {
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: end;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: rgb(var(--surface-rgb) / 0.86);
+    backdrop-filter: blur(16px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  }
+  .bottom-nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-height: 52px;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: 600 11px var(--font);
+    cursor: pointer;
+  }
+  .bottom-nav .ico {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 30px;
+    border-radius: 999px;
+    transition: background 0.18s ease;
+  }
+  .bottom-nav button.on {
+    color: var(--accent-text);
+  }
+  .bottom-nav button.on .ico {
+    background: rgb(var(--accent-rgb) / 0.16); /* the Material-style active "pill" */
+  }
+  .bottom-nav .fab .ico {
+    width: 54px;
+    height: 54px;
+    margin-top: -24px;
+    border-radius: 50%;
+    color: #fff;
+    background: linear-gradient(135deg, #00d9ff, #4285f4 55%, #8b5cf6);
+    box-shadow:
+      0 0 0 4px rgb(var(--surface-rgb) / 0.9),
+      0 10px 26px rgb(66 133 244 / 0.45);
+  }
+  .bottom-nav .fab.on .ico {
+    background: linear-gradient(135deg, #00d9ff, #4285f4 55%, #8b5cf6);
+    box-shadow:
+      0 0 0 4px rgb(var(--surface-rgb) / 0.9),
+      0 0 22px rgb(0 217 255 / 0.65);
+  }
+  /* content clears the bar; the floating JARVIS panel button sits above it */
+  .content {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+  .jvd-fab {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    width: 52px;
+    height: 52px;
+  }
+  .jvd-panel {
+    bottom: calc(146px + env(safe-area-inset-bottom, 0px));
+    max-height: min(560px, calc(100dvh - 200px));
+  }
+
+  /* Google-style phone header: menu, a rounded search pill with the mic, then the essentials */
+  .topbar {
+    gap: 8px;
+  }
+  .topbar .crumb,
+  .topbar .jarvis-top,
+  .topbar .hack-top,
+  .topbar .search-trigger kbd {
+    display: none;
+  }
+  .search-pill {
+    flex: 1 1 auto;
+  }
+  .search-pill .search-trigger span {
+    display: block;
+  }
+  .topbar .pill > span:not(.led) {
+    display: none; /* the green dot alone says "online" */
+  }
+}
+
+/* ---------------------------------------------------------------- JARVIS holographic theme */
+:root[data-skin='jarvis'] {
+  --bg: #080d18;
+  --bg-2: #07111f;
+  --card: #111b2b;
+  --panel: rgb(17 27 43 / 0.74);
+  --panel-solid: #111b2b;
+  --surface-rgb: 8 13 24;
+  --tint-rgb: 0 217 255;
+  --line: rgb(0 217 255 / 0.14);
+  --line-2: rgb(0 217 255 / 0.3);
+  --text: #eaf6ff;
+  --muted: #8fb2c9;
+  --dim: #5f7d93;
+  --code-bg: #050a14;
+  --blue: #4285f4;
+  --green: #34a853;
+  --amber: #fbbc05;
+  --red: #ea4335;
+  --violet: #8b5cf6;
+  --success: #34a853;
+  --warning: #fbbc05;
+  --error: #ea4335;
+}
+:root[data-skin='jarvis'] body {
+  background:
+    radial-gradient(900px 500px at 70% -10%, rgb(0 217 255 / 0.1), transparent 70%),
+    radial-gradient(700px 420px at 0% 100%, rgb(66 133 244 / 0.1), transparent 70%),
+    linear-gradient(rgb(0 217 255 / 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgb(0 217 255 / 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    #080d18;
+}
+:root[data-skin='jarvis'] .panel,
+:root[data-skin='jarvis'] .card,
+:root[data-skin='jarvis'] .kpi-tile,
+:root[data-skin='jarvis'] .kpi {
+  box-shadow:
+    inset 0 0 0 1px rgb(0 217 255 / 0.06),
+    0 0 26px rgb(0 217 255 / 0.06);
+}
+:root[data-skin='jarvis'] .sidebar {
+  background: linear-gradient(180deg, rgb(7 17 31 / 0.97), rgb(8 13 24 / 0.97));
+  border-right-color: rgb(0 217 255 / 0.16);
+}
+:root[data-skin='jarvis'] .topbar {
+  background: rgb(7 17 31 / 0.78);
+  border-bottom-color: rgb(0 217 255 / 0.16);
+}
+:root[data-skin='jarvis'] .btn.primary {
+  background: linear-gradient(135deg, #00b8d9, #4285f4);
+  box-shadow: 0 8px 22px rgb(0 217 255 / 0.25);
+}
+:root[data-skin='jarvis'] h1 {
+  text-shadow: 0 0 24px rgb(0 217 255 / 0.18);
+}

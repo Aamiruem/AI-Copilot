@@ -59,7 +59,7 @@ function saveRecent(q) {
 }
 
 /** Universal search: instant results across the workspace, page navigation, recent searches, voice, Ask AI. */
-export function SearchPalette({ open, onClose, pages, go, openConversation, askAI }) {
+export function SearchPalette({ open, listen = false, onClose, pages, go, openConversation, askAI }) {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('')
   const [data, setData] = useState(null)
@@ -74,6 +74,10 @@ export function SearchPalette({ open, onClose, pages, go, openConversation, askA
     setActive(0)
     setTimeout(() => inputRef.current?.focus(), 0)
   }, [open])
+  // opened from the mic in the search pill: start listening straight away (needs the user's click, which it had)
+  useEffect(() => {
+    if (open && listen && speech.sttSupported && !speech.listening) speech.start()
+  }, [open, listen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const query = q.trim()

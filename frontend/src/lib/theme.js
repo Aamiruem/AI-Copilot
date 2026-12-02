@@ -1,17 +1,25 @@
-// Theme: dark / light / system mode and a customizable accent color, saved per browser.
+// Theme: light / dark / JARVIS (holographic dark) / system mode and a customizable accent color, saved per browser.
 const MODE_KEY = 'copilot.theme'
 const ACCENT_KEY = 'copilot.accent'
 
 export const ACCENTS = [
-  { id: 'blue', label: 'Blue', color: '#2563eb' },
+  { id: 'blue', label: 'Blue', color: '#4285f4' },
   { id: 'violet', label: 'Violet', color: '#7c3aed' },
-  { id: 'cyan', label: 'Cyan', color: '#0891b2' },
+  { id: 'cyan', label: 'Cyan', color: '#00b8d9' },
   { id: 'emerald', label: 'Emerald', color: '#059669' },
   { id: 'amber', label: 'Amber', color: '#d97706' },
   { id: 'rose', label: 'Rose', color: '#e11d48' },
 ]
-const SECONDARY = '#7c3aed'
-const SECONDARY_ALT = '#2563eb' // used when the accent itself is violet
+const SECONDARY = '#8b5cf6'
+const SECONDARY_ALT = '#4285f4' // used when the accent itself is violet
+// the JARVIS mode has its own fixed holographic palette
+const JARVIS = { accent: '#00d9ff', secondary: '#4285f4', bar: '#080d18' }
+export const MODES = [
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+  { id: 'jarvis', label: 'JARVIS' },
+  { id: 'system', label: 'Auto' },
+]
 
 const listeners = new Set()
 
@@ -48,14 +56,20 @@ const systemDark = () => typeof window !== 'undefined' && window.matchMedia?.('(
 export function getTheme() {
   const mode = read(MODE_KEY, 'dark')
   const accent = read(ACCENT_KEY, ACCENTS[0].color)
-  return { mode, accent, resolved: mode === 'system' ? (systemDark() ? 'dark' : 'light') : mode }
+  const resolved = mode === 'system' ? (systemDark() ? 'dark' : 'light') : mode === 'jarvis' ? 'dark' : mode
+  return { mode, accent, resolved, skin: mode === 'jarvis' ? 'jarvis' : '' }
 }
 
 export function applyTheme() {
-  const { resolved, accent } = getTheme()
+  const t = getTheme()
+  const { resolved, skin } = t
+  const accent = skin === 'jarvis' ? JARVIS.accent : t.accent
   const root = document.documentElement
-  const secondary = accent.toLowerCase() === SECONDARY ? SECONDARY_ALT : SECONDARY
+  const secondary =
+    skin === 'jarvis' ? JARVIS.secondary : accent.toLowerCase() === SECONDARY ? SECONDARY_ALT : SECONDARY
   root.dataset.theme = resolved
+  if (skin) root.dataset.skin = skin
+  else delete root.dataset.skin
   root.style.setProperty('--accent', accent)
   root.style.setProperty('--accent-rgb', rgb(accent).join(' '))
   root.style.setProperty('--accent-2', secondary)
@@ -67,7 +81,7 @@ export function applyTheme() {
   )
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', resolved === 'dark' ? '#0b1020' : '#f8fafc')
+    ?.setAttribute('content', skin === 'jarvis' ? JARVIS.bar : resolved === 'dark' ? '#0b1020' : '#f8fafc')
   listeners.forEach((fn) => fn(getTheme()))
 }
 

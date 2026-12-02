@@ -13,6 +13,7 @@ from ..config import settings
 from ..llm import get_provider
 from ..models import Conversation, Message, Run, RunEvent, dumps, iso, new_id, now_utc
 from ..schemas import ChatRequest, ChatResponse
+from . import chat_models
 from .audit import record
 from .chat_context import compose as compose_task
 
@@ -49,11 +50,12 @@ def _plain(text: str) -> str:
     return text.split("\n\n📎 Attached:")[0].strip()
 
 
-def _drop_last_exchange(db: Session, conv: Conversation, message: str) -> None:
-    """Regenerate: remove the last user message (if it is this question) and everything after it."""
+def _drop_last_exchange(db: Session, conv: Conversation, message: str, edit: bool = False) -> None:
+    """Regenerate: remove the last user message (if it is this question) and everything after it.
+    Edit: remove the last user message and its answer whatever the new text is."""
     msgs = list(conv.messages)
     last_user = next((i for i in range(len(msgs) - 1, -1, -1) if msgs[i].role == "user"), None)
-    if last_user is None or _plain(msgs[last_user].content) != _plain(message):
+    if last_user is None or (not edit and _plain(msgs[last_user].content) != _plain(message)):
         return
     for m in msgs[last_user:]:
         db.delete(m)
@@ -77,8 +79,12 @@ async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink:
                             title=(title or req.message.strip().splitlines()[0])[:80] or "New conversation")
         db.add(conv)
         db.commit()
-    elif req.regenerate:
-        _drop_last_exchange(db, conv, req.message)
+    else:
+        if req.regenerate or req.edit:
+            _drop_last_exchange(db, conv, req.message, edit=req.edit)
+        if conv.archived:  # writing in an archived conversation brings it back
+            conv.archived = False
+            db.commit()
     history = _history(db, conv.id)
     # ask clarifying questions at most once in a row: if the last run asked, this message is the answer
     last_run = (db.query(Run.status).filter(Run.conversation_id == conv.id).order_by(Run.created_at.desc()).first()
@@ -116,7 +122,8 @@ async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink:
             streamed.append(text)
         await send({"type": "token", "run_id": run.id, "data": {"reset": True} if reset else {"text": text}})
 
-    provider = get_provider()
+    chosen = req.model if req.model and req.model in await chat_models.allowed() else None
+    provider = get_provider(chosen)
     started = time.perf_counter()
     task = asyncio.current_task()
     if task is not None:
@@ -124,7 +131,8 @@ async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink:
     await emit("run_started", {"conversation_id": conv.id, "request": req.message[:200],
                                "provider": provider.name, "model": provider.model})
     orchestrator = Orchestrator(provider, db, emit, run_id=run.id, conversation_id=conv.id, user_id=user_id,
-                                provider_factory=get_provider, language=req.language,
+                                provider_factory=(lambda _m: provider) if chosen else get_provider,
+                                language=req.language,
                                 on_token=on_token if sink else None)
     try:
         outcome = await orchestrator.run(task_text, req.agent, history, allow_clarify=allow_clarify)

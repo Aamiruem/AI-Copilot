@@ -17,10 +17,19 @@ class ChatRequest(BaseModel):
     agent: str = Field(default="auto", max_length=50)
     # Replace the conversation's last exchange (same question, new answer) instead of appending a new one.
     regenerate: bool = False
-    # Preferred answer language; None = answer in the language the user writes in.
-    language: str | None = Field(default=None, pattern="^(en|hi)$")
-    # Answer mode (chat "+" menu): quick | deep | research | learning | coding | problem | homework
-    mode: str | None = Field(default=None, pattern="^(quick|deep|research|learning|coding|problem|homework)$")
+    # Edit: replace the conversation's last question (and its answer) with this message.
+    edit: bool = False
+    # Preferred answer language (ISO 639-1, see orchestrator.LANGUAGES); None = the language the user writes in.
+    language: str | None = Field(default=None, pattern="^[a-z]{2}$")
+    # Answer mode (chat "+" menu), see services/chat_context.MODES
+    mode: str | None = Field(default=None, pattern=(
+        "^(quick|deep|research|learning|coding|problem|homework|math|data|creative|business|troubleshoot"
+        "|document|personal|agentic)$"))
+    # Chat settings: tone and length of answers
+    style: str | None = Field(default=None, pattern="^(balanced|professional|friendly|technical|simple)$")
+    length: str | None = Field(default=None, pattern="^(short|medium|detailed)$")
+    # Model chosen in the chat (must be one GET /api/chat/models offers); None = the server's default
+    model: str | None = Field(default=None, max_length=120)
     # Knowledge-base documents attached to this message (ids from /api/knowledge/upload)
     attachments: list[str] = Field(default_factory=list, max_length=5)
     # Text read from attached photos / screenshots in the browser (OCR); never the image bytes

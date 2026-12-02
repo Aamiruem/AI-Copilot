@@ -49,7 +49,13 @@ TokenSink = Callable[[str, bool], Awaitable[None]]  # (text delta, reset) — st
 ProviderFactory = Callable[[str | None], LLMProvider]
 
 PHASES = ("receive", "understand", "clarify", "analyze", "plan", "delegate", "execute", "verify", "deliver", "improve")
-LANGUAGES = {"hi": "Hindi (Devanagari script)", "en": "English"}
+LANGUAGES = {
+    "en": "English", "hi": "Hindi (Devanagari script)", "ur": "Urdu", "bn": "Bengali", "mr": "Marathi",
+    "ta": "Tamil", "te": "Telugu", "gu": "Gujarati", "pa": "Punjabi", "kn": "Kannada", "ml": "Malayalam",
+    "es": "Spanish", "fr": "French", "de": "German", "pt": "Portuguese", "it": "Italian", "ru": "Russian",
+    "ar": "Arabic", "zh": "Chinese (Simplified)", "ja": "Japanese", "ko": "Korean", "tr": "Turkish",
+    "id": "Indonesian",
+}
 URGENCY = {"low", "normal", "high", "emergency"}
 COMPLEXITY = {"simple", "moderate", "complex"}
 CLARIFY_HEADER = "Before I start, I need a few details so the solution fits your situation:"

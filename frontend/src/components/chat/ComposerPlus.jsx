@@ -6,8 +6,10 @@ import {
   ChevronRight,
   Database,
   Layers,
+  Mic,
   Paperclip,
   Plus,
+  Settings,
   Sparkles,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -26,6 +28,8 @@ export function ComposerPlus({
   setUseKnowledge,
   onStudy,
   goKnowledge,
+  onRecord,
+  onSettings,
 }) {
   const [open, setOpen] = useState(false)
   const [panel, setPanel] = useState('main') // main | modes | sources | study
@@ -89,7 +93,7 @@ export function ComposerPlus({
                 }}
               >
                 <Paperclip size={17} /> Upload files and images
-                <small>PDF, Word, Excel, CSV, text, images</small>
+                <small>Documents, images, audio and video</small>
               </button>
               <button
                 role="menuitem"
@@ -102,6 +106,17 @@ export function ComposerPlus({
               >
                 <Camera size={17} /> Take a photo
                 <small>Read a document, a screen or a whiteboard</small>
+              </button>
+              <button
+                role="menuitem"
+                disabled={typeof window === 'undefined' || !window.MediaRecorder}
+                onClick={() => {
+                  setOpen(false)
+                  onRecord()
+                }}
+              >
+                <Mic size={17} /> Record audio
+                <small>Voice note or meeting, transcribed on your device</small>
               </button>
               <div className="cp-sep" />
               <button role="menuitem" onClick={() => setPanel('modes')}>
@@ -119,6 +134,16 @@ export function ComposerPlus({
                 <Database size={17} /> Data sources
                 <small>{useKnowledge ? 'Your knowledge base is on' : 'Knowledge base off'}</small>
                 <ChevronRight size={15} className="cp-chev" />
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  onSettings()
+                }}
+              >
+                <Settings size={17} /> Chat settings
+                <small>Model, style, language, voice</small>
               </button>
             </>
           )}

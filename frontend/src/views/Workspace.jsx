@@ -6,39 +6,54 @@ import {
   Download,
   FileJson,
   FileText,
-  History,
+  Film,
+  Languages,
   ListTree,
+  Maximize2,
   Mic,
   MicOff,
+  MoreHorizontal,
+  Music,
+  PanelLeft,
+  Pencil,
+  Play,
   Plus,
   Printer,
   RefreshCw,
   Send,
+  Settings,
+  Share2,
   ShieldCheck,
+  Sparkles,
   Square,
   ThumbsDown,
   ThumbsUp,
-  Trash2,
+  Upload,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Markdown } from '../components/Markdown'
 import { TracePanel } from '../components/TracePanel'
-import { api, download, streamChat } from '../lib/api'
-import { agentColor, agentIcon, timeAgo } from '../lib/agents'
+import { api, currentUser, download, streamChat } from '../lib/api'
+import { agentColor, agentIcon } from '../lib/agents'
 import { BRAND } from '../lib/brand'
 import { emptyTrace, reduceTrace } from '../lib/events'
 import { VoiceMode } from '../components/VoiceMode'
 import { useI18n } from '../lib/i18n'
 import { toast } from '../lib/toast'
 import { useSpeech } from '../lib/useSpeech'
-import { MODES, isImage, readImage, uploadDocument } from '../lib/chatTools'
+import { MODES, kindOf, readImage, uploadDocument } from '../lib/chatTools'
+import { LANGUAGES, useChatSettings } from '../lib/chatSettings'
 import { ComposerPlus } from '../components/chat/ComposerPlus'
 import { CameraCapture } from '../components/chat/CameraCapture'
 import { StudyPanel } from '../components/chat/StudyPanel'
 import { ToolsGallery } from '../components/chat/ToolsGallery'
 import { PresentationMaker } from '../components/chat/PresentationMaker'
+import { ChatSidebar } from '../components/chat/ChatSidebar'
+import { ChatSettings } from '../components/chat/ChatSettings'
+import { AudioRecorder } from '../components/chat/AudioRecorder'
 import './chat-tools.css'
 
 // [title, English prompt, Hindi prompt] — one starter per kind of problem the platform solves
@@ -85,6 +100,28 @@ const STARTERS = [
   ],
 ]
 
+// Follow-up instructions behind each answer's "rewrite" actions (sent as a normal, visible message)
+const REWRITE = {
+  improve: 'Improve this answer: make it more accurate, complete and clearly structured, and fix anything wrong.',
+  shorter: 'Rewrite this answer to be much shorter, keeping only the key points.',
+  longer: 'Expand this answer with more detail, examples and edge cases.',
+  simple: 'Explain this answer again in very simple words for a beginner, with an everyday example.',
+}
+
+const narrow = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1100px)').matches
+const greeting = () => {
+  const h = new Date().getHours()
+  return h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+function saveText(text, name, type = 'text/plain') {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
+  const a = Object.assign(document.createElement('a'), { href: url, download: name })
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export function Workspace({
   agents,
   agent,
@@ -100,22 +137,28 @@ export function Workspace({
   go,
 }) {
   const { t, lang, speechLang } = useI18n()
+  const [settings, setSettings] = useChatSettings()
   const [messages, setMessages] = useState([])
   const [conversationId, setConversationId] = useState(null)
+  const [title, setTitle] = useState('')
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [streaming, setStreaming] = useState('')
   const [error, setError] = useState('')
   const [trace, setTrace] = useState(emptyTrace)
-  const [side, setSide] = useState('trace')
-  const [history, setHistory] = useState([])
-  const [speakReplies, setSpeakReplies] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [drawer, setDrawer] = useState(false) // conversation list as a drawer on narrow screens
   const [exportOpen, setExportOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
-  // "+" menu: answer mode, data sources, attachments (documents -> knowledge base, photos -> on-device OCR), tools
-  const [mode, setMode] = useState('')
-  const [useKnowledge, setUseKnowledge] = useState(true)
-  const [attachments, setAttachments] = useState([]) // {key, kind: doc|image, name, status: reading|ready|error, ...}
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [recorderOpen, setRecorderOpen] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [zoom, setZoom] = useState(null) // { src, name } image lightbox
+  const [reading, setReading] = useState(null) // message being read aloud
+  // "+" menu: answer mode, data sources, attachments, tools
+  const [mode, setMode] = useState(settings.mode)
+  const [useKnowledge, setUseKnowledge] = useState(settings.useKnowledge)
+  const [attachments, setAttachments] = useState([]) // {key, kind, name, status: reading|ready|error, ...}
   const [cameraOpen, setCameraOpen] = useState(false)
   const [study, setStudy] = useState(null) // 'quiz' | 'flashcards'
   const [presOpen, setPresOpen] = useState(false)
@@ -133,31 +176,48 @@ export function Workspace({
     setInput((baseInput.current ? baseInput.current + ' ' : '') + text)
     if (final) baseInput.current = ''
   }, speechLang)
-  const loadHistory = useCallback(() => {
-    api('/api/conversations')
-      .then(setHistory)
-      .catch(() => {})
-  }, [])
   useEffect(() => {
-    if (visible) loadHistory()
-  }, [visible, loadHistory])
+    if (!speech.speaking) setReading(null)
+  }, [speech.speaking])
+  useEffect(() => {
+    if (visible) setRefreshKey((k) => k + 1)
+  }, [visible])
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, busy, streaming])
+  useEffect(() => {
+    // the composer grows with its text (CSS caps the height)
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [input])
 
   const patchAttachment = (key, patch) =>
     setAttachments((list) => list.map((a) => (a.key === key ? { ...a, ...patch } : a)))
   function addFiles(files) {
-    for (const file of files.slice(0, 5)) {
+    const room = Math.max(0, 5 - attachments.length)
+    if (files.length > room) toast.err(t('Up to 5 attachments per message.'))
+    for (const file of files.slice(0, room)) {
       const key = `${Date.now()}-${Math.random()}`
-      const kind = isImage(file) ? 'image' : 'doc'
-      setAttachments((list) => [...list, { key, kind, name: file.name, status: 'reading', step: 'Uploading…' }])
+      const kind = kindOf(file)
+      const url = kind === 'audio' || kind === 'video' ? URL.createObjectURL(file) : ''
+      setAttachments((list) => [...list, { key, kind, name: file.name, url, status: 'reading', step: 'Uploading…' }])
+      const step = (s) => patchAttachment(key, { step: s })
       const job =
         kind === 'image'
-          ? readImage(file, file.name, (step) => patchAttachment(key, { step })).then((image) => ({ image }))
-          : uploadDocument(file).then((doc) => ({ doc }))
+          ? readImage(file, file.name, step).then((image) => ({ image, preview: image.preview }))
+          : kind === 'audio' || kind === 'video'
+            ? import('../lib/media').then(({ analyseMedia }) =>
+                analyseMedia(file, kind, {
+                  model: settings.transcriber,
+                  language: settings.language,
+                  onStep: step,
+                }).then((r) => ({ doc: r.doc, preview: r.preview, note: r.note })),
+              )
+            : uploadDocument(file).then((doc) => ({ doc }))
       job
-        .then((r) => patchAttachment(key, { ...r, status: 'ready', preview: r.image?.preview }))
+        .then((r) => patchAttachment(key, { ...r, status: 'ready' }))
         .catch((e) => patchAttachment(key, { status: 'error', error: e.message }))
     }
   }
@@ -171,6 +231,10 @@ export function Workspace({
       .then((image) => patchAttachment(key, { image, status: 'ready' }))
       .catch((e) => patchAttachment(key, { status: 'error', error: e.message }))
   }
+  function removeAttachment(a) {
+    if (a.url) URL.revokeObjectURL(a.url)
+    setAttachments((l) => l.filter((x) => x.key !== a.key))
+  }
   function runTool(id) {
     const focus = () => setTimeout(() => inputRef.current?.focus(), 0)
     if (id === 'quiz' || id === 'flashcards') return setStudy(id)
@@ -183,7 +247,7 @@ export function Workspace({
     focus()
   }
 
-  async function send(text = input, convId = conversationId, { regenerate = false } = {}) {
+  async function send(text = input, convId = conversationId, { regenerate = false, edit = false } = {}) {
     const ready = attachments.filter((a) => a.status === 'ready')
     if (attachments.some((a) => a.status === 'reading')) return toast.err(t('Wait until the attachments are ready.'))
     const message = text.trim() || (ready.length && !regenerate ? 'Please analyse the attached files.' : '')
@@ -191,12 +255,14 @@ export function Workspace({
     const docs = ready.filter((a) => a.doc).map((a) => a.doc)
     const images = ready.filter((a) => a.image).map((a) => a.image)
     const names = [...docs.map((d) => d.title), ...images.map((i) => i.name)]
-    setAttachments([])
+    const media = ready
+      .filter((a) => a.preview || a.url)
+      .map(({ name, kind, preview, url }) => ({ name, kind, preview, url }))
+    setAttachments((list) => list.filter((a) => a.status === 'error'))
     setInput('')
     setError('')
     setBusy(true)
     setStreaming('')
-    setSide('trace')
     setTrace({ ...emptyTrace(), phase: 'receive', runId: 'pending' })
     setMessages((m) => [
       ...m,
@@ -207,6 +273,7 @@ export function Workspace({
 
 📎 Attached: ${names.join(', ')}`
           : message,
+        media,
       },
     ])
     const controller = new AbortController()
@@ -218,8 +285,12 @@ export function Workspace({
           agent,
           conversation_id: convId,
           regenerate,
-          language: lang === 'hi' ? 'hi' : null,
+          edit,
+          language: settings.language || (lang === 'hi' ? 'hi' : null),
           mode: mode || null,
+          style: settings.style !== 'balanced' ? settings.style : null,
+          length: settings.length !== 'medium' ? settings.length : null,
+          model: settings.model || null,
           use_knowledge: useKnowledge,
           attachments: docs.map((d) => d.id),
           images: images.map(({ name, text, description }) => ({ name, text, description })),
@@ -247,8 +318,8 @@ export function Workspace({
         },
       ])
       convRef.current = d.conversation_id
-      if (speakReplies && !voiceOpen && d.status !== 'cancelled') speech.speak(d.response)
-      loadHistory()
+      if (settings.speakReplies && !voiceOpen && d.status !== 'cancelled') readAloud(d.message_id, d.response)
+      setRefreshKey((k) => k + 1)
       onRunFinished()
       return d.response
     } catch (e) {
@@ -279,14 +350,39 @@ export function Workspace({
     setMessages((m) => m.slice(0, prior))
     void send(question, conversationId, { regenerate: true })
   }
+  function editLast(index, text) {
+    if (busy || !text.trim()) return
+    setMessages((m) => m.slice(0, index))
+    void send(text, conversationId, { edit: Boolean(conversationId) })
+  }
+  function rewrite(index, kind, language) {
+    const m = messages[index]
+    const isLast = index === messages.length - 1
+    const ask =
+      kind === 'translate'
+        ? `Translate this answer into ${language}. Keep the formatting, code and numbers unchanged.`
+        : REWRITE[kind]
+    const quote = isLast ? '' : `\n\n"""\n${m.content.slice(0, 4000)}\n"""`
+    void send(`${ask.replace('this answer', isLast ? 'your previous answer' : 'the answer below')}${quote}`)
+  }
+  function readAloud(id, text) {
+    setReading(id)
+    speech.speak(text, { voice: settings.voice, rate: settings.rate })
+  }
+  function stopReading() {
+    speech.silence()
+    setReading(null)
+  }
 
   async function openConversation(id, { keepTrace = false } = {}) {
     try {
       const d = await api(`/api/conversations/${id}`)
       setConversationId(id)
+      setTitle(d.title)
       setMessages(d.messages)
       if (!keepTrace) setTrace(emptyTrace())
       setError('')
+      setDrawer(false)
     } catch (e) {
       setError(e.message)
     }
@@ -311,21 +407,16 @@ export function Workspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationToOpen])
 
-  async function deleteConversation(id) {
-    try {
-      await api(`/api/conversations/${id}`, { method: 'DELETE' })
-      if (id === conversationId) newChat()
-      loadHistory()
-    } catch (e) {
-      setError(e.message)
-    }
-  }
   function newChat() {
     if (busy) return
     setMessages([])
     setConversationId(null)
+    setTitle('')
     setTrace(emptyTrace())
     setError('')
+    setMode(settings.mode)
+    setDrawer(false)
+    setTimeout(() => inputRef.current?.focus(), 0)
   }
 
   async function exportAs(format) {
@@ -337,8 +428,7 @@ export function Workspace({
       window.print()
       return
     }
-    const title = history.find((c) => c.id === conversationId)?.title || 'conversation'
-    const name = `${title.replace(/[^\w.-]+/g, '-').slice(0, 60) || 'conversation'}.${format}`
+    const name = `${(title || 'conversation').replace(/[^\w.-]+/g, '-').slice(0, 60) || 'conversation'}.${format}`
     try {
       await download(`/api/conversations/${conversationId}/export?format=${format}`, name)
     } catch (e) {
@@ -349,9 +439,14 @@ export function Workspace({
   function setFeedback(id, feedback) {
     setMessages((list) => list.map((m) => (m.id === id ? { ...m, feedback } : m)))
   }
+  function toggleSidebar() {
+    if (narrow()) setDrawer((d) => !d)
+    else setSettings({ sidebar: !settings.sidebar })
+  }
 
   const current = agents.find((a) => a.id === agent)
   const last = messages[messages.length - 1]
+  const lastUser = messages.findLastIndex((m) => m.role === 'user')
   const awaitingAnswers = !busy && last?.role === 'assistant' && last.status === 'needs_clarification'
   const running = trace.steps.filter((s) => s.status === 'running').map((s) => s.agent)
   const thinking = streaming
@@ -363,11 +458,30 @@ export function Workspace({
         : ['verify', 'deliver'].includes(trace.phase)
           ? t('Reviewing and combining results…')
           : t('Orchestrator is planning…')
+  const name = (currentUser()?.name || '').split(' ')[0]
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files')
 
   return (
-    <div className="workspace">
+    <div className={`workspace ${settings.sidebar ? 'with-list' : ''} ${settings.trace ? '' : 'no-trace'}`}>
       <VoiceMode open={voiceOpen} onClose={() => setVoiceOpen(false)} ask={voiceAsk} busy={busy} stop={stop} />
       <CameraCapture open={cameraOpen} onClose={() => setCameraOpen(false)} onPhoto={addPhoto} />
+      <AudioRecorder open={recorderOpen} onClose={() => setRecorderOpen(false)} onRecorded={(f) => addFiles([f])} />
+      <ChatSettings
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onHistoryCleared={() => {
+          newChat()
+          setRefreshKey((k) => k + 1)
+        }}
+        goMemory={
+          go
+            ? () => {
+                setSettingsOpen(false)
+                go('memory')
+              }
+            : null
+        }
+      />
       {study && (
         <StudyPanel
           kind={study}
@@ -377,10 +491,58 @@ export function Workspace({
         />
       )}
       {presOpen && <PresentationMaker onClose={() => setPresOpen(false)} />}
-      <section className="chat panel">
+      {zoom && <Lightbox {...zoom} onClose={() => setZoom(null)} />}
+
+      {drawer && <div className="cs-scrim" onClick={() => setDrawer(false)} aria-hidden="true" />}
+      <div className={`cs-wrap ${drawer ? 'open' : ''}`}>
+        <ChatSidebar
+          conversationId={conversationId}
+          onOpen={(id) => void openConversation(id)}
+          onNew={newChat}
+          onDeleted={(id) => id === conversationId && newChat()}
+          onSettings={() => setSettingsOpen(true)}
+          busy={busy}
+          refreshKey={refreshKey}
+          onClose={drawer ? () => setDrawer(false) : null}
+        />
+      </div>
+
+      <section
+        className={`chat panel ${dragging ? 'dragging' : ''}`}
+        onDragEnter={(e) => hasFiles(e) && setDragging(true)}
+        onDragOver={(e) => {
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+        }}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setDragging(false)}
+        onDrop={(e) => {
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          setDragging(false)
+          addFiles([...e.dataTransfer.files])
+        }}
+      >
+        {dragging && (
+          <div className="drop-zone" aria-hidden="true">
+            <Upload size={34} />
+            <b>Drop files to attach</b>
+            <span>Documents, images, audio and video</span>
+          </div>
+        )}
         <div className="chat-head">
           <div className="agent-picker">
-            <label htmlFor="agent-select">{t('Agent')}</label>
+            <button
+              className="icon-btn"
+              aria-label="Show or hide conversations"
+              title="Conversations"
+              onClick={toggleSidebar}
+            >
+              <PanelLeft size={17} />
+            </button>
+            <label htmlFor="agent-select" className="hide-sm">
+              {t('Agent')}
+            </label>
             <select id="agent-select" value={agent} onChange={(e) => setAgent(e.target.value)}>
               <option value="auto">{t('Auto — orchestrator decides')}</option>
               {agents.map((a) => (
@@ -391,10 +553,15 @@ export function Workspace({
               ))}
             </select>
             <span className="muted small hide-sm">
-              {current ? current.description : t('Plans and delegates to the best specialists.')}
+              {title || (current ? current.description : t('Plans and delegates to the best specialists.'))}
             </span>
           </div>
           <div className="row" style={{ gap: 6 }}>
+            {settings.model && (
+              <button className="chip model-chip hide-sm" onClick={() => setSettingsOpen(true)} title="Change model">
+                <Sparkles size={12} /> {settings.model}
+              </button>
+            )}
             {conversationId && messages.length > 0 && (
               <div className="menu-wrap">
                 <button
@@ -404,12 +571,15 @@ export function Workspace({
                   onClick={() => setExportOpen((o) => !o)}
                   disabled={busy}
                 >
-                  <Download size={15} /> {t('Export')}
+                  <Download size={15} /> <span className="hide-sm">{t('Export')}</span>
                 </button>
                 {exportOpen && (
                   <div className="menu" role="menu" onMouseLeave={() => setExportOpen(false)}>
                     <button role="menuitem" onClick={() => void exportAs('md')}>
                       <FileText size={14} /> {t('Markdown (.md)')}
+                    </button>
+                    <button role="menuitem" onClick={() => void exportAs('txt')}>
+                      <FileText size={14} /> Text (.txt)
                     </button>
                     <button role="menuitem" onClick={() => void exportAs('json')}>
                       <FileJson size={14} /> {t('JSON (.json)')}
@@ -421,8 +591,25 @@ export function Workspace({
                 )}
               </div>
             )}
+            <button
+              className={`icon-btn hide-sm ${settings.trace ? 'on' : ''}`}
+              aria-label="Show or hide the live trace"
+              aria-pressed={settings.trace}
+              title="Live trace"
+              onClick={() => setSettings({ trace: !settings.trace })}
+            >
+              <ListTree size={16} />
+            </button>
+            <button
+              className="icon-btn"
+              aria-label="Chat settings"
+              title="Chat settings"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings size={16} />
+            </button>
             <button className="btn ghost sm" onClick={newChat} disabled={busy}>
-              <Plus size={15} /> {t('New')}
+              <Plus size={15} /> <span className="hide-sm">{t('New')}</span>
             </button>
           </div>
         </div>
@@ -433,7 +620,10 @@ export function Workspace({
               <div className="eyebrow">
                 <span className="pulse" /> {BRAND.name} · {t('Universal problem solver')}
               </div>
-              <h2>{t('What problem should we solve today?')}</h2>
+              <h2>
+                {name ? `${greeting()}, ${name}. ` : ''}
+                {t('What problem should we solve today?')}
+              </h2>
               <p className="sub">
                 {t(
                   'Describe your goal or problem. Autopilot understands it, asks only what it must, plans the work, hands it to specialist agents, checks the result and asks before anything risky.',
@@ -456,9 +646,18 @@ export function Workspace({
                 m={m}
                 agents={agents}
                 isLast={i === messages.length - 1}
+                canEdit={i === lastUser && !busy}
                 busy={busy}
+                reading={reading === (m.id || i)}
+                onRead={() => readAloud(m.id || i, m.content)}
+                onStopReading={stopReading}
                 onRegenerate={() => regenerate(i)}
+                onEdit={(text) => editLast(i, text)}
+                onRewrite={(kind, language) => rewrite(i, kind, language)}
                 onFeedback={setFeedback}
+                onZoom={setZoom}
+                ttsSupported={speech.ttsSupported}
+                title={title}
               />
             ))
           )}
@@ -469,7 +668,7 @@ export function Workspace({
               </div>
               <div className="msg-body">
                 <div className="msg-name">{BRAND.name}</div>
-                <Markdown text={streaming} />
+                <Markdown text={streaming} streaming />
                 <span className="caret" aria-hidden="true" />
               </div>
             </div>
@@ -484,7 +683,14 @@ export function Workspace({
           <div ref={endRef} />
         </div>
 
-        {error && <div className="alert">{error}</div>}
+        {error && (
+          <div className="alert">
+            {error}{' '}
+            <button className="btn ghost sm" onClick={() => setError('')}>
+              {t('Dismiss')}
+            </button>
+          </div>
+        )}
 
         <div className="composer">
           {awaitingAnswers && <div className="composer-hint">{t('Answer the questions above to continue.')}</div>}
@@ -499,25 +705,7 @@ export function Workspace({
                 </span>
               )}
               {attachments.map((a) => (
-                <span key={a.key} className={`att-chip ${a.status}`} title={a.error || a.image?.note || a.step || ''}>
-                  {a.preview ? <img src={a.preview} alt="" /> : <FileText size={14} />}
-                  <span className="att-name">{a.name}</span>
-                  <small>
-                    {a.status === 'reading'
-                      ? a.step || 'Reading…'
-                      : a.status === 'error'
-                        ? a.error
-                        : a.image
-                          ? a.image.note
-                          : 'Ready'}
-                  </small>
-                  <button
-                    aria-label={`Remove ${a.name}`}
-                    onClick={() => setAttachments((l) => l.filter((x) => x.key !== a.key))}
-                  >
-                    ×
-                  </button>
-                </span>
+                <AttachmentChip key={a.key} a={a} onRemove={() => removeAttachment(a)} onZoom={setZoom} />
               ))}
             </div>
           )}
@@ -526,9 +714,18 @@ export function Workspace({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+              const submit = settings.enterToSend ? !e.shiftKey : e.ctrlKey || e.metaKey
+              if (submit) {
                 e.preventDefault()
                 void send()
+              }
+            }}
+            onPaste={(e) => {
+              const files = [...(e.clipboardData?.files || [])]
+              if (files.length) {
+                e.preventDefault()
+                addFiles(files)
               }
             }}
             placeholder={speech.listening ? t('Listening…') : t('Describe your problem or task…')}
@@ -537,7 +734,7 @@ export function Workspace({
           />
           <div className="composer-foot">
             <span className="muted small">
-              <ShieldCheck size={13} /> {t('Risky actions require your approval')}
+              <ShieldCheck size={13} /> <span className="hide-sm">{t('Risky actions require your approval')}</span>
             </span>
             <div className="composer-actions">
               <ComposerPlus
@@ -549,6 +746,8 @@ export function Workspace({
                 setUseKnowledge={setUseKnowledge}
                 onStudy={setStudy}
                 goKnowledge={() => go?.('knowledge')}
+                onRecord={() => setRecorderOpen(true)}
+                onSettings={() => setSettingsOpen(true)}
               />
               <button
                 className="icon-btn"
@@ -561,16 +760,16 @@ export function Workspace({
               </button>
               {speech.ttsSupported && (
                 <button
-                  className={`icon-btn ${speakReplies ? 'on' : ''}`}
+                  className={`icon-btn ${settings.speakReplies ? 'on' : ''}`}
                   title={t('Speak replies aloud')}
                   aria-label={t('Speak replies aloud')}
-                  aria-pressed={speakReplies}
+                  aria-pressed={settings.speakReplies}
                   onClick={() => {
-                    if (speakReplies) speech.silence()
-                    setSpeakReplies(!speakReplies)
+                    if (settings.speakReplies) stopReading()
+                    setSettings({ speakReplies: !settings.speakReplies })
                   }}
                 >
-                  {speakReplies ? <Volume2 size={17} /> : <VolumeX size={17} />}
+                  {settings.speakReplies ? <Volume2 size={17} /> : <VolumeX size={17} />}
                 </button>
               )}
               <button
@@ -599,7 +798,7 @@ export function Workspace({
                   onClick={() => void send()}
                   disabled={!input.trim() && !attachments.some((a) => a.status === 'ready')}
                 >
-                  <Send size={15} /> {t('Send')}
+                  <Send size={15} /> <span className="hide-xs">{t('Send')}</span>
                 </button>
               )}
             </div>
@@ -609,56 +808,129 @@ export function Workspace({
 
       <aside className="side panel">
         <div className="tabs">
-          <button className={side === 'trace' ? 'on' : ''} onClick={() => setSide('trace')}>
+          <button className="on">
             <ListTree size={14} /> {t('Live trace')}
           </button>
-          <button className={side === 'history' ? 'on' : ''} onClick={() => setSide('history')}>
-            <History size={14} /> {t('History')}
-          </button>
         </div>
-        {side === 'trace' ? (
-          <TracePanel trace={trace} onOpenApprovals={onOpenApprovals} />
-        ) : (
-          <ul className="history">
-            {history.length === 0 && <li className="muted small">{t('No saved conversations yet.')}</li>}
-            {history.map((c) => (
-              <li key={c.id} className={c.id === conversationId ? 'on' : ''}>
-                <button className="history-open" onClick={() => void openConversation(c.id)} disabled={busy}>
-                  <b>{c.title}</b>
-                  <small>{timeAgo(c.updated_at)}</small>
-                </button>
-                <button
-                  className="icon-btn"
-                  aria-label={t('Delete conversation')}
-                  onClick={() => void deleteConversation(c.id)}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <TracePanel trace={trace} onOpenApprovals={onOpenApprovals} />
       </aside>
     </div>
   )
 }
 
-function MessageView({ m, agents, isLast, busy, onRegenerate, onFeedback }) {
+function AttachmentChip({ a, onRemove, onZoom }) {
+  const [play, setPlay] = useState(false)
+  const Icon = a.kind === 'audio' ? Music : a.kind === 'video' ? Film : FileText
+  return (
+    <span className={`att-chip ${a.status}`} title={a.error || a.image?.note || a.note || a.step || ''}>
+      {a.preview ? (
+        <button
+          className="att-thumb"
+          aria-label={`Preview ${a.name}`}
+          onClick={() => onZoom({ src: a.preview, name: a.name })}
+        >
+          <img src={a.preview} alt="" />
+        </button>
+      ) : (
+        <Icon size={14} />
+      )}
+      <span className="att-name">{a.name}</span>
+      <small>
+        {a.status === 'reading'
+          ? a.step || 'Reading…'
+          : a.status === 'error'
+            ? a.error
+            : a.image
+              ? a.image.note
+              : a.note || 'Ready'}
+      </small>
+      {a.url && (
+        <button aria-label={`Play ${a.name}`} onClick={() => setPlay((p) => !p)}>
+          <Play size={12} />
+        </button>
+      )}
+      <button aria-label={`Remove ${a.name}`} onClick={onRemove}>
+        ×
+      </button>
+      {a.status === 'reading' && <i className="att-progress" aria-hidden="true" />}
+      {play && a.url && (
+        <span className="att-player">
+          {a.kind === 'video' ? <video src={a.url} controls playsInline /> : <audio src={a.url} controls />}
+        </span>
+      )}
+    </span>
+  )
+}
+
+function Lightbox({ src, name, onClose }) {
+  const [big, setBig] = useState(false)
+  useEffect(() => {
+    const esc = (e) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [onClose])
+  return (
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
+      <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
+        <span>{name}</span>
+        <button className="icon-btn" aria-label={big ? 'Fit to screen' : 'Zoom in'} onClick={() => setBig(!big)}>
+          <Maximize2 size={16} />
+        </button>
+        <a className="icon-btn" href={src} download={name} aria-label="Download image">
+          <Download size={16} />
+        </a>
+        <button className="icon-btn" aria-label="Close" onClick={onClose}>
+          <X size={18} />
+        </button>
+      </div>
+      <div className={`lightbox-stage ${big ? 'big' : ''}`} onClick={(e) => e.stopPropagation()}>
+        <img src={src} alt={name} onClick={() => setBig(!big)} />
+      </div>
+    </div>
+  )
+}
+
+function MessageView({
+  m,
+  agents,
+  isLast,
+  canEdit,
+  busy,
+  reading,
+  onRead,
+  onStopReading,
+  onRegenerate,
+  onEdit,
+  onRewrite,
+  onFeedback,
+  onZoom,
+  ttsSupported,
+  title,
+}) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [note, setNote] = useState(m.feedback?.comment || '')
-  if (m.role === 'user') {
-    return (
-      <div className="msg user">
-        <div className="bubble">{m.content}</div>
-      </div>
-    )
-  }
-  const a = agents.find((x) => x.id === m.agent)
-  const Icon = a ? agentIcon(a.id) : Bot
-  const color = a ? agentColor(a.id) : '#22d3ee'
-  const rating = m.feedback?.rating ?? null
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [more, setMore] = useState(false)
+  const [translate, setTranslate] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!more) return undefined
+    const close = (e) => {
+      if (e.type === 'keydown' ? e.key === 'Escape' : !ref.current?.contains(e.target)) setMore(false)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [more])
+  useEffect(() => {
+    if (!more) setTranslate(false)
+  }, [more])
 
   async function copy() {
     try {
@@ -670,6 +942,87 @@ function MessageView({ m, agents, isLast, busy, onRegenerate, onFeedback }) {
       toast.err('Copy failed: the browser blocked clipboard access.')
     }
   }
+
+  if (m.role === 'user') {
+    const [text, attachedNote] = m.content.split('\n\n📎 Attached:')
+    return (
+      <div className="msg user">
+        <div className="user-col">
+          {m.media?.length > 0 && (
+            <div className="user-media">
+              {m.media.map((x, i) =>
+                x.kind === 'video' && x.url ? (
+                  <video key={i} src={x.url} controls playsInline poster={x.preview || undefined} />
+                ) : x.kind === 'audio' && x.url ? (
+                  <audio key={i} src={x.url} controls />
+                ) : x.preview ? (
+                  <button key={i} className="user-thumb" onClick={() => onZoom({ src: x.preview, name: x.name })}>
+                    <img src={x.preview} alt={x.name} />
+                  </button>
+                ) : null,
+              )}
+            </div>
+          )}
+          {editing ? (
+            <form
+              className="bubble editing"
+              onSubmit={(e) => {
+                e.preventDefault()
+                setEditing(false)
+                onEdit(draft)
+              }}
+            >
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                aria-label="Edit your message"
+                autoFocus
+                rows={Math.min(8, draft.split('\n').length + 1)}
+              />
+              <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                <button type="button" className="btn ghost sm" onClick={() => setEditing(false)}>
+                  Cancel
+                </button>
+                <button className="btn primary sm" disabled={!draft.trim()}>
+                  Save and resend
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="bubble">
+              {text}
+              {attachedNote !== undefined && <span className="bubble-att">📎 {attachedNote.trim()}</span>}
+            </div>
+          )}
+          {!editing && (
+            <div className="msg-actions user-actions" role="toolbar" aria-label="Message actions">
+              <button className="icon-btn sm" title={t('Copy')} aria-label={t('Copy')} onClick={() => void copy()}>
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+              {canEdit && (
+                <button
+                  className="icon-btn sm"
+                  title="Edit and resend"
+                  aria-label="Edit message"
+                  onClick={() => {
+                    setDraft(text.trim())
+                    setEditing(true)
+                  }}
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+  const a = agents.find((x) => x.id === m.agent)
+  const Icon = a ? agentIcon(a.id) : Bot
+  const color = a ? agentColor(a.id) : '#22d3ee'
+  const rating = m.feedback?.rating ?? null
+  const fileBase = (title || 'answer').replace(/[^\w.-]+/g, '-').slice(0, 50) || 'answer'
 
   async function rate(value, comment = '') {
     if (!m.id) return
@@ -691,6 +1044,37 @@ function MessageView({ m, agents, isLast, busy, onRegenerate, onFeedback }) {
       toast.err(e)
     }
   }
+  async function share() {
+    setMore(false)
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: title || 'Answer from Autopilot', text: m.content })
+        return
+      } catch (e) {
+        if (e.name === 'AbortError') return
+      }
+    }
+    await copy()
+  }
+  function printAnswer() {
+    setMore(false)
+    const el = ref.current?.closest('.msg')
+    el?.classList.add('print-target')
+    document.body.classList.add('print-chat', 'print-one')
+    window.addEventListener(
+      'afterprint',
+      () => {
+        el?.classList.remove('print-target')
+        document.body.classList.remove('print-chat', 'print-one')
+      },
+      { once: true },
+    )
+    window.print()
+  }
+  const act = (fn) => () => {
+    setMore(false)
+    fn()
+  }
 
   return (
     <div className="msg assistant">
@@ -702,10 +1086,20 @@ function MessageView({ m, agents, isLast, busy, onRegenerate, onFeedback }) {
           {a ? a.name : 'Autopilot'}
         </div>
         <Markdown text={m.content} />
-        <div className="msg-actions" role="toolbar" aria-label="Answer actions">
+        <div className="msg-actions" role="toolbar" aria-label="Answer actions" ref={ref}>
           <button className="icon-btn sm" title={t('Copy')} aria-label={t('Copy')} onClick={() => void copy()}>
             {copied ? <Check size={14} /> : <Copy size={14} />}
           </button>
+          {ttsSupported &&
+            (reading ? (
+              <button className="icon-btn sm on" title="Stop reading" aria-label="Stop reading" onClick={onStopReading}>
+                <Square size={13} />
+              </button>
+            ) : (
+              <button className="icon-btn sm" title="Read aloud" aria-label="Read aloud" onClick={onRead}>
+                <Volume2 size={14} />
+              </button>
+            ))}
           {isLast && (
             <button
               className="icon-btn sm"
@@ -739,6 +1133,77 @@ function MessageView({ m, agents, isLast, busy, onRegenerate, onFeedback }) {
               </button>
             </>
           )}
+          <span className="menu-wrap">
+            <button
+              className={`icon-btn sm ${more ? 'on' : ''}`}
+              title="More actions"
+              aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={more}
+              onClick={() => setMore(!more)}
+            >
+              <MoreHorizontal size={14} />
+            </button>
+            {more && (
+              <div className="menu answer-menu" role="menu">
+                {translate ? (
+                  <>
+                    <button role="menuitem" className="menu-back" onClick={() => setTranslate(false)}>
+                      ← Translate into…
+                    </button>
+                    <div className="answer-langs">
+                      {LANGUAGES.filter(([c]) => c).map(([c, label]) => (
+                        <button
+                          key={c}
+                          role="menuitem"
+                          disabled={busy}
+                          onClick={act(() => onRewrite('translate', label))}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <button role="menuitem" disabled={busy} onClick={act(() => onRewrite('improve'))}>
+                      <Sparkles size={14} /> Improve answer
+                    </button>
+                    <button role="menuitem" disabled={busy} onClick={act(() => onRewrite('shorter'))}>
+                      <FileText size={14} /> Make shorter
+                    </button>
+                    <button role="menuitem" disabled={busy} onClick={act(() => onRewrite('longer'))}>
+                      <FileText size={14} /> Make longer
+                    </button>
+                    <button role="menuitem" disabled={busy} onClick={act(() => onRewrite('simple'))}>
+                      <Bot size={14} /> Explain simply
+                    </button>
+                    <button role="menuitem" disabled={busy} onClick={() => setTranslate(true)}>
+                      <Languages size={14} /> Translate…
+                    </button>
+                    <div className="cs-sep" />
+                    <button role="menuitem" onClick={act(() => saveText(m.content, `${fileBase}.md`, 'text/markdown'))}>
+                      <Download size={14} /> Save as Markdown
+                    </button>
+                    <button role="menuitem" onClick={act(() => saveText(m.content, `${fileBase}.txt`))}>
+                      <FileText size={14} /> Export as TXT
+                    </button>
+                    <button role="menuitem" onClick={printAnswer}>
+                      <Printer size={14} /> Save as PDF / print
+                    </button>
+                    <button role="menuitem" onClick={() => void share()}>
+                      <Share2 size={14} /> Share
+                    </button>
+                    {m.id && (
+                      <button role="menuitem" onClick={act(() => setNoteOpen(true))}>
+                        <ThumbsDown size={14} /> Give detailed feedback
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </span>
         </div>
         {noteOpen && (
           <form

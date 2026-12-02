@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = "llama3.1"
     llm_temperature: float = 0.3
+    # Extra models users may pick in the AI Chat (comma-separated names on the same provider), e.g.
+    # "gpt-4o-mini,gpt-4o". With Ollama the installed models are offered automatically.
+    llm_model_choices: str = ""
     llm_max_tokens: int = 2048
     llm_timeout_seconds: float = 120
     llm_max_retries: int = 2  # retries on 429 / 5xx / network errors, with backoff

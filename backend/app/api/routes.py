@@ -24,6 +24,7 @@ from ..security.auth import current_user
 from ..security.rbac import has
 from ..security.rate_limit import chat_limiter
 from ..services import approvals as approval_service
+from ..services import chat_models
 from ..services import knowledge_ask
 from ..services import metrics
 from ..services.audit import record
@@ -126,12 +127,65 @@ async def chat(req: ChatRequest, user: User = Depends(current_user), db: Session
         raise HTTPException(404, "Conversation not found") from exc
 
 
+def _conv_row(c: Conversation) -> dict:
+    return {"id": c.id, "title": c.title, "created_at": iso(c.created_at), "updated_at": iso(c.updated_at),
+            "pinned": bool(c.pinned), "archived": bool(c.archived)}
+
+
 @router.get("/conversations")
-def conversations(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    rows = (db.query(Conversation).filter(Conversation.user_id == user.id)
-            .order_by(Conversation.updated_at.desc()).limit(100).all())
-    return [{"id": c.id, "title": c.title, "created_at": iso(c.created_at), "updated_at": iso(c.updated_at)}
-            for c in rows]
+def conversations(q: str = Query(default="", max_length=200), archived: bool = False,
+                  user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The user's conversations, pinned first. `q` searches titles and message text; `archived` lists the archive."""
+    query = db.query(Conversation).filter(Conversation.user_id == user.id, Conversation.archived.is_(archived))
+    if term := q.strip().lower():
+        hits = db.query(Message.conversation_id).filter(func.lower(Message.content).contains(term, autoescape=True))
+        query = query.filter(func.lower(Conversation.title).contains(term, autoescape=True)
+                             | Conversation.id.in_(hits))
+    rows = query.order_by(Conversation.pinned.desc(), Conversation.updated_at.desc()).limit(200).all()
+    return [_conv_row(c) for c in rows]
+
+
+class ConversationPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    pinned: bool | None = None
+    archived: bool | None = None
+
+
+@router.patch("/conversations/{conversation_id}")
+def update_conversation(conversation_id: str, req: ConversationPatch, user: User = Depends(current_user),
+                        db: Session = Depends(get_db)):
+    """Rename, pin / unpin, archive / restore one of the user's conversations."""
+    conv = _owned(db, Conversation, conversation_id, user, "Conversation")
+    if req.title is not None and req.title.strip():
+        conv.title = req.title.strip()[:200]
+    if req.pinned is not None:
+        conv.pinned = req.pinned
+    if req.archived is not None:
+        conv.archived = req.archived
+        if req.archived:
+            conv.pinned = False
+    db.commit()
+    return _conv_row(conv)
+
+
+@router.delete("/conversations")
+def delete_all_conversations(confirm: str = Query(default=""), user: User = Depends(current_user),
+                             db: Session = Depends(get_db)):
+    """Clear the user's whole chat history. Requires ?confirm=delete-all so it can't happen by accident."""
+    if confirm != "delete-all":
+        raise HTTPException(400, "Add ?confirm=delete-all to delete every conversation.")
+    rows = db.query(Conversation).filter(Conversation.user_id == user.id).all()
+    for c in rows:
+        db.delete(c)
+    db.commit()
+    record(db, "conversation.deleted_all", f"count={len(rows)}", actor=user.email, user_id=user.id)
+    return {"deleted": len(rows)}
+
+
+@router.get("/chat/models")
+async def chat_model_list(user: User = Depends(current_user)):
+    """Models the user may choose in the AI Chat (the configured ones and, with Ollama, the installed ones)."""
+    return await chat_models.listing()
 
 
 @router.get("/conversations/{conversation_id}")
@@ -140,15 +194,15 @@ def conversation_detail(conversation_id: str, user: User = Depends(current_user)
     ratings = {f.message_id: {"rating": f.rating, "comment": f.comment} for f in
                db.query(MessageFeedback).filter(MessageFeedback.user_id == user.id,
                                                 MessageFeedback.message_id.in_([m.id for m in conv.messages]))}
-    return {"id": conv.id, "title": conv.title,
+    return {"id": conv.id, "title": conv.title, "pinned": bool(conv.pinned), "archived": bool(conv.archived),
             "messages": [{"id": m.id, "role": m.role, "content": m.content, "agent": m.agent, "run_id": m.run_id,
                           "created_at": iso(m.created_at), "feedback": ratings.get(m.id)} for m in conv.messages]}
 
 
 @router.get("/conversations/{conversation_id}/export")
-def export_conversation(conversation_id: str, format: str = Query(default="md", pattern="^(md|json)$"),
+def export_conversation(conversation_id: str, format: str = Query(default="md", pattern="^(md|json|txt)$"),
                         user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Download a conversation as Markdown or JSON (the user's own data only)."""
+    """Download a conversation as Markdown, plain text or JSON (the user's own data only)."""
     conv = _owned(db, Conversation, conversation_id, user, "Conversation")
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", conv.title).strip("-")[:60] or "conversation"
     if format == "json":
@@ -157,6 +211,13 @@ def export_conversation(conversation_id: str, format: str = Query(default="md", 
                                          "created_at": iso(m.created_at)} for m in conv.messages]},
                           ensure_ascii=False, indent=2)
         media, ext = "application/json", "json"
+    elif format == "txt":
+        names = {a.id: a.name for a in AGENTS.values()}
+        parts = [conv.title, f"Exported from {settings.app_name} on {iso(now_utc())}", ""]
+        for m in conv.messages:
+            who = "You" if m.role == "user" else names.get(m.agent, "Autopilot")
+            parts += [f"--- {who} · {iso(m.created_at)} ---", m.content, ""]
+        body, media, ext = "\n".join(parts), "text/plain; charset=utf-8", "txt"
     else:
         names = {a.id: a.name for a in AGENTS.values()}
         parts = [f"# {conv.title}", f"_Exported from {settings.app_name} on {iso(now_utc())}_", ""]

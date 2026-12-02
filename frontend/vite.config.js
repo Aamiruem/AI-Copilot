@@ -105,6 +105,9 @@ const TESSERACT_FILES = {
   'tesseract/core/tesseract-core-simd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
   'tesseract/core/tesseract-core-relaxedsimd-lstm.wasm.js':
     'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
+  // on-device speech-to-text (AI Chat audio / video): ONNX Runtime WASM for transformers.js
+  'ort/ort-wasm-simd-threaded.mjs': 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs',
+  'ort/ort-wasm-simd-threaded.wasm': 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm',
 }
 function selfHostTesseract() {
   return {
@@ -113,7 +116,7 @@ function selfHostTesseract() {
       server.middlewares.use((req, res, next) => {
         const key = (req.url || '').split('?')[0].replace(/^\//, '')
         if (!TESSERACT_FILES[key]) return next()
-        res.setHeader('Content-Type', 'text/javascript')
+        res.setHeader('Content-Type', key.endsWith('.wasm') ? 'application/wasm' : 'text/javascript')
         res.end(fs.readFileSync(path.resolve(TESSERACT_FILES[key])))
       })
     },
@@ -131,6 +134,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), seo(env), selfHostTesseract()],
     base: '/', // absolute paths: public pages live at nested URLs (/blog/...); Electron serves the build at app://copilot/
     server: { port: 5173, host: '127.0.0.1' },
+    worker: { format: 'es' }, // the speech-to-text worker is an ES module (code-split runtime)
     test: {
       environment: 'jsdom',
       setupFiles: './src/test-setup.js',

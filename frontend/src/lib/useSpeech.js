@@ -33,24 +33,55 @@ export function useSpeech(onTranscript, lang) {
     rec.start()
     setListening(true)
   }, [Recognition, lang])
+  const [speaking, setSpeaking] = useState(false)
+  /**
+   * Read text aloud. Long answers are split into sentence-sized chunks (some browsers stop a long utterance after
+   * ~15 s). opts: { voice: name, rate, lang, onEnd }.
+   */
   const speak = useCallback(
-    (markdown) => {
+    (markdown, opts = {}) => {
       if (!ttsSupported) return
-      const plain = markdown
+      const plain = String(markdown)
         .replace(/```[\s\S]*?```/g, ' (code block omitted) ')
-        .replace(/[`*_#>|]/g, '')
+        .replace(/\$\$[\s\S]*?\$\$/g, ' (formula) ')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
         .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-        .slice(0, 1500)
-      window.speechSynthesis.cancel()
-      const utterance = new SpeechSynthesisUtterance(plain)
-      if (lang) utterance.lang = lang
-      window.speechSynthesis.speak(utterance)
+        .replace(/[`*_#>|~]/g, '')
+        .replace(/📎 Attached:.*$/m, '')
+        .slice(0, 12000)
+      const chunks = plain.match(/[^.!?।\n]+[.!?।]*|\n+/g)?.reduce((acc, part) => {
+        const last = acc[acc.length - 1]
+        if (last && last.length + part.length < 220) acc[acc.length - 1] = last + part
+        else if (part.trim()) acc.push(part)
+        return acc
+      }, []) || [plain]
+      const synth = window.speechSynthesis
+      synth.cancel()
+      const voices = synth.getVoices()
+      const voice = opts.voice ? voices.find((v) => v.name === opts.voice) : null
+      setSpeaking(true)
+      chunks.forEach((chunk, i) => {
+        const u = new SpeechSynthesisUtterance(chunk.trim())
+        if (voice) u.voice = voice
+        const l = opts.lang || lang
+        if (l && !voice) u.lang = l
+        u.rate = Math.min(1.6, Math.max(0.6, Number(opts.rate) || 1))
+        if (i === chunks.length - 1) {
+          u.onend = () => {
+            setSpeaking(false)
+            opts.onEnd?.()
+          }
+        }
+        u.onerror = () => setSpeaking(false)
+        synth.speak(u)
+      })
     },
     [ttsSupported, lang],
   )
   const silence = useCallback(() => {
     if (ttsSupported) window.speechSynthesis.cancel()
+    setSpeaking(false)
   }, [ttsSupported])
   useEffect(() => () => recRef.current?.abort?.(), [])
-  return { sttSupported, ttsSupported, listening, start, stop, speak, silence }
+  return { sttSupported, ttsSupported, listening, speaking, start, stop, speak, silence }
 }

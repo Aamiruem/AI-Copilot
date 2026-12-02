@@ -34,6 +34,40 @@ MODES = {
     "homework": ("Answer mode: HOMEWORK HELPER. Solve step by step: list the given values and what is asked, the "
                  "formula or rule used (define each variable), each calculation step, and the final answer in "
                  "bold. Explain why each step works so the student learns the method."),
+    "math": ("Answer mode: MATHEMATICS. Show every step. Write formulas in LaTeX: $...$ inline and $$...$$ on their "
+             "own line. Check the result (substitute back or estimate) and give the final answer in bold."),
+    "data": ("Answer mode: DATA ANALYSIS. Describe the data (rows, columns, types, missing values), compute the key "
+             "statistics, list the patterns and outliers, and give conclusions with the numbers behind them. Put "
+             "tabular results in Markdown tables. When a chart helps, add one fenced block with the language "
+             "`chart` holding JSON: {\"type\": \"bar\"|\"line\", \"title\": str, \"labels\": [str], "
+             "\"series\": [{\"name\": str, \"values\": [number]}]}. Only use numbers you actually have."),
+    "creative": ("Answer mode: CREATIVE. Be original and vivid. Offer two or three distinct options or angles, "
+                 "match the requested tone and format, and keep it ready to use."),
+    "business": ("Answer mode: BUSINESS CONSULTANT. Think like a strategy consultant: situation, key question, "
+                 "analysis (market, customers, costs, risks), options with trade-offs, a recommendation with "
+                 "numbers where possible, and the next three actions."),
+    "troubleshoot": ("Answer mode: TECHNICAL TROUBLESHOOTING. Identify the symptom, list the most likely causes "
+                     "in order of probability, give a diagnostic step for each (commands or checks), then the fix "
+                     "and how to confirm it worked. Ask for the exact error text if it is missing."),
+    "document": ("Answer mode: DOCUMENT ANALYSIS. Work from the attached documents: summary, key points, important "
+                 "numbers, dates, names and obligations, tables where useful, and anything unclear or risky. "
+                 "Quote the document for important claims and say which file each fact came from."),
+    "personal": ("Answer mode: PERSONAL ASSISTANT. Be warm and practical: organise the request into a clear plan, "
+                 "checklist or draft (email, message, schedule) that the user can use right away."),
+    "agentic": ("Answer mode: AGENTIC TASK. Treat the message as an objective: break it into numbered steps, use the "
+                "available tools and specialist agents to carry them out, verify each result, and finish with a "
+                "report of what was done, what was not done and why. Ask before anything consequential (sending, "
+                "buying, deleting)."),
+}
+STYLES = {
+    "professional": "Tone: professional and precise, like a consultant's written answer.",
+    "friendly": "Tone: friendly and encouraging, plain everyday words.",
+    "technical": "Tone: technical and exact; assume an expert reader and keep the jargon.",
+    "simple": "Tone: very simple, as if explaining to a beginner; short sentences and an everyday example.",
+}
+LENGTHS = {
+    "short": "Length: keep the answer short, a few sentences or a compact list.",
+    "detailed": "Length: be thorough and detailed, covering edge cases and examples.",
 }
 DOC_CHARS = 6000  # per attached document
 TOTAL_CHARS = 14000  # all attachments + image text together
@@ -76,6 +110,10 @@ def compose(db: Session, user_id: str, req: ChatRequest) -> tuple[str, str, list
     notes = []
     if req.mode in MODES:
         notes.append(MODES[req.mode])
+    if req.style in STYLES:
+        notes.append(STYLES[req.style])
+    if req.length in LENGTHS:
+        notes.append(LENGTHS[req.length])
     if not req.use_knowledge:
         notes.append("Data sources: do NOT search the user's knowledge base for this message.")
     if blocks:

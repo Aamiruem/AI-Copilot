@@ -104,7 +104,9 @@ async def chat_socket(ws: WebSocket):
                                   regenerate=bool(payload.get("regenerate")), language=payload.get("language"),
                                   mode=payload.get("mode") or None, attachments=payload.get("attachments") or [],
                                   images=payload.get("images") or [],
-                                  use_knowledge=payload.get("use_knowledge", True) is not False)
+                                  use_knowledge=payload.get("use_knowledge", True) is not False,
+                                  edit=bool(payload.get("edit")), style=payload.get("style") or None,
+                                  length=payload.get("length") or None, model=payload.get("model") or None)
             except ValidationError:
                 await ws.send_json({"type": "error", "data": {"message": "Invalid chat request."}})
                 continue

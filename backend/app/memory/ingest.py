@@ -1,4 +1,5 @@
-"""Document ingestion: validation + text extraction for PDF, DOCX, XLSX, CSV, TXT, Markdown, HTML, JSON.
+"""Document ingestion: validation + text extraction for PDF, DOCX, XLSX, PPTX, CSV, TXT, Markdown, HTML, JSON,
+XML and RTF.
 
 Security: extension allow-list, size limit, magic-byte sniffing (a renamed .exe is rejected), zip-bomb
 guard for Office files, and nothing is ever executed — files are only parsed for text.
@@ -13,10 +14,13 @@ from ..config import settings
 
 TEXT_TYPES = {".txt": "text/plain", ".md": "text/markdown", ".markdown": "text/markdown", ".csv": "text/csv",
               ".tsv": "text/tab-separated-values", ".json": "application/json", ".log": "text/plain",
-              ".html": "text/html", ".htm": "text/html"}
+              ".html": "text/html", ".htm": "text/html", ".xml": "application/xml",
+              ".rtf": "application/rtf"}
 BINARY_TYPES = {".pdf": "application/pdf",
                 ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+                ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
+OFFICE = {".docx", ".xlsx", ".pptx"}
 SUPPORTED = {**TEXT_TYPES, **BINARY_TYPES}
 MAX_UNZIPPED = 80_000_000
 MAX_CHARS = 2_000_000
@@ -41,7 +45,7 @@ def validate(filename: str, data: bytes) -> str:
         raise IngestError("File is empty.")
     if ext == ".pdf" and not data.startswith(b"%PDF"):
         raise IngestError("File content is not a PDF.")
-    if ext in {".docx", ".xlsx"} and not data.startswith(b"PK"):
+    if ext in OFFICE and not data.startswith(b"PK"):
         raise IngestError(f"File content is not a valid {ext} document.")
     if ext in TEXT_TYPES and b"\x00" in data[:4096]:
         raise IngestError("Text file contains binary data.")
@@ -104,6 +108,30 @@ def _xlsx(data: bytes) -> str:
     return "\n\n".join(parts)
 
 
+def _pptx(data: bytes) -> str:
+    ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    with _zip(data) as zf:
+        names = [n for n in zf.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
+        names.sort(key=lambda n: int(re.sub(r"\D", "", n.rsplit("/", 1)[1])))
+        slides = []
+        for i, name in enumerate(names[:500], 1):
+            root = ElementTree.fromstring(zf.read(name))
+            lines = ["".join(t.text or "" for t in p.iter(f"{ns}t")) for p in root.iter(f"{ns}p")]
+            text = "\n".join(line for line in lines if line.strip())
+            if text:
+                slides.append(f"[Slide {i}]\n{text}")
+    return "\n\n".join(slides)
+
+
+def _rtf(raw: str) -> str:
+    """Plain text from RTF: drop font/colour tables, control words and braces (good enough to read it)."""
+    text = re.sub(r"\{\\(?:\*|fonttbl|colortbl|stylesheet|info)(?:[^{}]|\{[^{}]*\})*\}", "", raw)
+    text = re.sub(r"\\(?:par|pard|line)\b ?", "\n", text)
+    text = re.sub(r"\\'([0-9a-fA-F]{2})", lambda m: bytes.fromhex(m.group(1)).decode("cp1252", "replace"), text)
+    text = re.sub(r"\\[a-zA-Z]+-?\d* ?|\\[^a-zA-Z]", "", text)
+    return text.replace("{", "").replace("}", "")
+
+
 def _pdf(data: bytes) -> str:
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
@@ -142,6 +170,8 @@ def extract_text(filename: str, data: bytes) -> tuple[str, str]:
         text = _docx(data)
     elif ext == ".xlsx":
         text = _xlsx(data)
+    elif ext == ".pptx":
+        text = _pptx(data)
     else:
         raw = _decode(data)
         if ext in {".html", ".htm"}:
@@ -149,6 +179,8 @@ def extract_text(filename: str, data: bytes) -> tuple[str, str]:
 
             title, body = html_to_text(raw)
             text = f"{title}\n\n{body}" if title else body
+        elif ext == ".rtf":
+            text = _rtf(raw)
         elif ext in {".csv", ".tsv"}:
             text = _csv(raw, "\t" if ext == ".tsv" else ",")
         else:

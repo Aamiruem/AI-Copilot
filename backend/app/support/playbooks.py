@@ -164,6 +164,9 @@ LANGUAGES: dict[str, tuple[str, str, str]] = {
     "ml": ("Malayalam", "ml-IN", "Google.ml-IN-Standard-A"),
     "pa": ("Punjabi", "pa-IN", "Google.pa-IN-Standard-A"),
     "ur": ("Urdu", "ur-IN", "Google.ur-IN-Standard-A"),
+    # Assamese: no Assamese speech/TTS voice is offered on Twilio <Say>/<Gather>, so it uses the Bengali-script
+    # voice and recogniser (closest available). Replies are still written in Assamese by the model.
+    "as": ("Assamese", "bn-IN", "Google.bn-IN-Standard-A"),
     "es": ("Spanish", "es-ES", "Google.es-ES-Neural2-A"),
     "fr": ("French", "fr-FR", "Google.fr-FR-Neural2-A"),
     "de": ("German", "de-DE", "Google.de-DE-Neural2-A"),
@@ -175,7 +178,7 @@ LANGUAGE_WORDS = {
     "english": "en", "angrezi": "en", "hindi": "hi", "हिंदी": "hi", "हिन्दी": "hi", "tamil": "ta", "தமிழ்": "ta",
     "telugu": "te", "తెలుగు": "te", "marathi": "mr", "मराठी": "mr", "bengali": "bn", "bangla": "bn", "বাংলা": "bn",
     "gujarati": "gu", "ગુજરાતી": "gu", "kannada": "kn", "ಕನ್ನಡ": "kn", "malayalam": "ml", "മലയാളം": "ml",
-    "punjabi": "pa", "ਪੰਜਾਬੀ": "pa", "urdu": "ur", "اردو": "ur", "spanish": "es", "español": "es", "french": "fr",
+    "punjabi": "pa", "ਪੰਜਾਬੀ": "pa", "assamese": "as", "asomiya": "as", "অসমীয়া": "as", "urdu": "ur", "اردو": "ur", "spanish": "es", "español": "es", "french": "fr",
     "français": "fr", "german": "de", "deutsch": "de", "arabic": "ar", "العربية": "ar", "portuguese": "pt",
 }
 

@@ -35,7 +35,7 @@ from ..models import (Job, SupportCall, SupportCustomer, SupportEvent, SupportIs
 from ..services.audit import record
 from ..services.events import bus
 from ..services.notifications import notify
-from . import conversation, detection, leads, sales, telephony
+from . import assistant, conversation, detection, leads, sales, telephony
 
 log = logging.getLogger("copilot.support")
 OPEN_STATUSES = {"new", "investigating", "contacting", "awaiting_customer", "escalated", "reopened"}
@@ -130,6 +130,7 @@ def issue_dict(i: SupportIssue, customer: SupportCustomer | None = None) -> dict
 
 
 def call_dict(c: SupportCall, customer: SupportCustomer | None = None) -> dict:
+    _state = loads(c.state, {}) or {}
     duration = None
     if c.answered_at:
         end = _aware(c.ended_at) or datetime.now(UTC)
@@ -140,9 +141,16 @@ def call_dict(c: SupportCall, customer: SupportCustomer | None = None) -> dict:
                          "opted_out": bool(customer.opted_out_at)} if customer else None,
             "scheduled_at": iso(c.scheduled_at), "started_at": iso(c.started_at), "answered_at": iso(c.answered_at),
             "ended_at": iso(c.ended_at), "duration_seconds": duration, "attempt": c.attempt,
-            "transcript": loads(c.transcript, []), "stage": loads(c.state, {}).get("stage", ""),
+            "transcript": loads(c.transcript, []), "stage": _state.get("stage", ""),
             "summary": c.summary, "outcome": c.outcome, "error": c.error, "created_at": iso(c.created_at),
-            "purpose": c.purpose, "lead_id": c.lead_id}
+            "purpose": c.purpose, "lead_id": c.lead_id,
+            "category": c.category, "urgency": c.urgency, "intent": c.intent, "sentiment": c.sentiment,
+            "routing": c.routing, "summary_data": loads(c.summary_data, None) if c.summary_data else None,
+            "recording": {"available": bool(c.recording_sid) and c.recording_status == "completed",
+                          "status": c.recording_status, "seconds": c.recording_seconds},
+            "voicemail": c.voicemail, "read": bool(c.read_at), "archived": c.archived,
+            "paused": bool(_state.get("paused")), "operator_notes": _state.get("operator_notes", []),
+            "hinglish": bool(_state.get("hinglish"))}
 
 
 def _publish(user_id: str | None, kind: str, data: dict) -> None:
@@ -362,6 +370,19 @@ async def intake(db: Session, user_id: str, *, text: str, source: str = "message
 
 
 # ------------------------------------------------------------------ calls
+def create_manual_issue(db: Session, user_id: str, customer: SupportCustomer | None, title: str, description: str,
+                        source: str = "manual", priority: str = "medium") -> dict:
+    """A ticket for a request detection did not classify as a problem (an enquiry, a callback request ...)."""
+    number = (db.query(func.max(SupportIssue.number)).filter(SupportIssue.user_id == user_id).scalar() or 0) + 1
+    issue = SupportIssue(user_id=user_id, customer_id=customer.id if customer else None, number=number,
+                         category="general", title=title[:200], description=description[:8000], source=source,
+                         priority=priority, assigned_agent="detection")
+    db.add(issue)
+    db.commit()
+    log_event(db, issue, "detected", "detection", f"Ticket created from {source}: {title[:200]}")
+    return issue_dict(issue, customer)
+
+
 def schedule_call(db: Session, issue: SupportIssue | None, customer: SupportCustomer, *, mode: str = "phone",
                   when: datetime | None = None, actor: str = "user", attempt: int = 1, purpose: str = "support",
                   lead_id: str | None = None) -> SupportCall:
@@ -388,30 +409,53 @@ def schedule_call(db: Session, issue: SupportIssue | None, customer: SupportCust
     return call
 
 
+def has_human_line(db: Session, call: SupportCall, settings: SupportSettings) -> bool:
+    """A phone call can be handed to a person: an available agent with a number, or the fallback number."""
+    if call.mode != "phone":
+        return False
+    return bool(assistant.route(db, call.user_id, fallback=settings.human_transfer_number))
+
+
 def _case_context(db: Session, call: SupportCall, customer: SupportCustomer | None, issue: SupportIssue | None,
                   settings: SupportSettings, knowledge: str = "") -> conversation.CaseContext:
     evidence = [f"{e.get('source', 'system')}: {e.get('fact', '')}" for e in loads(issue.evidence, [])] if issue else []
+    cfg = assistant.get_config(db, call.user_id) if call.user_id else None
+    state = loads(call.state, {}) or {}
     status_line = (f"case #{issue.number}, {issue.title}, status {issue.status.replace('_', ' ')}"
                    + (f"; {issue.resolution}" if issue and issue.resolution else "")) if issue else "no open case"
     return conversation.CaseContext(
         company=settings.company_name, customer_name=customer.name if customer else "",
         title=issue.title if issue else "your enquiry", description=issue.description if issue else "",
         status_line=status_line, evidence=evidence, knowledge=knowledge,
-        has_human_line=bool(settings.human_transfer_number) and call.mode == "phone")
+        has_human_line=has_human_line(db, call, settings),
+        assistant_name=cfg.assistant_name if cfg else "Autopilot",
+        instructions=assistant.instruction_block(cfg, state.get("operator_notes")),
+        restricted=tuple(loads(cfg.restricted_topics, [])) if cfg else (),
+        hinglish=bool(state.get("hinglish")))
 
 
 def call_opening(db: Session, call: SupportCall, customer: SupportCustomer | None, issue: SupportIssue | None,
                  settings: SupportSettings, direction: str | None = None) -> str:
     """First thing the agent says: the support-case greeting, or the playbook greeting for other call types."""
     direction = direction or call.direction
+    cfg = assistant.get_config(db, call.user_id) if call.user_id else None
+    recording = bool(cfg and cfg.recording_enabled and call.mode == "phone")
+    if cfg and cfg.greeting.strip() and direction == "inbound" and call.purpose == "support":
+        text = cfg.greeting.strip().replace("{company}", settings.company_name).replace("{assistant}",
+                                                                                         cfg.assistant_name)
+        return assistant.ensure_disclosure(text, cfg.assistant_name, recording)
     if call.purpose != "support":
-        return sales.opening(leads.sales_context(db, call, customer, settings), call.language, direction)
-    return conversation.opening(_case_context(db, call, customer, issue, settings), call.language, direction)
+        text = sales.opening(leads.sales_context(db, call, customer, settings), call.language, direction)
+    else:
+        text = conversation.opening(_case_context(db, call, customer, issue, settings), call.language, direction)
+    if recording:
+        text = f"{text} {assistant.recording_notice(call.language)}"
+    return text
 
 
-def _append(call: SupportCall, role: str, text: str) -> None:
+def _append(call: SupportCall, role: str, text: str, **extra: Any) -> None:
     transcript = loads(call.transcript, [])
-    transcript.append({"role": role, "text": text, "ts": iso(datetime.now(UTC))})
+    transcript.append({"role": role, "text": text, "ts": iso(datetime.now(UTC)), **extra})
     call.transcript = dumps(transcript[-200:])
 
 
@@ -456,17 +500,79 @@ async def start_call(db: Session, call: SupportCall) -> SupportCall:
     return call
 
 
+SAME_SCRIPT = {"hi": {"hi", "mr"}, "bn": {"bn", "as"}}  # Devanagari: Hindi/Marathi; Bengali script: Bengali/Assamese
+
+
+def _screen_turn(call: SupportCall, cfg, customer: SupportCustomer | None, issue: SupportIssue | None, state: dict,
+                 text: str) -> None:
+    """Per utterance: follow the caller's language, and classify the call until a category is known."""
+    code, hinglish = assistant.detect_language(text)
+    current = state.get("language", call.language)
+    if hinglish:  # Hindi in Roman script: an English call switches to Hindi; other languages stay as they are
+        if current in {"en", "hi"}:
+            state["language"], state["hinglish"] = "hi", True
+    elif code:
+        if current not in SAME_SCRIPT.get(code, {code}):  # a Marathi caller writing Devanagari stays Marathi
+            state["language"] = code
+        state["hinglish"] = False
+    said = [t["text"] for t in loads(call.transcript, []) if t.get("role") == "customer"]
+    if cfg is not None and call.category in {"", "unknown", "support"}:
+        cls = assistant.classify(cfg, customer.phone if customer else "", customer, issue is not None, " ".join(said))
+        if cls["category"] != "unknown" or not call.category:
+            call.category, call.intent = cls["category"], cls["intent"] or call.intent
+            state["department"] = cls["department"]
+        if cls["urgency"] == "high":
+            call.urgency = "high"
+    call.sentiment = assistant.sentiment_of(said)
+
+
+async def _stop_recording(db: Session, call: SupportCall, state: dict) -> conversation.Turn:
+    """'Don't record': stop now (or never start). Says it stopped only when the provider confirmed it."""
+    lang = state.get("language", call.language)
+    hi = lang == "hi"
+    state["no_record"] = True
+    if call.mode == "phone" and call.recording_sid and call.recording_status in {"in-progress", "recording"}:
+        try:
+            await telephony.stop_recording(call.provider_sid)
+            call.recording_status = "stopped"
+            say = ("ठीक है, मैंने रिकॉर्डिंग बंद कर दी है और इसे हटा दिया जाएगा। मैं आपकी क्या मदद कर सकती हूँ?" if hi else
+                   "Okay, I've stopped the recording, and it will be deleted. How can I help you?")
+            state.setdefault("actions", []).append("Stopped the call recording at the caller's request.")
+        except telephony.TelephonyError as exc:
+            log.warning("Stopping a recording failed: %s", exc)
+            say = ("माफ़ कीजिए, मैं रिकॉर्डिंग अपने आप बंद नहीं कर पाई। मैंने आपका अनुरोध दर्ज कर लिया है; रिकॉर्डिंग हटा दी "
+                   "जाएगी।" if hi else "Sorry, I couldn't stop the recording automatically. I've noted your request "
+                   "and the recording will be deleted.")
+            state.setdefault("actions", []).append("Caller asked not to be recorded; stopping failed, deletion "
+                                                   "requested.")
+    else:
+        say = ("ठीक है, यह कॉल रिकॉर्ड नहीं की जाएगी। मैं आपकी क्या मदद कर सकती हूँ?" if hi else
+               "Okay, this call won't be recorded. How can I help you?")
+    record(db, "support.recording_opt_out", f"call={call.id}", actor="customer", user_id=call.user_id)
+    return conversation.Turn(say, language=lang, stage=state.get("stage") if state.get("stage") != "greeting"
+                             else "discuss")
+
+
 async def handle_turn(db: Session, call: SupportCall, text: str) -> conversation.Turn:
     """One customer utterance -> the agent's reply and any actions (opt-out, transfer, callback, resolution)."""
+    started = datetime.now(UTC)
     customer = db.get(SupportCustomer, call.customer_id) if call.customer_id else None
     issue = db.get(SupportIssue, call.issue_id) if call.issue_id else None
     settings = get_settings(db, call.user_id)
+    cfg = assistant.get_config(db, call.user_id) if call.user_id else None
     state = loads(call.state, {}) or {"stage": "greeting", "language": call.language}
     if text:
         _append(call, "customer", text)
+        _screen_turn(call, cfg, customer, issue, state, text)
+        if assistant.STOP_RECORDING.search(text):
+            turn = await _stop_recording(db, call, state)
+            return await _close_turn(db, call, customer, issue, settings, cfg, state, turn, started)
+    call.state = dumps(state)
     knowledge = ""
     if text and call.user_id:
         knowledge, _ = await _knowledge(db, call.user_id, f"{issue.title if issue else ''} {text}"[:500])
+        if knowledge:
+            state["kb_used"] = True
     history = loads(call.transcript, [])[:-1] if text else loads(call.transcript, [])
     provider = get_provider()
     if call.purpose != "support":  # sales / booking / follow-up / reminder / survey: playbook engine
@@ -474,14 +580,30 @@ async def handle_turn(db: Session, call: SupportCall, text: str) -> conversation
         turn = await sales.respond(provider, sctx, state, history, text)
         await leads.apply_turn(db, call, customer, settings, turn.meta)
     else:
+        call.state = dumps(state)
         ctx = _case_context(db, call, customer, issue, settings, knowledge)
         turn = await conversation.respond(provider, ctx, state, history, text)
+    return await _close_turn(db, call, customer, issue, settings, cfg, state, turn, started)
+
+
+async def _close_turn(db: Session, call: SupportCall, customer: SupportCustomer | None, issue: SupportIssue | None,
+                      settings: SupportSettings, cfg, state: dict, turn: conversation.Turn,
+                      started: datetime) -> conversation.Turn:
+    """Record the agent's reply and carry out what the turn decided (opt-out, callback, escalation, transfer)."""
+    if (turn.end or turn.transfer) and cfg is not None and cfg.closing_line.strip() and not turn.opt_out:
+        turn.say = f"{turn.say} {cfg.closing_line.strip()}"
+    if turn.meta.get("restricted"):
+        state.setdefault("actions", []).append(f"Declined a restricted topic ({turn.meta['restricted']}).")
     state["last_say"] = turn.say
     if turn.stage:
         state["stage"] = turn.stage
     call.language = state.get("language", call.language)
+    if turn.opt_out:
+        state.setdefault("actions", []).append("Recorded the caller's request not to be called again.")
+    if turn.callback_at:
+        state.setdefault("actions", []).append("Scheduled a callback.")
     call.state = dumps(state)
-    _append(call, "agent", turn.say)
+    _append(call, "agent", turn.say, ms=round((datetime.now(UTC) - started).total_seconds() * 1000))
     if call.status in {"connected", "ringing", "initiating"}:
         call.status = "in_conversation"
 
@@ -502,7 +624,7 @@ async def handle_turn(db: Session, call: SupportCall, text: str) -> conversation
     if turn.escalate and issue is not None:
         escalate(db, issue, turn.escalate, actor="escalation", call=call)
     if turn.transfer:
-        call.status = "transferred"
+        call.status, call.routing = "transferred", "human"
     db.commit()
     if turn.end or turn.transfer:
         await finish_call(db, call, turn.meta.get("outcome") or ("human" if turn.transfer else "ended"))
@@ -567,14 +689,37 @@ async def finish_call(db: Session, call: SupportCall, outcome: str) -> None:
             issue.follow_up_at = issue.follow_up_at or datetime.now(UTC) + timedelta(days=1)
             issue.assigned_agent = "followup"
         log_event(db, issue, "crm_updated", "crm", f"Case updated: status {issue.status}.", commit=False)
+    call.sentiment = assistant.sentiment_of([t["text"] for t in transcript if t.get("role") == "customer"])
     db.commit()
     if call.purpose != "support":
         await leads.finish(db, call, customer, get_settings(db, call.user_id), schedule_call)
+    if call.user_id:
+        await _after_call(db, call, customer, issue)
     record(db, "support.call_finished", f"call={call.id}; outcome={call.outcome}", actor="voice",
            user_id=call.user_id)
     _publish(call.user_id, "support_call", call_dict(call, customer))
     if issue is not None:
         _publish(issue.user_id, "support_issue", {"id": issue.id, "status": issue.status, "event": "call_ended"})
+
+
+async def _after_call(db: Session, call: SupportCall, customer: SupportCustomer | None,
+                      issue: SupportIssue | None) -> None:
+    """Structured summary + post-call automation. Never breaks call completion."""
+    try:
+        summary = await assistant.build_summary(db, call, customer, issue)
+        planned = await assistant.plan_followups(db, call, customer, issue, summary)
+        summary["follow_up"] = "; ".join(
+            f"{f.title} ({'waiting for approval' if f.status == 'proposed' else f.status})" for f in planned)
+        call.summary_data = dumps(summary)
+        if (call.direction == "inbound" and not call.voicemail and call.outcome != "rejected"
+                and not any(t.get("role") == "customer" for t in loads(call.transcript, []))):
+            notify(db, call.user_id, "support.missed_call",
+                   f"Missed call from {customer.name or mask_phone(customer.phone) if customer else 'unknown caller'}",
+                   "The caller hung up before saying anything.", link="support-history")
+        db.commit()
+    except Exception:  # noqa: BLE001
+        log.exception("Post-call processing failed for call %s", call.id)
+        db.rollback()
 
 
 def apply_provider_status(db: Session, call: SupportCall, provider_status: str, duration: str = "") -> None:
@@ -701,11 +846,21 @@ def set_status(db: Session, issue: SupportIssue, status: str, actor: str, note: 
 
 
 # ------------------------------------------------------------------ worker
+_last_purge: datetime | None = None
+
+
 async def run_due_once(session_factory=SessionLocal, now: datetime | None = None) -> dict:
     """Start due phone calls (re-checking eligibility) and run due follow-ups."""
+    global _last_purge
     now = now or datetime.now(UTC)
     started = followed = 0
     with session_factory() as db:
+        if _last_purge is None or now - _last_purge >= timedelta(hours=1):
+            _last_purge = now
+            try:
+                await assistant.purge_expired(db, now)
+            except Exception:  # noqa: BLE001
+                log.exception("Retention purge failed")
         due = (db.query(SupportCall).filter(SupportCall.mode == "phone",
                                             SupportCall.status.in_(["waiting", "scheduled"]),
                                             SupportCall.scheduled_at <= now).limit(20).all())

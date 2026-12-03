@@ -23,6 +23,7 @@ export const NAV = [
   ['/features', 'Features'],
   ['/solutions', 'AI solutions'],
   ['/pricing', 'Pricing'],
+  ['/projects', 'Projects'],
   ['/blog', 'Blog'],
   ['/docs', 'Docs'],
   ['/about', 'About'],
@@ -121,6 +122,7 @@ export function PublicSite({ user }) {
           <div>
             <h4>Company</h4>
             <Link to="/about">About</Link>
+            <Link to="/projects">Projects</Link>
             <Link to="/blog">Blog</Link>
             <Link to="/contact">Contact</Link>
           </div>

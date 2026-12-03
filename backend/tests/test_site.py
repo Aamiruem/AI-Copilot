@@ -89,6 +89,17 @@ def test_contact_form_saves_notifies_and_blocks_bots(client, db):
                         json={"status": "replied"}).json()["status"] == "replied"
 
 
+def test_portfolio_contact_keeps_subject_and_project_type(client, db):
+    r = client.post("/api/site/contact", json={
+        "name": "Neha Sharma", "email": "neha@example.com", "topic": "portfolio", "subject": "ML dashboard",
+        "project_type": "Data analytics / dashboard", "message": "Could you build a sales forecast dashboard?"})
+    assert r.status_code == 201
+    saved = db.get(ContactMessage, r.json()["id"])
+    assert saved.topic == "portfolio"
+    assert saved.message.startswith("Subject: ML dashboard\nProject type: Data analytics / dashboard\n\n")
+    assert saved.message.endswith("sales forecast dashboard?")
+
+
 # ------------------------------------------------------------------------ weather tool
 @pytest.fixture()
 def open_meteo(monkeypatch):

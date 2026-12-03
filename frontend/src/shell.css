@@ -328,12 +328,24 @@
   height: 42px;
   font-size: 17px;
 }
+.account-id {
+  display: grid;
+  min-width: 0;
+  text-align: left;
+  line-height: 1.15;
+}
 .account-name {
-  max-width: 120px;
+  max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.account-role {
+  color: var(--muted);
+  font: 500 11px var(--font);
+  white-space: nowrap;
+}
+
 .account-chev {
   color: var(--muted);
 }
@@ -415,7 +427,7 @@
   font-weight: 700;
 }
 @media (max-width: 1100px) {
-  .account-name,
+  .account-id,
   .account-chev {
     display: none; /* avatar only */
   }

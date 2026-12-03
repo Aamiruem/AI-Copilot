@@ -14,9 +14,9 @@ function setMeta(attr, key, content) {
   el.setAttribute('content', content)
 }
 
-export function useSeo({ title, description, path = '/', jsonLd, noindex = false }) {
+export function useSeo({ title, description, path = '/', jsonLd, noindex = false, suffix, image }) {
   useEffect(() => {
-    const full = title ? `${title} | ${BRAND.name}` : `${BRAND.name} — ${BRAND.fullTagline}`
+    const full = title ? `${title} | ${suffix || BRAND.name}` : `${BRAND.name} — ${BRAND.fullTagline}`
     document.title = full
     setMeta('name', 'description', description || BRAND.description)
     setMeta('property', 'og:title', full)
@@ -36,6 +36,13 @@ export function useSeo({ title, description, path = '/', jsonLd, noindex = false
       link.href = `${SITE}${path === '/' ? '/' : path}`
       setMeta('property', 'og:url', link.href)
     }
+    // per-page share image (Open Graph / Twitter); pages without one keep the site default from index.html
+    const og = document.head.querySelector('meta[property="og:image"]')
+    if (og && !og.dataset.default) og.dataset.default = og.getAttribute('content') || ''
+    if (og) og.setAttribute('content', image ? `${SITE || window.location.origin}${image}` : og.dataset.default)
+    const tw = document.head.querySelector('meta[name="twitter:image"]')
+    if (tw && !tw.dataset.default) tw.dataset.default = tw.getAttribute('content') || ''
+    if (tw) tw.setAttribute('content', image ? `${SITE || window.location.origin}${image}` : tw.dataset.default)
     let script = document.getElementById('ld-page')
     if (jsonLd) {
       if (!script) {
@@ -48,7 +55,7 @@ export function useSeo({ title, description, path = '/', jsonLd, noindex = false
     } else if (script) {
       script.remove()
     }
-  }, [title, description, path, noindex, jsonLd ? JSON.stringify(jsonLd) : ''])
+  }, [title, description, path, noindex, suffix, image, jsonLd ? JSON.stringify(jsonLd) : ''])
 }
 
 export function breadcrumbLd(items) {

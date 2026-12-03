@@ -578,7 +578,90 @@ class SupportCall(Base):
     # why the call happens (playbooks.PURPOSES): support | sales | booking | follow_up | reminder | survey
     purpose: Mapped[str] = mapped_column(String(12), default="support")
     lead_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    # call screening (assistant.classify): important | business | personal | sales | promotional | delivery |
+    # support | unknown | potential_spam, plus what the rules did with it
+    category: Mapped[str] = mapped_column(String(20), default="", index=True)
+    urgency: Mapped[str] = mapped_column(String(10), default="normal")
+    intent: Mapped[str] = mapped_column(String(160), default="")
+    sentiment: Mapped[str] = mapped_column(String(12), default="")  # positive | neutral | negative
+    routing: Mapped[str] = mapped_column(String(20), default="")  # ai | human | forward | voicemail | reject | ...
+    summary_data: Mapped[str] = mapped_column(Text, default="")  # JSON structured summary + extracted entities
+    # recording (only with the caller told and the workspace's recording switch on)
+    recording_sid: Mapped[str] = mapped_column(String(64), default="")
+    recording_status: Mapped[str] = mapped_column(String(16), default="")  # recording | completed | deleted | ...
+    recording_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    recording_url: Mapped[str] = mapped_column(String(400), default="")  # provider URL; served only via the API
+    voicemail: Mapped[bool] = mapped_column(Boolean, default=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CallAssistantConfig(Base):
+    """"Tell your AI how to handle calls": identity, instructions, screening rules, hours, recording, approvals."""
+    __tablename__ = "call_assistant_config"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)  # AI answers inbound calls
+    assistant_name: Mapped[str] = mapped_column(String(60), default="Autopilot")
+    greeting: Mapped[str] = mapped_column(Text, default="")  # custom inbound greeting ("" = built-in)
+    personality: Mapped[str] = mapped_column(String(30), default="professional")  # professional|friendly|concise
+    speaking_style: Mapped[str] = mapped_column(String(200), default="")
+    voice_gender: Mapped[str] = mapped_column(String(8), default="female")  # female | male
+    speaking_rate: Mapped[int] = mapped_column(Integer, default=100)  # percent, 80-125 (SSML prosody)
+    business_info: Mapped[str] = mapped_column(Text, default="")
+    faqs: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{q, a}]
+    instructions: Mapped[str] = mapped_column(Text, default="")  # free-text rules from the owner
+    restricted_topics: Mapped[str] = mapped_column(Text, default="[]")  # JSON [str]
+    working_days: Mapped[str] = mapped_column(String(40), default="[0,1,2,3,4,5]")  # Mon=0
+    hours_start: Mapped[str] = mapped_column(String(5), default="00:00")
+    hours_end: Mapped[str] = mapped_column(String(5), default="23:59")
+    after_hours: Mapped[str] = mapped_column(String(12), default="ai")  # ai | voicemail | forward
+    forward_number: Mapped[str] = mapped_column(String(20), default="")
+    screening_rules: Mapped[str] = mapped_column(Text, default="{}")  # JSON {category: action}
+    blocked_numbers: Mapped[str] = mapped_column(Text, default="[]")  # JSON [E.164] marked spam by a person
+    vip_numbers: Mapped[str] = mapped_column(Text, default="[]")  # JSON [E.164] always "important"
+    recording_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    recording_retention_days: Mapped[int] = mapped_column(Integer, default=30)
+    transcript_retention_days: Mapped[int] = mapped_column(Integer, default=0)  # 0 = keep
+    auto_ticket: Mapped[bool] = mapped_column(Boolean, default=True)  # inbound call with no case -> ticket
+    approve_external: Mapped[bool] = mapped_column(Boolean, default=True)  # SMS/email follow-ups need a person
+    closing_line: Mapped[str] = mapped_column(String(300), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SupportAgent(Base):
+    """A human representative calls can be transferred to (department, languages, priority, availability)."""
+    __tablename__ = "support_agents"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[str] = mapped_column(String(20), default="")
+    email: Mapped[str] = mapped_column(String(320), default="")
+    department: Mapped[str] = mapped_column(String(30), default="support")  # support|billing|sales|technical|delivery
+    languages: Mapped[str] = mapped_column(String(120), default='["en", "hi"]')
+    priority: Mapped[int] = mapped_column(Integer, default=5)  # lower rings first
+    status: Mapped[str] = mapped_column(String(10), default="available", index=True)  # available | busy | offline
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CallFollowUp(Base):
+    """A post-call action the assistant proposed. Internal ones run at once; external ones (SMS, email) wait for a
+    person when the workspace requires approval. `result` records what really happened."""
+    __tablename__ = "call_followups"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    call_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # ticket | callback | notify | sms | email | escalate | crm
+    title: Mapped[str] = mapped_column(String(200), default="")
+    payload: Mapped[str] = mapped_column(Text, default="{}")
+    # proposed | approved | done | failed | dismissed
+    status: Mapped[str] = mapped_column(String(12), default="proposed", index=True)
+    needs_approval: Mapped[bool] = mapped_column(Boolean, default=False)
+    result: Mapped[str] = mapped_column(Text, default="")
+    decided_by: Mapped[str] = mapped_column(String(320), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
 class CallCatalogItem(Base):

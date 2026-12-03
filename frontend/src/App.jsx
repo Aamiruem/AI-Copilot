@@ -71,7 +71,7 @@ import {
   Network,
   House,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { ConsentBanner } from './components/ConsentBanner'
 import { JarvisDock } from './components/JarvisDock'
 import { Logo } from './components/Logo'
@@ -92,6 +92,9 @@ import {
 import { trackPage } from './lib/analytics'
 import { navigate, usePath } from './lib/router'
 import { PublicSite } from './site/PublicSite'
+
+// the projects showcase (/projects) is its own chunk, so the app and public site don't download it
+const Portfolio = lazy(() => import('./site/portfolio/Portfolio').then((m) => ({ default: m.Portfolio })))
 import { BRAND } from './lib/brand'
 import { HUES, PAGES } from './lib/pages'
 import { useI18n } from './lib/i18n'
@@ -391,6 +394,20 @@ function Routes({ user, setUser }) {
   const path = usePath()
   // a read-only conversation someone shared (public link, no sign-in)
   if (path.startsWith('/share/')) return <SharedConversation token={decodeURIComponent(path.slice('/share/'.length))} />
+  // projects showcase: public, no sign-in, on web and desktop
+  if (path === '/projects' || path.startsWith('/projects/')) {
+    return (
+      <Suspense
+        fallback={
+          <div className="boot" role="status">
+            <Loader2 size={22} className="spin" aria-hidden="true" />
+          </div>
+        }
+      >
+        <Portfolio />
+      </Suspense>
+    )
+  }
   if (isDesktop) return user ? <Shell user={user} setUser={setUser} /> : <Login />
   if (path === '/app' || path.startsWith('/app/')) {
     return user ? <Shell user={user} setUser={setUser} /> : <Redirect to="/login" />

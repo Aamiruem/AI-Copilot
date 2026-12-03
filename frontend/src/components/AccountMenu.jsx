@@ -80,7 +80,12 @@ export function AccountMenu({ user, go }) {
         <span className="account-avatar" aria-hidden="true">
           {initial}
         </span>
-        <span className="account-name">{name}</span>
+        <span className="account-id">
+          <span className="account-name" title={name}>
+            {name}
+          </span>
+          {user?.role_label && <small className="account-role">{user.role_label}</small>}
+        </span>
         <ChevronDown size={14} className="account-chev" />
       </button>
       {open && (

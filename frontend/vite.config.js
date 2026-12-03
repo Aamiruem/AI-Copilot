@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
+import { PROJECTS } from './src/site/portfolio/data.js'
 
 // public pages listed in the sitemap (blog articles are linked from /blog)
 const PUBLIC_ROUTES = [
@@ -16,6 +17,8 @@ const PUBLIC_ROUTES = [
   ['/privacy', 'yearly', '0.3'],
   ['/terms', 'yearly', '0.3'],
   ['/register', 'yearly', '0.4'],
+  ['/projects', 'weekly', '0.9'],
+  ...PROJECTS.map((p) => [`/projects/${p.slug}`, 'monthly', p.featured ? '0.8' : '0.6']),
 ]
 
 const escapeAttr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')

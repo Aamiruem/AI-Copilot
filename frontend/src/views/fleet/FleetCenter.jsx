@@ -3,10 +3,8 @@
 // Every number comes from the backend (/api/fleet/*); nothing is simulated.
 import {
   BarChart3,
-  Bell,
   Bot,
   Boxes,
-  ChevronDown,
   ChevronsLeft,
   ChevronsRight,
   Cpu,
@@ -30,7 +28,6 @@ import {
   Wrench,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api } from '../../lib/api'
 import { ago, fleetApi, pad2 } from '../../lib/fleet'
 import { live } from '../../lib/live'
 import { toast } from '../../lib/toast'
@@ -234,7 +231,7 @@ export function FleetCenter({ go: appGo, user, visible = true }) {
       </nav>
 
       <div className="mac-body">
-        <TopBar data={data} backend={backend} go={go} user={user} appGo={appGo} reload={reload} />
+        <TopBar data={data} backend={backend} go={go} reload={reload} />
         <ErrorNote error={error} onRetry={reload} />
         <div className={`mac-work ${prefs.side ? '' : 'no-side'}`}>
           <main className="mac-main" ref={mainRef} id="mac-main" tabIndex={-1}>
@@ -265,7 +262,7 @@ export function FleetCenter({ go: appGo, user, visible = true }) {
 }
 
 // ------------------------------------------------------------------ top bar
-function TopBar({ data, backend, go, user, appGo, reload }) {
+function TopBar({ data, backend, go, reload }) {
   const k = data?.kpis
   const llm = data?.system?.llm
   return (
@@ -308,8 +305,6 @@ function TopBar({ data, backend, go, user, appGo, reload }) {
         </div>
         <div className="mac-top-tools">
           <GlobalSearch data={data} go={go} />
-          <Notifications appGo={appGo} />
-          <Profile user={user} appGo={appGo} go={go} />
         </div>
       </div>
       <CommandBar go={go} reload={reload} />
@@ -462,124 +457,6 @@ function GlobalSearch({ data, go }) {
             </li>
           ))}
         </ul>
-      )}
-    </div>
-  )
-}
-
-function Notifications({ appGo }) {
-  const [open, setOpen] = useState(false)
-  const [items, setItems] = useState(null)
-  const ref = useRef(null)
-  const load = useCallback(
-    () =>
-      api('/api/notifications')
-        .then(setItems)
-        .catch(() => setItems([])),
-    [],
-  )
-  useEffect(() => {
-    load()
-    return live.on('notification', load)
-  }, [load])
-  useEffect(() => {
-    const onDoc = (e) => !ref.current?.contains(e.target) && setOpen(false)
-    document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
-  }, [])
-  const unread = (items || []).filter((n) => !n.read).length
-  const readAll = async () => {
-    try {
-      await api('/api/notifications/read-all', { method: 'POST' })
-      load()
-    } catch (e) {
-      toast.err(e)
-    }
-  }
-  return (
-    <div className="mac-menu-wrap" ref={ref}>
-      <button
-        className="mac-icon-btn"
-        onClick={() => setOpen((o) => !o)}
-        aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
-        aria-expanded={open}
-      >
-        <Bell size={17} />
-        {unread > 0 && <em className="mac-dot-count">{unread > 9 ? '9+' : unread}</em>}
-      </button>
-      {open && (
-        <div className="mac-pop mac-notes" role="dialog" aria-label="Notifications">
-          <header>
-            <b>Notifications</b>
-            {unread > 0 && (
-              <button className="mac-link" onClick={readAll}>
-                Mark all read
-              </button>
-            )}
-          </header>
-          {items === null && <p className="mac-muted mac-pop-empty">Loading…</p>}
-          {items?.length === 0 && <p className="mac-muted mac-pop-empty">You're all caught up.</p>}
-          <ul>
-            {(items || []).slice(0, 12).map((n) => (
-              <li key={n.id} className={n.read ? '' : 'unread'}>
-                <button
-                  onClick={() => {
-                    setOpen(false)
-                    if (n.link) appGo?.(n.link)
-                  }}
-                >
-                  <b>{n.title}</b>
-                  {n.body && <small>{n.body}</small>}
-                  <time>{ago(n.created_at)}</time>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Profile({ user, appGo, go }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
-  useEffect(() => {
-    const onDoc = (e) => !ref.current?.contains(e.target) && setOpen(false)
-    document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
-  }, [])
-  const name = user?.name || user?.email || 'You'
-  return (
-    <div className="mac-menu-wrap" ref={ref}>
-      <button className="mac-profile" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu">
-        <span className="mac-initial" aria-hidden="true">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
-        <span className="mac-profile-text">
-          <b>{name}</b>
-          <small>{user?.role?.replace('_', ' ') || ''}</small>
-        </span>
-        <ChevronDown size={14} aria-hidden="true" />
-      </button>
-      {open && (
-        <div className="mac-pop mac-menu" role="menu">
-          <button role="menuitem" onClick={() => appGo?.('profile')}>
-            Account & profile
-          </button>
-          <button
-            role="menuitem"
-            onClick={() => {
-              setOpen(false)
-              go('settings')
-            }}
-          >
-            Control center settings
-          </button>
-          <button role="menuitem" onClick={() => appGo?.('workspace')}>
-            Open AI Chat
-          </button>
-        </div>
       )}
     </div>
   )

@@ -40,11 +40,11 @@ DIGITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ek": 1, "do": 2
 
 T = {  # spoken lines (kept short: they are read aloud)
     "en": {
-        "open_out": "Hello{name}! Namaste. I'm Autopilot, the automated customer support assistant from {company}. "
+        "open_out": "Hello{name}! Namaste. I'm {assistant}, the automated customer support assistant from {company}. "
                     "I'm an AI assistant, not a person. I'm calling about your support case: {title}. A written note "
                     "of this call is kept on your case, and you can ask for a human or ask me to stop calling at any "
                     "time. Is this a convenient time to talk?",
-        "open_in": "Hello! Namaste. You've reached {company} support. I'm Autopilot, an automated assistant, not a "
+        "open_in": "Hello! Namaste. You've reached {company} support. I'm {assistant}, an automated assistant, not a "
                    "person. You can ask for a human at any time. How can I help you today?",
         "silence": "Sorry, I didn't catch that. Could you say it again?",
         "silence_end": "I'm having trouble hearing you, so I'll end the call now. We'll follow up on your case. "
@@ -69,11 +69,11 @@ T = {  # spoken lines (kept short: they are read aloud)
         "language": "Sure, I'll continue in English. ",
     },
     "hi": {
-        "open_out": "नमस्ते{name}! मैं Autopilot हूँ, {company} की ऑटोमेटेड कस्टमर सपोर्ट असिस्टेंट। मैं एक AI हूँ, "
+        "open_out": "नमस्ते{name}! मैं {assistant} हूँ, {company} की ऑटोमेटेड कस्टमर सपोर्ट असिस्टेंट। मैं एक AI हूँ, "
                     "इंसान नहीं। मैंने आपके सपोर्ट केस, {title}, के बारे में कॉल किया है। इस कॉल का लिखित नोट आपके केस "
                     "में रखा जाएगा, और आप कभी भी किसी इंसान से बात करने या कॉल बंद करने के लिए कह सकते हैं। क्या "
                     "अभी बात करने का सही समय है?",
-        "open_in": "नमस्ते! आप {company} सपोर्ट से बात कर रहे हैं। मैं Autopilot हूँ, एक ऑटोमेटेड असिस्टेंट, इंसान नहीं। "
+        "open_in": "नमस्ते! आप {company} सपोर्ट से बात कर रहे हैं। मैं {assistant} हूँ, एक ऑटोमेटेड असिस्टेंट, इंसान नहीं। "
                    "आप कभी भी किसी इंसान से बात करने के लिए कह सकते हैं। मैं आपकी क्या मदद कर सकती हूँ?",
         "silence": "माफ़ कीजिए, मैं सुन नहीं पाई। क्या आप फिर से बता सकते हैं?",
         "silence_end": "मुझे आपकी आवाज़ ठीक से नहीं आ रही, इसलिए मैं कॉल समाप्त कर रही हूँ। हम आपके केस पर आगे संपर्क "
@@ -97,6 +97,11 @@ T = {  # spoken lines (kept short: they are read aloud)
         "language": "ज़रूर, अब मैं हिंदी में बात करूँगी। ",
     },
 }
+
+
+def _fx(lang: str) -> str:
+    """Which fixed-line table to use for a language."""
+    return lang if lang in T else "en"
 
 
 @dataclass
@@ -124,13 +129,22 @@ class CaseContext:
     evidence: list[str]
     knowledge: str  # fenced passages from the knowledge base (or "")
     has_human_line: bool
+    assistant_name: str = "Autopilot"
+    instructions: str = ""  # the owner's "how to handle calls" block (assistant.instruction_block)
+    restricted: tuple[str, ...] = ()  # topics the assistant must decline
+    hinglish: bool = False  # caller speaks Hindi in Roman script
 
 
 def opening(ctx: CaseContext, language: str, direction: str) -> str:
     lang = language if language in T else "en"
     name = f" {ctx.customer_name.split()[0]}" if ctx.customer_name else ""
     key = "open_out" if direction == "outbound" else "open_in"
-    return T[lang][key].format(name=name, company=ctx.company, title=ctx.title)
+    return T[lang][key].format(name=name, company=ctx.company, title=ctx.title, assistant=ctx.assistant_name)
+
+
+def _mentions(text: str, topic: str) -> bool:
+    words = [w for w in re.split(r"\W+", topic.lower()) if len(w) > 2]
+    return bool(words) and all(w in text.lower() for w in words)
 
 
 def _when(now: datetime, text: str, lang: str) -> tuple[datetime, str]:
@@ -154,6 +168,8 @@ async def respond(provider: LLMProvider | None, ctx: CaseContext, state: dict, h
     """Advance the conversation by one customer utterance. Mutates `state` (stage, language, counters)."""
     now = now or datetime.now(UTC)
     lang = state.get("language", "en")
+    if lang not in T:  # fixed lines exist in en/hi; other languages get English lines, model replies in theirs
+        lang = "en" if provider is None or not getattr(provider, "available", False) else lang
     stage = state.get("stage", "greeting")
     text = (text or "").strip()
     prefix = ""
@@ -161,26 +177,26 @@ async def respond(provider: LLMProvider | None, ctx: CaseContext, state: dict, h
     if not text:
         state["silences"] = state.get("silences", 0) + 1
         if state["silences"] >= 3:
-            return Turn(T[lang]["silence_end"], end=True, language=lang, stage="ended", meta={"outcome": "no_answer"})
-        return Turn(T[lang]["silence"], language=lang, stage=stage)
+            return Turn(T[_fx(lang)]["silence_end"], end=True, language=lang, stage="ended", meta={"outcome": "no_answer"})
+        return Turn(T[_fx(lang)]["silence"], language=lang, stage=stage)
     state["silences"] = 0
 
     # --- deterministic intents: always honoured, never second-guessed by the model
     if OPT_OUT.search(text):
-        return Turn(T[lang]["opt_out"], end=True, opt_out=True, language=lang, stage="ended",
+        return Turn(T[_fx(lang)]["opt_out"], end=True, opt_out=True, language=lang, stage="ended",
                     meta={"outcome": "opted_out"})
     if HUMAN.search(text):
         if ctx.has_human_line:
-            return Turn(T[lang]["human"], transfer=True, escalate="Customer asked for a human.", language=lang,
+            return Turn(T[_fx(lang)]["human"], transfer=True, escalate="Customer asked for a human.", language=lang,
                         stage="transferred", meta={"outcome": "human"})
-        return Turn(T[lang]["human_later"], end=True, escalate="Customer asked for a human.", language=lang,
+        return Turn(T[_fx(lang)]["human_later"], end=True, escalate="Customer asked for a human.", language=lang,
                     stage="ended", meta={"outcome": "human"})
     if LATER.search(text) and stage in {"greeting", "discuss"}:
         when, words = _when(now, text, lang)
-        return Turn(T[lang]["later"].format(when=words), end=True, callback_at=when, language=lang, stage="ended",
+        return Turn(T[_fx(lang)]["later"].format(when=words), end=True, callback_at=when, language=lang, stage="ended",
                     meta={"outcome": "callback"})
     if END.search(text) and stage not in {"csat"}:
-        return Turn(T[lang]["end"], end=True, language=lang, stage="ended", meta={"outcome": "ended"})
+        return Turn(T[_fx(lang)]["end"], end=True, language=lang, stage="ended", meta={"outcome": "ended"})
     if TO_HINDI.search(text) and lang != "hi":
         state["language"] = lang = "hi"
         prefix = T["hi"]["language"]
@@ -189,12 +205,20 @@ async def respond(provider: LLMProvider | None, ctx: CaseContext, state: dict, h
         prefix = T["en"]["language"]
     if REPEAT.search(text) and state.get("last_say"):
         return Turn(state["last_say"], language=lang, stage=stage)
+    topic = next((t for t in ctx.restricted if _mentions(text, t)), None)
+    if topic:
+        say = ("माफ़ कीजिए, मैं इस विषय पर बात नहीं कर सकती। क्या आप किसी इंसान से बात करना चाहेंगे, या मैं किसी और चीज़ में "
+               "मदद करूँ?" if _fx(lang) == "hi" else
+               "I'm sorry, I can't discuss that topic on this call. Would you like me to connect you to a person, or "
+               "is there something else I can help with?")
+        return Turn(prefix + say, language=lang, stage=stage if stage != "greeting" else "discuss",
+                    meta={"restricted": topic})
 
     # --- stage machine
     if stage == "greeting":
         if NO.search(text) and not YES.search(text):
             when, words = _when(now, text, lang)
-            return Turn(T[lang]["later"].format(when=words), end=True, callback_at=when, language=lang,
+            return Turn(T[_fx(lang)]["later"].format(when=words), end=True, callback_at=when, language=lang,
                         stage="ended", meta={"outcome": "callback"})
         state["stage"] = stage = "discuss"
         if YES.search(text) and len(text.split()) <= 4:
@@ -202,51 +226,59 @@ async def respond(provider: LLMProvider | None, ctx: CaseContext, state: dict, h
     if stage == "confirm":
         if YES.search(text) and not NO.search(text):
             state["stage"] = "csat"
-            return Turn(prefix + T[lang]["csat"], resolved=True, language=lang, stage="csat")
+            return Turn(prefix + T[_fx(lang)]["csat"], resolved=True, language=lang, stage="csat")
         state["unresolved_rounds"] = state.get("unresolved_rounds", 0) + 1
         if state["unresolved_rounds"] >= 2:
-            return Turn(T[lang]["escalate_unresolved"], end=True, resolved=False, language=lang, stage="ended",
+            return Turn(T[_fx(lang)]["escalate_unresolved"], end=True, resolved=False, language=lang, stage="ended",
                         escalate="Not resolved after two attempts on the call.", meta={"outcome": "unresolved"})
         state["stage"] = "discuss"
         if len(text.split()) <= 3:
-            return Turn(prefix + T[lang]["not_resolved"], resolved=False, language=lang, stage="discuss")
+            return Turn(prefix + T[_fx(lang)]["not_resolved"], resolved=False, language=lang, stage="discuss")
     if stage == "csat":
         score = _csat(text)
-        return Turn(T[lang]["close"], end=True, csat=score, language=lang, stage="ended",
+        return Turn(T[_fx(lang)]["close"], end=True, csat=score, language=lang, stage="ended",
                     meta={"outcome": "resolved"})
 
     # --- discuss: the model reasons over the case, evidence and knowledge base
     if provider is None or not getattr(provider, "available", False):
         state["stage"] = "fallback_offer"
         if stage == "fallback_offer":
-            return Turn(T[lang]["escalate_unresolved"], end=True, language=lang, stage="ended",
+            return Turn(T[_fx(lang)]["escalate_unresolved"], end=True, language=lang, stage="ended",
                         escalate="No AI model configured to resolve the case on the call.",
                         meta={"outcome": "unresolved"})
-        return Turn(prefix + T[lang]["fallback"].format(status=ctx.status_line), language=lang, stage="fallback_offer")
+        return Turn(prefix + T[_fx(lang)]["fallback"].format(status=ctx.status_line), language=lang, stage="fallback_offer")
 
     reply = await _model_reply(provider, ctx, history, text, lang)
     say = prefix + reply.get("reply", "").strip()
     status = reply.get("status")
     if not say.strip():
-        say = prefix + T[lang]["silence"]
+        say = prefix + T[_fx(lang)]["silence"]
     if status == "needs_human":
-        return Turn(say + " " + (T[lang]["human"] if ctx.has_human_line else T[lang]["human_later"]),
+        return Turn(say + " " + (T[_fx(lang)]["human"] if ctx.has_human_line else T[_fx(lang)]["human_later"]),
                     transfer=ctx.has_human_line, end=not ctx.has_human_line, language=lang,
                     escalate=str(reply.get("reason") or "The assistant could not resolve it with the information "
                                                          "available."),
                     stage="transferred" if ctx.has_human_line else "ended", meta={"outcome": "human"})
     if status == "solution_given":
         state["stage"] = "confirm"
-        return Turn(f"{say} {T[lang]['confirm']}", language=lang, stage="confirm")
+        return Turn(f"{say} {T[_fx(lang)]['confirm']}", language=lang, stage="confirm")
     return Turn(say, language=lang, stage="discuss")
 
 
 async def _model_reply(provider: LLMProvider, ctx: CaseContext, history: list[dict], text: str, lang: str) -> dict:
-    language = "Hindi (Devanagari script)" if lang == "hi" else "Indian English (use simple Hinglish only if the " \
-                                                                 "customer does)"
+    from .playbooks import LANGUAGES
+
+    if lang == "hi":
+        language = ("Hinglish (everyday Hindi mixed with common English words, the way the caller talks; write Hindi words in Devanagari so the Hindi voice reads them naturally)" if ctx.hinglish
+                    else "Hindi (Devanagari script)")
+    elif lang in LANGUAGES and lang != "en":
+        language = f"{LANGUAGES[lang][0]} (its own script)"
+    else:
+        language = "Indian English (use simple Hinglish only if the customer does)"
     evidence = "\n".join(f"- {e}" for e in ctx.evidence) or "- (no system evidence yet)"
     system = (
-        f"You are Autopilot, the automated customer support assistant of {ctx.company}, speaking with a customer on "
+        f"You are {ctx.assistant_name}, the automated customer support assistant of {ctx.company}, speaking with a "
+        "customer on "
         "a phone call. You are an AI and never claim to be human. Speak naturally and warmly like a professional "
         "support executive: acknowledge feelings, use simple language, ask only ONE question at a time, do not repeat "
         "yourself, and keep each reply to at most three short sentences (it is spoken aloud; no lists or markdown).\n"
@@ -256,6 +288,7 @@ async def _model_reply(provider: LLMProvider, ctx: CaseContext, history: list[di
         "or the customer needs an action you cannot verify, choose needs_human. Sensitive account changes always "
         "need a human with identity verification.\n"
         f"Reply in {language}.\n"
+        + (f"\n{ctx.instructions}\n\n" if ctx.instructions else "") +
         'Reply with JSON only: {"reply": "<what to say>", "status": "continue" | "solution_given" | "needs_human", '
         '"reason": "<why, if needs_human>"}. Use solution_given when you have explained a concrete answer or next '
         "step and want to check it resolved the problem.")

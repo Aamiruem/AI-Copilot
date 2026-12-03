@@ -78,8 +78,11 @@ class ContactIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     email: str = Field(pattern=EMAIL_PATTERN, max_length=320)
     company: str = Field(default="", max_length=160)
-    topic: Literal["general", "sales", "support", "partnership"] = "general"
+    topic: Literal["general", "sales", "support", "partnership", "portfolio"] = "general"
     message: str = Field(min_length=10, max_length=5000)
+    # the portfolio contact form (/projects) also sends a subject and the kind of project
+    subject: str = Field(default="", max_length=200)
+    project_type: str = Field(default="", max_length=60)
     website: str = Field(default="", max_length=200)  # honeypot: humans never see or fill this field
 
 
@@ -91,8 +94,11 @@ def contact(req: ContactIn, request: Request, db: Session = Depends(get_db)):
     if req.website.strip():  # a bot filled the hidden field: accept silently, store nothing
         return {"ok": True}
     ip_hash = hashlib.sha256(f"{settings.jwt_secret}:{ip}".encode()).hexdigest()  # no raw IPs stored
+    header = "".join(f"{label}: {value.strip()}\n" for label, value in
+                     (("Subject", req.subject), ("Project type", req.project_type)) if value.strip())
+    body = f"{header}\n{req.message.strip()}" if header else req.message.strip()
     msg = ContactMessage(name=req.name.strip(), email=req.email.strip().lower(), company=req.company.strip(),
-                         topic=req.topic, message=req.message.strip(), ip_hash=ip_hash)
+                         topic=req.topic, message=body, ip_hash=ip_hash)
     db.add(msg)
     db.commit()
     notify_admins(db, "site.contact", f"New {req.topic} message from {msg.name}", msg.message[:280],

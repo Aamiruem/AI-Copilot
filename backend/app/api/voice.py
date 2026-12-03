@@ -158,13 +158,21 @@ async def inbound(request: Request, db: Session = Depends(get_db)):
     cfg = assistant.get_config(db, settings.user_id)
     opts = voice_opts(cfg)
     phone = params.get("From", "")
-    customer = service.upsert_customer(db, settings.user_id, {"phone": phone}) if phone else None
+    try:  # withheld / non-numeric caller IDs ("anonymous") are answered as unknown callers
+        norm = service.normalize_phone(phone) if phone else ""
+    except service.SupportError:
+        norm = ""
+    before = (db.query(SupportCustomer).filter(SupportCustomer.user_id == settings.user_id,
+                                               SupportCustomer.phone == norm).first() if norm else None)
+    # a caller is "known" only if the business has real details for them, not just a number from an earlier call
+    known = before if before is not None and (before.name or before.email or before.external_id) else None
+    customer = service.upsert_customer(db, settings.user_id, {"phone": norm}) if norm else None
     issue = None
     if customer is not None:
         issue = (db.query(SupportIssue).filter(SupportIssue.customer_id == customer.id,
                                                SupportIssue.status.in_(service.OPEN_STATUSES))
                  .order_by(SupportIssue.detected_at.desc()).first())
-    cls = assistant.classify(cfg, customer.phone if customer else phone, customer, issue is not None)
+    cls = assistant.classify(cfg, norm or phone, known, issue is not None)
     now = datetime.now(UTC)
     # what happens to this call: AI off -> people; outside hours -> the after-hours rule; else the category rule
     if not cfg.enabled:

@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import SupportCall, SupportCustomer, SupportEvent, SupportIssue, User, dumps, iso, loads
+from ..models import (SupportCall, SupportCustomer, SupportEvent, SupportIssue, SupportSettings, User, dumps,
+                      iso, loads)
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter, chat_limiter
 from ..services.audit import record
@@ -433,6 +434,10 @@ def put_settings(req: SettingsIn, user: User = Depends(current_user), db: Sessio
         s.inbound_number = service.normalize_phone(req.inbound_number) if req.inbound_number else ""
     except SupportError as exc:
         raise _err(exc) from exc
+    if s.inbound_number and db.query(SupportSettings).filter(SupportSettings.inbound_number == s.inbound_number,
+                                                             SupportSettings.user_id != user.id).count():
+        db.rollback()
+        raise HTTPException(409, "That inbound number is already connected to another workspace.")
     for field in ("company_name", "call_window_start", "call_window_end", "utc_offset_minutes", "max_attempts",
                   "retry_minutes", "max_calls_per_customer_day", "auto_call"):
         setattr(s, field, getattr(req, field))

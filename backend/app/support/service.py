@@ -517,7 +517,8 @@ def _screen_turn(call: SupportCall, cfg, customer: SupportCustomer | None, issue
         state["hinglish"] = False
     said = [t["text"] for t in loads(call.transcript, []) if t.get("role") == "customer"]
     if cfg is not None and call.category in {"", "unknown", "support"}:
-        cls = assistant.classify(cfg, customer.phone if customer else "", customer, issue is not None, " ".join(said))
+        known = customer if customer is not None and (customer.name or customer.email or customer.external_id) else None
+        cls = assistant.classify(cfg, customer.phone if customer else "", known, issue is not None, " ".join(said))
         if cls["category"] != "unknown" or not call.category:
             call.category, call.intent = cls["category"], cls["intent"] or call.intent
             state["department"] = cls["department"]

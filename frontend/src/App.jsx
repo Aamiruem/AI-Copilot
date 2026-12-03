@@ -308,7 +308,7 @@ const NAV_GROUPS = [
         label: 'Travel settings',
         icon: SlidersHorizontal,
         hint: 'Permission, limits, travellers',
-      },
+      }, 
     ],
   },
   {

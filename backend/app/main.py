@@ -18,6 +18,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api.auth import router as auth_router
 from .api.chat_hub import router as chat_hub_router
+from .api.fleet import router as fleet_router
+from .api.home import router as home_router
 from .api.control import router as control_router
 from .api.cyber import router as cyber_router
 from .api.cyber_ops import router as cyber_ops_router
@@ -132,6 +134,8 @@ app.include_router(cyber_ops_router)
 app.include_router(jarvis_router)
 app.include_router(api_router)
 app.include_router(chat_hub_router)
+app.include_router(fleet_router)
+app.include_router(home_router)
 app.include_router(jobs_router)
 app.include_router(platform_router)
 app.include_router(mcp_router)

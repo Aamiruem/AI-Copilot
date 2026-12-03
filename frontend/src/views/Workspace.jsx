@@ -29,6 +29,7 @@ import { emptyTrace, reduceTrace } from '../lib/events'
 import { useI18n } from '../lib/i18n'
 import { toast } from '../lib/toast'
 import { useSpeech } from '../lib/useSpeech'
+import { chatHandoff } from '../lib/chatHandoff'
 import './chat-tools.css' // camera, recorder, study and presentation panels
 import './ai-chat.css'
 
@@ -224,13 +225,10 @@ export function Workspace({
     patchAttachment(a.key, { status: 'reading', error: '', step: 'Retrying…' })
     processFile(a.key, a.file, a.kind)
   }
-  function addPhoto(dataUrl) {
-    const key = `${Date.now()}-photo`
-    setAttachments((list) => [
-      ...list,
-      { key, kind: 'image', name: 'camera-photo.jpg', status: 'reading', preview: dataUrl },
-    ])
-    readImage(dataUrl, 'camera-photo.jpg', (step) => patchAttachment(key, { step }), { detect: settings.detectObjects })
+  function addPhoto(dataUrl, name = 'camera-photo.jpg') {
+    const key = `${Date.now()}-${Math.random()}-photo`
+    setAttachments((list) => [...list, { key, kind: 'image', name, status: 'reading', preview: dataUrl }])
+    readImage(dataUrl, name, (step) => patchAttachment(key, { step }), { detect: settings.detectObjects })
       .then((image) => patchAttachment(key, { image, status: 'ready' }))
       .catch((e) => patchAttachment(key, { status: 'error', error: e.message }))
   }
@@ -419,6 +417,37 @@ export function Workspace({
     // a page's suggestion card prepared a prompt: put it in the composer for the user to finish and send
     if (draftToFill?.text) setInput(draftToFill.text)
   }, [draftToFill])
+
+  // a message handed over from the home page: fresh chat, its files attached, then sent once they are ready
+  const handoffSend = useRef(false)
+  const [handoffTick, setHandoffTick] = useState(0)
+  useEffect(() => chatHandoff.subscribe(() => setHandoffTick((n) => n + 1)), [])
+  useEffect(() => {
+    if (!visible || busy || !chatHandoff.peek()) return
+    const item = chatHandoff.take()
+    newChat()
+    setAttachments([])
+    if (item.mode !== undefined) setMode(item.mode)
+    if (item.model !== undefined) setSettings({ model: item.model })
+    setInput(item.text || '')
+    if (item.files.length) addFiles(item.files)
+    item.photos.forEach((p) => addPhoto(p.dataUrl, p.name))
+    if (!item.send) return
+    if (item.files.length || item.photos.length) handoffSend.current = true
+    else void send(item.text || '', null, { modeOverride: item.mode })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, handoffTick])
+  useEffect(() => {
+    if (!handoffSend.current || busy || !attachments.length) return
+    if (attachments.some((a) => a.status === 'error')) {
+      handoffSend.current = false
+      toast.err(t('An attachment could not be read. Remove it or retry, then press Send.'))
+    } else if (attachments.every((a) => a.status === 'ready')) {
+      handoffSend.current = false
+      void send(input, null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attachments, busy])
   useEffect(() => {
     if (!conversationToOpen) return
     void openConversation(conversationToOpen)

@@ -184,9 +184,17 @@ class JobManager:
         with self.session_factory() as db:
             queued = (db.query(Job).filter(Job.status == "queued")
                       .order_by(Job.priority, Job.created_at).limit(200).all())
+            blocked = None
             for job in queued:
                 if started >= free:
                     break
+                if job.agent.startswith("ma-"):  # a paused or stopped control-center agent starts nothing new
+                    if blocked is None:
+                        from ..fleet.service import blocked_agents
+
+                        blocked = blocked_agents(db)
+                    if job.agent in blocked:
+                        continue
                 deps = loads(job.depends_on, [])
                 if deps:
                     states = dict(db.query(Job.id, Job.status).filter(Job.id.in_(deps)).all())

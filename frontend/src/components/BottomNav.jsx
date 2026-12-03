@@ -2,7 +2,7 @@ import { LayoutGrid, ListTodo, Menu, MessagesSquare, Orbit } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 
 const ITEMS = [
-  ['overview', 'Home', LayoutGrid],
+  ['home', 'Home', LayoutGrid],
   ['workspace', 'Chat', MessagesSquare],
   ['jarvis', 'JARVIS', Orbit],
   ['jobs', 'Tasks', ListTodo],

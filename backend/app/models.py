@@ -1337,3 +1337,52 @@ class JarvisMonitor(Base):
     last_changed: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     history: Mapped[str] = mapped_column(Text, default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ----------------------------------------------------------- multi-agent control center
+class FleetAgentState(Base):
+    """Operator settings for one of the 27 control-center agents (shared, admin-managed).
+
+    state: active | paused | stopped. level: standard | restricted (every non-read tool needs approval) |
+    read_only (only read tools). cleared_at: failures before this moment no longer mark the agent as failed."""
+
+    __tablename__ = "fleet_agents"
+    agent_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    state: Mapped[str] = mapped_column(String(12), default="active")
+    level: Mapped[str] = mapped_column(String(12), default="standard")
+    model: Mapped[str] = mapped_column(String(120), default="")  # "" = server default model
+    note: Mapped[str] = mapped_column(String(300), default="")
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by: Mapped[str] = mapped_column(String(120), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class FleetPermission(Base):
+    """A per-tool permission override for a control-center agent.
+
+    access: grant (adds a tool outside the role, always temporary) | approval (every call needs approval) |
+    deny (tool revoked) | preapproved (approval skipped until expiry; never for locked tools)."""
+
+    __tablename__ = "fleet_permissions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    agent_id: Mapped[str] = mapped_column(String(40), index=True)
+    tool: Mapped[str] = mapped_column(String(100))
+    access: Mapped[str] = mapped_column(String(12))
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    granted_by: Mapped[str] = mapped_column(String(120), default="")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class Note(Base):
+    """A personal note written on the home page (Productivity widgets)."""
+
+    __tablename__ = "notes"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    text: Mapped[str] = mapped_column(Text, default="")
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)

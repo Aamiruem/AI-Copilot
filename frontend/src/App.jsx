@@ -68,6 +68,8 @@ import {
   Workflow,
   X,
   XCircle,
+  Network,
+  House,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ConsentBanner } from './components/ConsentBanner'
@@ -103,6 +105,7 @@ import { Approvals } from './views/Approvals'
 import { Audit } from './views/Audit'
 import { Help } from './views/Help'
 import { Home } from './views/Home'
+import { JarvisHome } from './views/home/JarvisHome'
 import { Integrations } from './views/Integrations'
 import { Automation } from './views/Automation'
 import { MlStudio } from './views/MlStudio'
@@ -132,6 +135,7 @@ import { CyberTools } from './views/cyber/CyberTools'
 import { HackCenter } from './views/cyber/HackCenter'
 import { Jarvis } from './views/jarvis/Jarvis'
 import { ControlCenter } from './views/control/ControlCenter'
+import { FleetCenter } from './views/fleet/FleetCenter'
 import { SocialAccounts } from './views/social/SocialAccounts'
 import { TravelBookings } from './views/travel/TravelBookings'
 import { TravelCompare } from './views/travel/TravelCompare'
@@ -170,6 +174,7 @@ const NAV_GROUPS = [
   {
     label: 'Workspace',
     items: [
+      { id: 'home', label: 'Home', icon: House, hint: 'Your JARVIS home: chat, voice, agents, monitoring, tasks' },
       { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, hint: 'Live system overview and analytics' },
       { id: 'command', label: 'Command Center', icon: CommandIcon, hint: 'Voice or text: one command, real execution' },
       {
@@ -187,6 +192,12 @@ const NAV_GROUPS = [
     label: 'Agents & automation',
     items: [
       { id: 'agents', label: 'AI Agents', icon: Bot, hint: 'Specialist agents, status and tools' },
+      {
+        id: 'agent-control',
+        label: 'Multi-Agent Control',
+        icon: Network,
+        hint: '27 specialist agents: tasks, tools, permissions and approvals',
+      },
       { id: 'builder', label: 'Agent Builder', icon: Wand2, hint: 'Create custom agents with roles and tools' },
       { id: 'jobs', label: 'Automation', icon: Workflow, hint: 'Background tasks: queue, priorities, retries' },
       { id: 'ml', label: 'ML Studio', icon: FlaskConical, hint: 'Train, evaluate and use machine-learning models' },
@@ -516,7 +527,7 @@ function Toaster() {
 
 function Shell({ user, setUser }) {
   const path = usePath()
-  const view = isDesktop && !path.startsWith('/app') ? 'overview' : path.split('/')[2] || 'overview'
+  const view = isDesktop && !path.startsWith('/app') ? 'home' : path.split('/')[2] || 'home'
   const [health, setHealth] = useState('checking')
   const [feed, setFeed] = useState('offline')
   const [system, setSystem] = useState(null)
@@ -562,6 +573,7 @@ function Shell({ user, setUser }) {
     const close = openEventFeed((ev) => live.emit(ev), setFeed)
     const offJob = live.on('job', () => void refresh())
     const offNav = live.on('navigate', ({ data }) => go(data.view, data.target))
+    const offSearch = live.on('open-search', () => setSearchOpen(true))
     const offCompose = live.on('compose', ({ data }) => {
       setAgent(data.agent || 'auto')
       setDraftToFill({ text: data.text, at: Date.now() })
@@ -575,6 +587,7 @@ function Shell({ user, setUser }) {
       offNotif()
       offNav()
       offCompose()
+      offSearch()
     }
   }, [refresh])
 
@@ -633,7 +646,7 @@ function Shell({ user, setUser }) {
   )
   const pages = useMemo(
     () => [
-      { id: 'home', label: t('Home'), icon: LayoutDashboard, hint: 'Product tour' },
+      { id: 'tour', label: t('Product tour'), icon: Compass, hint: 'What the product does, with screenshots' },
       ...groups.flatMap((g) => g.items),
     ],
     [groups, lang], // eslint-disable-line react-hooks/exhaustive-deps
@@ -769,7 +782,17 @@ function Shell({ user, setUser }) {
         )}
 
         <div className="content">
-          {view === 'home' && <Home go={go} agentsCount={agents.length} />}
+          {view === 'home' && <JarvisHome
+              go={go}
+              user={user}
+              health={health}
+              feed={feed}
+              agents={agents}
+              agent={agent}
+              setAgent={setAgent}
+              openConversation={openConversation}
+            />}
+          {view === 'tour' && <Home go={go} agentsCount={agents.length} />}
           {view === 'overview' && (
             <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
           )}
@@ -812,6 +835,7 @@ function Shell({ user, setUser }) {
           {view === 'mcp' && <Mcp isAdmin={allowed('mcp.manage')} />}
           {view === 'integrations' && <Integrations go={go} />}
           {view === 'jarvis' && <Jarvis go={go} />}
+          {view === 'agent-control' && <FleetCenter go={go} user={user} visible />}
           {view === 'cyber' && <CyberDashboard go={go} />}
           {view === 'cyber-hack' && <HackCenter go={go} initialAssessment={cyberTarget} />}
           {view === 'cyber-soc' && <CyberSoc go={go} />}

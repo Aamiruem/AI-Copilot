@@ -93,7 +93,12 @@ function useLoad(path, deps = []) {
 }
 
 export function Jarvis({ go }) {
-  const [tab, setTab] = useState('hud')
+  // another page can open a tab directly (the home page's "Voice Assistant" opens the voice center)
+  const [tab, setTab] = useState(() => {
+    const asked = sessionStorage.getItem('jarvis.tab')
+    return TABS.some(([id]) => id === asked) ? asked : 'hud'
+  })
+  useEffect(() => sessionStorage.removeItem('jarvis.tab'), [])
   const [lastExchange, setLastExchange] = useState(null)
   const [phase, setPhase] = useState('idle') // the console's 8-state machine, mirrored on the Command Center // latest command + reply, mirrored on the Command Center
   const [prefs, setPrefs] = useState(DEFAULT_VOICE)

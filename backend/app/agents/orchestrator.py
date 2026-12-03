@@ -24,6 +24,7 @@ import json
 import logging
 import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -59,6 +60,35 @@ LANGUAGES = {
 URGENCY = {"low", "normal", "high", "emergency"}
 COMPLEXITY = {"simple", "moderate", "complex"}
 CLARIFY_HEADER = "Before I start, I need a few details so the solution fits your situation:"
+
+# (user_id, agent_id) -> steps that agent is executing right now (live "working" status; this process only)
+ACTIVE_STEPS: Counter = Counter()
+ACTIVE_WORK: dict[tuple, str] = {}  # same key -> what that agent is doing now (shown as its current task)
+ToolGate = Callable[[AgentSpec, Any, dict], str]  # -> "allow" | "approve" | "deny"
+
+
+@dataclass
+class Roster:
+    """A team of agents other than the chat's (e.g. the 27-agent control center).
+
+    lead: requesting this id means "plan across the roster". reviewer: verifies multi-agent work.
+    gate: decides each tool call. models: per-agent model overrides. planner_exclude: never planned as a step."""
+
+    agents: dict[str, AgentSpec]
+    enabled: set[str]
+    lead: str
+    reviewer: str
+    default: str
+    models: dict[str, str] = field(default_factory=dict)
+    gate: ToolGate | None = None
+    planner_exclude: set[str] = field(default_factory=set)
+    always_review: bool = True
+
+
+def default_gate(agent: AgentSpec, tool: Any, args: dict) -> str:
+    if not agent_may_use(agent, tool.name):
+        return "deny"
+    return "approve" if needs_approval(tool, args) else "allow"
 
 
 def _clean_list(value: Any, limit: int, size: int) -> list[str]:
@@ -140,12 +170,13 @@ def extract_json(text: str) -> dict | None:
     return None
 
 
-def normalize_plan(raw_steps: list, enabled: set[str], default_task: str, limit: int) -> list[dict[str, Any]]:
+def normalize_plan(raw_steps: list, enabled: set[str], default_task: str, limit: int,
+                   agents: dict[str, AgentSpec] | None = None) -> list[dict[str, Any]]:
     """Validate a planner's steps: known+enabled agents, unique ids, dependencies only on *earlier* steps (no cycles)."""
     steps: list[dict[str, Any]] = []
     seen: set[str] = set()
     for i, s in enumerate(raw_steps):
-        if not isinstance(s, dict) or s.get("agent") not in AGENTS or s["agent"] not in enabled:
+        if not isinstance(s, dict) or s.get("agent") not in (agents or AGENTS) or s["agent"] not in enabled:
             continue
         sid = str(s.get("id") or f"s{i + 1}")[:20]
         if sid in seen:
@@ -163,8 +194,12 @@ class Orchestrator:
     def __init__(self, provider: LLMProvider, db: Session, emit: Emit, *, run_id: str, conversation_id: str | None,
                  user_id: str | None = None, provider_factory: ProviderFactory | None = None,
                  session_factory: Callable[[], Session] = SessionLocal, language: str | None = None,
-                 on_token: TokenSink | None = None):
+                 on_token: TokenSink | None = None, roster: Roster | None = None):
         self.provider = provider
+        self.roster = roster
+        self.agents: dict[str, AgentSpec] = roster.agents if roster else AGENTS
+        self.hub = roster.lead if roster else "orchestrator"  # who delegates, reviews and synthesises
+        self.gate: ToolGate = (roster.gate if roster and roster.gate else default_gate)
         self.language = language if language in LANGUAGES else None
         self.on_token = on_token
         self.understanding: dict[str, Any] = {}
@@ -184,7 +219,8 @@ class Orchestrator:
         sync_custom_agents(db)
         configs = {c.agent_id: c for c in db.query(AgentConfig).all()}
         self.configs = configs
-        self.enabled = {a for a in AGENTS if configs.get(a) is None or configs[a].enabled}
+        self.enabled = (set(roster.enabled) if roster else
+                        {a for a in AGENTS if configs.get(a) is None or configs[a].enabled})
         self.memories = ([m.content for m in db.query(Memory).filter(Memory.user_id == user_id)
                           .order_by(Memory.created_at).limit(50)] if user_id else [])
         # improve: the user's recent written feedback on answers steers future answers
@@ -201,7 +237,7 @@ class Orchestrator:
         if self.feedback:
             parts.append("Feedback this user gave on earlier answers. Repeat what they liked and avoid what they "
                          "disliked:\n" + "\n".join(
-                             f"- {'liked' if r > 0 else 'disliked'} ({AGENTS[a].name if a in AGENTS else 'answer'}): "
+                             f"- {'liked' if r > 0 else 'disliked'} ({self.agents[a].name if a in self.agents else 'answer'}): "
                              f"{c[:300]}" for r, a, c in self.feedback))
         if self.language:
             parts.append(f"Write your answer in {LANGUAGES[self.language]}, unless the user explicitly asks for "
@@ -210,9 +246,13 @@ class Orchestrator:
 
     # ---------------------------------------------------------- utilities
     def provider_for(self, agent: AgentSpec) -> LLMProvider:
-        cfg = self.configs.get(agent.id)
-        if cfg and cfg.model and self.provider_factory:
-            return self.provider_factory(cfg.model)
+        if self.roster is not None:
+            model = self.roster.models.get(agent.id, "")
+        else:
+            cfg = self.configs.get(agent.id)
+            model = cfg.model if cfg else ""
+        if model and self.provider_factory:
+            return self.provider_factory(model)
         return self.provider
 
     async def complete(self, provider: LLMProvider, messages: list[dict], tools: list[dict] | None = None,
@@ -257,6 +297,8 @@ class Orchestrator:
             allow_clarify = False  # never hold back an urgent answer behind questions
 
         await self.emit("phase", {"phase": "understand"})
+        if self.roster is not None and requested_agent == self.roster.lead:
+            requested_agent = "auto"  # the lead plans across the whole roster
         plan, source, intent = await self.plan(message, requested_agent, history)
         u = self.understanding
         if alert:
@@ -336,26 +378,39 @@ class Orchestrator:
 
     async def _run_step(self, index: int, step: dict, original: str, history: list[dict],
                         results: dict[str, StepResult], total: int, semaphore: asyncio.Semaphore) -> StepResult:
-        agent = AGENTS[step["agent"]]
+        agent = self.agents[step["agent"]]
         async with semaphore:
-            await self.message(task_id=step["id"], source="orchestrator", target=agent.id, kind="delegate",
-                               content=step["task"], payload={"depends_on": step["depends_on"]})
-            await self.emit("step_started", {"index": index, "id": step["id"], "agent": agent.id,
-                                             "agent_name": agent.name, "task": _preview(step["task"], 400),
-                                             "depends_on": step["depends_on"]})
-            before = dict(self.usage)
-            started = time.perf_counter()
-            deps = [results[d] for d in step["depends_on"]]
-            with self.session_factory() as step_db:
-                output = await self.execute_step(agent, step["task"], original, history, deps, total, step_db,
-                                                 step_id=step["id"])
-            ms = round((time.perf_counter() - started) * 1000)
-            tokens = {k: self.usage[k] - before[k] for k in self.usage}
-            await self.message(task_id=step["id"], source=agent.id, target="orchestrator", kind="result",
-                               content=output, payload={"ms": ms, "tokens": tokens}, status="completed")
-            await self.emit("step_completed", {"index": index, "id": step["id"], "agent": agent.id, "ms": ms,
-                                               "preview": _preview(output, 280)})
-            return StepResult(index, step["id"], agent.id, step["task"], output)
+            key = (self.user_id, agent.id)
+            ACTIVE_STEPS[key] += 1
+            ACTIVE_WORK[key] = step["task"][:240]
+            try:
+                return await self._step_body(index, step, agent, original, history, results, total)
+            finally:
+                ACTIVE_STEPS[key] -= 1
+                if ACTIVE_STEPS[key] <= 0:
+                    del ACTIVE_STEPS[key]
+                    ACTIVE_WORK.pop(key, None)
+
+    async def _step_body(self, index: int, step: dict, agent: AgentSpec, original: str, history: list[dict],
+                         results: dict[str, StepResult], total: int) -> StepResult:
+        await self.message(task_id=step["id"], source=self.hub, target=agent.id, kind="delegate",
+                           content=step["task"], payload={"depends_on": step["depends_on"]})
+        await self.emit("step_started", {"index": index, "id": step["id"], "agent": agent.id,
+                                         "agent_name": agent.name, "task": _preview(step["task"], 400),
+                                         "depends_on": step["depends_on"]})
+        before = dict(self.usage)
+        started = time.perf_counter()
+        deps = [results[d] for d in step["depends_on"]]
+        with self.session_factory() as step_db:
+            output = await self.execute_step(agent, step["task"], original, history, deps, total, step_db,
+                                             step_id=step["id"])
+        ms = round((time.perf_counter() - started) * 1000)
+        tokens = {k: self.usage[k] - before[k] for k in self.usage}
+        await self.message(task_id=step["id"], source=agent.id, target=self.hub, kind="result",
+                           content=output, payload={"ms": ms, "tokens": tokens}, status="completed")
+        await self.emit("step_completed", {"index": index, "id": step["id"], "agent": agent.id, "ms": ms,
+                                           "preview": _preview(output, 280)})
+        return StepResult(index, step["id"], agent.id, step["task"], output)
 
     # ---------------------------------------------------------------- plan
     async def plan(self, message: str, requested: str, history: list[dict]) -> tuple[list[dict], str, str]:
@@ -365,16 +420,25 @@ class Orchestrator:
             self.understanding = parse_understanding({"intent": why, "domain": agent_id})
             return [{"id": "s1", "agent": agent_id, "task": message, "depends_on": []}], src, why
 
-        if requested in AGENTS:
+        def routed() -> AgentSpec:
+            if self.roster is None:
+                return route(message, enabled=self.enabled)
+            pool = self.enabled - self.roster.planner_exclude
+            fallback = self.roster.default if self.roster.default in self.enabled else next(iter(sorted(pool)), "")
+            return route(message, enabled=pool, agents=self.agents, default=fallback)
+
+        if requested in self.agents:
             if requested in self.enabled:
                 return single(requested, "user", "User selected a specific agent.")
-            fallback = route(message, enabled=self.enabled)
-            return single(fallback.id, "router", f"The {AGENTS[requested].name} is disabled by an administrator.")
+            fallback = routed()
+            why = "paused or stopped" if self.roster is not None else "disabled by an administrator"
+            return single(fallback.id, "router", f"The {self.agents[requested].name} is {why}.")
         if not self.provider.available:
-            return single(route(message, enabled=self.enabled).id, "router", "Keyword routing (no model configured).")
+            return single(routed().id, "router", "Keyword routing (no model configured).")
 
+        plannable = self.enabled - (self.roster.planner_exclude if self.roster else set())
         roster = "\n".join(f"- {a.id}: {a.description}" + (" [guidance only]" if a.status != "available" else "")
-                           for a in AGENTS.values() if a.id in self.enabled)
+                           for a in self.agents.values() if a.id in plannable)
         recent = "\n".join(f"{m['role']}: {m['content'][:300]}" for m in history[-4:])
         prompt = (
             "You are the Master Orchestrator of a multi-agent problem-solving system.\n"
@@ -398,13 +462,13 @@ class Orchestrator:
             reply = await self.complete(self.provider, [{"role": "system", "content": prompt},
                                                         {"role": "user", "content": user}])
             data = extract_json(reply.content) or {}
-            steps = normalize_plan(data.get("steps", []), self.enabled, message, settings.max_plan_steps)
+            steps = normalize_plan(data.get("steps", []), plannable, message, settings.max_plan_steps, self.agents)
             if steps:
                 self.understanding = parse_understanding(data)
                 return steps, "planner", self.understanding["intent"]
         except LLMError as exc:
             log.warning("Planner failed, using router: %s", exc)
-        return single(route(message, enabled=self.enabled).id, "router", "Planner unavailable; keyword routing used.")
+        return single(routed().id, "router", "Planner unavailable; keyword routing used.")
 
     # -------------------------------------------------------------- execute
     async def execute_step(self, agent: AgentSpec, task: str, original: str, history: list[dict],
@@ -431,7 +495,7 @@ class Orchestrator:
             user = f"Original user request:\n{original}\n\nYour assigned step:\n{task}"
             if deps:
                 user += "\n\nOutputs from the steps you depend on:\n" + "\n\n".join(
-                    f"[{AGENTS[d.agent].name}]\n{d.output[:4000]}" for d in deps)
+                    f"[{self.agents[d.agent].name}]\n{d.output[:4000]}" for d in deps)
         messages.append({"role": "user", "content": user})
 
         specs = [REGISTRY[n].spec() for n in agent.tools if n in REGISTRY]
@@ -442,7 +506,7 @@ class Orchestrator:
                 return result.content.strip() or "(no response)"
             messages.append({"role": "assistant", "content": result.content, "tool_calls": result.tool_calls})
             for call in result.tool_calls:
-                output = await self.call_tool(agent, call, step_db, step_id=step_id)
+                output = await self.call_tool(agent, call, step_db, step_id=step_id, rationale=result.content or "")
                 messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": output})
 
         messages.append({"role": "user", "content": "Tool budget reached. Do not call more tools. "
@@ -451,23 +515,25 @@ class Orchestrator:
         return result.content.strip() or "Stopped after reaching the tool-call limit."
 
     async def call_tool(self, agent: AgentSpec, call: ToolCall, step_db: Session | None = None,
-                        step_id: str = "") -> str:
+                        step_id: str = "", rationale: str = "") -> str:
         self.tool_calls += 1
         tool = REGISTRY.get(call.name)
         args = call.arguments if isinstance(call.arguments, dict) else {}
-        if tool is None or not agent_may_use(agent, call.name):
+        decision = self.gate(agent, tool, args) if tool is not None else "deny"
+        if decision == "deny":
             await self.emit("tool_denied", {"agent": agent.id, "tool": call.name})
             record(self.db, "tool.denied", f"agent={agent.id}; tool={call.name}", actor=agent.id, user_id=self.user_id)
             return f"ERROR: tool '{call.name}' is not available to the {agent.name}."
 
-        if needs_approval(tool, args):
+        if decision == "approve":
             key = f"{tool.name}:{json.dumps(args, sort_keys=True)}"
             if key in self._requested:
                 return "PENDING_APPROVAL: this exact action is already waiting for approval. Do not request it again."
             self._requested.add(key)
             approval = approval_service.create(self.db, user_id=self.user_id, tool=tool.name, arguments=args,
                                                agent=agent.id, run_id=self.run_id, conversation_id=self.conversation_id,
-                                               reason=f"{tool.risk} action requested by {agent.name}")
+                                               reason=(" ".join(rationale.split())[:600]
+                                                       or f"{tool.risk} action requested by {agent.name}"))
             self.pending.append(approval.id)
             await self.emit("approval_required", {"approval_id": approval.id, "agent": agent.id, "step_id": step_id,
                                                   "tool": tool.name, "risk": tool.risk, "args": _preview(args)})
@@ -498,14 +564,19 @@ class Orchestrator:
     async def review(self, original: str, results: list[StepResult]) -> dict[str, Any] | None:
         """QA reviewer checks multi-agent (or complex single-agent) output for gaps, contradictions and errors.
         Read-only: the reviewer gets no tools."""
-        worth_reviewing = len(results) >= 2 or (results and self.understanding.get("complexity") == "complex")
+        worth_reviewing = len(results) >= 2 or (results and self.understanding.get("complexity") == "complex") or (
+            bool(results) and self.roster is not None and self.roster.always_review)
+        reviewer_id = self.roster.reviewer if self.roster else "testing"
         if (not worth_reviewing or not self.provider.available or not settings.enable_qa_review
-                or "testing" not in self.enabled):
+                or reviewer_id not in self.enabled):
             return None
-        reviewer = AGENTS["testing"]
-        work = "\n\n".join(f"[{AGENTS[r.agent].name} — {r.task}]\n{r.output[:5000]}" for r in results)
-        await self.message(task_id="review", source="orchestrator", target=reviewer.id, kind="delegate",
+        reviewer = self.agents[reviewer_id]
+        work = "\n\n".join(f"[{self.agents[r.agent].name} — {r.task}]\n{r.output[:5000]}" for r in results)
+        await self.message(task_id="review", source=self.hub, target=reviewer.id, kind="delegate",
                            content="Review the combined specialist outputs before synthesis.")
+        key = (self.user_id, reviewer.id)
+        ACTIVE_STEPS[key] += 1
+        ACTIVE_WORK[key] = "Verifying the combined specialist outputs"
         try:
             reply = await self.complete(self.provider_for(reviewer), [
                 {"role": "system", "content": reviewer.system_prompt + "\n\nYou are reviewing other agents' work. "
@@ -515,11 +586,16 @@ class Orchestrator:
         except LLMError as exc:
             log.warning("QA review failed: %s", exc)
             return None
+        finally:
+            ACTIVE_STEPS[key] -= 1
+            if ACTIVE_STEPS[key] <= 0:
+                del ACTIVE_STEPS[key]
+                ACTIVE_WORK.pop(key, None)
         data = extract_json(reply.content) or {}
         verdict = data.get("verdict") if data.get("verdict") in {"pass", "revise"} else "pass"
         issues = [str(i)[:400] for i in (data.get("issues") or []) if str(i).strip()][:10]
         review = {"verdict": verdict, "issues": issues}
-        await self.message(task_id="review", source=reviewer.id, target="orchestrator", kind="review",
+        await self.message(task_id="review", source=reviewer.id, target=self.hub, kind="review",
                            content=f"{verdict}: " + ("; ".join(issues) or "no issues"), payload=review, status="completed")
         await self.emit("review", review)
         return review
@@ -529,13 +605,13 @@ class Orchestrator:
             return "No steps were executed."
         if len(results) == 1 or not self.provider.available:
             answer = results[-1].output if len(results) == 1 else "\n\n".join(
-                f"### {AGENTS[r.agent].name}\n{r.output}" for r in results)
+                f"### {self.agents[r.agent].name}\n{r.output}" for r in results)
             if len(results) == 1 and review and review["verdict"] == "revise" and review["issues"]:
                 # the answer was already streamed, so QA findings are attached rather than silently rewritten
                 answer += "\n\n---\n**Quality check: points to double-check**\n" + "\n".join(
                     f"- {i}" for i in review["issues"])
         else:
-            joined = "\n\n".join(f"[Step {r.id} — {AGENTS[r.agent].name}]\nTask: {r.task}\n{r.output[:6000]}"
+            joined = "\n\n".join(f"[Step {r.id} — {self.agents[r.agent].name}]\nTask: {r.task}\n{r.output[:6000]}"
                                  for r in results)
             qa = ""
             if review and review["issues"]:
@@ -556,7 +632,7 @@ class Orchestrator:
                 answer = reply.content.strip() or joined
             except LLMError:
                 answer = joined
-            await self.message(task_id="synthesis", source="orchestrator", target="user", kind="synthesis",
+            await self.message(task_id="synthesis", source=self.hub, target="user", kind="synthesis",
                                content=answer, status="completed")
         if self.pending:
             answer += (f"\n\n---\n⏳ **{len(self.pending)} action(s) awaiting your approval** in the Approvals panel. "

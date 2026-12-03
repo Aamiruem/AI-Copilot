@@ -193,6 +193,36 @@ def breakers() -> list[dict]:
 
 
 # ------------------------------------------------------------------ health
+_gpu_cache: dict[str, Any] = {"at": 0.0, "value": None}
+
+
+def gpu_status() -> dict:
+    """GPU utilisation from nvidia-smi when the server has an NVIDIA GPU; otherwise say why there is no reading.
+    Cached for 10 s so a dashboard polling every few seconds does not spawn a process each time."""
+    now = time.time()
+    if _gpu_cache["value"] is not None and now - _gpu_cache["at"] < 10:
+        return _gpu_cache["value"]
+    import shutil
+    import subprocess
+
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        value: dict[str, Any] = {"available": False,
+                                 "reason": "No GPU reading: nvidia-smi is not installed on the server."}
+    else:
+        try:
+            out = subprocess.run([exe, "--query-gpu=name,utilization.gpu,memory.used,memory.total",
+                                  "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=3,
+                                 check=True).stdout.strip().splitlines()
+            name, util, used, total = (x.strip() for x in out[0].split(","))
+            value = {"available": True, "name": name, "percent": float(util), "memory_used_mb": int(float(used)),
+                     "memory_total_mb": int(float(total)), "count": len(out)}
+        except Exception as exc:  # noqa: BLE001
+            value = {"available": False, "reason": f"nvidia-smi gave no reading ({type(exc).__name__})."}
+    _gpu_cache.update(at=now, value=value)
+    return value
+
+
 def health(db: Session) -> dict:
     t0 = time.perf_counter()
     try:
@@ -212,9 +242,17 @@ def health(db: Session) -> dict:
                      "memory_used_mb": round((vm.total - vm.available) / 2**20),
                      "memory_total_mb": round(vm.total / 2**20),
                      "process_memory_mb": round(proc.memory_info().rss / 2**20, 1),
-                     "disk_percent": disk.percent, "disk_free_gb": round(disk.free / 2**30, 1)}
+                     "disk_percent": disk.percent, "disk_free_gb": round(disk.free / 2**30, 1),
+                     "disk_total_gb": round(disk.total / 2**30, 1)}
+        try:  # optional extras: a blocked counter must not hide the core readings above
+            io = psutil.net_io_counters()
+            resources["net"] = {"bytes_sent": io.bytes_sent, "bytes_recv": io.bytes_recv}
+            resources["process_count"] = len(psutil.pids())
+        except Exception:  # noqa: BLE001
+            pass
     except Exception as exc:  # noqa: BLE001 - psutil missing or blocked: say so instead of guessing
         resources["reason"] = f"Resource metrics unavailable ({type(exc).__name__})."
+    resources["gpu"] = gpu_status()
     from ..llm import get_provider
 
     provider = get_provider()

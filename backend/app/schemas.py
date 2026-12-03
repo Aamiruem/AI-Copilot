@@ -70,6 +70,9 @@ class TaskCreate(BaseModel):
 class TaskUpdate(BaseModel):
     status: str | None = Field(default=None, pattern="^(open|done)$")
     title: str | None = Field(default=None, min_length=1, max_length=300)
+    notes: str | None = Field(default=None, max_length=4000)
+    due: str | None = Field(default=None, max_length=40)
+    priority: str | None = Field(default=None, pattern="^(low|normal|high)$")
 
 
 class KnowledgeCreate(BaseModel):

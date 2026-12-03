@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from ..agents import AGENTS
+from ..fleet.catalog import BY_ID as FLEET_AGENTS
 from ..db import SessionLocal
 from ..models import Job, Workflow, dumps, iso, loads, new_id
 from .audit import record
@@ -60,7 +61,7 @@ def validate_steps(steps: list[dict]) -> list[dict]:
     clean = []
     for i, s in enumerate(steps):
         agent = s.get("agent") or "auto"
-        if agent != "auto" and agent not in AGENTS:
+        if agent != "auto" and agent not in AGENTS and agent not in FLEET_AGENTS:
             raise WorkflowError(f"Step {i + 1}: unknown agent '{agent}'.")
         prompt = str(s.get("prompt") or "").strip()
         if not prompt:

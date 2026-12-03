@@ -385,6 +385,12 @@ def update_task(task_id: str, req: TaskUpdate, user: User = Depends(current_user
         task.status = req.status
     if req.title:
         task.title = req.title
+    if req.notes is not None:
+        task.notes = req.notes
+    if req.due is not None:
+        task.due = req.due
+    if req.priority:
+        task.priority = req.priority
     db.commit()
     return task_dict(task)
 

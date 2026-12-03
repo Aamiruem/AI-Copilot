@@ -178,7 +178,8 @@ LANGUAGE_WORDS = {
     "english": "en", "angrezi": "en", "hindi": "hi", "हिंदी": "hi", "हिन्दी": "hi", "tamil": "ta", "தமிழ்": "ta",
     "telugu": "te", "తెలుగు": "te", "marathi": "mr", "मराठी": "mr", "bengali": "bn", "bangla": "bn", "বাংলা": "bn",
     "gujarati": "gu", "ગુજરાતી": "gu", "kannada": "kn", "ಕನ್ನಡ": "kn", "malayalam": "ml", "മലയാളം": "ml",
-    "punjabi": "pa", "ਪੰਜਾਬੀ": "pa", "assamese": "as", "asomiya": "as", "অসমীয়া": "as", "urdu": "ur", "اردو": "ur", "spanish": "es", "español": "es", "french": "fr",
+    "punjabi": "pa", "ਪੰਜਾਬੀ": "pa",
+    "assamese": "as", "asomiya": "as", "অসমীয়া": "as", "urdu": "ur", "اردو": "ur", "spanish": "es", "español": "es", "french": "fr",
     "français": "fr", "german": "de", "deutsch": "de", "arabic": "ar", "العربية": "ar", "portuguese": "pt",
 }
 

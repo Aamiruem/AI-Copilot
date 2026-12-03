@@ -269,7 +269,8 @@ async def _model_reply(provider: LLMProvider, ctx: CaseContext, history: list[di
     from .playbooks import LANGUAGES
 
     if lang == "hi":
-        language = ("Hinglish (everyday Hindi mixed with common English words, the way the caller talks; write Hindi words in Devanagari so the Hindi voice reads them naturally)" if ctx.hinglish
+        language = ("Hinglish (everyday Hindi mixed with common English words, the way the caller talks; write "
+                    "Hindi words in Devanagari so the Hindi voice reads them naturally)" if ctx.hinglish
                     else "Hindi (Devanagari script)")
     elif lang in LANGUAGES and lang != "en":
         language = f"{LANGUAGES[lang][0]} (its own script)"

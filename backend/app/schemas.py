@@ -24,7 +24,7 @@ class ChatRequest(BaseModel):
     # Answer mode (chat "+" menu), see services/chat_context.MODES
     mode: str | None = Field(default=None, pattern=(
         "^(quick|deep|research|learning|coding|problem|homework|math|data|creative|business|troubleshoot"
-        "|document|personal|agentic)$"))
+        "|document|personal|agentic|vision|deepresearch|translate|diagram|run_code|writer)$"))
     # Chat settings: tone and length of answers
     style: str | None = Field(default=None, pattern="^(balanced|professional|friendly|technical|simple)$")
     length: str | None = Field(default=None, pattern="^(short|medium|detailed)$")

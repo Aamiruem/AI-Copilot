@@ -43,6 +43,29 @@ async def _ollama_models() -> list[str]:
     return names[:40]
 
 
+_VISION = ("vision", "llava", "moondream", "-vl", "vl:", "bakllava", "gpt-4o", "gemini", "pixtral", "minicpm-v")
+_REASONING = ("reason", "r1", "o1", "o3", "o4", "qwq", "think", "deepseek-r")
+_FAST = ("mini", "flash", "haiku", "small", "tiny", "instant", "lite", "nano", "turbo", ":0.5b", ":1b", ":1.5b",
+         ":2b", ":3b")
+
+
+def kind_of(name: str, source: str) -> str:
+    """Which group the chat's model selector shows a model under. Names only: nothing is fetched or guessed beyond
+    the models the server actually offers. vision | reasoning | fast | local | advanced | custom"""
+    n = name.lower()
+    if any(k in n for k in _VISION):
+        return "vision"
+    if any(k in n for k in _REASONING):
+        return "reasoning"
+    if any(k in n for k in _FAST):
+        return "fast"
+    if source == "local":
+        return "local"
+    if source == "configured":
+        return "custom"
+    return "advanced"
+
+
 async def listing() -> dict:
     provider = get_provider()
     if not provider.available:
@@ -58,7 +81,7 @@ async def listing() -> dict:
     for name in await _ollama_models():
         seen.setdefault(name, "local")
     return {"provider": settings.llm_provider, "default": settings.llm_model,
-            "models": [{"id": k, "source": v} for k, v in seen.items()]}
+            "models": [{"id": k, "source": v, "kind": kind_of(k, v)} for k, v in seen.items()]}
 
 
 async def allowed() -> set[str]:

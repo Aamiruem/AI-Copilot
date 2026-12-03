@@ -27,6 +27,20 @@ async function make(Cls, modelAssetPath, options) {
 export const loadObjects = (model = 'lite0', scoreThreshold = 0.5, maxResults = 20) =>
   make(ObjectDetector, MODEL_URLS[model] || MODEL_URLS.lite0, { runningMode: 'VIDEO', scoreThreshold, maxResults })
 
+// Still images (chat attachments): one shared detector in IMAGE mode, created on first use.
+let imageDetector = null
+export const loadObjectsImage = () => {
+  imageDetector ||= make(ObjectDetector, MODEL_URLS.lite0, {
+    runningMode: 'IMAGE',
+    scoreThreshold: 0.45,
+    maxResults: 25,
+  }).catch((e) => {
+    imageDetector = null // allow a retry (e.g. the model download failed while offline)
+    throw e
+  })
+  return imageDetector
+}
+
 export const loadHands = () =>
   make(GestureRecognizer, MODEL_URLS.hands, {
     runningMode: 'VIDEO',

@@ -1,24 +1,8 @@
-// AI Chat "+" menu helpers: answer modes, document upload, photo reading, study tools.
-import { api } from './api'
+// AI Chat attachment helpers: document upload (with real progress), photo reading (OCR, on-device object detection,
+// vision-model description), study tools. Answer modes live in ./chatModes.
+import { ApiError, api, freshAccessToken, getApiBase } from './api'
 
-export const MODES = [
-  { id: '', label: 'Auto', hint: 'The orchestrator decides' },
-  { id: 'quick', label: 'Quick answer', hint: 'Short and direct' },
-  { id: 'deep', label: 'Deep thinking', hint: 'Careful, step by step' },
-  { id: 'research', label: 'Research', hint: 'Web search with real sources' },
-  { id: 'coding', label: 'Coding', hint: 'Working code, tests, pitfalls' },
-  { id: 'math', label: 'Mathematics', hint: 'Every step, formulas, checked answer' },
-  { id: 'data', label: 'Data analysis', hint: 'Statistics, tables and charts' },
-  { id: 'creative', label: 'Creative', hint: 'Original ideas and drafts' },
-  { id: 'learning', label: 'Guided learning', hint: 'Teaches, then checks understanding' },
-  { id: 'homework', label: 'Homework helper', hint: 'Step-by-step solutions' },
-  { id: 'business', label: 'Business consultant', hint: 'Options, numbers, next actions' },
-  { id: 'troubleshoot', label: 'Troubleshooting', hint: 'Causes, diagnostics, fix' },
-  { id: 'document', label: 'Document analysis', hint: 'Summary, key facts, risks' },
-  { id: 'personal', label: 'Personal assistant', hint: 'Plans, checklists, drafts' },
-  { id: 'agentic', label: 'Agentic task', hint: 'Plans, uses tools, reports back' },
-  { id: 'problem', label: 'Problem-solving', hint: 'Root cause, options, plan, verify' },
-]
+export { MODES } from './chatModes'
 
 export const DOC_EXT = [
   'pdf',
@@ -44,6 +28,16 @@ export const LEGACY = { doc: 'docx', xls: 'xlsx', ppt: 'pptx' }
 export const ACCEPT = [...DOC_EXT, ...IMG_EXT, ...AUDIO_EXT, ...VIDEO_EXT, ...Object.keys(LEGACY), 'tif', 'tiff']
   .map((e) => `.${e}`)
   .join(',')
+const dotted = (list) => list.map((e) => `.${e}`).join(',')
+/** accept= value for each upload button in the attachment menu */
+export const ACCEPTS = {
+  file: dotted([...DOC_EXT, ...Object.keys(LEGACY)]),
+  image: `image/*,${dotted([...IMG_EXT, 'tif', 'tiff'])}`,
+  audio: `audio/*,${dotted(AUDIO_EXT)}`,
+  video: `video/*,${dotted(VIDEO_EXT)}`,
+  data: dotted(['csv', 'tsv', 'xlsx', 'json']),
+  any: ACCEPT,
+}
 const MAX_MB = 20
 
 export const ext = (name) => (name.split('.').pop() || '').toLowerCase()
@@ -57,15 +51,66 @@ export const isTiff = (file) => /tiff?$/.test(ext(file.name)) || file.type === '
 export const kindOf = (file) =>
   isTiff(file) ? 'image' : isImage(file) ? 'image' : isVideo(file) ? 'video' : isAudio(file) ? 'audio' : 'doc'
 
-/** Upload one document to the knowledge base (it becomes searchable too). Returns the stored document. */
-export async function uploadDocument(file) {
+/** POST a form with XMLHttpRequest so the browser reports real upload progress (fetch cannot). */
+function xhrUpload(path, form, token, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${getApiBase()}${path}`)
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    xhr.timeout = 180000
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100))
+    xhr.onload = () => {
+      let data = null
+      try {
+        data = JSON.parse(xhr.responseText || 'null')
+      } catch {
+        data = null
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data)
+      else reject(new ApiError(data?.detail && typeof data.detail === 'string' ? data.detail : xhr.statusText, xhr.status))
+    }
+    xhr.onerror = () => reject(new ApiError(`Cannot reach the server at ${getApiBase()}.`, 0))
+    xhr.ontimeout = () => reject(new ApiError('The upload timed out.', 0))
+    xhr.send(form)
+  })
+}
+
+/**
+ * Upload one document to the knowledge base (it becomes searchable too). Returns the stored document.
+ * onProgress(percent) reports the real upload progress; then the server reads the file.
+ */
+export async function uploadDocument(file, onProgress) {
   if (file.size > MAX_MB * 1024 * 1024) throw new Error(`${file.name} is larger than ${MAX_MB} MB.`)
   const e = ext(file.name)
   if (LEGACY[e]) throw new Error(`Old .${e} format: save it as .${LEGACY[e]} (File → Save as) and attach again.`)
   if (!DOC_EXT.includes(e)) throw new Error(`${file.name}: this file type can't be read yet.`)
   const form = new FormData()
   form.append('file', file)
+  if (onProgress && typeof XMLHttpRequest !== 'undefined') {
+    try {
+      return await xhrUpload('/api/knowledge/upload', form, await freshAccessToken(), onProgress)
+    } catch (err) {
+      if (err.status !== 401) throw err // an expired token: retry below, where api() refreshes the session
+    }
+  }
   return api('/api/knowledge/upload', { method: 'POST', form, timeout: 180000 }) // refreshes the session if needed
+}
+
+/** Objects in a still image, detected on this device (MediaPipe EfficientDet-Lite0). [] when unavailable. */
+async function detectObjects(canvas) {
+  try {
+    const { loadObjectsImage } = await import('./vision/models')
+    const { task } = await loadObjectsImage()
+    const found = task.detect(canvas).detections || []
+    const counts = {}
+    for (const d of found) {
+      const label = d.categories?.[0]?.categoryName
+      if (label) counts[label] = (counts[label] || 0) + 1
+    }
+    return Object.entries(counts).map(([label, n]) => (n > 1 ? `${label} ×${n}` : label))
+  } catch {
+    return [] // model download blocked or WebAssembly unavailable: OCR and the vision model still run
+  }
 }
 
 function loadImage(src) {
@@ -101,14 +146,20 @@ async function visionAvailable() {
 }
 
 /**
- * Read a photo/screenshot for the chat: text via on-device OCR (Tesseract, self-hosted) and, when a vision model is
- * connected, a description. Returns { name, preview, text, description, note }.
+ * Read a photo/screenshot for the chat: text via on-device OCR (Tesseract, self-hosted), objects via on-device
+ * detection (when `detect` is on) and, when a vision model is connected, a description.
+ * Returns { name, preview, text, labels, description, note }.
  */
-export async function readImage(source, name = 'photo.jpg', onStep = () => {}) {
+export async function readImage(source, name = 'photo.jpg', onStep = () => {}, { detect = false } = {}) {
   const src = typeof source === 'string' ? source : URL.createObjectURL(source)
   try {
     const img = await loadImage(src)
     const { url, canvas } = await toDataUrl(img)
+    let labels = []
+    if (detect) {
+      onStep('Detecting objects…')
+      labels = await detectObjects(canvas)
+    }
     onStep('Reading the text in the image…')
     let text = ''
     try {
@@ -131,12 +182,21 @@ export async function readImage(source, name = 'photo.jpg', onStep = () => {}) {
         description = ''
       }
     }
-    const note = description
-      ? 'Text read and image described'
-      : text
-        ? 'Text read on your device (connect a vision model to also describe pictures)'
-        : 'No text found (connect a vision model to describe pictures)'
-    return { name, preview: url, text: text.slice(0, 6000), description: description.slice(0, 4000), note }
+    const seen = labels.length ? ` · ${labels.length} object type${labels.length === 1 ? '' : 's'} found` : ''
+    const note =
+      (description
+        ? 'Text read and image described'
+        : text
+          ? 'Text read on your device (connect a vision model to also describe pictures)'
+          : 'No text found (connect a vision model to describe pictures)') + seen
+    return {
+      name,
+      preview: url,
+      text: text.slice(0, 6000),
+      labels: labels.slice(0, 30),
+      description: description.slice(0, 4000),
+      note,
+    }
   } finally {
     if (typeof source !== 'string') URL.revokeObjectURL(src)
   }

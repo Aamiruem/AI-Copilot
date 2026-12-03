@@ -1,69 +1,122 @@
 import {
   Archive,
   ArchiveRestore,
-  ChevronDown,
-  ChevronRight,
+  Bookmark,
+  ChevronLeft,
+  Clock,
+  Copy,
   Download,
+  ExternalLink,
+  FolderInput,
+  FolderOpen,
+  Gauge,
+  Keyboard,
+  LifeBuoy,
   MessageSquare,
   MoreHorizontal,
+  PanelLeftClose,
   Pencil,
   Pin,
   PinOff,
-  Plus,
   Search,
   Settings,
+  SlidersHorizontal,
+  SquarePen,
   Trash2,
+  UserRound,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, download } from '../../lib/api'
 import { timeAgo } from '../../lib/agents'
+import { BRAND } from '../../lib/brand'
+import { groupByDate, safeName } from '../../lib/chatHistory'
 import { toast } from '../../lib/toast'
+import { Markdown } from '../Markdown'
+import { AiOrb } from './AiOrb'
+import { ChatModal, useDismiss } from './ChatModal'
+
+const VIEWS = [
+  ['recent', 'Recent chats', Clock],
+  ['pinned', 'Pinned', Pin],
+  ['projects', 'Projects', FolderOpen],
+  ['saved', 'Saved responses', Bookmark],
+  ['archived', 'Archived', Archive],
+]
 
 /**
- * Conversation sidebar: new chat, search (titles and message text), pinned, recent and archived chats, and per-chat
- * rename / pin / archive / export / delete. Every action calls the API; nothing is only cosmetic.
+ * AI Chat sidebar: brand, new chat, search, navigation (recent / pinned / projects / saved / archived), history grouped
+ * by date with a preview of each chat's latest message, per-chat actions (rename, pin, move to project, archive,
+ * export, delete), and the profile section. Every action calls the API.
  */
-export function ChatSidebar({ conversationId, onOpen, onNew, onDeleted, onSettings, busy, refreshKey, onClose }) {
+export function ChatSidebar({
+  conversationId,
+  onOpen,
+  onNew,
+  onDeleted,
+  onChanged,
+  busy,
+  refreshKey,
+  savedKey,
+  onClose,
+  onCollapse,
+  user,
+  go,
+  onSettings,
+  onUsage,
+  onShortcuts,
+  confirm,
+}) {
+  const [view, setView] = useState('recent')
   const [q, setQ] = useState('')
   const [rows, setRows] = useState(null)
-  const [archived, setArchived] = useState(null) // null = collapsed
-  const [menu, setMenu] = useState(null) // conversation id whose menu is open
+  const [projects, setProjects] = useState(null)
+  const [project, setProject] = useState('') // open project
+  const [saved, setSaved] = useState(null)
+  const [menu, setMenu] = useState(null)
   const [renaming, setRenaming] = useState(null)
-  const [confirmDel, setConfirmDel] = useState(null)
-  const timer = useRef(null)
+  const [moving, setMoving] = useState(null)
+  const [viewing, setViewing] = useState(null) // saved response open in a dialog
+  const [profileOpen, setProfileOpen] = useState(false)
+  const profileRef = useRef(null)
+  useDismiss(profileOpen, setProfileOpen, profileRef)
 
-  const load = useCallback(
-    (term = q) =>
-      api(`/api/conversations${term.trim() ? `?q=${encodeURIComponent(term.trim())}` : ''}`)
-        .then(setRows)
-        .catch(() => setRows((r) => r || [])),
-    [q],
-  )
-  const loadArchived = useCallback(
-    () =>
-      api('/api/conversations?archived=true')
-        .then(setArchived)
-        .catch(() => setArchived([])),
-    [],
-  )
+  const listPath = useCallback(() => {
+    const p = new URLSearchParams()
+    if (q.trim()) p.set('q', q.trim())
+    if (view === 'archived') p.set('archived', 'true')
+    if (view === 'projects' && project) p.set('project', project)
+    const s = p.toString()
+    return `/api/conversations${s ? `?${s}` : ''}`
+  }, [q, view, project])
+
+  const load = useCallback(() => {
+    if (view === 'saved') {
+      return api('/api/chat/saved')
+        .then(setSaved)
+        .catch(() => setSaved((s) => s || []))
+    }
+    if (view === 'projects' && !project) {
+      return api('/api/chat/projects')
+        .then(setProjects)
+        .catch(() => setProjects((p) => p || []))
+    }
+    return api(listPath())
+      .then(setRows)
+      .catch(() => setRows((r) => r || []))
+  }, [view, project, listPath])
+
   useEffect(() => {
-    void load()
-    if (archived) void loadArchived()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey])
+    const t = setTimeout(() => void load(), q ? 250 : 0)
+    return () => clearTimeout(t)
+  }, [load, q, refreshKey, savedKey])
   useEffect(() => {
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => void load(q), 250)
-    return () => clearTimeout(timer.current)
-  }, [q, load])
+    setRows(null)
+  }, [view, project])
   useEffect(() => {
     if (!menu) return undefined
     const close = (e) => {
-      if (e.type === 'keydown' ? e.key === 'Escape' : !e.target.closest?.('.cs-menu, .cs-more')) {
-        setMenu(null)
-        setConfirmDel(null)
-      }
+      if (e.type === 'keydown' ? e.key === 'Escape' : !e.target.closest?.('.ac-item-menu, .ac-item-more')) setMenu(null)
     }
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', close)
@@ -76,45 +129,57 @@ export function ChatSidebar({ conversationId, onOpen, onNew, onDeleted, onSettin
   async function patch(c, body, msg) {
     setMenu(null)
     try {
-      await api(`/api/conversations/${c.id}`, { method: 'PATCH', json: body })
+      const updated = await api(`/api/conversations/${c.id}`, { method: 'PATCH', json: body })
       if (msg) toast.ok(msg)
+      onChanged?.(updated)
       void load()
-      if (archived || body.archived !== undefined) void loadArchived()
     } catch (e) {
       toast.err(e)
     }
   }
   async function remove(c) {
     setMenu(null)
-    setConfirmDel(null)
+    const ok = await confirm({
+      title: 'Delete this chat?',
+      body: `“${c.title}” and all its messages will be permanently deleted. This cannot be undone.`,
+      confirmLabel: 'Delete chat',
+      danger: true,
+      icon: Trash2,
+    })
+    if (!ok) return
     try {
       await api(`/api/conversations/${c.id}`, { method: 'DELETE' })
-      toast.ok('Conversation deleted')
+      toast.ok('Chat deleted')
       onDeleted?.(c.id)
       void load()
-      if (archived) void loadArchived()
     } catch (e) {
       toast.err(e)
     }
   }
   async function exportAs(c, format) {
     setMenu(null)
-    const name = `${(c.title || 'conversation').replace(/[^\w.-]+/g, '-').slice(0, 60)}.${format}`
     try {
-      await download(`/api/conversations/${c.id}/export?format=${format}`, name)
+      await download(`/api/conversations/${c.id}/export?format=${format}`, `${safeName(c.title)}.${format}`)
+    } catch (e) {
+      toast.err(e)
+    }
+  }
+  async function unsave(s) {
+    try {
+      await api(`/api/chat/saved/${s.id}`, { method: 'DELETE' })
+      toast.ok('Removed from saved responses')
+      setViewing(null)
+      void load()
     } catch (e) {
       toast.err(e)
     }
   }
 
-  const pinned = (rows || []).filter((c) => c.pinned)
-  const recent = (rows || []).filter((c) => !c.pinned)
-
   const item = (c) => (
-    <li key={c.id} className={`cs-item ${c.id === conversationId ? 'on' : ''}`}>
+    <li key={c.id} className={`ac-item ${c.id === conversationId ? 'on' : ''}`}>
       {renaming === c.id ? (
         <form
-          className="cs-rename"
+          className="ac-item-edit"
           onSubmit={(e) => {
             e.preventDefault()
             const title = new FormData(e.currentTarget).get('title')?.toString().trim()
@@ -127,34 +192,64 @@ export function ChatSidebar({ conversationId, onOpen, onNew, onDeleted, onSettin
             defaultValue={c.title}
             maxLength={200}
             autoFocus
-            aria-label="Conversation name"
+            aria-label="Chat name"
             onBlur={(e) => e.currentTarget.form.requestSubmit()}
+            onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
+          />
+        </form>
+      ) : moving === c.id ? (
+        <form
+          className="ac-item-edit"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const name = new FormData(e.currentTarget).get('project')?.toString() ?? ''
+            setMoving(null)
+            void patch(c, { project: name }, name.trim() ? `Moved to ${name.trim()}` : 'Removed from project')
+          }}
+        >
+          <input
+            name="project"
+            defaultValue={c.project}
+            maxLength={80}
+            autoFocus
+            list="ac-project-names"
+            placeholder="Project name (empty = none)"
+            aria-label="Project name"
+            onKeyDown={(e) => e.key === 'Escape' && setMoving(null)}
           />
         </form>
       ) : (
         <button
-          className="cs-open"
+          className="ac-item-open"
           disabled={busy}
           onClick={() => onOpen(c.id)}
           onDoubleClick={() => setRenaming(c.id)}
-          title={c.title}
+          aria-current={c.id === conversationId ? 'true' : undefined}
         >
-          {c.pinned ? <Pin size={13} className="cs-pin" /> : <MessageSquare size={13} />}
-          <span>{c.title}</span>
-          <small>{timeAgo(c.updated_at)}</small>
+          <span className="ac-item-title">
+            {c.pinned && <Pin size={12} className="ac-item-pin" aria-label="Pinned" />}
+            <b>{c.title}</b>
+            <time dateTime={c.updated_at}>{timeAgo(c.updated_at)}</time>
+          </span>
+          {c.preview && <span className="ac-item-preview">{c.preview}</span>}
+          {c.project && view !== 'projects' && (
+            <span className="ac-item-tag">
+              <FolderOpen size={11} /> {c.project}
+            </span>
+          )}
         </button>
       )}
       <button
-        className="cs-more"
+        className="ac-item-more"
         aria-label={`Options for ${c.title}`}
         aria-haspopup="menu"
         aria-expanded={menu === c.id}
         onClick={() => setMenu(menu === c.id ? null : c.id)}
       >
-        <MoreHorizontal size={15} />
+        <MoreHorizontal size={16} />
       </button>
       {menu === c.id && (
-        <div className="cs-menu" role="menu">
+        <div className="ac-menu ac-item-menu" role="menu">
           <button
             role="menuitem"
             onClick={() => {
@@ -162,57 +257,174 @@ export function ChatSidebar({ conversationId, onOpen, onNew, onDeleted, onSettin
               setRenaming(c.id)
             }}
           >
-            <Pencil size={14} /> Rename
+            <Pencil size={15} /> Rename
           </button>
           {!c.archived && (
             <button
               role="menuitem"
               onClick={() => void patch(c, { pinned: !c.pinned }, c.pinned ? 'Unpinned' : 'Pinned')}
             >
-              {c.pinned ? <PinOff size={14} /> : <Pin size={14} />} {c.pinned ? 'Unpin' : 'Pin'}
+              {c.pinned ? <PinOff size={15} /> : <Pin size={15} />} {c.pinned ? 'Unpin' : 'Pin'}
             </button>
           )}
           <button
             role="menuitem"
+            onClick={() => {
+              setMenu(null)
+              setMoving(c.id)
+              if (projects === null) api('/api/chat/projects').then(setProjects, () => setProjects([]))
+            }}
+          >
+            <FolderInput size={15} /> {c.project ? 'Change project' : 'Move to project'}
+          </button>
+          <button
+            role="menuitem"
             onClick={() => void patch(c, { archived: !c.archived }, c.archived ? 'Restored' : 'Archived')}
           >
-            {c.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />} {c.archived ? 'Restore' : 'Archive'}
+            {c.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />} {c.archived ? 'Restore' : 'Archive'}
           </button>
-          <div className="cs-sep" />
-          {['md', 'txt', 'json'].map((f) => (
+          <div className="ac-menu-sep" />
+          {[
+            ['md', 'Markdown'],
+            ['txt', 'Text'],
+            ['json', 'JSON'],
+          ].map(([f, label]) => (
             <button key={f} role="menuitem" onClick={() => void exportAs(c, f)}>
-              <Download size={14} /> Export .{f}
+              <Download size={15} /> Export as {label}
             </button>
           ))}
-          <div className="cs-sep" />
-          {confirmDel === c.id ? (
-            <button role="menuitem" className="danger" onClick={() => void remove(c)}>
-              <Trash2 size={14} /> Yes, delete forever
-            </button>
-          ) : (
-            <button role="menuitem" className="danger" onClick={() => setConfirmDel(c.id)}>
-              <Trash2 size={14} /> Delete…
-            </button>
-          )}
+          <div className="ac-menu-sep" />
+          <button role="menuitem" className="danger" onClick={() => void remove(c)}>
+            <Trash2 size={15} /> Delete…
+          </button>
         </div>
       )}
     </li>
   )
 
+  const list = rows || []
+  const pinned = list.filter((c) => c.pinned)
+  const savedRows = (saved || []).filter(
+    (s) => !q.trim() || `${s.title} ${s.content}`.toLowerCase().includes(q.trim().toLowerCase()),
+  )
+  const name = user?.name || user?.email?.split('@')[0] || 'You'
+  const empty = (text) => <p className="ac-side-empty">{text}</p>
+  const loading = <div className="ac-skel" aria-label="Loading" role="status" />
+
+  let body
+  if (view === 'saved') {
+    body =
+      saved === null
+        ? loading
+        : savedRows.length === 0
+          ? empty(q ? `No saved response matches “${q}”.` : 'Save an answer with the bookmark button to keep it here.')
+          : (
+              <ul className="ac-list">
+                {savedRows.map((s) => (
+                  <li key={s.id} className="ac-item">
+                    <button className="ac-item-open" onClick={() => setViewing(s)}>
+                      <span className="ac-item-title">
+                        <Bookmark size={12} className="ac-item-pin" aria-hidden="true" />
+                        <b>{s.title}</b>
+                        <time dateTime={s.created_at}>{timeAgo(s.created_at)}</time>
+                      </span>
+                      <span className="ac-item-preview">{s.content.replace(/[#*_`>|]+/g, '').slice(0, 140)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )
+  } else if (view === 'projects' && !project) {
+    body =
+      projects === null
+        ? loading
+        : projects.length === 0
+          ? empty('No projects yet. Use “Move to project” on any chat to start one.')
+          : (
+              <ul className="ac-list">
+                {projects.map((p) => (
+                  <li key={p.name} className="ac-item">
+                    <button className="ac-item-open ac-project" onClick={() => setProject(p.name)}>
+                      <span className="ac-item-title">
+                        <FolderOpen size={15} className="ac-project-ico" aria-hidden="true" />
+                        <b>{p.name}</b>
+                        <small className="ac-count">{p.count}</small>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )
+  } else if (rows === null) {
+    body = loading
+  } else if (view === 'recent') {
+    const rest = list.filter((c) => !c.pinned)
+    body =
+      list.length === 0 ? (
+        empty(q ? `Nothing matches “${q}”.` : 'No chats yet. Ask anything to start one.')
+      ) : (
+        <>
+          {pinned.length > 0 && !q && (
+            <section>
+              <h3 className="ac-group">Pinned</h3>
+              <ul className="ac-list">{pinned.map(item)}</ul>
+            </section>
+          )}
+          {groupByDate(q ? list : rest).map(([label, group]) => (
+            <section key={label}>
+              <h3 className="ac-group">{q ? 'Results' : label}</h3>
+              <ul className="ac-list">{group.map(item)}</ul>
+            </section>
+          ))}
+        </>
+      )
+  } else {
+    const shown = view === 'pinned' ? pinned : list
+    body =
+      shown.length === 0 ? (
+        empty(
+          view === 'pinned'
+            ? 'Pin a chat to keep it at the top.'
+            : view === 'archived'
+              ? 'Nothing archived.'
+              : 'No chats in this project yet.',
+        )
+      ) : (
+        <ul className="ac-list">{shown.map(item)}</ul>
+      )
+  }
+
   return (
-    <nav className="chat-sidebar panel" aria-label="Conversations">
-      <div className="cs-top">
-        <button className="btn primary cs-new" onClick={onNew} disabled={busy}>
-          <Plus size={16} /> New chat
-        </button>
-        {onClose && (
-          <button className="icon-btn cs-close" aria-label="Close conversations" onClick={onClose}>
-            <X size={17} />
+    <nav className="ac-side" aria-label="Chats">
+      <div className="ac-side-top">
+        <div className="ac-brand">
+          <AiOrb size={34} />
+          <span className="ac-brand-text">
+            <b>{BRAND.name}</b>
+            <small>AI Chat</small>
+          </span>
+        </div>
+        {onClose ? (
+          <button className="ac-icon-btn" aria-label="Close chat list" data-tip="Close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        ) : (
+          <button
+            className="ac-icon-btn"
+            aria-label="Collapse sidebar"
+            data-tip="Collapse sidebar (Ctrl+Shift+S)"
+            onClick={onCollapse}
+          >
+            <PanelLeftClose size={18} />
           </button>
         )}
       </div>
-      <label className="cs-search">
-        <Search size={14} />
+      <button className="ac-new" onClick={onNew} disabled={busy}>
+        <SquarePen size={17} /> <span>New chat</span>
+        <kbd>Ctrl ⇧ O</kbd>
+      </button>
+      <label className="ac-side-search">
+        <Search size={15} aria-hidden="true" />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -221,43 +433,121 @@ export function ChatSidebar({ conversationId, onOpen, onNew, onDeleted, onSettin
           type="search"
         />
       </label>
-      <div className="cs-scroll">
-        {rows === null && <p className="cs-empty">Loading…</p>}
-        {rows && rows.length === 0 && (
-          <p className="cs-empty">
-            {q ? `Nothing matches “${q}”.` : 'No conversations yet. Ask anything to start one.'}
-          </p>
+      <div className="ac-side-nav" role="tablist" aria-label="Chat lists">
+        {VIEWS.map(([id, label, Icon]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={view === id}
+            className={view === id ? 'on' : ''}
+            onClick={() => {
+              setView(id)
+              setProject('')
+            }}
+          >
+            <Icon size={15} aria-hidden="true" /> {label}
+          </button>
+        ))}
+      </div>
+      <datalist id="ac-project-names">
+        {(projects || []).map((p) => (
+          <option key={p.name} value={p.name} />
+        ))}
+      </datalist>
+      <div className="ac-side-scroll">
+        {view === 'projects' && project && (
+          <button className="ac-back" onClick={() => setProject('')}>
+            <ChevronLeft size={15} /> All projects <b>· {project}</b>
+          </button>
         )}
-        {pinned.length > 0 && (
-          <>
-            <h4 className="cs-h">Pinned</h4>
-            <ul>{pinned.map(item)}</ul>
-          </>
-        )}
-        {recent.length > 0 && (
-          <>
-            <h4 className="cs-h">{q ? 'Results' : 'Recent'}</h4>
-            <ul>{recent.map(item)}</ul>
-          </>
+        {body}
+      </div>
+
+      <div className="ac-side-foot" ref={profileRef}>
+        {profileOpen && (
+          <div className="ac-menu ac-profile-menu" role="menu">
+            <button role="menuitem" onClick={() => (setProfileOpen(false), go?.('profile'))}>
+              <UserRound size={15} /> Account settings
+            </button>
+            <button role="menuitem" onClick={() => (setProfileOpen(false), onSettings('ai'))}>
+              <SlidersHorizontal size={15} /> AI preferences
+            </button>
+            <button role="menuitem" onClick={() => (setProfileOpen(false), onUsage())}>
+              <Gauge size={15} /> Usage
+            </button>
+            <button role="menuitem" onClick={() => (setProfileOpen(false), onShortcuts())}>
+              <Keyboard size={15} /> Keyboard shortcuts
+            </button>
+            <div className="ac-menu-sep" />
+            <button role="menuitem" onClick={() => (setProfileOpen(false), go?.('help'))}>
+              <LifeBuoy size={15} /> Help and support
+            </button>
+          </div>
         )}
         <button
-          className="cs-h cs-toggle"
-          aria-expanded={Boolean(archived)}
-          onClick={() => (archived ? setArchived(null) : void loadArchived())}
+          className="ac-profile"
+          aria-haspopup="menu"
+          aria-expanded={profileOpen}
+          onClick={() => setProfileOpen((o) => !o)}
         >
-          {archived ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Archived
-          {archived && <small>{archived.length}</small>}
+          <span className="ac-avatar-sm">{name[0].toUpperCase()}</span>
+          <span className="ac-profile-text">
+            <b>{name}</b>
+            <small>{user?.email}</small>
+          </span>
+          <MoreHorizontal size={16} aria-hidden="true" />
         </button>
-        {archived && (
-          <ul>
-            {archived.length === 0 && <li className="cs-empty">Nothing archived.</li>}
-            {archived.map(item)}
-          </ul>
-        )}
+        <button className="ac-icon-btn" aria-label="Chat settings" data-tip="Chat settings" onClick={() => onSettings()}>
+          <Settings size={17} />
+        </button>
       </div>
-      <button className="cs-settings" onClick={onSettings}>
-        <Settings size={15} /> Chat settings
-      </button>
+
+      {viewing && (
+        <ChatModal
+          title={viewing.title}
+          icon={Bookmark}
+          size="lg"
+          onClose={() => setViewing(null)}
+          footer={
+            <>
+              <button className="ac-btn ghost danger-text" onClick={() => void unsave(viewing)}>
+                <Trash2 size={15} /> Remove
+              </button>
+              <span className="ac-spacer" />
+              <button
+                className="ac-btn ghost"
+                onClick={() =>
+                  navigator.clipboard?.writeText(viewing.content).then(
+                    () => toast.ok('Copied to clipboard'),
+                    () => toast.err('Copy failed: the browser blocked clipboard access.'),
+                  )
+                }
+              >
+                <Copy size={15} /> Copy
+              </button>
+              {viewing.conversation_id && (
+                <button
+                  className="ac-btn primary"
+                  onClick={() => {
+                    const id = viewing.conversation_id
+                    setViewing(null)
+                    onOpen(id)
+                  }}
+                >
+                  <ExternalLink size={15} /> Open chat
+                </button>
+              )}
+            </>
+          }
+        >
+          <p className="ac-muted ac-small">
+            <MessageSquare size={13} /> Saved {timeAgo(viewing.created_at)}
+          </p>
+          <div className="ac-saved-body">
+            <Markdown text={viewing.content} />
+          </div>
+        </ChatModal>
+      )}
     </nav>
   )
 }

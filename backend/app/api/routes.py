@@ -127,28 +127,55 @@ async def chat(req: ChatRequest, user: User = Depends(current_user), db: Session
         raise HTTPException(404, "Conversation not found") from exc
 
 
-def _conv_row(c: Conversation) -> dict:
+def _conv_row(c: Conversation, preview: str = "") -> dict:
     return {"id": c.id, "title": c.title, "created_at": iso(c.created_at), "updated_at": iso(c.updated_at),
-            "pinned": bool(c.pinned), "archived": bool(c.archived)}
+            "pinned": bool(c.pinned), "archived": bool(c.archived), "project": c.project or "",
+            "shared": bool(c.share_token), "preview": preview}
+
+
+_MD_NOISE = re.compile(r"[`*_#>|~\[\]]+|!\[[^\]]*\]\([^)]*\)|\$\$?")
+
+
+def _preview(text: str) -> str:
+    """One plain line from a message: the attachment note, Markdown symbols and extra whitespace removed."""
+    text = text.split("\n\n📎 Attached:")[0]
+    return re.sub(r"\s+", " ", _MD_NOISE.sub("", text)).strip()[:140]
+
+
+def _previews(db: Session, ids: list[str]) -> dict[str, str]:
+    """The latest message of each conversation, in two queries however many conversations are listed."""
+    if not ids:
+        return {}
+    last = (db.query(Message.conversation_id.label("cid"), func.max(Message.created_at).label("at"))
+            .filter(Message.conversation_id.in_(ids)).group_by(Message.conversation_id).subquery())
+    rows = (db.query(Message.conversation_id, func.substr(Message.content, 1, 400))
+            .join(last, (Message.conversation_id == last.c.cid) & (Message.created_at == last.c.at)))
+    return {cid: _preview(text or "") for cid, text in rows}
 
 
 @router.get("/conversations")
 def conversations(q: str = Query(default="", max_length=200), archived: bool = False,
+                  project: str = Query(default="", max_length=80),
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """The user's conversations, pinned first. `q` searches titles and message text; `archived` lists the archive."""
+    """The user's conversations, pinned first, each with a one-line preview of its latest message. `q` searches
+    titles and message text; `archived` lists the archive; `project` lists one project's conversations."""
     query = db.query(Conversation).filter(Conversation.user_id == user.id, Conversation.archived.is_(archived))
+    if project.strip():
+        query = query.filter(Conversation.project == project.strip())
     if term := q.strip().lower():
         hits = db.query(Message.conversation_id).filter(func.lower(Message.content).contains(term, autoescape=True))
         query = query.filter(func.lower(Conversation.title).contains(term, autoescape=True)
                              | Conversation.id.in_(hits))
     rows = query.order_by(Conversation.pinned.desc(), Conversation.updated_at.desc()).limit(200).all()
-    return [_conv_row(c) for c in rows]
+    previews = _previews(db, [c.id for c in rows])
+    return [_conv_row(c, previews.get(c.id, "")) for c in rows]
 
 
 class ConversationPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     pinned: bool | None = None
     archived: bool | None = None
+    project: str | None = Field(default=None, max_length=80)  # "" removes it from its project
 
 
 @router.patch("/conversations/{conversation_id}")
@@ -164,6 +191,8 @@ def update_conversation(conversation_id: str, req: ConversationPatch, user: User
         conv.archived = req.archived
         if req.archived:
             conv.pinned = False
+    if req.project is not None:
+        conv.project = re.sub(r"\s+", " ", req.project).strip()[:80] or None
     db.commit()
     return _conv_row(conv)
 
@@ -195,6 +224,8 @@ def conversation_detail(conversation_id: str, user: User = Depends(current_user)
                db.query(MessageFeedback).filter(MessageFeedback.user_id == user.id,
                                                 MessageFeedback.message_id.in_([m.id for m in conv.messages]))}
     return {"id": conv.id, "title": conv.title, "pinned": bool(conv.pinned), "archived": bool(conv.archived),
+            "project": conv.project or "", "shared": bool(conv.share_token),
+            "share_token": conv.share_token or "",
             "messages": [{"id": m.id, "role": m.role, "content": m.content, "agent": m.agent, "run_id": m.run_id,
                           "created_at": iso(m.created_at), "feedback": ratings.get(m.id)} for m in conv.messages]}
 

@@ -58,6 +58,26 @@ MODES = {
                 "available tools and specialist agents to carry them out, verify each result, and finish with a "
                 "report of what was done, what was not done and why. Ask before anything consequential (sending, "
                 "buying, deleting)."),
+    "vision": ("Answer mode: VISION. Work from the attached images: what the vision model saw, the objects detected "
+               "on the device and the text read from them (OCR). Describe what matters, read out any text exactly, "
+               "and when several images are attached compare them point by point. Say plainly when something "
+               "cannot be determined from what was read; never invent visual details."),
+    "deepresearch": ("Answer mode: DEEP RESEARCH. Search the web several times with different queries, read the "
+                     "most relevant pages, compare what independent sources say and note where they disagree. "
+                     "Write a structured report: executive summary, findings by theme, comparison table where "
+                     "useful, numbered sources (only ones you actually used, cited inline), open questions."),
+    "translate": ("Answer mode: TRANSLATION. Translate the user's text faithfully, keeping meaning, tone, "
+                  "formatting, numbers and code unchanged. If no target language is given, translate into English "
+                  "(or into the user's reply language when one is set). Add a short note only for ambiguous terms."),
+    "diagram": ("Answer mode: DIAGRAM. Explain briefly, then draw it as one fenced ```mermaid block (flowchart, "
+                "sequenceDiagram, classDiagram, erDiagram, gantt or mindmap — whichever fits). Use short node "
+                "labels, quote labels that contain punctuation, and keep the diagram valid Mermaid syntax."),
+    "run_code": ("Answer mode: CODE EXECUTION. Write the Python needed and actually run it with the run_python tool; "
+                 "show the code, the real output and a short explanation. Never claim a result you did not run. "
+                 "If running code is not possible here, say so and give the code to run locally."),
+    "writer": ("Answer mode: DOCUMENT CREATION. Produce a complete, ready-to-use document in Markdown: a title, "
+               "headings, short paragraphs, lists and tables where they help. No chatter before or after the "
+               "document, so it can be downloaded as it is."),
 }
 STYLES = {
     "professional": "Tone: professional and precise, like a consultant's written answer.",

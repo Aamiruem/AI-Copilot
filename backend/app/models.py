@@ -105,6 +105,11 @@ class Conversation(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     pinned: Mapped[bool] = mapped_column(Boolean, default=False)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    # AI Chat projects: a free-text folder name the user files the conversation under ("" / None = no project)
+    project: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    # Read-only share link: an unguessable token; None = not shared. Revoking clears it.
+    share_token: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    shared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     messages: Mapped[list["Message"]] = relationship(
         back_populates="conversation", cascade="all, delete-orphan", order_by="Message.created_at"
     )
@@ -428,6 +433,21 @@ class MessageFeedback(Base):
     comment: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class SavedResponse(Base):
+    """An AI Chat answer the user saved. A copy of the text, so it survives deleting the conversation."""
+
+    __tablename__ = "saved_responses"
+    __table_args__ = (UniqueConstraint("user_id", "message_id", name="uq_saved_user_message"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    content: Mapped[str] = mapped_column(Text)
+    agent: Mapped[str] = mapped_column(String(50), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
 
 
 class Workflow(Base):

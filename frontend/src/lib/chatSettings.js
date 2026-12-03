@@ -14,9 +14,26 @@ export const DEFAULTS = {
   rate: 1, // 0.6 – 1.6
   enterToSend: true,
   sidebar: true, // conversation sidebar open on wide screens
-  trace: true, // live-trace panel open on wide screens
+  trace: false, // live-trace panel open on wide screens
   transcriber: 'tiny', // on-device speech-to-text model: tiny (fast) | base (more accurate)
+  // appearance of the chat page (the app-wide light / dark theme lives in lib/theme.js)
+  accent: 'violet', // see CHAT_ACCENTS
+  fontSize: 'md', // sm | md | lg
+  density: 'comfortable', // comfortable | compact
+  showSuggestions: true, // starting-point cards on a new chat
+  detectObjects: true, // on-device object detection for attached photos
+  micId: '', // microphone for recordings ('' = the system default)
 }
+
+/** Chat accent colours: [id, label, primary, secondary]. Violet + cyan is the AI Chat's own identity. */
+export const CHAT_ACCENTS = [
+  ['violet', 'Violet', '#7657ff', '#16c7d9'],
+  ['cyan', 'Cyan', '#0ea5c6', '#7657ff'],
+  ['blue', 'Blue', '#3b82f6', '#16c7d9'],
+  ['emerald', 'Emerald', '#10b981', '#3b82f6'],
+  ['amber', 'Amber', '#f59e0b', '#ef4444'],
+  ['rose', 'Rose', '#f43f5e', '#a78bfa'],
+]
 
 export const LANGUAGES = [
   ['', 'Same as my message'],

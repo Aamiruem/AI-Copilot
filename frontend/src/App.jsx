@@ -164,7 +164,7 @@ const NAV_GROUPS = [
     label: 'JARVIS',
     items: [
       { id: 'jarvis', label: 'JARVIS', icon: Orbit, hint: 'Local-first voice assistant, briefing, research, monitors' },
-    ],
+    ], 
   },
   {
     label: 'Workspace',
@@ -783,7 +783,6 @@ function Shell({ user, setUser }) {
               onPromptSent={() => setPromptToSend(null)}
               onOpenApprovals={() => go('approvals')}
               onRunFinished={() => void refresh()}
-              go={go}
             />
           </div>
           {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} />}

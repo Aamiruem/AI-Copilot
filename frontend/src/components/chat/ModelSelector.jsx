@@ -55,9 +55,7 @@ export function ModelSelector({ caps, model, setModel }) {
             </span>
             <span className="ac-opt-text">
               <b>Smart Auto</b>
-              <small>
-                {info?.default ? `${info.default} · ` : ''}best specialist agent for each request
-              </small>
+              <small>{info?.default ? `${info.default} · ` : ''}best specialist agent for each request</small>
             </span>
             {!current && <Check size={16} className="ac-opt-check" />}
           </button>

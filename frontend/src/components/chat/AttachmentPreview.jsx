@@ -23,7 +23,11 @@ export function AttachmentPreview({ a, onRemove, onRetry, onZoom }) {
   return (
     <div className={`ac-att ${a.status}`} title={status}>
       {a.preview ? (
-        <button className="ac-att-thumb" aria-label={`Preview ${a.name}`} onClick={() => onZoom({ src: a.preview, name: a.name })}>
+        <button
+          className="ac-att-thumb"
+          aria-label={`Preview ${a.name}`}
+          onClick={() => onZoom({ src: a.preview, name: a.name })}
+        >
           <img src={a.preview} alt="" />
         </button>
       ) : (

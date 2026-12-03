@@ -314,47 +314,47 @@ export function ChatSidebar({
   let body
   if (view === 'saved') {
     body =
-      saved === null
-        ? loading
-        : savedRows.length === 0
-          ? empty(q ? `No saved response matches “${q}”.` : 'Save an answer with the bookmark button to keep it here.')
-          : (
-              <ul className="ac-list">
-                {savedRows.map((s) => (
-                  <li key={s.id} className="ac-item">
-                    <button className="ac-item-open" onClick={() => setViewing(s)}>
-                      <span className="ac-item-title">
-                        <Bookmark size={12} className="ac-item-pin" aria-hidden="true" />
-                        <b>{s.title}</b>
-                        <time dateTime={s.created_at}>{timeAgo(s.created_at)}</time>
-                      </span>
-                      <span className="ac-item-preview">{s.content.replace(/[#*_`>|]+/g, '').slice(0, 140)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )
+      saved === null ? (
+        loading
+      ) : savedRows.length === 0 ? (
+        empty(q ? `No saved response matches “${q}”.` : 'Save an answer with the bookmark button to keep it here.')
+      ) : (
+        <ul className="ac-list">
+          {savedRows.map((s) => (
+            <li key={s.id} className="ac-item">
+              <button className="ac-item-open" onClick={() => setViewing(s)}>
+                <span className="ac-item-title">
+                  <Bookmark size={12} className="ac-item-pin" aria-hidden="true" />
+                  <b>{s.title}</b>
+                  <time dateTime={s.created_at}>{timeAgo(s.created_at)}</time>
+                </span>
+                <span className="ac-item-preview">{s.content.replace(/[#*_`>|]+/g, '').slice(0, 140)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )
   } else if (view === 'projects' && !project) {
     body =
-      projects === null
-        ? loading
-        : projects.length === 0
-          ? empty('No projects yet. Use “Move to project” on any chat to start one.')
-          : (
-              <ul className="ac-list">
-                {projects.map((p) => (
-                  <li key={p.name} className="ac-item">
-                    <button className="ac-item-open ac-project" onClick={() => setProject(p.name)}>
-                      <span className="ac-item-title">
-                        <FolderOpen size={15} className="ac-project-ico" aria-hidden="true" />
-                        <b>{p.name}</b>
-                        <small className="ac-count">{p.count}</small>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )
+      projects === null ? (
+        loading
+      ) : projects.length === 0 ? (
+        empty('No projects yet. Use “Move to project” on any chat to start one.')
+      ) : (
+        <ul className="ac-list">
+          {projects.map((p) => (
+            <li key={p.name} className="ac-item">
+              <button className="ac-item-open ac-project" onClick={() => setProject(p.name)}>
+                <span className="ac-item-title">
+                  <FolderOpen size={15} className="ac-project-ico" aria-hidden="true" />
+                  <b>{p.name}</b>
+                  <small className="ac-count">{p.count}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )
   } else if (rows === null) {
     body = loading
   } else if (view === 'recent') {
@@ -497,7 +497,12 @@ export function ChatSidebar({
           </span>
           <MoreHorizontal size={16} aria-hidden="true" />
         </button>
-        <button className="ac-icon-btn" aria-label="Chat settings" data-tip="Chat settings" onClick={() => onSettings()}>
+        <button
+          className="ac-icon-btn"
+          aria-label="Chat settings"
+          data-tip="Chat settings"
+          onClick={() => onSettings()}
+        >
           <Settings size={17} />
         </button>
       </div>

@@ -1,4 +1,4 @@
-import { ArrowUp, AudioLines, Mic, MicOff, ShieldCheck, Square, Wand2, X } from 'lucide-react'
+import { ArrowUp, AudioLines, Bot, Mic, MicOff, ShieldCheck, Square, Wand2, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { ATTACHMENT_ACTIONS } from '../../lib/chatSuggestions'
 import { modeById } from '../../lib/chatModes'
@@ -59,6 +59,8 @@ export function ChatComposer({
   setUseKnowledge,
   speakReplies,
   setSpeakReplies,
+  agentName,
+  onClearAgent,
 }) {
   const { t } = useI18n()
   useEffect(() => {
@@ -78,8 +80,16 @@ export function ChatComposer({
     <div className="ac-composer-wrap">
       {awaitingAnswers && <div className="ac-composer-hint">{t('Answer the questions above to continue.')}</div>}
       <div className={`ac-composer ${busy ? 'busy' : ''}`}>
-        {(attachments.length > 0 || current.id) && (
+        {(attachments.length > 0 || current.id || agentName) && (
           <div className="ac-attachments">
+            {agentName && (
+              <span className="ac-mode-chip agent">
+                <Bot size={13} aria-hidden="true" /> {agentName}
+                <button aria-label="Let the orchestrator choose the agent" onClick={onClearAgent}>
+                  <X size={12} />
+                </button>
+              </span>
+            )}
             {current.id && (
               <span className="ac-mode-chip">
                 <current.icon size={13} aria-hidden="true" /> {current.label}

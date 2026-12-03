@@ -1,6 +1,7 @@
 import { Mic, Square, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { clock } from '../../lib/media'
+import { getChatSettings } from '../../lib/chatSettings'
 
 /** Record a voice note / meeting with the microphone (browser permission prompt), then attach it for transcription. */
 export function AudioRecorder({ open, onClose, onRecorded }) {
@@ -38,7 +39,8 @@ export function AudioRecorder({ open, onClose, onRecorded }) {
   async function start() {
     setError('')
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const micId = getChatSettings().micId
+      stream.current = await navigator.mediaDevices.getUserMedia({ audio: micId ? { deviceId: micId } : true })
     } catch (e) {
       setState('error')
       setError(

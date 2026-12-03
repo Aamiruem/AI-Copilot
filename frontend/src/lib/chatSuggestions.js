@@ -155,7 +155,9 @@ export const ATTACHMENT_ACTIONS = {
     ['Extract the text (OCR)', 'Extract all the text in this image exactly as written, keeping the layout.', 'vision'],
     ['List the objects', 'List every object you can identify in this image, with a count for each.', 'vision'],
   ],
-  images: [['Compare these images', 'Compare these images point by point: what is the same and what differs.', 'vision']],
+  images: [
+    ['Compare these images', 'Compare these images point by point: what is the same and what differs.', 'vision'],
+  ],
   audio: [
     ['Transcribe', 'Give me the full transcript of this recording, cleaned up, with timestamps.', ''],
     ['Summarize', 'Summarize this recording: key points, decisions and action items.', ''],
@@ -171,6 +173,10 @@ export const ATTACHMENT_ACTIONS = {
     ['Key takeaways', 'What are the five most important takeaways from this document?', 'document'],
     ['Find risks', 'List anything risky, unusual or unclear in this document, quoting it.', 'document'],
   ],
-  docs: [['Compare documents', 'Compare these documents: similarities, differences and conflicts, in a table.', 'document']],
-  data: [['Analyze the data', 'Analyze this data: describe it, key statistics, patterns, outliers, and a chart.', 'data']],
+  docs: [
+    ['Compare documents', 'Compare these documents: similarities, differences and conflicts, in a table.', 'document'],
+  ],
+  data: [
+    ['Analyze the data', 'Analyze this data: describe it, key statistics, patterns, outliers, and a chart.', 'data'],
+  ],
 }

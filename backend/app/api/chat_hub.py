@@ -173,6 +173,17 @@ def save_response(req: SaveIn, user: User = Depends(current_user), db: Session =
     return _saved_row(item)
 
 
+@router.delete("/chat/saved")
+def unsave_all(confirm: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Delete every saved response (privacy settings). Requires ?confirm=delete-all."""
+    if confirm != "delete-all":
+        raise HTTPException(400, "Add ?confirm=delete-all to delete every saved response.")
+    n = db.query(SavedResponse).filter(SavedResponse.user_id == user.id).delete()
+    db.commit()
+    record(db, "saved_responses.deleted_all", f"count={n}", actor=user.email, user_id=user.id)
+    return {"deleted": n}
+
+
 @router.delete("/chat/saved/{saved_id}")
 def unsave(saved_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     item = db.get(SavedResponse, saved_id)

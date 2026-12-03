@@ -1,13 +1,26 @@
 import { X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+const stack = [] // open modals, topmost last: only the top one handles Escape / Tab
+/** True while any chat modal is open (page shortcuts stand down). */
+export const modalOpen = () => stack.length > 0
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
 
 /**
  * Accessible modal for the AI Chat page: focus moves in and is kept inside (Tab wraps), Escape and the backdrop
  * close it, focus returns to the opener. `size`: sm | md | lg. On phones it becomes a bottom sheet (CSS).
  */
-export function ChatModal({ title, icon: Icon, onClose, children, size = 'md', role = 'dialog', footer, className = '' }) {
+export function ChatModal({
+  title,
+  icon: Icon,
+  onClose,
+  children,
+  size = 'md',
+  role = 'dialog',
+  footer,
+  className = '',
+}) {
   const card = useRef(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
@@ -17,7 +30,10 @@ export function ChatModal({ title, icon: Icon, onClose, children, size = 'md', r
     const opener = openerRef.current
     // React's autoFocus has already run (layout phase); otherwise focus the dialog itself
     if (!el?.contains(document.activeElement)) el?.focus()
+    const me = {}
+    stack.push(me)
     const onKey = (e) => {
+      if (stack[stack.length - 1] !== me) return
       if (e.key === 'Escape') {
         e.stopPropagation()
         closeRef.current()
@@ -38,6 +54,7 @@ export function ChatModal({ title, icon: Icon, onClose, children, size = 'md', r
     document.addEventListener('keydown', onKey, true)
     return () => {
       document.removeEventListener('keydown', onKey, true)
+      stack.splice(stack.indexOf(me), 1)
       if (opener && typeof opener.focus === 'function') opener.focus()
     }
   }, [])

@@ -8,11 +8,25 @@ import { useDismiss } from './ChatModal'
  * otherwise it is shown locked with the setup step. Clicking a tool calls onTool(tool, action) — which turns on its
  * answer mode, opens the file picker or opens a panel (voice, recorder, slides, quiz, flashcards).
  */
-export function ToolsPanel({ caps, mode, onTool, useKnowledge, setUseKnowledge, speakReplies, setSpeakReplies, ttsSupported }) {
+export function ToolsPanel({
+  caps,
+  mode,
+  onTool,
+  useKnowledge,
+  setUseKnowledge,
+  speakReplies,
+  setSpeakReplies,
+  ttsSupported,
+}) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   useDismiss(open, setOpen, ref)
-  const status = (t) => caps?.tools?.[t.cap] || { available: false, detail: 'Checking…', setup: '' }
+  const status = (t) =>
+    caps?.tools?.[t.cap] || {
+      available: false,
+      detail: caps?.error ? 'Unavailable: the server could not be reached.' : 'Checking…',
+      setup: '',
+    }
   const activeCount = TOOLS.filter((t) => t.mode && t.mode === mode).length + (useKnowledge ? 1 : 0)
   const fire = (t, action) => {
     setOpen(false)

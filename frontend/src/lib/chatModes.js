@@ -64,7 +64,14 @@ export const modeById = (id) => MODES.find((m) => m.id === (id || '')) || MODES[
  *   { open }            open a panel (voice, record, slides, quiz, flashcards)
  */
 export const TOOLS = [
-  { id: 'web', label: 'Web search', icon: Globe, cap: 'web_search', hint: 'Current facts with sources', mode: 'research' },
+  {
+    id: 'web',
+    label: 'Web search',
+    icon: Globe,
+    cap: 'web_search',
+    hint: 'Current facts with sources',
+    mode: 'research',
+  },
   {
     id: 'deepresearch',
     label: 'Deep research',

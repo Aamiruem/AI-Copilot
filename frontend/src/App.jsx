@@ -164,7 +164,7 @@ const NAV_GROUPS = [
     label: 'JARVIS',
     items: [
       { id: 'jarvis', label: 'JARVIS', icon: Orbit, hint: 'Local-first voice assistant, briefing, research, monitors' },
-    ], 
+    ],
   },
   {
     label: 'Workspace',

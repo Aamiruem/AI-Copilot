@@ -67,7 +67,8 @@ function xhrUpload(path, form, token, onProgress) {
         data = null
       }
       if (xhr.status >= 200 && xhr.status < 300) resolve(data)
-      else reject(new ApiError(data?.detail && typeof data.detail === 'string' ? data.detail : xhr.statusText, xhr.status))
+      else
+        reject(new ApiError(data?.detail && typeof data.detail === 'string' ? data.detail : xhr.statusText, xhr.status))
     }
     xhr.onerror = () => reject(new ApiError(`Cannot reach the server at ${getApiBase()}.`, 0))
     xhr.ontimeout = () => reject(new ApiError('The upload timed out.', 0))

@@ -478,7 +478,8 @@ export function activityLabel({ trace, streaming, hadFiles, t = (s, v) => s.repl
   if (tool?.status === 'approval') return t('Waiting for your approval to use {tool}…', { tool: tool.tool })
   if (tool) return t(TOOL_LABEL[tool.tool] || 'Using {tool}…', { tool: tool.tool })
   const running = trace.steps.filter((s) => s.status === 'running').map((s) => s.agent)
-  if (running.length > 1) return t('{n} agents working in parallel: {list}…', { n: running.length, list: running.join(', ') })
+  if (running.length > 1)
+    return t('{n} agents working in parallel: {list}…', { n: running.length, list: running.join(', ') })
   if (running.length === 1) return t('{agent} is working…', { agent: running[0] })
   if (['verify', 'deliver'].includes(trace.phase)) return t('Reviewing and combining results…')
   if (trace.phase === 'plan' || trace.phase === 'delegate') return t('Planning the answer…')
@@ -494,4 +495,10 @@ export function ThinkingIndicator({ label }) {
       <span className="ac-thinking-text">{label}</span>
       <span className="ac-wave" aria-hidden="true">
         <i />
-  
+        <i />
+        <i />
+        <i />
+      </span>
+    </div>
+  )
+}

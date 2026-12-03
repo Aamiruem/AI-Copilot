@@ -59,7 +59,10 @@ export function fileSize(bytes) {
 }
 
 export const safeName = (title, fallback = 'conversation') =>
-  (title || fallback).replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || fallback
+  (title || fallback)
+    .replace(/[^\w.-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || fallback
 
 /** Short clock time for a message ("14:05"), or "" when unknown. */
 export function clockTime(iso) {

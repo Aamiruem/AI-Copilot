@@ -77,6 +77,15 @@ def test_saved_responses(client):
     assert client.delete(f"/api/chat/saved/{again['id']}", headers=h).status_code == 200
     assert client.get("/api/chat/saved", headers=h).json() == []
 
+    # delete-all needs the confirm word and only touches the caller's own
+    mine = chat(client, h, "Another answer")["message_id"]
+    theirs = chat(client, other["headers"], "Their answer")["message_id"]
+    client.post("/api/chat/saved", headers=h, json={"message_id": mine})
+    client.post("/api/chat/saved", headers=other["headers"], json={"message_id": theirs})
+    assert client.delete("/api/chat/saved", headers=h).status_code == 400
+    assert client.delete("/api/chat/saved?confirm=delete-all", headers=h).json() == {"deleted": 1}
+    assert len(client.get("/api/chat/saved", headers=other["headers"]).json()) == 1
+
 
 def test_capabilities_are_honest(client):
     h = make_user(client)["headers"]

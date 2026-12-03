@@ -1783,7 +1783,7 @@
 }
 .ac-lang-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
   width: 300px;
 }
@@ -2013,6 +2013,15 @@
 }
 .ac-composer textarea::placeholder {
   color: var(--ac-dim);
+}
+/* the whole composer lights up on focus, so the field itself has no ring (beats the global input focus rules) */
+:root .ac .ac-composer textarea,
+:root .ac .ac-composer textarea:focus,
+:root .ac .ac-composer textarea:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
 }
 .ac-toolbar {
   display: flex;
@@ -2302,7 +2311,7 @@
 }
 .ac-attach-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 .ac-attach-item {
@@ -2369,18 +2378,19 @@
   display: none;
 }
 .ac-tools-pop {
-  width: 440px;
+  width: min(500px, calc(100vw - 24px));
   max-height: min(66vh, 560px);
   overflow-y: auto;
 }
 .ac-tools-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
 }
 .ac-toolrow {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   border-radius: 11px;
   border: 1px solid transparent;
 }
@@ -2436,6 +2446,7 @@
 }
 .ac-toolrow-extra {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 0 8px 8px 50px;
 }
@@ -2451,7 +2462,7 @@
 }
 .ac-mode-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
 }
 .ac-mode-grid .ac-opt-text b {
@@ -2617,7 +2628,7 @@
 }
 .ac-stats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -2724,7 +2735,7 @@
 }
 .ac-grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .ac-field {
@@ -3047,14 +3058,14 @@
     max-width: 100%;
   }
   .ac-attach-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ac-att {
     max-width: 100%;
     flex: 1 1 100%;
   }
   .ac-stats {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (hover: none) and (pointer: coarse) {

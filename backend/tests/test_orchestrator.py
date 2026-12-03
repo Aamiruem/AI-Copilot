@@ -94,7 +94,7 @@ def test_approval_flow_end_to_end(client, user, monkeypatch):
     target = user_root(user["user"]["id"]) / "old.log"
     target.write_text("x")
     provider = ScriptedProvider([call("delete_file", {"path": "old.log"}), text("Requested deletion.")])
-    monkeypatch.setattr(chat_service, "get_provider", lambda: provider)
+    monkeypatch.setattr(chat_service, "get_provider", lambda *_: provider)
 
     body = client.post("/api/chat", headers=HEADERS, json={"message": "delete old.log", "agent": "file"}).json()
     [approval_id] = body["pending_approvals"]
@@ -118,7 +118,7 @@ def test_rejected_approval_never_executes(client, user, monkeypatch):
     target = user_root(user["user"]["id"]) / "keep2.txt"
     target.write_text("x")
     provider = ScriptedProvider([call("delete_file", {"path": "keep2.txt"}), text("ok")])
-    monkeypatch.setattr(chat_service, "get_provider", lambda: provider)
+    monkeypatch.setattr(chat_service, "get_provider", lambda *_: provider)
     body = client.post("/api/chat", headers=HEADERS, json={"message": "delete keep2", "agent": "file"}).json()
     r = client.post(f"/api/approvals/{body['pending_approvals'][0]}/decision", headers=HEADERS,
                     json={"approved": False}).json()

@@ -41,7 +41,7 @@ def _status(client, h, job_id):
 
 def test_jobs_run_concurrently_up_to_the_limit(client, user, monkeypatch):
     provider = SlowProvider(delay=0.4)
-    monkeypatch.setattr(chat_service, "get_provider", lambda: provider)
+    monkeypatch.setattr(chat_service, "get_provider", lambda *_: provider)
     h = user["headers"]
     jobs = client.post("/api/jobs/batch", headers=h, json={"jobs": [
         {"title": f"Task {i}", "prompt": f"do thing {i}", "agent": "general"} for i in range(4)]}).json()
@@ -56,7 +56,7 @@ def test_jobs_run_concurrently_up_to_the_limit(client, user, monkeypatch):
 
 def test_dependencies_run_in_order_and_receive_results(client, user, monkeypatch):
     provider = SlowProvider(delay=0.05)
-    monkeypatch.setattr(chat_service, "get_provider", lambda: provider)
+    monkeypatch.setattr(chat_service, "get_provider", lambda *_: provider)
     h = user["headers"]
     jobs = client.post("/api/jobs/batch", headers=h, json={"jobs": [
         {"title": "Backend", "prompt": "build the API", "agent": "coding"},
@@ -78,7 +78,7 @@ def test_bad_batch_reference_rejected(client, user):
 
 
 def test_cancel_running_job(client, user, monkeypatch):
-    monkeypatch.setattr(chat_service, "get_provider", lambda: SlowProvider(delay=5))
+    monkeypatch.setattr(chat_service, "get_provider", lambda *_: SlowProvider(delay=5))
     h = user["headers"]
     job = client.post("/api/jobs", headers=h, json={"title": "Long", "prompt": "slow", "agent": "general"}).json()
     wait_for(lambda: _status(client, h, job["id"]) == "running")
@@ -89,7 +89,7 @@ def test_cancel_running_job(client, user, monkeypatch):
 
 def test_pause_resume_and_priority(client, user, monkeypatch):
     provider = SlowProvider(delay=0.6)  # long enough that "pause" lands before the blocker finishes
-    monkeypatch.setattr(chat_service, "get_provider", lambda: provider)
+    monkeypatch.setattr(chat_service, "get_provider", lambda *_: provider)
     h = user["headers"]
     blocker = client.post("/api/jobs", headers=h, json={"title": "B", "prompt": "x", "agent": "general"}).json()
     job = client.post("/api/jobs", headers=h, json={"title": "P", "prompt": "y", "agent": "general",
@@ -106,7 +106,7 @@ def test_pause_resume_and_priority(client, user, monkeypatch):
 
 def test_failures_retry_then_fail_and_dependents_fail(client, user, monkeypatch):
     provider = SlowProvider(delay=0.01, fail_times=10)
-    monkeypatch.setattr(chat_service, "get_provider", lambda: provider)
+    monkeypatch.setattr(chat_service, "get_provider", lambda *_: provider)
     h = user["headers"]
     jobs = client.post("/api/jobs/batch", headers=h, json={"jobs": [
         {"title": "Flaky", "prompt": "x", "agent": "general"},
@@ -149,7 +149,7 @@ def test_recovery_requeues_interrupted_jobs(db):
 
 
 def test_events_socket_pushes_job_updates(client, user, monkeypatch):
-    monkeypatch.setattr(chat_service, "get_provider", lambda: SlowProvider(delay=0.05))
+    monkeypatch.setattr(chat_service, "get_provider", lambda *_: SlowProvider(delay=0.05))
     with client.websocket_connect("/ws/events") as ws:
         ws.send_json({"type": "auth", "token": user["token"]})
         assert ws.receive_json()["type"] == "ready"

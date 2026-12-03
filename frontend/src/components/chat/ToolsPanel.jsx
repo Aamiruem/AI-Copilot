@@ -27,7 +27,7 @@ export function ToolsPanel({
       detail: caps?.error ? 'Unavailable: the server could not be reached.' : 'Checking…',
       setup: '',
     }
-  const activeCount = TOOLS.filter((t) => t.mode && t.mode === mode).length + (useKnowledge ? 1 : 0)
+  const activeCount = TOOLS.filter((t) => t.mode && t.mode === mode).length // tools the user switched on
   const fire = (t, action) => {
     setOpen(false)
     onTool(t, action)

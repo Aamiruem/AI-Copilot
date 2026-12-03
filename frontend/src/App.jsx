@@ -155,6 +155,7 @@ import { NotificationCenter } from './views/NotificationCenter'
 import { Overview } from './views/Overview'
 import { Profile } from './views/Profile'
 import { Settings } from './views/Settings'
+import { SharedConversation } from './views/SharedConversation'
 import { Tasks } from './views/Tasks'
 import { Workspace } from './views/Workspace'
 
@@ -377,6 +378,8 @@ function Redirect({ to }) {
 /** Web: public site, sign-in pages and the signed-in app under /app. Desktop: straight into the app. */
 function Routes({ user, setUser }) {
   const path = usePath()
+  // a read-only conversation someone shared (public link, no sign-in)
+  if (path.startsWith('/share/')) return <SharedConversation token={decodeURIComponent(path.slice('/share/'.length))} />
   if (isDesktop) return user ? <Shell user={user} setUser={setUser} /> : <Login />
   if (path === '/app' || path.startsWith('/app/')) {
     return user ? <Shell user={user} setUser={setUser} /> : <Redirect to="/login" />
@@ -864,7 +867,7 @@ function Shell({ user, setUser }) {
         openConversation={openConversation}
         askAI={askAI}
       />
-      <JarvisDock go={go} hidden={view === 'jarvis'} />
+      <JarvisDock go={go} hidden={view === 'jarvis' || view === 'workspace'} />
       <BottomNav view={view} go={go} openMenu={() => setMenuOpen(true)} />
       <Toaster />
     </div>

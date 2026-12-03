@@ -170,7 +170,9 @@ export function Workspace({
     if (el) el.scrollTo({ top: el.scrollHeight, behavior })
   }
   useEffect(() => {
-    if (stick.current) scrollToEnd(streaming ? 'auto' : 'smooth')
+    // the welcome screen starts at its heading; a conversation follows its newest message
+    if (!messages.length) scrollRef.current?.scrollTo({ top: 0 })
+    else if (stick.current) scrollToEnd(streaming ? 'auto' : 'smooth')
   }, [messages, busy, streaming])
   const onScroll = () => {
     const el = scrollRef.current

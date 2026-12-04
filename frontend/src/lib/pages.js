@@ -2,6 +2,7 @@
 // A card either opens a page ({ view }) or puts a ready-made prompt into AI Chat ({ prompt, agent }).
 import {
   Activity,
+  BrainCircuit,
   Globe,
   PenTool,
   Newspaper,
@@ -1498,6 +1499,22 @@ export const PAGES = {
     eyebrow: 'JARVIS',
     title: 'ULTRON Core',
     sub: 'Live core status, objectives for the orchestrator, threats and service health.',
+    cards: [],
+  },
+  'agent-observability': {
+    icon: Activity,
+    hue: HUES.cyan,
+    eyebrow: 'Agents & automation',
+    title: 'Agent Observability',
+    sub: 'Every agent that worked, with its measured latency, p95, throughput, tokens and failures.',
+    cards: [],
+  },
+  'memory-center': {
+    icon: BrainCircuit,
+    hue: HUES.violet,
+    eyebrow: 'Memory',
+    title: 'Memory Center',
+    sub: 'Long-term memories, knowledge documents and projects in one map. Inspect, add, export or delete.',
     cards: [],
   },
   'agent-network': {

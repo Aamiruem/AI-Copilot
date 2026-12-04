@@ -403,6 +403,72 @@
     animation: none !important;
   }
 }
+/* live waveform + telemetry (cyan / magenta ribbon) */
+.vi-wave {
+  padding: 12px 14px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(63, 224, 240, 0.35);
+  background: linear-gradient(180deg, rgba(20, 10, 40, 0.6), rgba(6, 18, 26, 0.85)),
+    repeating-linear-gradient(90deg, rgba(95, 208, 230, 0.05) 0 1px, transparent 1px 24px);
+  box-shadow: 0 0 24px -8px rgba(255, 92, 200, 0.45);
+}
+.vi-wave header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.vi-wave header b span {
+  color: var(--vi-dim);
+}
+.vi-wave header b span.on {
+  color: #ff5cc8;
+  text-shadow: 0 0 10px rgba(255, 92, 200, 0.7);
+}
+.vi-wave header small {
+  color: var(--vi-dim);
+  letter-spacing: 0.08em;
+}
+.vi-wave-canvas {
+  display: block;
+  width: 100%;
+  height: 86px;
+}
+.vi-telemetry {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 4px 0 0;
+}
+.vi-telemetry dt {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--vi-dim);
+}
+.vi-telemetry dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--vi-teal);
+}
+.vi-telemetry dd.live {
+  color: #6fe0b0;
+}
+.vi-telemetry dd.blocked {
+  color: var(--vi-red);
+}
+.vi-interim {
+  min-height: 1.4em;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #ff9ee0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* the HUD is dark in every theme: beat the global light-theme input colours */
 :root[data-theme='light'] .vi-type input {
   background: #061017;

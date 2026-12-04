@@ -62,7 +62,7 @@ class VoicePrefs(BaseModel):
     clarity: bool = True
     rate: int = Field(default=0, ge=-50, le=50)
     pitch: int = Field(default=0, ge=-20, le=20)
-    wake_word: str = Field(default="jarvis", min_length=2, max_length=30, pattern=r"^[A-Za-z][A-Za-z ]*$")
+    wake_word: str = Field(default="jarvis", min_length=2, max_length=60, pattern=r"^[A-Za-z][A-Za-z ,]*$")  # "jarvis, altron"
     muted: bool = False
 
 

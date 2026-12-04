@@ -9,6 +9,7 @@ import {
   Building2,
   Target,
   Activity,
+  BrainCircuit,
   Orbit,
   Bug,
   Library,
@@ -156,6 +157,7 @@ import { Jarvis } from './views/jarvis/Jarvis'
 import { ControlCenter } from './views/control/ControlCenter'
 import { FleetCenter } from './views/fleet/FleetCenter'
 import { AgentNetwork } from './views/fleet/AgentNetwork'
+import { AgentObservability } from './views/fleet/AgentObservability'
 import { UltronCore } from './views/ultron/UltronCore'
 import { AutopilotHome } from './views/autopilot/AutopilotHome'
 import { ModelRouter } from './views/autopilot/ModelRouter'
@@ -179,6 +181,7 @@ import { Knowledge } from './views/Knowledge'
 import { Login } from './views/Login'
 import { Mcp } from './views/Mcp'
 import { Memory } from './views/Memory'
+import { MemoryGraph } from './views/MemoryGraph'
 import { Models } from './views/Models'
 import { NotificationCenter } from './views/NotificationCenter'
 import { Overview } from './views/Overview'
@@ -235,6 +238,12 @@ const NAV_GROUPS = [
       { id: 'workspace', label: 'AI Chat', icon: MessageSquare, hint: 'Chat with the multi-agent orchestrator' },
       { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen, hint: 'Upload and search documents (RAG)' },
       { id: 'memory', label: 'Memory', icon: Brain, hint: 'Long-term memory you approved' },
+      {
+        id: 'memory-center',
+        label: 'Memory Center',
+        icon: BrainCircuit,
+        hint: 'Memories, documents and projects as one brain map',
+      },
     ],
   },
   {
@@ -252,6 +261,12 @@ const NAV_GROUPS = [
         label: 'Agent Network',
         icon: Share2,
         hint: 'Live topology: agents, models, MCP servers, knowledge',
+      },
+      {
+        id: 'agent-observability',
+        label: 'Agent Observability',
+        icon: Activity,
+        hint: 'Per-agent latency, p95, throughput and failures',
       },
       { id: 'builder', label: 'Agent Builder', icon: Wand2, hint: 'Create custom agents with roles and tools' },
       { id: 'jobs', label: 'Automation', icon: Workflow, hint: 'Background tasks: queue, priorities, retries' },
@@ -947,6 +962,8 @@ function Shell({ user, setUser }) {
           {view === 'cyber-soc' && <CyberSoc go={go} />}
           {view === 'cyber-alerts' && <CyberAlerts go={go} />}
           {view === 'agent-network' && <AgentNetwork go={go} />}
+          {view === 'agent-observability' && <AgentObservability go={go} />}
+          {view === 'memory-center' && <MemoryGraph go={go} />}
           {view === 'ultron' && <UltronCore go={go} />}
           {view === 'cyber-network' && <CyberNetworkMap go={go} />}
           {view === 'cyber-devices' && <CyberDevices key={cyberTarget || 'all'} go={go} initialDevice={cyberTarget} />}

@@ -13,3 +13,6 @@ window.scrollTo = () => {}
 window.matchMedia =
   window.matchMedia ||
   (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
+
+// jsdom has no canvas: drawing code gets no context and simply skips drawing
+HTMLCanvasElement.prototype.getContext = () => null

@@ -201,3 +201,9 @@ def test_restart_requires_finished_task(client, user, db):
     db.commit()
     control._halted["on"] = False
     assert client.post(f"/api/control/tasks/{job.id}/restart", headers=user["headers"]).status_code == 201
+
+
+def test_several_wake_words_including_altron():
+    assert command.normalize("Hey Altron, stop all running tasks") == "stop all running tasks"
+    assert command.normalize("friday open notes", wake_word="jarvis, friday") == "open notes"
+    assert command.normalize("jarvis what time is it", wake_word="jarvis, friday") == "what time is it"

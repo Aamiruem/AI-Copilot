@@ -40,7 +40,7 @@ import { useClapWake } from '../../lib/useClapWake'
 import { applyOrganize, describeFolder, launchOnPc, planOrganize, searchFiles, undoOrganize } from '../../lib/computer'
 import { toast } from '../../lib/toast'
 import { JARVIS_GROUPS, downloadPresentation } from '../../lib/jarvisCommands'
-import { useVoiceCommand } from '../../lib/useVoiceCommand'
+import { useVoiceCommand, wakeLabel } from '../../lib/useVoiceCommand'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { VoiceCenter, Waveform, DEFAULT_VOICE } from './VoiceCenter'
 import { useVisionEngine } from '../../lib/vision/engine'
@@ -531,8 +531,8 @@ function Console({
       return !on
     })
   useEffect(() => {
-    onStatus?.({ listening: voice.listening, busy, handsFree })
-  }, [voice.listening, busy, handsFree, onStatus])
+    onStatus?.({ listening: voice.listening, busy, handsFree, interim: voice.interim })
+  }, [voice.listening, busy, handsFree, voice.interim, onStatus])
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
   }, [msgs.length])
@@ -770,6 +770,7 @@ function Console({
     const history = msgs.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }))
     setMsgs((m) => [...m, { role: 'user', text: q }])
     setBusy(true)
+    const t0 = performance.now()
     try {
       if (await handleLocal(q)) return
       const r = await api('/api/jarvis/ask', { method: 'POST', json: { text: q, history, vision: eyes.contextText() } })
@@ -787,7 +788,7 @@ function Console({
           tasks: r.tasks,
         },
       ])
-      onExchange?.({ q, r, at: Date.now() })
+      onExchange?.({ q, r, at: Date.now(), ms: Math.round(performance.now() - t0) })
       clearTimeout(phaseTimer.current)
       const acts = (r.actions || []).filter((a) => a.type !== 'link')
       if (acts.length || r.tasks) {
@@ -849,7 +850,7 @@ function Console({
         <div className="jv-core-wrap">
           <Core state={state} onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())} />
           <div className="jv-core-state" style={{ color: STATE_COLOR[state] || 'var(--jv-cyan)' }}>
-            {state === 'idle' ? (handsFree ? 'say “Hey Jarvis”' : 'online') : state}
+            {state === 'idle' ? (handsFree ? `say “${wakeLabel(prefs.wake_word)}”` : 'online') : state}
           </div>
           <div className="jv-interim">{voice.interim}</div>
           <Waveform jv={jv} height={46} />
@@ -902,7 +903,7 @@ function Console({
                 {voice.listening ? <MicOff size={15} /> : <Mic size={15} />} {voice.listening ? 'Stop' : 'Push to talk'}
               </button>
               <button className={`jv-btn ${handsFree ? 'on' : ''}`} onClick={() => setHandsFree((h) => !h)}>
-                <Activity size={15} /> Hands-free “Hey Jarvis” {handsFree ? 'on' : 'off'}
+                <Activity size={15} /> Hands-free “{wakeLabel(prefs.wake_word)}” {handsFree ? 'on' : 'off'}
               </button>
               <button
                 className={`jv-btn ${clapWake ? 'on' : ''}`}
@@ -1009,8 +1010,8 @@ function Console({
         <div className="jv-chat" ref={chatRef} aria-live="polite">
           {msgs.length === 0 && (
             <div className="jv-empty">
-              Say “Hey Jarvis” (hands-free) or type a message. Instant skills answer offline; everything else uses your
-              local model first.
+              Say “{wakeLabel(prefs.wake_word)}” (hands-free) or type a message. Instant skills answer offline;
+              everything else uses your local model first.
             </div>
           )}
           {msgs.map((m, i) => (

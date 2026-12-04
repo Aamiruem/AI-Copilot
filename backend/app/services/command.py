@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..models import Conversation, Job, Task
 from . import control
 
-WAKE = ("hey", "hi", "ok", "okay", "please", "jarvis", "aamir", "aamir ai")
+WAKE = ("hey", "hi", "ok", "okay", "please", "jarvis", "altron", "aamir", "aamir ai")
 VERBS = {
     "stop": "stop", "cancel": "stop", "abort": "stop", "halt": "stop", "kill": "stop", "terminate": "stop",
     "pause": "pause", "hold": "pause",
@@ -44,7 +44,7 @@ BACKGROUND = re.compile(r"\b(in the background|in background|as a background tas
 def normalize(text: str, wake_word: str = "") -> str:
     t = " ".join((text or "").strip().split())
     t = re.sub(r"^[\s,.!?]+|[\s,.!?]+$", "", t)
-    words = [w for w in {*WAKE, *(wake_word.lower().split() if wake_word else [])} if w]
+    words = [w for w in {*WAKE, *re.split(r"[\s,]+", (wake_word or "").lower())} if w]  # "jarvis, altron"
     changed = True
     while changed:  # strip leading wake words / politeness: "hey jarvis, please stop" -> "stop"
         changed = False

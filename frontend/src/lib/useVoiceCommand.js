@@ -7,6 +7,37 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  * - barge-in: as soon as you start speaking, any reply being read aloud stops
  * Speech is processed by the browser; nothing is recorded by this app.
  */
+// Speech engines often hear a rare name as something else; these spellings count as the same wake word.
+const HEARD_AS = {
+  altron: ['altron', 'ultron', 'alt ron', 'all tron', 'altran', 'aldron'],
+  jarvis: ['jarvis', 'jervis'],
+}
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** "jarvis, altron" -> every spelling to listen for (one or more wake words, comma-separated). */
+export function wakeWords(setting = 'jarvis') {
+  const words = String(setting || 'jarvis')
+    .toLowerCase()
+    .split(',')
+    .map((w) => w.trim().replace(/\s+/g, ' '))
+    .filter((w) => w.length >= 2)
+  const all = (words.length ? words : ['jarvis']).flatMap((w) => HEARD_AS[w] || [w])
+  return [...new Set(all)].sort((a, b) => b.length - a.length)
+}
+
+/** Regex source matching any wake word as a whole word. */
+export const wakeAlternation = (setting) => wakeWords(setting).map(esc).join('|')
+
+/** The phrase to show people: "Hey Jarvis" / "Hey Jarvis or Hey Altron". */
+export function wakeLabel(setting) {
+  const words = String(setting || 'jarvis')
+    .split(',')
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 2)
+  const cap = (w) => w.replace(/\b\w/g, (c) => c.toUpperCase())
+  return (words.length ? words : ['jarvis']).map((w) => `Hey ${cap(w)}`).join(' or ')
+}
+
 export function useVoiceCommand({
   onCommand,
   lang = 'en-IN',
@@ -38,10 +69,10 @@ export function useVoiceCommand({
   }, [ttsSupported])
 
   const stripWake = (text) => {
-    const w = (opts.current.wakeWord || '').trim().toLowerCase()
+    const w = (opts.current.wakeWord || '').trim()
     const t = text.trim()
     if (!w) return t
-    const re = new RegExp(`^(hey|ok|okay|hi)?\\s*${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b[\\s,.!]*`, 'i')
+    const re = new RegExp(`^(hey|ok|okay|hi)?\\s*(${wakeAlternation(w)})\\b[\\s,.!]*`, 'i')
     return re.test(t) ? t.replace(re, '') || ' ' : null
   }
 
@@ -60,7 +91,7 @@ export function useVoiceCommand({
       // barge-in: push-to-talk interrupts on any speech; hands-free only on the wake word or "stop", so the
       // assistant's own (loud) voice coming back through the microphone cannot cut itself off
       const interrupts = (t) =>
-        !continuous || new RegExp(`\\b(${opts.current.wakeWord || 'jarvis'}|stop|ruko|bas)\\b`, 'i').test(t)
+        !continuous || new RegExp(`\\b(${wakeAlternation(opts.current.wakeWord)}|stop|ruko|bas)\\b`, 'i').test(t)
       rec.onspeechstart = () => !continuous && silence()
       rec.onresult = (e) => {
         let finalText = ''

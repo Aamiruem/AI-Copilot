@@ -402,21 +402,23 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
               />
             </label>
             <label className="f">
-              Wake word (hands-free: “Hey …”)
+              Wake words (comma-separated, e.g. jarvis, altron)
               <input
                 key={prefs.wake_word}
                 defaultValue={prefs.wake_word}
-                maxLength={30}
+                maxLength={60}
                 onBlur={(e) => {
                   const v = e.target.value
-                    .replace(/[^A-Za-z ]/g, '')
+                    .replace(/[^A-Za-z ,]/g, '')
+                    .replace(/\s*,\s*/g, ', ')
+                    .replace(/^[ ,]+|[ ,]+$/g, '')
                     .trim()
                     .toLowerCase()
                   if (v.length >= 2 && v !== prefs.wake_word) updatePrefs({ wake_word: v })
                   else e.target.value = prefs.wake_word
                 }}
                 onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                aria-label="Wake word"
+                aria-label="Wake words"
               />
             </label>
             <button

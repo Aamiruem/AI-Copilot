@@ -3,6 +3,7 @@
 // memory come from /api/jarvis/hud. Commands go through the same Console as typed ones (bridge.send / listen).
 import { Mic, Send, Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { LiveWave } from './LiveWave'
 import { api } from '../../lib/api'
 import './voiceInterface.css'
 
@@ -154,6 +155,7 @@ export function VoiceInterface({ jv, prefs, updatePrefs, status, phase, transcri
         <button className="vi-gear" onClick={onSettings} aria-label="Voice settings">
           <Settings2 size={16} />
         </button>
+        <LiveWave jv={jv} listening={status.listening} interim={status.interim} transcript={transcript} />
         <div className="vi-log" ref={logRef}>
           <h3>
             <i /> Transcript

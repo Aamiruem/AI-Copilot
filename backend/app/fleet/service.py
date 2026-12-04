@@ -777,3 +777,89 @@ def topology(db: Session, user_id: str, listing: dict, days: int = 7) -> dict:
                  "avg_step_ms": round(sum(ms) / len(ms)) if ms else None, "window_days": days},
         "system": ov["system"], "kpis": ov["kpis"], "checked_at": iso(now_utc()),
     }
+
+
+def _pct(values: list[int], q: float) -> int:
+    if not values:
+        return 0
+    v = sorted(values)
+    return int(v[min(len(v) - 1, max(0, round(q * (len(v) - 1))))])
+
+
+def observability(db: Session, user_id: str, hours: int = 24) -> dict:
+    """Per-agent telemetry measured from the orchestrator's own message log: every delegated step, its real
+    duration (ms), tokens and model, and steps that never reported back (failed or still running)."""
+    now = datetime.now(UTC)
+    since = now - timedelta(hours=hours)
+    stale = now - timedelta(minutes=15)  # a delegation older than this without a result counts as failed
+    rows = (db.query(AgentMessage.source, AgentMessage.target, AgentMessage.type, AgentMessage.task_id,
+                     AgentMessage.payload, AgentMessage.created_at)
+            .filter(AgentMessage.user_id == user_id, AgentMessage.created_at >= since,
+                    AgentMessage.type.in_(("delegate", "result", "review")))
+            .order_by(AgentMessage.created_at).limit(20_000).all())
+    buckets = max(1, min(hours, 48))
+    width = timedelta(hours=hours) / buckets
+    per: dict[str, dict] = {}
+
+    def slot(agent: str) -> dict:
+        return per.setdefault(agent, {"delegated": 0, "completed": 0, "ms": [], "tokens": 0, "models": Counter(),
+                                      "series": [0] * buckets, "ms_series": [[] for _ in range(buckets)],
+                                      "last": None, "pending": {}})
+
+    for src, dst, kind, task_id, raw, at in rows:
+        at = at if at.tzinfo else at.replace(tzinfo=UTC)
+        b = min(buckets - 1, int((at - since) / width))
+        if kind == "delegate":
+            s = slot(dst)
+            s["delegated"] += 1
+            s["pending"][task_id] = at
+            continue
+        s = slot(src)
+        s["pending"].pop(task_id, None)
+        s["completed"] += 1
+        s["series"][b] += 1
+        s["last"] = at
+        pl = loads(raw, {}) or {}
+        ms = int(pl.get("ms") or 0)
+        if ms:
+            s["ms"].append(ms)
+            s["ms_series"][b].append(ms)
+        tok = pl.get("tokens") or {}
+        s["tokens"] += sum(int(v or 0) for v in tok.values()) if isinstance(tok, dict) else int(tok or 0)
+        if pl.get("model"):
+            s["models"][pl["model"]] += 1
+
+    agents, all_ms, done, failed_total, running_total = [], [], 0, 0, 0
+    for aid, s in per.items():
+        failed = sum(1 for at in s["pending"].values() if at < stale)
+        running = len(s["pending"]) - failed
+        spec = BY_ID.get(aid)
+        finished = s["completed"] + failed
+        agents.append({
+            "id": aid, "name": spec.name if spec else aid, "number": spec.number if spec else None,
+            "steps": s["completed"], "delegated": s["delegated"], "failed": failed, "running": running,
+            "error_rate": round(failed / finished * 100, 1) if finished else 0.0,
+            "avg_ms": round(sum(s["ms"]) / len(s["ms"])) if s["ms"] else 0,
+            "p95_ms": _pct(s["ms"], 0.95), "tokens": s["tokens"],
+            "model": s["models"].most_common(1)[0][0] if s["models"] else "",
+            "throughput": s["series"],
+            "latency": [round(sum(v) / len(v)) if v else 0 for v in s["ms_series"]],
+            "last_activity": iso(s["last"]) if s["last"] else None,
+            "health": "failing" if failed and failed >= s["completed"] else "degraded" if failed else
+                      "active" if running else "ok",
+        })
+        all_ms += s["ms"]
+        done += s["completed"]
+        failed_total += failed
+        running_total += running
+    agents.sort(key=lambda a: (-(a["steps"] + a["running"] + a["failed"]), a["name"]))
+    finished = done + failed_total
+    return {
+        "hours": hours, "buckets": buckets, "since": iso(since),
+        "summary": {"agents_active": len(agents), "steps": done, "failed": failed_total, "running": running_total,
+                    "success_rate": round(done / finished * 100, 1) if finished else None,
+                    "avg_ms": round(sum(all_ms) / len(all_ms)) if all_ms else 0, "p95_ms": _pct(all_ms, 0.95),
+                    "tokens": sum(a["tokens"] for a in agents)},
+        "agents": agents,
+    }
+

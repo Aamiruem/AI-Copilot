@@ -1,0 +1,270 @@
+/* Memory Center brain graph (.mg-*): a dark neural map in every theme. */
+.mg {
+  --mg-bg: #050816;
+  --mg-line: rgba(120, 170, 255, 0.16);
+  --mg-text: #e6edff;
+  --mg-dim: #8f9bc2;
+  padding: 16px;
+  border-radius: 16px;
+  color: var(--mg-text);
+  border: 1px solid var(--mg-line);
+  background: radial-gradient(circle at 42% 50%, rgba(110, 80, 255, 0.22), transparent 45%),
+    repeating-linear-gradient(0deg, rgba(90, 140, 255, 0.04) 0 1px, transparent 1px 34px),
+    repeating-linear-gradient(90deg, rgba(90, 140, 255, 0.04) 0 1px, transparent 1px 34px), var(--mg-bg);
+}
+.mg-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mg-stats {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--mg-dim);
+}
+.mg-stats b {
+  color: #9ff3ff;
+  font-size: 18px;
+  margin-right: 4px;
+}
+.mg-search {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--mg-line);
+  background: rgba(10, 16, 36, 0.8);
+  color: var(--mg-dim);
+}
+.mg-search input,
+:root[data-theme='light'] .mg-search input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--mg-text);
+  padding: 9px 0;
+  font: inherit;
+  outline: none;
+}
+.mg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--mg-line);
+  background: rgba(16, 22, 48, 0.9);
+  color: var(--mg-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.mg-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mg-btn.primary {
+  border-color: #8b6bff;
+  background: linear-gradient(135deg, #5b3fe0, #3a2a9c);
+}
+.mg-btn.danger {
+  border-color: rgba(255, 92, 92, 0.5);
+  color: #ffb4ad;
+}
+.mg-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 14px;
+  margin-top: 14px;
+}
+@media (max-width: 980px) {
+  .mg-body {
+    grid-template-columns: 1fr;
+  }
+}
+.mg-stage {
+  position: relative;
+  min-width: 0;
+}
+.mg-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.mg-link {
+  fill: none;
+  stroke-width: 1.2;
+  opacity: 0.45;
+}
+.mg-link.main {
+  stroke-width: 2.4;
+  opacity: 0.75;
+  stroke-dasharray: 6 6;
+  animation: mg-flow 2.4s linear infinite;
+}
+.mg-glow {
+  animation: mg-breathe 4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mg-ring {
+  fill: none;
+  stroke: rgba(160, 140, 255, 0.45);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 6;
+}
+.mg-ring.slow {
+  stroke: rgba(63, 224, 240, 0.3);
+}
+.mg-hub rect {
+  fill: rgba(8, 14, 34, 0.92);
+  stroke-width: 1.5;
+}
+.mg-hub text {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.mg-leaf {
+  cursor: pointer;
+  outline: none;
+}
+.mg-leaf circle {
+  filter: drop-shadow(0 0 6px currentColor);
+  transition: r 0.15s ease;
+}
+.mg-leaf text {
+  fill: #c8d2f0;
+  font-size: 11.5px;
+}
+.mg-leaf:hover circle,
+.mg-leaf:focus-visible circle,
+.mg-leaf.on circle {
+  r: 10;
+}
+.mg-leaf.on text,
+.mg-leaf:focus-visible text {
+  fill: #fff;
+  font-weight: 700;
+}
+.mg-core-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  pointer-events: none;
+  color: #efe6ff;
+  filter: drop-shadow(0 0 12px #8b6bff);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.mg-empty {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  width: min(460px, 90%);
+  text-align: center;
+  color: var(--mg-dim);
+  font-size: 13px;
+}
+.mg-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mg-card {
+  --c: #8b6bff;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: rgba(10, 16, 38, 0.85);
+}
+.mg-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--c);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 12px;
+}
+.mg-card select,
+.mg-card textarea,
+:root[data-theme='light'] .mg-card select,
+:root[data-theme='light'] .mg-card textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mg-line);
+  background: #070c20;
+  color: var(--mg-text);
+  font: inherit;
+  font-size: 13px;
+}
+.mg-text {
+  margin: 0;
+  line-height: 1.55;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mg-dim {
+  margin: 0;
+  color: var(--mg-dim);
+  font-size: 12px;
+}
+.mg-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mg-x {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.mg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--mg-dim);
+}
+.mg-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+@keyframes mg-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@keyframes mg-breathe {
+  50% {
+    transform: scale(1.08);
+    opacity: 0.85;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mg-link.main,
+  .mg-glow {
+    animation: none;
+  }
+}

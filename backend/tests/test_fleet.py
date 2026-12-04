@@ -308,3 +308,30 @@ def test_topology_with_configured_models_marks_failing_ones(client, db):
     assert models["model:m-good"]["calls"] == 1 and models["model:m-good"]["avg_ms"] == 500  # agent steps count
     assert models["model:m-bad"]["health"] == "critical" and models["model:m-bad"]["calls"] == 3
     assert any(lk["kind"] == "uses" and lk["target"] == "model:m-good" for lk in t["links"])
+
+
+def test_observability_measures_real_agent_steps(client, db):
+    u = make_user(client)
+    uid, h = u["user"]["id"], u["headers"]
+    empty = client.get("/api/fleet/observability", headers=h).json()
+    assert empty["agents"] == [] and empty["summary"]["success_rate"] is None  # nothing invented
+    old = now_utc() - timedelta(hours=1)
+    for i, ms in enumerate((100, 300)):  # two finished steps for the researcher
+        db.add(AgentMessage(user_id=uid, run_id="r", task_id=f"r:{i}", parent_task_id="r", source="ma-orchestrator",
+                            target="ma-research", type="delegate", content="go", created_at=old))
+        db.add(AgentMessage(user_id=uid, run_id="r", task_id=f"r:{i}", parent_task_id="r", source="ma-research",
+                            target="ma-orchestrator", type="result", content="ok", created_at=old,
+                            payload=json.dumps({"ms": ms, "tokens": {"in": 10, "out": 5}, "model": "m1"})))
+    db.add(AgentMessage(user_id=uid, run_id="r", task_id="r:9", parent_task_id="r", source="ma-orchestrator",
+                        target="ma-research", type="delegate", content="never answered", created_at=old))
+    db.add(AgentMessage(user_id=uid, run_id="s", task_id="s:1", parent_task_id="s", source="ma-orchestrator",
+                        target="ma-coding", type="delegate", content="working on it"))
+    db.commit()
+    o = client.get("/api/fleet/observability", headers=h).json()
+    research = next(a for a in o["agents"] if a["id"] == "ma-research")
+    assert research["steps"] == 2 and research["failed"] == 1 and research["avg_ms"] == 200
+    assert research["p95_ms"] == 300 and research["tokens"] == 30 and research["model"] == "m1"
+    assert research["error_rate"] == 33.3 and research["health"] == "degraded" and sum(research["throughput"]) == 2
+    coder = next(a for a in o["agents"] if a["id"] == "ma-coding")
+    assert coder["running"] == 1 and coder["health"] == "active"
+    assert o["summary"]["steps"] == 2 and o["summary"]["failed"] == 1 and o["summary"]["running"] == 1

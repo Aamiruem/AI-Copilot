@@ -296,6 +296,13 @@ async def topology(days: int = Query(default=7, ge=1, le=90), user: User = Depen
     return fleet.topology(db, user.id, await chat_models.listing(), days)
 
 
+@router.get("/observability")
+def observability(hours: int = Query(default=24, ge=1, le=168), user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    """Per-agent latency, p95, throughput, tokens and failures, measured from real agent steps."""
+    return fleet.observability(db, user.id, hours)
+
+
 @router.get("/models")
 async def models(user: User = Depends(current_user), db: Session = Depends(get_db)):
     listing = await chat_models.listing()

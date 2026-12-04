@@ -309,3 +309,88 @@ def undo_organize(user_id: str, plan_id: str) -> dict:
             pass
     journal.unlink(missing_ok=True)
     return {"id": plan_id, "restored": restored, "failed": failed}
+
+
+# ---------------------------------------------------------------- diagnosis (read-only)
+def _pct(n: float) -> int:
+    return int(round(n))
+
+
+def diagnose() -> dict:
+    """Why is the PC slow? Real measurements plus plain-language findings. Read-only: nothing is closed or changed."""
+    import socket
+
+    import psutil
+
+    procs = list(psutil.process_iter(["pid", "name", "memory_info"]))
+    for p in procs:  # first cpu_percent call primes the counter
+        try:
+            p.cpu_percent(None)
+        except (psutil.Error, OSError):
+            pass
+    time.sleep(0.6)
+    cores = psutil.cpu_count() or 1
+    rows = []
+    for p in procs:
+        try:
+            cpu = p.cpu_percent(None) / cores
+            mem = (p.info.get("memory_info").rss if p.info.get("memory_info") else 0)
+        except (psutil.Error, OSError):
+            continue
+        name = p.info.get("name") or ""
+        if not name or name.lower() in ("system idle process", "idle"):
+            continue
+        rows.append({"name": name, "pid": p.info["pid"], "cpu": round(cpu, 1), "mem_mb": round(mem / 2**20)})
+    # group by program name (Chrome, Edge … run many processes)
+    grouped: dict[str, dict] = {}
+    for r in rows:
+        g = grouped.setdefault(r["name"], {"name": r["name"], "cpu": 0.0, "mem_mb": 0, "count": 0})
+        g["cpu"] = round(g["cpu"] + r["cpu"], 1)
+        g["mem_mb"] += r["mem_mb"]
+        g["count"] += 1
+    top_cpu = sorted(grouped.values(), key=lambda g: g["cpu"], reverse=True)[:6]
+    top_mem = sorted(grouped.values(), key=lambda g: g["mem_mb"], reverse=True)[:6]
+    vm = psutil.virtual_memory()
+    cpu_total = psutil.cpu_percent(interval=0.3)
+    disks = []
+    for part in psutil.disk_partitions(all=False):
+        try:
+            u = psutil.disk_usage(part.mountpoint)
+        except (PermissionError, OSError):
+            continue
+        disks.append({"mount": part.mountpoint, "percent": _pct(u.percent), "free_gb": round(u.free / 2**30, 1)})
+    try:
+        socket.create_connection(("1.1.1.1", 443), timeout=3).close()
+        online = True
+    except OSError:
+        online = False
+    uptime_h = (time.time() - psutil.boot_time()) / 3600
+
+    findings: list[dict] = []
+    if vm.percent >= 85:
+        hog = top_mem[0]["name"] if top_mem else "an app"
+        findings.append({"level": "high", "text": f"Memory is {_pct(vm.percent)}% full — {hog} uses the most "
+                         f"({top_mem[0]['mem_mb'] if top_mem else 0} MB). Close apps or browser tabs you are not using."})
+    if cpu_total >= 80:
+        hog = top_cpu[0]["name"] if top_cpu else "a program"
+        findings.append({"level": "high", "text": f"The processor is {_pct(cpu_total)}% busy, mostly {hog}. "
+                         "If you don't need it right now, close it from Task Manager."})
+    for d in disks:
+        if d["percent"] >= 90:
+            findings.append({"level": "medium", "text": f"Drive {d['mount']} is {d['percent']}% full "
+                             f"({d['free_gb']} GB free). Windows slows down when the system drive is nearly full: "
+                             "run Disk Cleanup or Storage Sense."})
+    if uptime_h > 72:
+        findings.append({"level": "low", "text": f"The PC has been running for {int(uptime_h // 24)} days without a "
+                         "restart. A restart clears memory leaks and finishes pending updates."})
+    if not online:
+        findings.append({"level": "medium", "text": "No internet connection right now (couldn't reach 1.1.1.1). "
+                         "Check Wi-Fi, or run Settings > Network > Network troubleshooter."})
+    if not findings:
+        findings.append({"level": "ok", "text": "Nothing looks overloaded right now: CPU, memory and disks are in a "
+                         "healthy range. If it still feels slow, check startup apps in Task Manager > Startup."})
+    return {
+        "cpu": _pct(cpu_total), "cores": cores, "mem": {"percent": _pct(vm.percent), "total_gb": round(vm.total / 2**30, 1)},
+        "disks": disks, "online": online, "uptime_h": round(uptime_h, 1), "processes": len(rows),
+        "top_cpu": top_cpu, "top_mem": top_mem, "findings": findings,
+    }

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..jarvis import agents, brain, computer, engines, skills, slides, vision, voice
+from ..jarvis import agents, brain, computer, engines, mailbox, skills, slides, vision, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -41,13 +41,16 @@ class AskIn(BaseModel):
     text: str = Field(max_length=8000)
     history: list[dict] = Field(default_factory=list, max_length=20)
     vision: str = Field(default="", max_length=4000)  # live scene summary from JARVIS EYES (text only)
+    mode: Literal["", "commander", "advisor"] = ""  # ALTRON operating mode ("" = plain JARVIS)
+    context: str = Field(default="", max_length=6000)  # live data ALTRON collected (PC, mailbox, accounts)
 
 
 @router.post("/ask")
 async def ask(req: AskIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not ask_limiter.allow(f"jarvis:{user.id}"):
         raise HTTPException(429, "Too many requests — give me a moment.")
-    out = await brain.ask(db, user, req.text, req.history, _ctx(db, user), vision=req.vision)
+    out = await brain.ask(db, user, req.text, req.history, _ctx(db, user), vision=req.vision, mode=req.mode,
+                         context=req.context)
     record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", user.email, user.id)
     return out
 
@@ -617,3 +620,95 @@ def computer_organize_undo(plan_id: str, request: Request, user: User = Depends(
     out = _run(computer.undo_organize, user.id, plan_id)
     record(db, "jarvis.computer.undo", f"run={plan_id} restored={out['restored']}", user.email, user.id)
     return out
+
+
+@router.get("/computer/diagnose")
+async def computer_diagnose(request: Request, user: User = Depends(current_user)):
+    """Read-only "why is my PC slow" check: top programs by CPU and memory, disks, network, uptime."""
+    _computer(request, user, "diagnose")
+    import asyncio
+
+    return await asyncio.to_thread(computer.diagnose)
+
+
+# ------------------------------------------------------------------ ALTRON mailbox (owner only)
+mail_limiter = RateLimiter(30)
+send_limiter = RateLimiter(10)
+
+
+def _mail(user: User, limiter: RateLimiter = mail_limiter) -> None:
+    try:
+        mailbox.require(user.email)
+    except mailbox.MailError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    if not limiter.allow(f"mail:{user.id}"):
+        raise HTTPException(429, "Too many mailbox requests this minute.")
+
+
+async def _mail_run(fn, *args):
+    import asyncio
+
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except mailbox.MailError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
+def _owner_name(user: User) -> str:
+    return (user.name or user.email.split("@")[0]).strip()[:80]
+
+
+@router.get("/mail/status")
+def mail_status(user: User = Depends(current_user)):
+    a = mailbox.access(user.email)
+    return {**a, "address": mailbox.settings.jarvis_mail_address if a["enabled"] else ""}
+
+
+@router.get("/mail/inbox")
+async def mail_inbox(unread: bool = True, limit: int = Query(15, ge=1, le=40), user: User = Depends(current_user)):
+    _mail(user)
+    return await _mail_run(mailbox.inbox, limit, unread)
+
+
+@router.get("/mail/{uid}")
+async def mail_message(uid: str, user: User = Depends(current_user)):
+    _mail(user)
+    return await _mail_run(mailbox.message, uid)
+
+
+class DraftIn(BaseModel):
+    tone: Literal["professional", "friendly", "short", "formal"] = "professional"
+    instructions: str = Field(default="", max_length=1000)
+
+
+@router.post("/mail/{uid}/draft")
+async def mail_draft(uid: str, req: DraftIn, user: User = Depends(current_user)):
+    _mail(user)
+    if not mailbox.UID_RX.match(uid):
+        raise HTTPException(400, "Bad message id.")
+    try:
+        return await mailbox.draft(uid, _owner_name(user), req.tone, req.instructions)
+    except mailbox.MailError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
+class SendIn(BaseModel):
+    body: str = Field(min_length=1, max_length=20000)
+    approved: bool = False  # the user pressed "Approve & send" on this exact text
+
+
+@router.post("/mail/{uid}/send")
+async def mail_send(uid: str, req: SendIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _mail(user, send_limiter)
+    if not req.approved:
+        raise HTTPException(428, "Approve the reply before sending it.")
+    out = await _mail_run(mailbox.send_reply, uid, req.body, _owner_name(user))
+    record(db, "jarvis.mail.send", f"reply to {out['to']}: {out['subject'][:150]}", user.email, user.id)
+    return out
+
+
+@router.post("/mail/{uid}/read")
+async def mail_read(uid: str, user: User = Depends(current_user)):
+    _mail(user)
+    await _mail_run(mailbox.mark_read, uid)
+    return {"ok": True}

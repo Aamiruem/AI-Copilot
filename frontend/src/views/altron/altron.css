@@ -1,0 +1,904 @@
+/* ALTRON (.al-*): crimson command center around the user's desk image. Dark in every theme. */
+.al {
+  --al-bg: #070506;
+  --al-panel: rgba(22, 12, 14, 0.86);
+  --al-line: rgba(255, 64, 52, 0.25);
+  --al-line-2: rgba(255, 255, 255, 0.08);
+  --al-text: #f5f1f1;
+  --al-dim: #b4a6a8;
+  --al-red: #ff3b30;
+  --al-red-2: #ff7a6e;
+  --al-ok: #3ddc97;
+  --al-amber: #ffb020;
+  color: var(--al-text);
+  background: radial-gradient(circle at 22% 30%, rgba(255, 40, 30, 0.18), transparent 45%),
+    radial-gradient(circle at 80% 90%, rgba(255, 40, 30, 0.08), transparent 40%),
+    linear-gradient(180deg, #0d0809, var(--al-bg));
+  border: 1px solid var(--al-line);
+  border-radius: 18px;
+  padding: 16px 18px;
+  font-family: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+  min-height: calc(100vh - 120px);
+}
+.al button {
+  font: inherit;
+  cursor: pointer;
+}
+.al button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.al input,
+.al select,
+.al textarea,
+:root[data-theme='light'] .al input,
+:root[data-theme='light'] .al select,
+:root[data-theme='light'] .al textarea {
+  color: var(--al-text);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--al-line-2);
+  border-radius: 10px;
+  font: inherit;
+}
+.al input:focus,
+.al select:focus,
+.al textarea:focus {
+  outline: none;
+  border-color: var(--al-red);
+  box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.18);
+}
+.al code {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.9em;
+}
+.al a {
+  color: var(--al-red-2);
+}
+
+/* ---- header */
+.al-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--al-line);
+}
+.al-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-right: auto;
+}
+.al-brand h1 {
+  margin: 0;
+  font-size: 1.7rem;
+  letter-spacing: 0.32em;
+  color: #fff;
+  text-shadow: 0 0 18px rgba(255, 59, 48, 0.6);
+}
+.al-brand small {
+  color: var(--al-dim);
+  letter-spacing: 0.06em;
+}
+.al-mark {
+  width: 44px;
+  height: 44px;
+  fill: none;
+  stroke: var(--al-red);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 8px rgba(255, 59, 48, 0.7));
+  animation: al-spin 14s linear infinite;
+}
+.al-mark .thin {
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+.al-mark path {
+  stroke: #fff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.al-speaking .al-mark,
+.al-thinking .al-mark {
+  animation-duration: 3s;
+}
+.al-modes,
+.al-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--al-line-2);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.al-modes button,
+.al-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--al-dim);
+  font-weight: 600;
+}
+.al-modes button.on,
+.al-tabs button.on {
+  background: linear-gradient(180deg, rgba(255, 59, 48, 0.35), rgba(255, 59, 48, 0.15));
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 59, 48, 0.55);
+}
+.al-tabs b {
+  background: var(--al-red);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 0.75rem;
+}
+.al-badge {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  font-size: 0.78rem;
+  color: var(--al-amber);
+  border: 1px solid rgba(255, 176, 32, 0.45);
+}
+.al-badge.on {
+  color: var(--al-ok);
+  border-color: rgba(61, 220, 151, 0.5);
+  box-shadow: 0 0 12px rgba(61, 220, 151, 0.25);
+}
+
+/* ---- voice settings */
+.al-voice {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px 18px;
+  margin-top: 12px;
+  padding: 14px;
+  background: var(--al-panel);
+  border: 1px solid var(--al-line);
+  border-radius: 14px;
+}
+.al-voice label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--al-dim);
+  font-size: 0.9rem;
+}
+.al-voice label b {
+  color: #fff;
+  margin-left: 6px;
+}
+.al-voice select {
+  padding: 6px 8px;
+}
+.al-voice input[type='range'] {
+  accent-color: var(--al-red);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.al-voice .al-toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--al-text);
+}
+.al-toggle input {
+  accent-color: var(--al-red);
+}
+.al-voice-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.al-voice-actions small {
+  color: var(--al-amber);
+}
+
+/* ---- layout */
+.al-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 520px) minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 16px;
+}
+@media (max-width: 1000px) {
+  .al-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- hero: the user's image with ALTRON live inside the monitor */
+.al-pc {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--al-line);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 18px 50px rgba(255, 40, 30, 0.18);
+}
+.al-pc img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.al-screen {
+  /* the pictured monitor's screen spans x 14%–76.5%, y 25%–55.6% of the image */
+  position: absolute;
+  left: 14.2%;
+  width: 62.2%;
+  top: 48.6%;
+  height: 6.8%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2%;
+  background: linear-gradient(90deg, rgba(10, 0, 0, 0.78), rgba(30, 0, 0, 0.55));
+  border-top: 1px solid rgba(255, 80, 70, 0.55);
+  backdrop-filter: blur(2px);
+}
+.al-monitor {
+  /* the whole pictured screen, clipped, with a slow scan line moving down it */
+  position: absolute;
+  left: 14.2%;
+  width: 62.2%;
+  top: 25%;
+  height: 30.4%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.al-monitor::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18%;
+  top: -20%;
+  background: linear-gradient(180deg, transparent, rgba(255, 90, 80, 0.2) 80%, transparent);
+  animation: al-scan 4.5s linear infinite;
+}
+.al-speaking .al-monitor::after,
+.al-thinking .al-monitor::after {
+  animation-duration: 1.6s;
+}
+.al-screen-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+  font-size: clamp(0.5rem, 1.4vw, 0.78rem);
+  letter-spacing: 0.18em;
+}
+.al-screen-text b {
+  color: #fff;
+}
+.al-screen-text span {
+  color: var(--al-red-2);
+  margin-top: 2px;
+}
+.al-wave {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 80%;
+}
+.al-wave i {
+  flex: 1;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fff, var(--al-red) 60%);
+  transform: scaleY(0.1);
+  transform-origin: center;
+  box-shadow: 0 0 6px rgba(255, 59, 48, 0.7);
+}
+.al-checks {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.al-checks li {
+  display: grid;
+  grid-template-columns: 18px 120px 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--al-line-2);
+  font-size: 0.9rem;
+}
+.al-checks li span {
+  color: var(--al-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.al-checks li.ok svg {
+  color: var(--al-ok);
+}
+.al-checks li.warn svg {
+  color: var(--al-amber);
+}
+.al-checks li.fail svg {
+  color: var(--al-red);
+}
+.al-sum {
+  display: block;
+  margin-top: 6px;
+  color: var(--al-dim);
+  text-align: right;
+}
+
+/* ---- conversation */
+.al-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.al-greet {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--al-panel);
+  border: 1px solid var(--al-line);
+  position: relative;
+}
+.al-greet h2 {
+  margin: 0 0 6px;
+  font-size: 1.8rem;
+  color: #fff;
+}
+.al-greet p {
+  margin: 0;
+  color: var(--al-text);
+  font-size: 1.08rem;
+  line-height: 1.5;
+}
+.al-greet-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.al-greet-actions button,
+.al-voice-actions button,
+.al-mailtools button,
+.al-draftactions button,
+.al-approve button,
+.al-options button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--al-line-2);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--al-text);
+}
+.al-greet-actions button:hover,
+.al-options button:hover,
+.al-mailtools button:hover {
+  border-color: var(--al-red);
+}
+.al .al-primary {
+  background: linear-gradient(180deg, #ff4a3d, #c8180e);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 700;
+}
+.al-q {
+  margin: 4px 0 0;
+  font-size: 1.15rem;
+  color: var(--al-red-2);
+  letter-spacing: 0.04em;
+}
+.al-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.al-chips button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--al-line);
+  background: linear-gradient(180deg, rgba(255, 59, 48, 0.12), rgba(255, 59, 48, 0.03));
+  color: #fff;
+  font-weight: 600;
+  text-align: left;
+  transition:
+    transform 0.15s,
+    border-color 0.15s;
+}
+.al-chips button:hover {
+  transform: translateY(-2px);
+  border-color: var(--al-red);
+}
+.al-chips svg {
+  color: var(--al-red-2);
+  flex: none;
+}
+.al-chips b {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--al-red);
+  font-size: 0.75rem;
+  text-align: center;
+}
+.al-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.al-options .al-ghost {
+  background: none;
+  color: var(--al-dim);
+}
+.al-ask {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.al-ask input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  font-size: 1rem;
+}
+.al-mic,
+.al-send {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--al-line);
+  background: rgba(255, 59, 48, 0.12);
+  color: #fff;
+}
+.al-send {
+  background: linear-gradient(180deg, #ff4a3d, #c8180e);
+  border-color: transparent;
+}
+.al-mic.on {
+  background: var(--al-red);
+  animation: al-pulse 1.2s ease-in-out infinite;
+}
+
+/* ---- pipeline */
+.al-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 1300px) {
+  .al-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.al-steps li {
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--al-line-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.al-steps i {
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--al-dim);
+  letter-spacing: 0.1em;
+}
+.al-steps b {
+  font-size: 0.86rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.al-steps span {
+  font-size: 0.78rem;
+  color: var(--al-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.al-steps li.active {
+  border-color: var(--al-red);
+  box-shadow: 0 0 14px rgba(255, 59, 48, 0.35);
+  animation: al-pulse-border 1.2s ease-in-out infinite;
+}
+.al-steps li.done {
+  border-color: rgba(61, 220, 151, 0.45);
+}
+.al-steps li.done i {
+  color: var(--al-ok);
+}
+.al-steps li.fail {
+  border-color: var(--al-red);
+  background: rgba(255, 59, 48, 0.12);
+}
+.al-steps li.skip {
+  opacity: 0.5;
+}
+.al-approve {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--al-amber);
+  background: rgba(255, 176, 32, 0.08);
+}
+.al-approve ul {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+}
+.al-approve div {
+  display: flex;
+  gap: 8px;
+}
+.al-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.al-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.al-you {
+  align-self: flex-end;
+  max-width: 85%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 12px 12px 2px 12px;
+  background: rgba(255, 59, 48, 0.16);
+  border: 1px solid var(--al-line);
+}
+.al-you small {
+  color: var(--al-dim);
+  margin-left: 6px;
+  font-size: 0.75rem;
+}
+.al-reply {
+  max-width: 92%;
+  padding: 10px 14px;
+  border-radius: 12px 12px 12px 2px;
+  background: var(--al-panel);
+  border: 1px solid var(--al-line-2);
+  line-height: 1.5;
+}
+.al-reply p:first-child {
+  margin-top: 0;
+}
+.al-reply p:last-child {
+  margin-bottom: 0;
+}
+.al-result {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+.al-result.ok {
+  background: rgba(61, 220, 151, 0.08);
+  color: #bff5dc;
+}
+.al-result.bad {
+  background: rgba(255, 59, 48, 0.1);
+  color: #ffc4bf;
+}
+.al-result ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.al-dim,
+.al-result small {
+  color: var(--al-dim);
+}
+.al-error {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 59, 48, 0.12);
+  border: 1px solid rgba(255, 59, 48, 0.4);
+  color: #ffd2ce;
+}
+.al-empty {
+  padding: 18px;
+  text-align: center;
+  color: var(--al-dim);
+}
+.al-foot {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--al-line-2);
+  color: var(--al-dim);
+  font-size: 0.85rem;
+}
+.al-foot span {
+  margin-left: 8px;
+  color: var(--al-amber);
+}
+
+/* ---- mail */
+.al-setup {
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--al-panel);
+  border: 1px solid var(--al-line);
+  line-height: 1.55;
+}
+.al-setup h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.al-setup small {
+  color: var(--al-dim);
+}
+.al-mail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.al-mailbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--al-panel);
+  border: 1px solid var(--al-line);
+}
+.al-mailbar > div:first-child {
+  display: flex;
+  flex-direction: column;
+}
+.al-mailbar small {
+  color: var(--al-dim);
+}
+.al-mailtools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.al-mailtools button.on {
+  border-color: var(--al-red);
+  background: rgba(255, 59, 48, 0.18);
+}
+.al-msgs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.al-msg {
+  border-radius: 12px;
+  border: 1px solid var(--al-line-2);
+  background: rgba(0, 0, 0, 0.3);
+}
+.al-msg.open {
+  border-color: var(--al-line);
+}
+.al-msghead {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--al-text);
+  text-align: left;
+}
+.al-msg.unread .al-from,
+.al-msg.unread .al-subj {
+  font-weight: 700;
+  color: #fff;
+}
+.al-from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.al-subj {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.al-subj small {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--al-dim);
+}
+.al-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--al-dim);
+}
+.al-tags i {
+  font-style: normal;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--al-line-2);
+}
+.al-tags i.hot {
+  color: #fff;
+  background: rgba(255, 59, 48, 0.3);
+  border-color: var(--al-red);
+}
+.al-tags i.ok {
+  color: var(--al-ok);
+  border-color: rgba(61, 220, 151, 0.5);
+}
+@media (max-width: 700px) {
+  .al-msghead {
+    grid-template-columns: 1fr;
+  }
+}
+.al-msgbody {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.al-from-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--al-dim);
+  font-size: 0.9rem;
+}
+.al-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--al-red-2);
+}
+.al-text {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.al-draftbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.al-draftbar select {
+  padding: 6px 8px;
+}
+.al-draftbar input {
+  flex: 1;
+  min-width: 200px;
+  padding: 7px 10px;
+}
+.al-draftbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+}
+.al-note {
+  color: var(--al-amber);
+  font-size: 0.9rem;
+}
+.al-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.al-draft label {
+  color: var(--al-dim);
+  font-size: 0.9rem;
+}
+.al-draft textarea {
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.al-draftactions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.al-sent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--al-ok);
+}
+
+/* ---- motion */
+.al-spin {
+  animation: al-spin 1s linear infinite;
+}
+@keyframes al-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes al-scan {
+  to {
+    top: 100%;
+  }
+}
+@keyframes al-pulse {
+  50% {
+    box-shadow: 0 0 0 8px rgba(255, 59, 48, 0);
+  }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.55);
+  }
+}
+@keyframes al-pulse-border {
+  50% {
+    box-shadow: 0 0 4px rgba(255, 59, 48, 0.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .al-mark,
+  .al-monitor::after,
+  .al-spin,
+  .al-mic.on,
+  .al-steps li.active {
+    animation: none;
+  }
+}

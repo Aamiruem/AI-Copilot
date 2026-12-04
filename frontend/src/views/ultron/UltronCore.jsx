@@ -1,7 +1,7 @@
 // ULTRON Core: the cinematic command dashboard. Every panel is live data — host telemetry and engines from
 // /api/jarvis/hud, the agent fleet from /api/fleet/overview, threats from /api/cyber/monitor — and the objective box
 // hands real work to the Central Orchestrator (/api/fleet/tasks). When a check fails, the panel says so.
-import { Activity, AudioLines, BarChart3, Globe2, Network, Send, ShieldAlert, Siren, Target } from 'lucide-react'
+import { Activity, AudioLines, BarChart3, Bot, Globe2, Network, Send, ShieldAlert, Siren, Target } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
@@ -283,6 +283,9 @@ export function UltronCore({ go }) {
       </div>
 
       <nav className="uc-dock" aria-label="ULTRON modules">
+        <button onClick={() => go('altron')}>
+          <Bot size={20} /> ALTRON
+        </button>
         <button onClick={openVoice}>
           <AudioLines size={20} /> Voice
         </button>

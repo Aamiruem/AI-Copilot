@@ -157,6 +157,15 @@ class Settings(BaseSettings):
     # Computer control (open allow-listed apps, list/search your folders, organize Downloads with undo). Off by
     # default; even when on it only answers requests from this same machine (loopback), never a hosted server's users.
     jarvis_allow_computer_control: bool = False
+    # ALTRON mailbox: your Gmail (or any IMAP/SMTP mailbox) through an app password — Google Account > Security >
+    # 2-Step Verification > App passwords. Only the sign-in emails in JARVIS_MAIL_OWNERS (default: the mailbox address
+    # itself) may read it or send from it, so other users of a hosted server never see your mail. Replies are only
+    # sent after you approve the final text.
+    jarvis_mail_address: str = ""
+    jarvis_mail_app_password: str = ""
+    jarvis_mail_owners: str = ""  # comma-separated Autopilot sign-in emails allowed to use the mailbox
+    jarvis_mail_imap_host: str = "imap.gmail.com"
+    jarvis_mail_smtp_host: str = "smtp.gmail.com"
     # AI Autopilot: may generated projects' commands (tests, builds, installs) run on this server? Only roles with
     # autopilot.exec ever run them; false = static checks only for everyone.
     autopilot_exec: bool = True

@@ -554,8 +554,10 @@ function Console({
       if (a.type === 'open_url') {
         const w = window.open(a.url, '_blank', 'noopener')
         if (!w) setMsgs((m) => m.map((x, i) => (i === idx ? { ...x, blocked: [...(x.blocked || []), a.url] } : x)))
-      } else if (a.type === 'navigate') go(a.view)
-      else if (a.type === 'timer') {
+      } else if (a.type === 'navigate') {
+        if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
+        go(a.view)
+      } else if (a.type === 'timer') {
         const id = `${Date.now()}`
         const ends = Date.now() + a.seconds * 1000
         setTimers((t) => [...t, { id, label: a.label, ends }])

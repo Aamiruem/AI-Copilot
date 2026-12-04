@@ -18,6 +18,8 @@ from urllib.parse import quote, quote_plus
 import httpx
 import psutil
 
+from . import mailbox
+
 UA = {"User-Agent": "AAMIR-AI-Jarvis/1.0 (personal assistant)"}
 SITES = {
     "youtube": "https://www.youtube.com",
@@ -450,6 +452,9 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
         return _r("dice", "fun", f"You rolled a {random.randint(1, 6)}.")
     for rx, msg in GAPS:
         if rx.search(low) and not low.startswith(("draft", "write", "compose", "how")):
+            if rx is GAPS[0][0] and mailbox.configured():  # a mailbox is connected: ALTRON's inbox handles it
+                reply = "Opening your inbox in ALTRON. I'll show what needs a reply and draft answers for you to approve."
+                return _r("mail", "productivity", reply, [{"type": "navigate", "view": "altron", "tab": "mail"}])
             return _r("unsupported", "system", msg)
     if re.fullmatch(r"(who are you|what('?s| is) your name|introduce yourself)", low):
         return _r(

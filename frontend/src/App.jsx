@@ -159,6 +159,7 @@ import { FleetCenter } from './views/fleet/FleetCenter'
 import { AgentNetwork } from './views/fleet/AgentNetwork'
 import { AgentObservability } from './views/fleet/AgentObservability'
 import { UltronCore } from './views/ultron/UltronCore'
+import { Altron } from './views/altron/Altron'
 import { AutopilotHome } from './views/autopilot/AutopilotHome'
 import { ModelRouter } from './views/autopilot/ModelRouter'
 import { ProjectView } from './views/autopilot/ProjectView'
@@ -196,6 +197,12 @@ const NAV_GROUPS = [
   {
     label: 'JARVIS',
     items: [
+      {
+        id: 'altron',
+        label: 'ALTRON',
+        icon: Radar,
+        hint: 'Your personal AI: greets you, asks what to do, solves PC, social media and Gmail tasks',
+      },
       { id: 'jarvis', label: 'JARVIS', icon: Orbit, hint: 'Local-first voice assistant, briefing, research, monitors' },
       { id: 'ultron', label: 'ULTRON Core', icon: Atom, hint: 'Command dashboard: live core, objectives, health' },
     ],
@@ -965,6 +972,7 @@ function Shell({ user, setUser }) {
           {view === 'agent-observability' && <AgentObservability go={go} />}
           {view === 'memory-center' && <MemoryGraph go={go} />}
           {view === 'ultron' && <UltronCore go={go} />}
+          {view === 'altron' && <Altron go={go} />}
           {view === 'cyber-network' && <CyberNetworkMap go={go} />}
           {view === 'cyber-devices' && <CyberDevices key={cyberTarget || 'all'} go={go} initialDevice={cyberTarget} />}
           {view === 'cyber-vulns' && <CyberVulns go={go} />}

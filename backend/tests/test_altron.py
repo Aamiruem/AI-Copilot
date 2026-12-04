@@ -176,3 +176,16 @@ def test_pc_diagnosis_is_gated_and_reports_findings(client, monkeypatch):
     assert 0 <= d["cpu"] <= 100 and d["mem"]["percent"] > 0 and d["findings"]
     assert all(f["level"] in ("high", "medium", "low", "ok") for f in d["findings"])
     assert d["top_mem"] and {"name", "cpu", "mem_mb", "count"} <= set(d["top_mem"][0])
+
+
+def test_altron_specialist_rules_per_area(client, fake_engines):  # noqa: F811
+    u = make_user(client)
+    body = {"text": "compare postgres and mongodb for my startup", "mode": "advisor", "topic": "research"}
+    assert client.post("/api/jarvis/ask", headers=u["headers"], json=body).status_code == 200
+    system = fake_engines["local"].calls[-1][0]["content"]
+    assert "AREA: research" in system and "Never invent sources" in system and "Next step:" in system
+    body = {"text": "write a login api in fastapi", "mode": "commander", "topic": "build"}
+    client.post("/api/jarvis/ask", headers=u["headers"], json=body)
+    assert "Never claim code works unless it was run" in fake_engines["local"].calls[-1][0]["content"]
+    bad = {**body, "topic": "hacking"}
+    assert client.post("/api/jarvis/ask", headers=u["headers"], json=bad).status_code == 422

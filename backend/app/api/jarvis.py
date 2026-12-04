@@ -42,7 +42,8 @@ class AskIn(BaseModel):
     history: list[dict] = Field(default_factory=list, max_length=20)
     vision: str = Field(default="", max_length=4000)  # live scene summary from JARVIS EYES (text only)
     mode: Literal["", "commander", "advisor"] = ""  # ALTRON operating mode ("" = plain JARVIS)
-    context: str = Field(default="", max_length=6000)  # live data ALTRON collected (PC, mailbox, accounts)
+    context: str = Field(default="", max_length=20000)  # live data + attached document text ALTRON collected
+    topic: Literal["", "pc", "network", "social", "build", "research", "docs", "day", "mail", "general"] = ""
 
 
 @router.post("/ask")
@@ -50,7 +51,7 @@ async def ask(req: AskIn, user: User = Depends(current_user), db: Session = Depe
     if not ask_limiter.allow(f"jarvis:{user.id}"):
         raise HTTPException(429, "Too many requests — give me a moment.")
     out = await brain.ask(db, user, req.text, req.history, _ctx(db, user), vision=req.vision, mode=req.mode,
-                         context=req.context)
+                         context=req.context, topic=req.topic)
     record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", user.email, user.id)
     return out
 

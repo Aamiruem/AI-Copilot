@@ -12,6 +12,8 @@ import {
   Globe2,
   Loader2,
   Mail,
+  Paperclip,
+  Network,
   Mic,
   MicOff,
   Monitor,
@@ -43,6 +45,13 @@ import {
   greeting,
   mailSentence,
   needsApproval,
+  AGENT_TOPICS,
+  DOC_LIMIT,
+  TEXT_DOC,
+  docContext,
+  historyFor,
+  nextStep,
+  withoutNextStep,
 } from './logic'
 import './altron.css'
 
@@ -68,6 +77,7 @@ const CHIPS = [
   {
     id: 'pc',
     label: 'Control my PC',
+    about: 'Apps, files, performance, Wi-Fi and Windows problems',
     icon: Monitor,
     ask: 'What is happening with your computer?',
     options: [
@@ -86,6 +96,7 @@ const CHIPS = [
   {
     id: 'social',
     label: 'Social media',
+    about: 'Posts, captions, calendars, analytics and replies',
     icon: Share2,
     ask: 'Which platform, and what do you want to achieve?',
     options: [
@@ -101,10 +112,17 @@ const CHIPS = [
       { label: 'Connect my accounts', view: 'social-accounts' },
     ],
   },
-  { id: 'mail', label: 'Check my Gmail', icon: Mail, tab: 'mail' },
+  {
+    id: 'mail',
+    label: 'Check my Gmail',
+    about: 'What needs a reply, with better drafts to approve',
+    icon: Mail,
+    tab: 'mail',
+  },
   {
     id: 'build',
     label: 'Build software',
+    about: 'Plan, code, debug and test apps and websites',
     icon: Code2,
     ask: 'What would you like to build?',
     options: [
@@ -117,6 +135,7 @@ const CHIPS = [
   {
     id: 'research',
     label: 'Research online',
+    about: 'Web research with sources, comparisons and reports',
     icon: Globe2,
     ask: 'What should I research for you?',
     options: [
@@ -128,10 +147,12 @@ const CHIPS = [
   {
     id: 'docs',
     label: 'Analyze documents',
+    about: 'Summaries, data, comparisons and presentations',
     icon: BookOpen,
     ask: 'Which document should I work with?',
     options: [
-      { label: 'Upload to my knowledge base', view: 'knowledge' },
+      { label: 'Attach a file to analyze', attach: true },
+      { label: 'PDF or Word: use the Knowledge Base', view: 'knowledge' },
       { label: 'Make a presentation', prompt: 'Make a presentation about ', fill: true },
       { label: 'Summarize pasted text', prompt: 'Summarize this text: ', fill: true },
     ],
@@ -139,6 +160,7 @@ const CHIPS = [
   {
     id: 'day',
     label: 'Manage my day',
+    about: 'Plans, priorities, reminders and tasks',
     icon: CalendarCheck,
     ask: 'How can I help you organise today?',
     options: [
@@ -180,6 +202,9 @@ export function Altron({ go }) {
   const [approval, setApproval] = useState(null) // {actions, resolve}
   const [handsFree, setHandsFree] = useState(false)
   const [showVoice, setShowVoice] = useState(false)
+  const [doc, setDoc] = useState(null) // {name, text}
+  const fileRef = useRef(null)
+  const abortRef = useRef(null)
   const inputRef = useRef(null)
   const logRef = useRef(null)
   const saveTimer = useRef(null)
@@ -311,7 +336,7 @@ export function Altron({ go }) {
   }, [booted, prefsReady, checks, inbox, greetOn, me, speak])
 
   useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' })
+    logRef.current?.scrollTo?.({ top: logRef.current.scrollHeight, behavior: 'smooth' })
   }, [log, steps])
 
   // ---- the solution-first pipeline
@@ -411,8 +436,28 @@ export function Altron({ go }) {
     setChip(null)
     setBusy(true)
     setSteps(blankSteps())
-    const topic = classify(q)
-    const entry = { id: `${Date.now()}-${Math.random()}`, q, topic, reply: '', results: [] }
+    const ctl = new AbortController()
+    abortRef.current = ctl
+    // every stage races the Stop button, so a slow check or tool can never hold the pipeline hostage
+    const stopped = new Promise((_, reject) =>
+      ctl.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true }),
+    )
+    stopped.catch(() => {})
+    const until = (p) => Promise.race([p, stopped])
+    const topic = doc ? 'docs' : classify(q)
+    const attached = doc
+    setDoc(null)
+    const entry = {
+      id: `${Date.now()}-${Math.random()}`,
+      q,
+      topic,
+      reply: '',
+      results: [],
+      sources: [],
+      investigated: [],
+      doc: attached?.name || '',
+      done: false,
+    }
     setLog((l) => [...l.slice(-19), { ...entry }])
     const update = (p) => {
       Object.assign(entry, p)
@@ -437,24 +482,44 @@ export function Altron({ go }) {
       }
       // 2 investigate
       step('investigate', 'active')
-      const { ev, notes } = await investigate(topic)
+      const { ev, notes } = await until(investigate(topic))
+      if (attached) notes.push(`read ${attached.name} (${attached.text.length.toLocaleString()} characters)`)
+      if (ctl.signal.aborted) throw new DOMException('cancelled', 'AbortError')
+      update({ investigated: notes })
       step('investigate', notes.length ? 'done' : 'skip', notes.join(' · ') || 'no live data needed')
       // 3 suggest
       step('suggest', 'active', mode === 'advisor' ? 'Advisor mode' : 'Commander mode')
-      const history = log.slice(-4).flatMap((x) => [
-        { role: 'user', content: x.q },
-        { role: 'assistant', content: x.reply || '' },
-      ])
-      const r = await api('/api/jarvis/ask', {
-        method: 'POST',
-        json: { text: q, context: evidenceText(topic, ev).trim(), history: history.filter((h) => h.content), mode },
-      })
+      const history = historyFor(log, topic) // same area only, so an old topic can't leak into this answer
+      let r = null
+      if (topic === 'research') {
+        // real web research: search, read the pages, answer with numbered citations
+        step('suggest', 'active', 'searching the web and reading sources')
+        const res = await api('/api/jarvis/research', {
+          method: 'POST',
+          json: { question: q.slice(0, 500) },
+          signal: ctl.signal,
+        }).catch((e) => {
+          if (e.name === 'AbortError') throw e
+          return null
+        })
+        if (res?.sources?.length && res.engine !== 'none')
+          r = { reply: res.answer, actions: [], trace: { model: res.model, engine: res.engine }, sources: res.sources }
+        else update({ investigated: [...notes, 'web search unavailable — answered from the model'] })
+      }
+      if (!r) {
+        const context = [evidenceText(topic, ev).trim(), docContext(attached)].filter(Boolean).join('\n\n')
+        r = await api('/api/jarvis/ask', {
+          method: 'POST',
+          json: { text: q, context, topic, history, mode },
+          signal: ctl.signal,
+        })
+      }
       step(
         'suggest',
         'done',
         r.trace?.engine === 'builtin' ? 'instant skill' : `${r.trace?.model || r.trace?.engine || 'model'}`,
       )
-      update({ reply: r.reply })
+      update({ reply: r.reply, sources: r.sources || [] })
       // 4 approve
       const acts = (r.actions || []).filter((a) => SUPPORTED.has(a.type))
       const other = (r.actions || []).filter((a) => !SUPPORTED.has(a.type) && a.type !== 'link')
@@ -465,10 +530,12 @@ export function Altron({ go }) {
         step('approve', 'active', 'waiting for you')
         const say = 'I need your approval before I act.'
         const ok = await new Promise((resolve) => {
+          ctl.signal.addEventListener('abort', () => resolve(false), { once: true })
           setApproval({ actions: acts, resolve })
           void speak(say)
         })
         setApproval(null)
+        if (ctl.signal.aborted) throw new DOMException('cancelled', 'AbortError')
         approved = ok ? acts : []
         step('approve', ok ? 'done' : 'fail', ok ? 'approved' : 'declined — nothing was changed')
       } else {
@@ -478,7 +545,7 @@ export function Altron({ go }) {
       if (approved.length) {
         step('execute', 'active', approved.map(describeAction).join(', '))
         const results = []
-        for (const a of approved) results.push({ action: describeAction(a), ...(await execute(a)) })
+        for (const a of approved) results.push({ action: describeAction(a), ...(await until(execute(a))) })
         update({ results })
         const failed = results.filter((x) => !x.ok)
         step('execute', 'done', `${results.length} action(s) run`)
@@ -492,19 +559,66 @@ export function Altron({ go }) {
         step('verify', 'skip')
       }
       // 7 report
+      update({ done: true })
       step('report', 'done', prefs.muted ? 'on screen (voice muted)' : 'on screen and by voice')
       const tail = entry.results.length
         ? ' ' + entry.results.map((x) => (x.ok ? x.text : `That failed: ${x.text}`)).join(' ')
         : ''
       void speak((r.reply || '') + tail)
     } catch (e) {
-      step(curStep.current, 'fail', e.message)
-      update({ reply: `I couldn't complete that: ${e.message}` })
-      void speak(`I couldn't complete that. ${e.message}`)
+      if (e.name === 'AbortError' || ctl.signal.aborted) {
+        step(curStep.current, 'fail', 'cancelled by you')
+        update({ reply: entry.reply || 'Cancelled. Nothing else was done.', done: true })
+        jv.stop()
+      } else {
+        step(curStep.current, 'fail', e.message)
+        update({ reply: `I couldn't complete that: ${e.message}`, done: true })
+        void speak(`I couldn't complete that. ${e.message}`)
+      }
     } finally {
+      if (abortRef.current === ctl) abortRef.current = null
       setBusy(false)
     }
   }
+  const cancel = () => {
+    abortRef.current?.abort()
+    jv.stop()
+  }
+
+  // hand a request to the multi-agent team: the orchestrator plans it and assigns specialists (progress, pause,
+  // cancel and retry live in Agent Control)
+  const toAgents = async (x) => {
+    try {
+      const t = await api('/api/fleet/tasks', {
+        method: 'POST',
+        json: { agent: 'ma-orchestrator', prompt: x.q, title: x.q.slice(0, 80) },
+      })
+      setLog((l) => l.map((y) => (y.id === x.id ? { ...y, agentTask: t.id || true } : y)))
+      toast.ok('The agent team accepted it — follow progress in Agent Control')
+      void speak(
+        'Understood. I have assigned this to the specialist agents. I will verify the result before reporting.',
+      )
+    } catch (e) {
+      toast.err(e)
+    }
+  }
+
+  const attach = async (file) => {
+    if (!file) return
+    if (!TEXT_DOC.test(file.name)) {
+      toast.err('PDF, Word and Excel files go through the Knowledge Base, which extracts their text.')
+      return go('knowledge')
+    }
+    if (file.size > 2 * 1024 * 1024) return toast.err('That file is larger than 2 MB.')
+    const text = await file.text()
+    setDoc({ name: file.name, text })
+    if (text.length > DOC_LIMIT)
+      toast.ok(`Attached. ALTRON will read the first ${DOC_LIMIT.toLocaleString()} characters.`)
+    if (!textRef.current.trim()) setText(`Analyze ${file.name}: summarise it and point out anything important.`)
+    inputRef.current?.focus()
+  }
+  const textRef = useRef(text)
+  textRef.current = text
   const runRef = useRef(run)
   runRef.current = run
 
@@ -531,6 +645,7 @@ export function Altron({ go }) {
   }
   const pickOption = async (o) => {
     if (o.view) return go(o.view)
+    if (o.attach) return fileRef.current?.click()
     if (o.launch) {
       const r = await execute({ type: 'launch_app', app: o.launch, label: o.name })
       return r.ok ? toast.ok(r.text) : toast.err(r.text)
@@ -678,6 +793,12 @@ export function Altron({ go }) {
               </div>
 
               <h3 className="al-q">{chip ? chip.ask : 'What can I help you with?'}</h3>
+              {!chip && (
+                <p className="al-sub">
+                  I'm ready to help you solve problems, automate work, and get things done. Tell me what you need — I'll
+                  handle the planning, execution, and verification.
+                </p>
+              )}
               {chip ? (
                 <div className="al-options">
                   {chip.options.map((o) =>
@@ -707,8 +828,11 @@ export function Altron({ go }) {
                 <div className="al-chips">
                   {CHIPS.map((c) => (
                     <button key={c.id} onClick={() => pickChip(c)}>
-                      <c.icon size={18} />
-                      {c.label}
+                      <c.icon size={20} />
+                      <span>
+                        {c.label}
+                        <small>{c.about}</small>
+                      </span>
                       {c.id === 'mail' && inbox?.needs_reply ? <b>{inbox.needs_reply}</b> : null}
                     </button>
                   ))}
@@ -732,6 +856,25 @@ export function Altron({ go }) {
                 >
                   {voice.listening ? <MicOff size={18} /> : <Mic size={18} />}
                 </button>
+                <button
+                  type="button"
+                  className={`al-mic ${doc ? 'on-doc' : ''}`}
+                  onClick={() => fileRef.current?.click()}
+                  aria-label="Attach a document"
+                  title="Attach a text, CSV, JSON or code file to analyze"
+                  disabled={busy}
+                >
+                  <Paperclip size={18} />
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  hidden
+                  onChange={(e) => {
+                    void attach(e.target.files?.[0])
+                    e.target.value = ''
+                  }}
+                />
                 <input
                   ref={inputRef}
                   value={voice.listening && voice.interim ? voice.interim : text}
@@ -744,10 +887,24 @@ export function Altron({ go }) {
                   maxLength={4000}
                   disabled={busy}
                 />
-                <button type="submit" className="al-send" disabled={busy || !text.trim()} aria-label="Send">
-                  {busy ? <Loader2 size={18} className="al-spin" /> : <Send size={18} />}
-                </button>
+                {busy ? (
+                  <button type="button" className="al-send al-stop" onClick={cancel} aria-label="Stop">
+                    <Square size={16} />
+                  </button>
+                ) : (
+                  <button type="submit" className="al-send" disabled={!text.trim()} aria-label="Send">
+                    <Send size={18} />
+                  </button>
+                )}
               </form>
+              {doc && (
+                <div className="al-doc">
+                  <Paperclip size={13} /> {doc.name} <small>{doc.text.length.toLocaleString()} characters</small>
+                  <button onClick={() => setDoc(null)} aria-label="Remove the attachment">
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
               {voice.error && <div className="al-error">{voice.error}</div>}
 
               <ol className="al-steps" aria-label="Solution pipeline">
@@ -787,7 +944,22 @@ export function Altron({ go }) {
                       <small>{TOPIC_LABEL[x.topic]}</small>
                     </div>
                     <div className="al-reply">
-                      {x.reply ? <Markdown text={x.reply} /> : <span className="al-dim">Working on it…</span>}
+                      {x.reply ? (
+                        <Markdown text={withoutNextStep(x.reply)} />
+                      ) : (
+                        <span className="al-dim">Working on it…</span>
+                      )}
+                      {x.sources?.length ? (
+                        <ol className="al-sources">
+                          {x.sources.map((src) => (
+                            <li key={src.n}>
+                              <a href={src.url} target="_blank" rel="noreferrer">
+                                [{src.n}] {src.title}
+                              </a>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : null}
                       {x.results.map((r, j) => (
                         <div key={j} className={`al-result ${r.ok ? 'ok' : 'bad'}`}>
                           {r.ok ? <Check size={13} /> : <X size={13} />} {r.action}: {r.text}
@@ -802,6 +974,7 @@ export function Altron({ go }) {
                           ) : null}
                         </div>
                       ))}
+                      {x.done && <Report x={x} onAgents={() => toAgents(x)} />}
                     </div>
                   </div>
                 ))}
@@ -815,6 +988,49 @@ export function Altron({ go }) {
         {!pcStatus?.enabled && pcStatus?.reason ? <span>PC control: {pcStatus.reason}</span> : null}
       </footer>
     </div>
+  )
+}
+
+/** The closing report: what was asked, investigated and done, what failed, and the next step. */
+function Report({ x, onAgents }) {
+  const ok = x.results.filter((r) => r.ok).length
+  const failed = x.results.length - ok
+  const next = nextStep(x.reply)
+  return (
+    <dl className="al-report">
+      <dt>Requested</dt>
+      <dd>
+        {x.q}
+        {x.doc ? ` (with ${x.doc})` : ''}
+      </dd>
+      <dt>Investigated</dt>
+      <dd>{x.investigated.length ? x.investigated.join(' · ') : 'Nothing needed: answered from knowledge'}</dd>
+      <dt>Actions</dt>
+      <dd>
+        {x.results.length
+          ? `${ok} succeeded${failed ? `, ${failed} failed` : ''}`
+          : 'None performed — nothing was changed on your PC or accounts'}
+      </dd>
+      {next && (
+        <>
+          <dt>Next step</dt>
+          <dd className="al-next">{next}</dd>
+        </>
+      )}
+      {AGENT_TOPICS.has(x.topic) && (
+        <dd className="al-report-actions">
+          {x.agentTask ? (
+            <span>
+              <Check size={13} /> Assigned to the agent team
+            </span>
+          ) : (
+            <button onClick={onAgents}>
+              <Network size={14} /> Hand this to the agent team
+            </button>
+          )}
+        </dd>
+      )}
+    </dl>
   )
 }
 

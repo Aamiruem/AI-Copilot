@@ -24,8 +24,7 @@
   position: relative;
   min-height: 100%;
   color: var(--jh-text);
-  background:
-    radial-gradient(900px 520px at 80% -8%, rgb(139 92 246 / 0.16), transparent 62%),
+  background: radial-gradient(900px 520px at 80% -8%, rgb(139 92 246 / 0.16), transparent 62%),
     radial-gradient(800px 480px at 8% 4%, rgb(59 130 246 / 0.14), transparent 60%),
     linear-gradient(180deg, var(--jh-bg), var(--jh-bg-2));
   font-size: 14.5px;
@@ -51,8 +50,7 @@
   --jh-off: #64748b;
   --jh-shadow: 0 6px 24px rgb(15 23 42 / 0.08);
   --wave: #0891b2;
-  background:
-    radial-gradient(900px 520px at 80% -8%, rgb(124 58 237 / 0.08), transparent 62%),
+  background: radial-gradient(900px 520px at 80% -8%, rgb(124 58 237 / 0.08), transparent 62%),
     radial-gradient(800px 480px at 8% 4%, rgb(37 99 235 / 0.08), transparent 60%),
     linear-gradient(180deg, var(--jh-bg), var(--jh-bg-2));
 }
@@ -281,7 +279,9 @@ small.jh-muted {
   color: var(--jh-text);
   font-size: 14px;
 }
-:root[data-theme='light'] .jh :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) {
+:root[data-theme='light']
+  .jh
+  :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) {
   background: #fff;
   color: var(--jh-text);
   border-color: var(--jh-line-2);
@@ -382,7 +382,11 @@ small.jh-muted {
   border-radius: 6px;
   border: 1px solid var(--jh-line-2);
   border-bottom-width: 2px;
-  font: 600 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font:
+    600 11px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
   text-align: center;
   color: var(--jh-text);
 }
@@ -1010,15 +1014,13 @@ small.jh-muted {
   padding: 30px 30px 26px;
   border-radius: 22px;
   border: 1px solid var(--jh-line);
-  background:
-    radial-gradient(500px 300px at 85% 50%, rgb(34 211 238 / 0.1), transparent 70%),
+  background: radial-gradient(500px 300px at 85% 50%, rgb(34 211 238 / 0.1), transparent 70%),
     linear-gradient(135deg, rgb(30 58 138 / 0.28), rgb(76 29 149 / 0.22));
   box-shadow: var(--jh-shadow);
   overflow: hidden;
 }
 :root[data-theme='light'] .jh-hero {
-  background:
-    radial-gradient(500px 300px at 85% 50%, rgb(8 145 178 / 0.1), transparent 70%),
+  background: radial-gradient(500px 300px at 85% 50%, rgb(8 145 178 / 0.1), transparent 70%),
     linear-gradient(135deg, rgb(219 234 254 / 0.9), rgb(237 233 254 / 0.9));
 }
 .jh-hero-copy {
@@ -1088,8 +1090,7 @@ small.jh-muted {
 }
 .jh-orb-core {
   inset: 22%;
-  background:
-    radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.85), transparent 18%),
+  background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.85), transparent 18%),
     radial-gradient(circle at 50% 50%, var(--c3), var(--c1) 45%, var(--c2) 80%);
   box-shadow:
     0 0 40px rgb(59 130 246 / 0.55),
@@ -2200,7 +2201,8 @@ small.jh-muted {
   padding: 14px;
   border-radius: 14px;
   border: 1px solid var(--jh-line);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 10%, transparent), transparent 60%), var(--jh-glass-2);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 10%, transparent), transparent 60%),
+    var(--jh-glass-2);
 }
 .jh-capcat.c-creation {
   --cc: var(--jh-purple);

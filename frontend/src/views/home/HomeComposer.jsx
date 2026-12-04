@@ -283,7 +283,12 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
             >
               {speech.listening ? <MicOff size={17} /> : <Mic size={17} />}
             </button>
-            <button type="button" className="jh-chip" onClick={() => setPicker(true)} aria-label={`Agent: ${agentName}`}>
+            <button
+              type="button"
+              className="jh-chip"
+              onClick={() => setPicker(true)}
+              aria-label={`Agent: ${agentName}`}
+            >
               <Bot size={14} aria-hidden="true" /> {agentName}
             </button>
             <label className="jh-model" data-tip={modelOk ? 'Model for this chat' : caps?.model?.note || ''}>
@@ -295,7 +300,9 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
                 aria-label="AI model"
               >
                 <option value="">
-                  {modelOk ? `Default${caps?.model?.default ? ` · ${caps.model.default}` : ''}` : 'No model (demo mode)'}
+                  {modelOk
+                    ? `Default${caps?.model?.default ? ` · ${caps.model.default}` : ''}`
+                    : 'No model (demo mode)'}
                 </option>
                 {models.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -372,7 +379,11 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
         <Modal title="Upload files" icon={Upload} onClose={() => setUpload(null)}>
           <div className="jh-upload-grid">
             {UPLOADS.map(([kind, label, Icon, , hint]) => (
-              <button key={kind} className={`jh-upload ${upload === kind ? 'on' : ''}`} onClick={() => openPicker(kind)}>
+              <button
+                key={kind}
+                className={`jh-upload ${upload === kind ? 'on' : ''}`}
+                onClick={() => openPicker(kind)}
+              >
                 <Icon size={22} aria-hidden="true" />
                 <b>{label}</b>
                 <small>{hint}</small>
@@ -395,8 +406,8 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
             </button>
           </div>
           <p className="jh-muted small">
-            Up to {MAX_FILES} files per message. Documents up to 20 MB are read on the server; audio and video up to
-            300 MB are transcribed on your device. {count}/{MAX_FILES} attached.
+            Up to {MAX_FILES} files per message. Documents up to 20 MB are read on the server; audio and video up to 300
+            MB are transcribed on your device. {count}/{MAX_FILES} attached.
           </p>
         </Modal>
       )}

@@ -34,7 +34,20 @@ import { HomeNav } from './HomeNav'
 import { HomeProductivity } from './HomeProductivity'
 import { VoiceSection, useHomeVoice } from './HomeVoice'
 import { CAPABILITIES, QUICK, SECTIONS, SHORTCUTS } from './homeData'
-import { Card, Empty, Modal, Pill, Skeleton, ago, bytes, capState, modalOpen, useConfirm, useLoad, useOpener } from './kit'
+import {
+  Card,
+  Empty,
+  Modal,
+  Pill,
+  Skeleton,
+  ago,
+  bytes,
+  capState,
+  modalOpen,
+  useConfirm,
+  useLoad,
+  useOpener,
+} from './kit'
 import './home.css'
 
 const PREFS_KEY = 'jh.prefs'
@@ -155,7 +168,9 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
     if (!('IntersectionObserver' in window) || !els.length) return undefined
     const io = new IntersectionObserver(
       (entries) => {
-        const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+        const vis = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
         if (vis[0]) setActive(vis[0].target.id)
       },
       { rootMargin: '-20% 0px -60% 0px' },
@@ -165,7 +180,9 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
   }, [prefs.hidden])
 
   const shown = (id) => !prefs.hidden.includes(id)
-  const llm = caps ? { available: caps.model.available, provider: caps.model.provider, model: caps.model.default } : null
+  const llm = caps
+    ? { available: caps.model.available, provider: caps.model.provider, model: caps.model.default }
+    : null
   const actions = [
     ['New conversation', MessageSquare, startChat, 'C'],
     ['Voice assistant', Mic, toggleVoice, 'V'],
@@ -177,7 +194,9 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
   ]
 
   return (
-    <div className={`jh ${prefs.compact ? 'compact' : ''} ${prefs.reduceMotion ? 'still' : ''} ${prefs.rail ? '' : 'rail-off'}`}>
+    <div
+      className={`jh ${prefs.compact ? 'compact' : ''} ${prefs.reduceMotion ? 'still' : ''} ${prefs.rail ? '' : 'rail-off'}`}
+    >
       <HomeNav
         go={go}
         user={user}
@@ -197,8 +216,8 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
       )}
       {online && health === 'offline' && (
         <p className="jh-offline" role="alert">
-          <CircleAlert size={16} aria-hidden="true" /> The JARVIS server cannot be reached. Showing the last data loaded;
-          actions will work again once it is back.
+          <CircleAlert size={16} aria-hidden="true" /> The JARVIS server cannot be reached. Showing the last data
+          loaded; actions will work again once it is back.
         </p>
       )}
       <div className="jh-layout">
@@ -232,7 +251,15 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
           </nav>
         </aside>
         <main className="jh-main">
-          <HomeHero user={user} online={online} backend={health} llm={llm} voice={voice} go={go} onStartChat={startChat} />
+          <HomeHero
+            user={user}
+            online={online}
+            backend={health}
+            llm={llm}
+            voice={voice}
+            go={go}
+            onStartChat={startChat}
+          />
           <HomeComposer ref={composer} go={go} caps={caps} agents={agents} agent={agent} setAgent={setAgent} />
 
           {shown('jh-quick') && (
@@ -315,7 +342,12 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
           )}
 
           {shown('jh-capabilities') && (
-            <Card id="jh-capabilities" title="Capabilities" icon={Zap} sub="What JARVIS can do on this server, checked live">
+            <Card
+              id="jh-capabilities"
+              title="Capabilities"
+              icon={Zap}
+              sub="What JARVIS can do on this server, checked live"
+            >
               <div className="jh-caps">
                 {CAPABILITIES.map((cat) => {
                   const CatIcon = cat.icon
@@ -372,7 +404,11 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
             </nav>
             <div className="jh-foot-status">
               <Pill tone={health === 'online' ? 'ok' : health === 'checking' ? 'off' : 'bad'}>
-                {health === 'online' ? 'All systems connected' : health === 'checking' ? 'Checking…' : 'Server unreachable'}
+                {health === 'online'
+                  ? 'All systems connected'
+                  : health === 'checking'
+                    ? 'Checking…'
+                    : 'Server unreachable'}
               </Pill>
               <small className="jh-muted">
                 {sys ? `Version ${sys.version} · ${sys.environment}` : 'Version …'}
@@ -464,7 +500,11 @@ function PrefsModal({ prefs, setPrefs, onClose, go }) {
           <span>Compact layout</span>
         </label>
         <label className="jh-switch">
-          <input type="checkbox" checked={prefs.reduceMotion} onChange={(e) => setPrefs({ reduceMotion: e.target.checked })} />
+          <input
+            type="checkbox"
+            checked={prefs.reduceMotion}
+            onChange={(e) => setPrefs({ reduceMotion: e.target.checked })}
+          />
           <span>Reduce motion (orb and animations)</span>
         </label>
         <label className="jh-switch">
@@ -509,7 +549,12 @@ function FileManager({ onClose, summary, go, composer }) {
       <div className="jh-filters">
         <label className="jh-search">
           <Search size={15} aria-hidden="true" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter files…" aria-label="Filter files" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Filter files…"
+            aria-label="Filter files"
+          />
         </label>
         <button
           className="jh-btn sm primary"
@@ -559,7 +604,9 @@ function FileManager({ onClose, summary, go, composer }) {
               {summary.documents.map((d) => (
                 <li key={d.id}>
                   <span>{d.title || d.filename}</span>
-                  <small className="jh-muted">{[d.mime, d.size_bytes ? bytes(d.size_bytes) : ''].filter(Boolean).join(' · ')}</small>
+                  <small className="jh-muted">
+                    {[d.mime, d.size_bytes ? bytes(d.size_bytes) : ''].filter(Boolean).join(' · ')}
+                  </small>
                 </li>
               ))}
             </ul>

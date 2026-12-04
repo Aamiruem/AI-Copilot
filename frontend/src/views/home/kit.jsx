@@ -242,7 +242,11 @@ export function ago(iso) {
   const s = Math.round((Date.now() - t) / 1000)
   if (s < 0) {
     const f = -s
-    return f < 3600 ? `in ${Math.ceil(f / 60)} min` : f < 86400 ? `in ${Math.round(f / 3600)} h` : `in ${Math.round(f / 86400)} d`
+    return f < 3600
+      ? `in ${Math.ceil(f / 60)} min`
+      : f < 86400
+        ? `in ${Math.round(f / 3600)} h`
+        : `in ${Math.round(f / 86400)} d`
   }
   if (s < 45) return 'just now'
   if (s < 3600) return `${Math.round(s / 60)} min ago`

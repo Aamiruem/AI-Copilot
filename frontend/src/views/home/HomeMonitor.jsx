@@ -192,14 +192,17 @@ export function HomeMonitor({ refresh = 5, feed, go }) {
               <Sparkles size={15} aria-hidden="true" />
               <span>AI model</span>
               <Pill tone={h.llm.available ? 'ok' : 'warn'}>{h.llm.available ? 'Ready' : 'Demo mode'}</Pill>
-              <small className="jh-muted">{h.llm.available ? `${h.llm.provider} · ${h.llm.model}` : 'No model configured'}</small>
+              <small className="jh-muted">
+                {h.llm.available ? `${h.llm.provider} · ${h.llm.model}` : 'No model configured'}
+              </small>
             </div>
             <div>
               <Plug size={15} aria-hidden="true" />
               <span>API & live events</span>
               <Pill tone={feed === 'live' ? 'ok' : 'warn'}>{feed === 'live' ? 'Streaming' : 'Polling only'}</Pill>
               <small className="jh-muted">
-                REST API answered · live event stream {feed === 'live' ? 'connected' : 'reconnecting — pages refresh on a timer'}
+                REST API answered · live event stream{' '}
+                {feed === 'live' ? 'connected' : 'reconnecting — pages refresh on a timer'}
               </small>
             </div>
             <div>

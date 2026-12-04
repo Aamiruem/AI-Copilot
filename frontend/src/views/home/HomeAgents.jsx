@@ -180,7 +180,8 @@ export function HomeAgents({ go, caps, onMissing }) {
               {msgs.map((m) => (
                 <li key={m.id}>
                   <small>
-                    <b>{names[m.source] || m.source}</b> → {names[m.target] || m.target} · {m.type} · {ago(m.created_at)}
+                    <b>{names[m.source] || m.source}</b> → {names[m.target] || m.target} · {m.type} ·{' '}
+                    {ago(m.created_at)}
                   </small>
                   <span>{m.content.slice(0, 160)}</span>
                 </li>

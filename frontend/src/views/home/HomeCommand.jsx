@@ -36,7 +36,10 @@ const BOARD = [
   ['failed', 'Failed', 'bad'],
 ]
 
-export const HomeCommand = forwardRef(function HomeCommand({ go, confirm, automations, onFiles, openConversation }, ref) {
+export const HomeCommand = forwardRef(function HomeCommand(
+  { go, confirm, automations, onFiles, openConversation },
+  ref,
+) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [results, setResults] = useState([])
@@ -170,7 +173,12 @@ export const HomeCommand = forwardRef(function HomeCommand({ go, confirm, automa
   }
   const desktop = typeof window !== 'undefined' && 'copilotDesktop' in window
   const chips = [
-    ['Voice commands', Mic, speech.sttSupported, speech.sttSupported ? 'Use the mic button' : 'This browser has no speech recognition'],
+    [
+      'Voice commands',
+      Mic,
+      speech.sttSupported,
+      speech.sttSupported ? 'Use the mic button' : 'This browser has no speech recognition',
+    ],
     ['Text commands', Keyboard, true, 'Type in the box above'],
     ['Task execution', ListTree, true, 'Runs on the real task queue'],
     ['Browser automation', MousePointerClick, false, 'No browser-automation integration is connected'],
@@ -234,13 +242,17 @@ export const HomeCommand = forwardRef(function HomeCommand({ go, confirm, automa
         </button>
       </form>
       <div className="jh-examples">
-        {['What is the status?', 'Remind me to call the bank tomorrow at 10am', 'Pause all', 'Retry failed', 'Open knowledge'].map(
-          (ex) => (
-            <button key={ex} className="jh-chip" onClick={() => setText(ex)}>
-              {ex}
-            </button>
-          ),
-        )}
+        {[
+          'What is the status?',
+          'Remind me to call the bank tomorrow at 10am',
+          'Pause all',
+          'Retry failed',
+          'Open knowledge',
+        ].map((ex) => (
+          <button key={ex} className="jh-chip" onClick={() => setText(ex)}>
+            {ex}
+          </button>
+        ))}
       </div>
       {results.length > 0 && (
         <ul className="jh-results" aria-live="polite">
@@ -251,7 +263,17 @@ export const HomeCommand = forwardRef(function HomeCommand({ go, confirm, automa
                 <span>{r.message}</span>
               </div>
               <div className="jh-row">
-                <Pill tone={r.status === 'completed' ? 'ok' : r.status === 'running' ? 'info' : r.status === 'failed' ? 'bad' : 'off'}>
+                <Pill
+                  tone={
+                    r.status === 'completed'
+                      ? 'ok'
+                      : r.status === 'running'
+                        ? 'info'
+                        : r.status === 'failed'
+                          ? 'bad'
+                          : 'off'
+                  }
+                >
                   {r.status === 'cancelled' ? 'Cancelled' : r.status[0].toUpperCase() + r.status.slice(1)}
                 </Pill>
                 {r.job && (
@@ -330,7 +352,11 @@ export const HomeCommand = forwardRef(function HomeCommand({ go, confirm, automa
                   <b>{j.title}</b>
                   <small className="jh-muted">
                     {j.agent || 'auto'} · {j.status}
-                    {j.finished_at ? ` · finished ${ago(j.finished_at)}` : j.started_at ? ` · started ${ago(j.started_at)}` : ` · created ${ago(j.created_at)}`}
+                    {j.finished_at
+                      ? ` · finished ${ago(j.finished_at)}`
+                      : j.started_at
+                        ? ` · started ${ago(j.started_at)}`
+                        : ` · created ${ago(j.created_at)}`}
                     {j.error ? ` · ${j.error.slice(0, 120)}` : ''}
                   </small>
                 </div>

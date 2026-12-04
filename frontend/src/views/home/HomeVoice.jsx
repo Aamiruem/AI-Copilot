@@ -262,10 +262,7 @@ export function useHomeVoice() {
   )
 
   const state = jv.speaking ? 'speaking' : phase
-  const getAnalyser = useCallback(
-    () => (jv.speaking ? jv.analyser() : refs.current.mic?.analyser || null),
-    [jv],
-  )
+  const getAnalyser = useCallback(() => (jv.speaking ? jv.analyser() : refs.current.mic?.analyser || null), [jv])
   return {
     state,
     supported: Boolean(Recognition),
@@ -344,12 +341,17 @@ export function VoiceSection({ voice, go }) {
             <Pill tone={voice.mic === 'on' ? 'ok' : voice.mic === 'blocked' ? 'bad' : 'off'}>
               {voice.mic === 'on' ? 'Microphone on' : voice.mic === 'blocked' ? 'Microphone blocked' : 'Microphone off'}
             </Pill>
-            {voice.mic === 'on' && <Pill tone={voice.vad ? 'info' : 'off'}>{voice.vad ? 'Voice detected' : 'Silence'}</Pill>}
+            {voice.mic === 'on' && (
+              <Pill tone={voice.vad ? 'info' : 'off'}>{voice.vad ? 'Voice detected' : 'Silence'}</Pill>
+            )}
             <Pill tone={voice.neural ? 'ok' : voice.neural === false ? 'warn' : 'off'}>
               {voice.neural ? 'Neural voice' : voice.neural === false ? 'Browser voice' : 'Voice…'}
             </Pill>
           </div>
-          <Waveform getAnalyser={voice.getAnalyser} active={voice.state === 'listening' || voice.state === 'speaking'} />
+          <Waveform
+            getAnalyser={voice.getAnalyser}
+            active={voice.state === 'listening' || voice.state === 'speaking'}
+          />
           {voice.interim && <p className="jh-interim">“{voice.interim}”</p>}
           {voice.error && (
             <p className="jh-error-text" role="alert">
@@ -403,7 +405,11 @@ export function VoiceSection({ voice, go }) {
           </form>
           <div className="jh-voice-controls">
             <label className="jh-switch">
-              <input type="checkbox" checked={voice.continuous} onChange={(e) => voice.setContinuous(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={voice.continuous}
+                onChange={(e) => voice.setContinuous(e.target.checked)}
+              />
               <span>
                 <Repeat size={14} aria-hidden="true" /> Continuous conversation
                 <small>Listen again after every answer</small>

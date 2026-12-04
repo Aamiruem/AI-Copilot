@@ -95,7 +95,12 @@ export function HomeNav({ go, user, online, model, actions, onSettings, onShortc
           >
             <Search size={17} />
           </button>
-          <button className="jh-icon-btn" onClick={nextTheme} aria-label={`Theme: ${theme}. Switch theme`} data-tip="Theme">
+          <button
+            className="jh-icon-btn"
+            onClick={nextTheme}
+            aria-label={`Theme: ${theme}. Switch theme`}
+            data-tip="Theme"
+          >
             <ThemeIcon size={17} />
           </button>
           <div className="jh-pop-wrap" ref={quickRef}>

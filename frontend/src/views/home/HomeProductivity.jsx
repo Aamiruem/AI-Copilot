@@ -24,7 +24,8 @@ import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { Card, Empty, ErrorNote, Modal, Pill, Skeleton, ago, bytes, useLoad } from './kit'
 
-const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const dayKey = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 /** A task's due string ("2026-12-04" or "2026-12-04T10:00") as a local Date, or null. */
 function dueDate(due) {
   if (!due) return null
@@ -35,7 +36,12 @@ const dueText = (due) => {
   const d = dueDate(due)
   if (!d) return due || ''
   const hasTime = due.length > 10
-  return d.toLocaleString([], hasTime ? { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short' })
+  return d.toLocaleString(
+    [],
+    hasTime
+      ? { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+      : { weekday: 'short', day: 'numeric', month: 'short' },
+  )
 }
 
 export const HomeProductivity = forwardRef(function HomeProductivity(
@@ -73,16 +79,24 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
     }
   }
   const saveTask = (t) =>
-    act(async () => {
-      const body = { title: t.title.trim(), notes: t.notes || '', due: t.due || '', priority: t.priority || 'normal' }
-      if (t.id) await api(`/api/tasks/${t.id}`, { method: 'PATCH', body })
-      else await api('/api/tasks', { method: 'POST', body })
-      setEditing(null)
-    }, t.id ? 'Task updated' : 'Task added')
+    act(
+      async () => {
+        const body = { title: t.title.trim(), notes: t.notes || '', due: t.due || '', priority: t.priority || 'normal' }
+        if (t.id) await api(`/api/tasks/${t.id}`, { method: 'PATCH', body })
+        else await api('/api/tasks', { method: 'POST', body })
+        setEditing(null)
+      },
+      t.id ? 'Task updated' : 'Task added',
+    )
   const toggleTask = (t) =>
     act(() => api(`/api/tasks/${t.id}`, { method: 'PATCH', body: { status: t.status === 'done' ? 'open' : 'done' } }))
   const deleteTask = async (t) => {
-    const ok = await confirm({ title: 'Delete this task?', danger: true, confirm: 'Delete', body: <p>“{t.title}” will be removed.</p> })
+    const ok = await confirm({
+      title: 'Delete this task?',
+      danger: true,
+      confirm: 'Delete',
+      body: <p>“{t.title}” will be removed.</p>,
+    })
     if (ok) await act(() => api(`/api/tasks/${t.id}`, { method: 'DELETE' }), 'Task deleted')
   }
   const noteAct = async (fn, ok) => {
@@ -140,7 +154,8 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
         <span>{t.title}</span>
         <small className="jh-muted">
           {[
-            t.due && (dueDate(t.due)?.getTime() < now && t.status !== 'done' ? `Overdue · ${dueText(t.due)}` : dueText(t.due)),
+            t.due &&
+              (dueDate(t.due)?.getTime() < now && t.status !== 'done' ? `Overdue · ${dueText(t.due)}` : dueText(t.due)),
             t.priority !== 'normal' && `${t.priority} priority`,
             t.created_by !== 'user' && `added by ${t.created_by}`,
           ]
@@ -178,7 +193,14 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
           {!tasks && !taskErr ? (
             <Skeleton rows={3} />
           ) : todays.length === 0 ? (
-            <Empty title="Nothing due today" action={<button className="jh-btn sm" onClick={() => setEditing({ due: today })}>Add a task for today</button>} />
+            <Empty
+              title="Nothing due today"
+              action={
+                <button className="jh-btn sm" onClick={() => setEditing({ due: today })}>
+                  Add a task for today
+                </button>
+              }
+            />
           ) : (
             <ul className="jh-tasks">{todays.map(taskRow)}</ul>
           )}
@@ -199,10 +221,15 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
         <section className="jh-panel" aria-labelledby="jh-cal-h">
           <div className="jh-cal-head">
             <h3 id="jh-cal-h">
-              <CalendarDays size={15} aria-hidden="true" /> {month.toLocaleDateString([], { month: 'long', year: 'numeric' })}
+              <CalendarDays size={15} aria-hidden="true" />{' '}
+              {month.toLocaleDateString([], { month: 'long', year: 'numeric' })}
             </h3>
             <div className="jh-row">
-              <button className="jh-icon-btn" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
+              <button
+                className="jh-icon-btn"
+                aria-label="Previous month"
+                onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+              >
                 <ChevronLeft size={16} />
               </button>
               <button
@@ -215,7 +242,11 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
               >
                 Today
               </button>
-              <button className="jh-icon-btn" aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
+              <button
+                className="jh-icon-btn"
+                aria-label="Next month"
+                onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+              >
                 <ChevronRight size={16} />
               </button>
             </div>
@@ -251,7 +282,9 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
             })}
           </div>
           <div className="jh-cal-day-list">
-            <b>{new Date(`${picked}T12:00`).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</b>
+            <b>
+              {new Date(`${picked}T12:00`).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
+            </b>
             {(events[picked] || []).length === 0 ? (
               <p className="jh-muted">Nothing scheduled.</p>
             ) : (
@@ -259,7 +292,9 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
                 {events[picked].map((e) => (
                   <li key={`${e.kind}-${e.id}`}>
                     <span className={e.done ? 'jh-strike' : ''}>{e.label}</span>
-                    <small className="jh-muted">{e.kind === 'task' ? (e.done ? 'task · done' : 'task') : 'scheduled run'}</small>
+                    <small className="jh-muted">
+                      {e.kind === 'task' ? (e.done ? 'task · done' : 'task') : 'scheduled run'}
+                    </small>
                   </li>
                 ))}
               </ul>
@@ -277,7 +312,10 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
           {!tasks ? (
             <Skeleton rows={2} />
           ) : overdue.length + upcoming.length === 0 ? (
-            <p className="jh-muted">No reminders in the next 7 days. Add a due date to a task, or tell the command center “remind me to … tomorrow at 9am”.</p>
+            <p className="jh-muted">
+              No reminders in the next 7 days. Add a due date to a task, or tell the command center “remind me to …
+              tomorrow at 9am”.
+            </p>
           ) : (
             <ul className="jh-mini">
               {overdue.map((t) => (
@@ -341,7 +379,13 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
                       }, 'Note updated')
                     }}
                   >
-                    <textarea value={noteEdit.text} onChange={(e) => setNoteEdit({ ...noteEdit, text: e.target.value })} aria-label="Edit note" rows={3} autoFocus />
+                    <textarea
+                      value={noteEdit.text}
+                      onChange={(e) => setNoteEdit({ ...noteEdit, text: e.target.value })}
+                      aria-label="Edit note"
+                      rows={3}
+                      autoFocus
+                    />
                     <div className="jh-row">
                       <button className="jh-btn sm primary" disabled={!noteEdit.text.trim()}>
                         Save
@@ -359,18 +403,29 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
                       <button
                         className="jh-icon-btn"
                         aria-label={n.pinned ? 'Unpin note' : 'Pin note'}
-                        onClick={() => noteAct(() => api(`/api/notes/${n.id}`, { method: 'PATCH', body: { pinned: !n.pinned } }))}
+                        onClick={() =>
+                          noteAct(() => api(`/api/notes/${n.id}`, { method: 'PATCH', body: { pinned: !n.pinned } }))
+                        }
                       >
                         {n.pinned ? <PinOff size={13} /> : <Pin size={13} />}
                       </button>
-                      <button className="jh-icon-btn" aria-label="Edit note" onClick={() => setNoteEdit({ id: n.id, text: n.text })}>
+                      <button
+                        className="jh-icon-btn"
+                        aria-label="Edit note"
+                        onClick={() => setNoteEdit({ id: n.id, text: n.text })}
+                      >
                         <Pencil size={13} />
                       </button>
                       <button
                         className="jh-icon-btn"
                         aria-label="Delete note"
                         onClick={async () => {
-                          const ok = await confirm({ title: 'Delete this note?', danger: true, confirm: 'Delete', body: <p>{n.text.slice(0, 160)}</p> })
+                          const ok = await confirm({
+                            title: 'Delete this note?',
+                            danger: true,
+                            confirm: 'Delete',
+                            body: <p>{n.text.slice(0, 160)}</p>,
+                          })
                           if (ok) await noteAct(() => api(`/api/notes/${n.id}`, { method: 'DELETE' }), 'Note deleted')
                         }}
                       >
@@ -441,7 +496,9 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
                     {d.title || d.filename}
                   </button>
                   <small className="jh-muted">
-                    {[d.size_bytes ? bytes(d.size_bytes) : '', `${d.chunks} parts`, ago(d.created_at)].filter(Boolean).join(' · ')}
+                    {[d.size_bytes ? bytes(d.size_bytes) : '', `${d.chunks} parts`, ago(d.created_at)]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </small>
                 </li>
               ))}
@@ -530,7 +587,13 @@ function TaskModal({ task, onClose, onSave }) {
       <form className="jh-form" onSubmit={submit}>
         <label className="jh-field">
           <span>Title</span>
-          <input value={t.title} onChange={(e) => setT({ ...t, title: e.target.value })} maxLength={300} required autoFocus />
+          <input
+            value={t.title}
+            onChange={(e) => setT({ ...t, title: e.target.value })}
+            maxLength={300}
+            required
+            autoFocus
+          />
         </label>
         <div className="jh-row">
           <label className="jh-field">
@@ -552,7 +615,12 @@ function TaskModal({ task, onClose, onSave }) {
         </div>
         <label className="jh-field">
           <span>Notes</span>
-          <textarea value={t.notes || ''} onChange={(e) => setT({ ...t, notes: e.target.value })} rows={3} maxLength={4000} />
+          <textarea
+            value={t.notes || ''}
+            onChange={(e) => setT({ ...t, notes: e.target.value })}
+            rows={3}
+            maxLength={4000}
+          />
         </label>
         <div className="jh-row end">
           <button type="button" className="jh-btn" onClick={onClose}>

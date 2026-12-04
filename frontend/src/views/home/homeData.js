@@ -72,18 +72,100 @@ export const SUGGESTIONS = [
  * `need` is shown when the integration is missing. open: { view, mode, page, section, tab }.
  */
 export const QUICK = [
-  { id: 'chat', title: 'AI Chat', icon: MessageSquare, text: 'Chat with the orchestrator and its specialists.', open: { view: 'workspace' }, cap: 'model' },
-  { id: 'voice', title: 'Voice Assistant', icon: Mic, text: 'Talk to JARVIS with a natural male voice.', open: { section: 'jh-voice' }, cap: 'neural_voice' },
-  { id: 'agents', title: 'Multi-Agent System', icon: Network, text: '27 specialists with tools, permissions and approvals.', open: { view: 'agent-control' } },
-  { id: 'research', title: 'AI Research', icon: Search, text: 'Web research with real, cited sources.', open: { chatMode: 'research' }, cap: 'web_search' },
-  { id: 'code', title: 'Code Generator', icon: Code2, text: 'Working code, tests and a sandbox to run Python.', open: { chatMode: 'coding' }, cap: 'code_execution' },
-  { id: 'data', title: 'Data Analyst', icon: BarChart3, text: 'Statistics, tables and charts from your files.', open: { chatMode: 'data' }, cap: 'data_analysis' },
-  { id: 'docs', title: 'Document Generator', icon: FileText, text: 'Reports, letters and slide decks, ready to use.', open: { chatMode: 'writer' }, cap: 'document_creation' },
-  { id: 'image', title: 'Image Generator', icon: Image, text: 'Create images from a description.', open: { chatMode: 'creative' }, cap: 'image_generation' },
-  { id: 'video', title: 'Video Assistant', icon: Video, text: 'Transcribe and summarise videos on your device.', open: { upload: 'video' }, cap: 'speech_to_text' },
-  { id: 'automation', title: 'Automation Center', icon: Workflow, text: 'Background tasks, schedules and workflows.', open: { view: 'jobs' } },
-  { id: 'browser', title: 'Browser Assistant', icon: MousePointerClick, text: 'Let an agent operate web pages for you.', open: { missing: 'browser' }, missing: true, need: 'No browser-automation integration is connected to this server. Web pages can still be read with web search and page fetching.' },
-  { id: 'files', title: 'File Manager', icon: FolderOpen, text: 'Your workspace files and saved documents.', open: { files: true } },
+  {
+    id: 'chat',
+    title: 'AI Chat',
+    icon: MessageSquare,
+    text: 'Chat with the orchestrator and its specialists.',
+    open: { view: 'workspace' },
+    cap: 'model',
+  },
+  {
+    id: 'voice',
+    title: 'Voice Assistant',
+    icon: Mic,
+    text: 'Talk to JARVIS with a natural male voice.',
+    open: { section: 'jh-voice' },
+    cap: 'neural_voice',
+  },
+  {
+    id: 'agents',
+    title: 'Multi-Agent System',
+    icon: Network,
+    text: '27 specialists with tools, permissions and approvals.',
+    open: { view: 'agent-control' },
+  },
+  {
+    id: 'research',
+    title: 'AI Research',
+    icon: Search,
+    text: 'Web research with real, cited sources.',
+    open: { chatMode: 'research' },
+    cap: 'web_search',
+  },
+  {
+    id: 'code',
+    title: 'Code Generator',
+    icon: Code2,
+    text: 'Working code, tests and a sandbox to run Python.',
+    open: { chatMode: 'coding' },
+    cap: 'code_execution',
+  },
+  {
+    id: 'data',
+    title: 'Data Analyst',
+    icon: BarChart3,
+    text: 'Statistics, tables and charts from your files.',
+    open: { chatMode: 'data' },
+    cap: 'data_analysis',
+  },
+  {
+    id: 'docs',
+    title: 'Document Generator',
+    icon: FileText,
+    text: 'Reports, letters and slide decks, ready to use.',
+    open: { chatMode: 'writer' },
+    cap: 'document_creation',
+  },
+  {
+    id: 'image',
+    title: 'Image Generator',
+    icon: Image,
+    text: 'Create images from a description.',
+    open: { chatMode: 'creative' },
+    cap: 'image_generation',
+  },
+  {
+    id: 'video',
+    title: 'Video Assistant',
+    icon: Video,
+    text: 'Transcribe and summarise videos on your device.',
+    open: { upload: 'video' },
+    cap: 'speech_to_text',
+  },
+  {
+    id: 'automation',
+    title: 'Automation Center',
+    icon: Workflow,
+    text: 'Background tasks, schedules and workflows.',
+    open: { view: 'jobs' },
+  },
+  {
+    id: 'browser',
+    title: 'Browser Assistant',
+    icon: MousePointerClick,
+    text: 'Let an agent operate web pages for you.',
+    open: { missing: 'browser' },
+    missing: true,
+    need: 'No browser-automation integration is connected to this server. Web pages can still be read with web search and page fetching.',
+  },
+  {
+    id: 'files',
+    title: 'File Manager',
+    icon: FolderOpen,
+    text: 'Your workspace files and saved documents.',
+    open: { files: true },
+  },
 ]
 
 /**
@@ -91,18 +173,54 @@ export const QUICK = [
  * shown; `jarvis` opens the JARVIS assistant; `missing` explains an integration that does not exist yet.
  */
 export const HOME_AGENTS = [
-  { name: 'Research Agent', icon: Search, fleet: 'ma-research', caps: ['Web search', 'Source citations', 'Knowledge base'] },
+  {
+    name: 'Research Agent',
+    icon: Search,
+    fleet: 'ma-research',
+    caps: ['Web search', 'Source citations', 'Knowledge base'],
+  },
   { name: 'Coding Agent', icon: Code2, fleet: 'ma-coding', caps: ['Write & debug code', 'Run Python', 'Refactor'] },
   { name: 'Data Analyst Agent', icon: BarChart3, fleet: 'ma-data', caps: ['CSV & Excel', 'Statistics', 'Charts'] },
   { name: 'Web Search Agent', icon: Globe, fleet: 'ma-web', caps: ['Search the web', 'Read pages', 'Compare sources'] },
-  { name: 'Browser Automation Agent', icon: MousePointerClick, missing: 'No browser-automation integration is connected, so no agent can click or type on web pages yet.', caps: ['Navigate pages', 'Fill forms', 'Extract data'] },
+  {
+    name: 'Browser Automation Agent',
+    icon: MousePointerClick,
+    missing: 'No browser-automation integration is connected, so no agent can click or type on web pages yet.',
+    caps: ['Navigate pages', 'Fill forms', 'Extract data'],
+  },
   { name: 'Document Agent', icon: FileText, fleet: 'ma-documents', caps: ['PDF & Word', 'Summaries', 'Key facts'] },
-  { name: 'Image Generation Agent', icon: Image, fleet: 'ma-image', cap: 'image_generation', caps: ['Image analysis', 'Descriptions', 'Generation (needs a provider)'] },
+  {
+    name: 'Image Generation Agent',
+    icon: Image,
+    fleet: 'ma-image',
+    cap: 'image_generation',
+    caps: ['Image analysis', 'Descriptions', 'Generation (needs a provider)'],
+  },
   { name: 'Video Agent', icon: Video, fleet: 'ma-video', caps: ['Transcripts', 'Key frames', 'Summaries'] },
-  { name: 'Cybersecurity Agent', icon: ShieldCheck, fleet: 'ma-security', caps: ['Authorized scans', 'Code review', 'Risk reports'] },
-  { name: 'Business Intelligence Agent', icon: Briefcase, fleet: 'ma-business', caps: ['KPIs', 'Market insight', 'Recommendations'] },
-  { name: 'Personal Assistant Agent', icon: Sparkles, jarvis: true, caps: ['Voice & chat', 'Reminders', 'Daily briefing'] },
-  { name: 'Task Planning Agent', icon: ListChecks, fleet: 'ma-project', caps: ['Plans & milestones', 'Task breakdown', 'Status reports'] },
+  {
+    name: 'Cybersecurity Agent',
+    icon: ShieldCheck,
+    fleet: 'ma-security',
+    caps: ['Authorized scans', 'Code review', 'Risk reports'],
+  },
+  {
+    name: 'Business Intelligence Agent',
+    icon: Briefcase,
+    fleet: 'ma-business',
+    caps: ['KPIs', 'Market insight', 'Recommendations'],
+  },
+  {
+    name: 'Personal Assistant Agent',
+    icon: Sparkles,
+    jarvis: true,
+    caps: ['Voice & chat', 'Reminders', 'Daily briefing'],
+  },
+  {
+    name: 'Task Planning Agent',
+    icon: ListChecks,
+    fleet: 'ma-project',
+    caps: ['Plans & milestones', 'Task breakdown', 'Status reports'],
+  },
 ]
 
 /** Capability catalogue (section 12). `cap` = live availability from the server; `go` opens where it works. */
@@ -178,8 +296,17 @@ export const ACTIVITY_TYPES = {
 
 export function greeting(date = new Date()) {
   const h = date.getHours()
-  return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Good night'
+  return h < 5
+    ? 'Good night'
+    : h < 12
+      ? 'Good morning'
+      : h < 17
+        ? 'Good afternoon'
+        : h < 22
+          ? 'Good evening'
+          : 'Good night'
 }
 
 /** Words that make a command sensitive: JARVIS asks before sending these to the server. */
-export const SENSITIVE = /\b(delete|remove|erase|wipe|destroy|drop|send|email|e-mail|message|text|post|publish|buy|purchase|pay|order|checkout|transfer|execute|run|shutdown|shut down|restart|reboot|format|install|uninstall|kill)\b/i
+export const SENSITIVE =
+  /\b(delete|remove|erase|wipe|destroy|drop|send|email|e-mail|message|text|post|publish|buy|purchase|pay|order|checkout|transfer|execute|run|shutdown|shut down|restart|reboot|format|install|uninstall|kill)\b/i

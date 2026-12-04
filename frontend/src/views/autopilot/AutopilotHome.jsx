@@ -33,7 +33,9 @@ export function AutopilotHome({ go }) {
   const [text, setText] = useState('')
   const [stack, setStack] = useState('')
   const [ask, setAsk] = useState(true)
-  const [install, setInstall] = useState(false)
+  // Package installs default to on for roles that may run commands (they only ever go into the project's .deps).
+  const [installPick, setInstall] = useState(null)
+  const install = installPick ?? Boolean(ov?.can_exec)
   const [busy, setBusy] = useState('')
   const zipRef = useRef(null)
   const docRef = useRef(null)

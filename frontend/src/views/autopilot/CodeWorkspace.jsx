@@ -362,7 +362,7 @@ function Terminal({ project, onDone }) {
       setOut((o) => [...o, { kind: 'err', text: e.message }])
     } finally {
       setBusy(false)
-      requestAnimationFrame(() => box.current?.scrollTo({ top: box.current.scrollHeight }))
+      requestAnimationFrame(() => box.current?.scrollTo?.({ top: box.current.scrollHeight }))
     }
   }
   if (!project.can_exec)

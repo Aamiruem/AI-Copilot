@@ -111,6 +111,8 @@ describe('AI Autopilot', () => {
     await waitFor(() => expect(go).toHaveBeenCalledWith('project', 'new1'))
     const call = vi.mocked(api).mock.calls.find(([p, i]) => p === '/api/autopilot/projects' && i?.method === 'POST')
     expect(call[1].json).toMatchObject({ requirement: 'A bakery website', start: true })
+    // roles that may run commands get package installs on by default (they stay inside the project's .deps)
+    expect(call[1].json.settings).toMatchObject({ auto_install: true })
   })
 
   it('My Projects lists projects and deletes only after confirmation', async () => {

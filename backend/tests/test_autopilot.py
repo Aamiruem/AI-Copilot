@@ -7,7 +7,7 @@ import zipfile
 import pytest
 
 from app.autopilot import engine, router as ap_router, runner
-from app.llm import LLMResult
+from app.llm import LLMError, LLMResult
 from app.models import AutopilotProject, User
 from conftest import make_user, wait_for
 
@@ -91,6 +91,7 @@ class FakeProvider:
     def __init__(self):
         self.prompts = []
         self.active = self.peak = 0  # file drafts in flight at once (the builder works in parallel waves)
+        self.busy = {"extra.py": 2}  # 429s before the model answers for this file (both router tries fail once)
 
     async def complete(self, messages, tools=None):
         prompt = messages[-1]["content"]
@@ -108,6 +109,9 @@ class FakeProvider:
         if "FAILS VERIFICATION" in prompt:
             return LLMResult(content="### FILE: extra.py\n```python\ndef helper():\n    return 1\n```\nFixed the syntax.")
         m = re.search(r"final content of `([^`]+)`", prompt)
+        if m and self.busy.get(m.group(1), 0) > 0:
+            self.busy[m.group(1)] -= 1
+            raise LLMError('HTTP 429: quota exceeded, "retryDelay": "1s"')
         if m:
             self.active += 1
             self.peak = max(self.peak, self.active)
@@ -129,6 +133,7 @@ def fake_model(monkeypatch):
 
     monkeypatch.setattr(ap_router.chat_models, "listing", listing)
     monkeypatch.setattr(ap_router, "get_provider", lambda model=None: fake)
+    monkeypatch.setattr(engine, "retry_delay", lambda exc, default=20.0: 0.05)
     return fake
 
 
@@ -150,6 +155,7 @@ def test_model_run_asks_questions_builds_and_fixes_its_own_error(client, db, fak
     assert "Rewrote extra.py" in events and "fake-coder" in events
     assert any("Python version?" in pr and "3.12" in pr for pr in fake_model.prompts)  # answers reach the architect
     assert fake_model.peak >= 2 and "at the same time" in events  # files were drafted in parallel
+    assert "trying extra.py again" in events and fake_model.busy["extra.py"] == 0  # a 429 waits and retries
     r = client.get("/api/autopilot/router", headers=h).json()
     assert r["tasks"][0]["model"] == "fake-coder" and r["stats"][0]["calls"] >= 5
     edit = client.post(f"/api/autopilot/projects/{p['id']}/ai-edit", headers=h, json={"message": "Fix the helper"})
@@ -305,3 +311,10 @@ def test_missing_packages_are_told_apart_from_broken_local_imports(tmp_path):
                       "ModuleNotFoundError: No module named 'sqlalchemy.orm'"]}
     assert engine.missing_packages(tmp_path, res) == ["email-validator", "sqlalchemy.orm"]
     assert engine.missing_packages(tmp_path, {"errors": ["AssertionError: 1 != 2"]}) == []
+
+
+def test_retry_delay_follows_the_provider_hint():
+    assert engine.retry_delay(LLMError('HTTP 429 ... "retryDelay": "37s"')) == 37
+    assert engine.retry_delay(LLMError("LLM: gemini is failing repeatedly; paused for 41s before trying again.")) == 41
+    assert engine.retry_delay(LLMError("retryDelay: 900s")) == 60  # capped
+    assert engine.retry_delay(LLMError("HTTP 503 overloaded")) == 20

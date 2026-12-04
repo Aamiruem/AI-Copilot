@@ -120,8 +120,9 @@ def _save_plan(ctx: Ctx) -> None:
 
 
 # ----------------------------------------------------------------- model helpers
-async def ask(ctx: Ctx, agent: str, prompt: str, system: str = "") -> str | None:
-    """One routed model call for `agent`; None when no model answered (the caller falls back)."""
+async def ask(ctx: Ctx, agent: str, prompt: str, system: str = "", raise_errors: bool = False) -> str | None:
+    """One routed model call for `agent`; None when no model answered (the caller falls back).
+    With raise_errors the LLMError is logged and re-raised, so the caller can wait and retry."""
     if not ctx.llm:
         return None
     sys_msg = system or (f"You are the {AGENT_NAME[agent]} in an autonomous software team building a real project. "
@@ -132,6 +133,8 @@ async def ask(ctx: Ctx, agent: str, prompt: str, system: str = "") -> str | None
                                            project_id=ctx.p.id, override=project_settings(ctx.p)["model"])
     except LLMError as exc:
         event(ctx, agent, "error", f"Model call failed: {exc}")
+        if raise_errors:
+            raise
         return None
     ctx.p.tokens_in += meta["tokens_in"]
     ctx.p.tokens_out += meta["tokens_out"]
@@ -423,8 +426,18 @@ async def _draft(ctx: Ctx, t: dict, starter: str | None, purpose: str, context: 
         + (f"STARTER VERSION OF {path} (extend it to deliver the features; keep it working):\n```\n{starter}\n```\n\n"
            if starter else "")
         + f"Write the complete, final content of `{path}` ({purpose}). It must work with the other "
-          "files and the stack. No placeholders or TODOs. Reply with only the file content in one code block."))
+          "files and the stack. No placeholders or TODOs. Reply with only the file content in one code block."),
+        raise_errors=True)
     return extract_code(reply) if reply and reply.strip() else None
+
+
+def retry_delay(exc: Exception, default: float = 20.0) -> float:
+    """Seconds to wait after a failed model call: the provider's own hint (Gemini sends "retryDelay": "37s"), capped."""
+    m = re.search(r"(?:retry(?:Delay|[ -]after)\W{0,4}|paused for )(\d+(?:\.\d+)?)", str(exc), re.I)
+    return min(60.0, max(2.0, float(m.group(1)))) if m else default
+
+
+DRAFT_ATTEMPTS = 3  # a busy model (HTTP 429/503) gets two more tries per file before the starter is used
 
 
 async def phase_build(ctx: Ctx) -> None:
@@ -447,6 +460,8 @@ async def phase_build(ctx: Ctx) -> None:
         event(ctx, "pm", "info", f"Writing {len(pending)} files, up to {width} at the same time.")
     slots = asyncio.Semaphore(width)
     in_flight: list[str] = []
+    loop = asyncio.get_running_loop()
+    cool_down = [0.0]  # loop time until which no new draft starts
 
     def store(t: dict, content: str | None) -> None:
         nonlocal finished
@@ -479,8 +494,18 @@ async def phase_build(ctx: Ctx) -> None:
                   f"Writing {path}" if len(in_flight) == 1 else f"Writing {len(in_flight)} files: " + ", ".join(in_flight))
             content = None
             try:
-                if ctx.llm:
-                    content = await _draft(ctx, t, core.get(path), purposes.get(path, ""), _context_files(ctx, path))
+                for attempt in range(DRAFT_ATTEMPTS if ctx.llm else 0):
+                    if (wait := cool_down[0] - loop.time()) > 0:  # the model is busy: every draft waits, none is lost
+                        await asyncio.sleep(wait)
+                    try:
+                        content = await _draft(ctx, t, core.get(path), purposes.get(path, ""), _context_files(ctx, path))
+                        break
+                    except LLMError as exc:  # rate limit / overload: pause all drafting, then try this file again
+                        if attempt + 1 == DRAFT_ATTEMPTS:
+                            break
+                        delay = retry_delay(exc)
+                        cool_down[0] = max(cool_down[0], loop.time() + delay)
+                        event(ctx, t["agent"], "info", f"The model is busy; trying {path} again in {round(delay)} s.")
             except Exception as exc:  # noqa: BLE001 - one bad draft must not sink the other files
                 log.warning("autopilot draft of %s failed: %s", path, exc)
                 event(ctx, t["agent"], "error", f"Drafting {path} failed: {exc}")

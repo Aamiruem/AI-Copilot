@@ -270,7 +270,7 @@ def extract(transcript: list[dict]) -> dict[str, list[str]]:
     }
 
 
-OUTCOME_STATUS = {"resolved": "Resolved", "human": "Transferred to a human", "callback": "Callback scheduled",
+OUTCOME_STATUS = {"resolved": "Resolved", "human": "Handed to a human", "callback": "Callback scheduled",
                   "opted_out": "Caller opted out", "unresolved": "Unresolved — escalated", "no_answer": "No answer",
                   "failed": "Failed", "busy": "Busy", "ended": "Ended", "voicemail": "Voicemail",
                   "rejected": "Rejected by screening rules", "forwarded": "Forwarded"}
@@ -288,8 +288,10 @@ async def build_summary(db: Session, call: SupportCall, customer: SupportCustome
                        "connected systems.")
     if state.get("kb_used"):
         actions.append("Answered from the company knowledge base.")
-    if call.status == "transferred" or call.outcome == "human":
+    if call.status == "transferred":
         actions.append("Transferred the call to a human (context shared).")
+    elif call.outcome == "human":  # no one could take the call: the case went to a person to follow up
+        actions.append("Passed the case to a human representative with a summary (nobody could take the call live).")
     if call.voicemail:
         actions.append("Took a voicemail.")
     entities = extract(transcript)
@@ -406,7 +408,7 @@ async def run_followup(db: Session, f: CallFollowUp, actor: str) -> CallFollowUp
             f.result = (f"Ticket #{issue['number']} "
                         + ("updated (same open problem)." if out.get("updated") else "created."))
         elif f.kind == "notify":
-            notify(db, f.user_id, "support.call_followup", f.title, payload.get("text", ""), link="support-calls")
+            notify(db, f.user_id, "support.call_followup", f.title, payload.get("text", ""), link="assistant-followups")
             f.result = "Team notified in the app."
         elif f.kind == "sms":
             sid = await telephony.send_sms(payload["to"], payload["body"])
@@ -422,7 +424,7 @@ async def run_followup(db: Session, f: CallFollowUp, actor: str) -> CallFollowUp
     except Exception as exc:  # noqa: BLE001 - a failed follow-up is recorded, never hidden
         f.status, f.result = "failed", str(exc)[:500]
         notify(db, f.user_id, "support.call_followup_failed", f"Follow-up failed: {f.title}", f.result,
-               link="support-calls")
+               link="assistant-followups")
     f.decided_by = f.decided_by or actor
     f.updated_at = datetime.now(UTC)
     db.commit()

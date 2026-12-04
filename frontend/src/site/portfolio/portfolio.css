@@ -20,10 +20,8 @@
   --pf-head: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'Inter Variable', system-ui, sans-serif;
   --pf-body: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   min-height: 100vh;
-  background:
-    radial-gradient(1200px 600px at 85% -10%, rgb(59 130 246 / 0.16), transparent 60%),
-    radial-gradient(900px 500px at -10% 30%, rgb(139 92 246 / 0.1), transparent 60%),
-    var(--pf-bg);
+  background: radial-gradient(1200px 600px at 85% -10%, rgb(59 130 246 / 0.16), transparent 60%),
+    radial-gradient(900px 500px at -10% 30%, rgb(139 92 246 / 0.1), transparent 60%), var(--pf-bg);
   color: var(--pf-text);
   font-family: var(--pf-body);
   line-height: 1.6;
@@ -42,10 +40,8 @@
   --pf-blue-2: #1d4ed8;
   --pf-grad: linear-gradient(100deg, #2563eb 0%, #0891b2 50%, #7c3aed 100%);
   --pf-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 18px 36px -24px rgb(15 23 42 / 0.25);
-  background:
-    radial-gradient(1200px 600px at 85% -10%, rgb(59 130 246 / 0.1), transparent 60%),
-    radial-gradient(900px 500px at -10% 30%, rgb(139 92 246 / 0.06), transparent 60%),
-    var(--pf-bg);
+  background: radial-gradient(1200px 600px at 85% -10%, rgb(59 130 246 / 0.1), transparent 60%),
+    radial-gradient(900px 500px at -10% 30%, rgb(139 92 246 / 0.06), transparent 60%), var(--pf-bg);
 }
 .pf *,
 .pf *::before,
@@ -339,7 +335,9 @@ body.pf-noscroll {
   color: var(--pf-text);
 }
 .pf kbd {
-  font: 600 10.5px ui-monospace, monospace;
+  font:
+    600 10.5px ui-monospace,
+    monospace;
   padding: 2px 6px;
   border-radius: 6px;
   border: 1px solid var(--pf-line-2);
@@ -568,7 +566,8 @@ body.pf-noscroll {
   font-weight: 600;
   white-space: nowrap;
   box-shadow: var(--pf-shadow);
-  transform: translate(-50%, -50%) rotate(var(--angle)) translateY(calc(min(380px, 80vw) / -2)) rotate(calc(var(--angle) * -1));
+  transform: translate(-50%, -50%) rotate(var(--angle)) translateY(calc(min(380px, 80vw) / -2))
+    rotate(calc(var(--angle) * -1));
   animation: pf-bob 5s ease-in-out infinite;
   animation-delay: calc(var(--i) * -0.6s);
 }
@@ -584,7 +583,10 @@ body.pf-noscroll {
   border: 1px solid var(--pf-line);
   background: rgb(2 6 23 / 0.75);
   color: #cbd5e1;
-  font: 12.5px/1.7 ui-monospace, 'JetBrains Mono', monospace;
+  font:
+    12.5px/1.7 ui-monospace,
+    'JetBrains Mono',
+    monospace;
   max-width: 100%;
   overflow-x: auto;
 }
@@ -1101,9 +1103,7 @@ body.pf-noscroll {
   padding: 24px;
   border-radius: 20px;
   border: 1px solid var(--pf-line);
-  background:
-    linear-gradient(160deg, color-mix(in srgb, var(--tone) 16%, transparent), transparent 55%),
-    var(--pf-card);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 16%, transparent), transparent 55%), var(--pf-card);
   overflow: hidden;
 }
 .pf-area::after {
@@ -1427,9 +1427,7 @@ body.pf-noscroll {
   padding: 36px;
   border-radius: 28px;
   border: 1px solid var(--pf-line);
-  background:
-    radial-gradient(600px 300px at 0% 0%, rgb(37 99 235 / 0.18), transparent 70%),
-    var(--pf-card);
+  background: radial-gradient(600px 300px at 0% 0%, rgb(37 99 235 / 0.18), transparent 70%), var(--pf-card);
   box-shadow: var(--pf-shadow);
 }
 .pf-contact-copy h2 {
@@ -2207,7 +2205,8 @@ body.pf-noscroll {
     width: min(300px, 74vw);
   }
   .pf-float {
-    transform: translate(-50%, -50%) rotate(var(--angle)) translateY(calc(min(300px, 74vw) / -2)) rotate(calc(var(--angle) * -1));
+    transform: translate(-50%, -50%) rotate(var(--angle)) translateY(calc(min(300px, 74vw) / -2))
+      rotate(calc(var(--angle) * -1));
   }
   .pf-code {
     display: none;

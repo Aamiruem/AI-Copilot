@@ -21,7 +21,13 @@ const HUE = {
 function Frame({ id, children, label }) {
   const [a, b] = HUE[id] || HUE.agents
   return (
-    <svg className="pf-cover-svg" viewBox="0 0 320 200" role="img" aria-label={label} preserveAspectRatio="xMidYMid slice">
+    <svg
+      className="pf-cover-svg"
+      viewBox="0 0 320 200"
+      role="img"
+      aria-label={label}
+      preserveAspectRatio="xMidYMid slice"
+    >
       <defs>
         <linearGradient id={`bg-${id}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#0b1428" />
@@ -49,17 +55,44 @@ function Frame({ id, children, label }) {
   )
 }
 
-const card = (x, y, w, h) => <rect x={x} y={y} width={w} height={h} rx="8" fill="#ffffff" fillOpacity="0.05" stroke="#ffffff" strokeOpacity="0.12" />
+const card = (x, y, w, h) => (
+  <rect
+    x={x}
+    y={y}
+    width={w}
+    height={h}
+    rx="8"
+    fill="#ffffff"
+    fillOpacity="0.05"
+    stroke="#ffffff"
+    strokeOpacity="0.12"
+  />
+)
 
 const ART = {
   crop: (a, b, g) => (
     <>
       {[0, 1, 2, 3, 4].map((i) => (
-        <path key={i} d={`M${20 + i * 18} 190 Q ${60 + i * 10} 150 ${110 + i * 4} 130`} strokeOpacity="0.35" strokeWidth="2" />
+        <path
+          key={i}
+          d={`M${20 + i * 18} 190 Q ${60 + i * 10} 150 ${110 + i * 4} 130`}
+          strokeOpacity="0.35"
+          strokeWidth="2"
+        />
       ))}
       {card(150, 30, 150, 120)}
       {[34, 52, 46, 70, 64, 88].map((h, i) => (
-        <rect key={i} x={166 + i * 21} y={135 - h} width="12" height={h} rx="3" fill={g} stroke="none" opacity={0.55 + i * 0.07} />
+        <rect
+          key={i}
+          x={166 + i * 21}
+          y={135 - h}
+          width="12"
+          height={h}
+          rx="3"
+          fill={g}
+          stroke="none"
+          opacity={0.55 + i * 0.07}
+        />
       ))}
       <path d="M163 108 L184 96 L205 100 L226 78 L247 82 L268 58 L288 50" strokeWidth="2.5" />
       <circle cx="288" cy="50" r="4" fill={b} stroke="none" />
@@ -73,7 +106,16 @@ const ART = {
       <path d="M90 140 A70 70 0 0 1 200 82" strokeWidth="14" />
       <path d="M160 140 L196 96" strokeWidth="3" stroke={b} />
       <circle cx="160" cy="140" r="7" fill={b} stroke="none" />
-      <text x="160" y="178" textAnchor="middle" fill="#e2f7f4" stroke="none" fontSize="22" fontWeight="700" fontFamily="system-ui">
+      <text
+        x="160"
+        y="178"
+        textAnchor="middle"
+        fill="#e2f7f4"
+        stroke="none"
+        fontSize="22"
+        fontWeight="700"
+        fontFamily="system-ui"
+      >
         7.4 / 10
       </text>
       {card(16, 30, 58, 22)}
@@ -81,11 +123,21 @@ const ART = {
       {card(16, 90, 58, 22)}
       {card(246, 30, 58, 22)}
       {card(246, 60, 58, 22)}
-      <text x="24" y="45" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">Sleep</text>
-      <text x="24" y="75" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">Screen</text>
-      <text x="24" y="105" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">Stress</text>
-      <text x="254" y="45" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">Study</text>
-      <text x="254" y="75" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">Activity</text>
+      <text x="24" y="45" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">
+        Sleep
+      </text>
+      <text x="24" y="75" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">
+        Screen
+      </text>
+      <text x="24" y="105" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">
+        Stress
+      </text>
+      <text x="254" y="45" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">
+        Study
+      </text>
+      <text x="254" y="75" fill="#9bd" stroke="none" fontSize="9" fontFamily="system-ui">
+        Activity
+      </text>
     </>
   ),
   rag: (a, b, g) => (
@@ -102,7 +154,17 @@ const ART = {
       <circle cx="160" cy="100" r="16" fill={a} fillOpacity="0.2" strokeWidth="2" />
       <path d="M152 100 h16 M160 92 v16" strokeWidth="2" stroke={b} />
       <path d="M176 100 H198" strokeWidth="2.5" strokeDasharray="4 5" />
-      <rect x="204" y="44" width="100" height="34" rx="12" fill="#ffffff" fillOpacity="0.07" stroke="#ffffff" strokeOpacity="0.15" />
+      <rect
+        x="204"
+        y="44"
+        width="100"
+        height="34"
+        rx="12"
+        fill="#ffffff"
+        fillOpacity="0.07"
+        stroke="#ffffff"
+        strokeOpacity="0.15"
+      />
       <rect x="204" y="88" width="100" height="58" rx="12" fill={g} fillOpacity="0.25" />
       <path d="M216 106 H290 M216 118 H282 M216 130 H262" stroke="#ffffff" strokeOpacity="0.6" />
       <rect x="214" y="154" width="38" height="14" rx="7" fill={b} fillOpacity="0.25" stroke="none" />
@@ -117,12 +179,39 @@ const ART = {
       ))}
       {card(18, 68, 184, 112)}
       {[50, 72, 60, 88, 76, 98, 84].map((h, i) => (
-        <rect key={i} x={32 + i * 24} y={168 - h} width="14" height={h} rx="3" fill={i % 2 ? b : a} fillOpacity="0.75" stroke="none" />
+        <rect
+          key={i}
+          x={32 + i * 24}
+          y={168 - h}
+          width="14"
+          height={h}
+          rx="3"
+          fill={i % 2 ? b : a}
+          fillOpacity="0.75"
+          stroke="none"
+        />
       ))}
       {card(212, 22, 92, 158)}
       <circle cx="258" cy="92" r="30" strokeWidth="12" stroke="#ffffff" strokeOpacity="0.08" />
-      <circle cx="258" cy="92" r="30" strokeWidth="12" stroke={a} strokeDasharray="110 200" transform="rotate(-90 258 92)" />
-      <circle cx="258" cy="92" r="30" strokeWidth="12" stroke={b} strokeDasharray="55 200" strokeDashoffset="-112" transform="rotate(-90 258 92)" />
+      <circle
+        cx="258"
+        cy="92"
+        r="30"
+        strokeWidth="12"
+        stroke={a}
+        strokeDasharray="110 200"
+        transform="rotate(-90 258 92)"
+      />
+      <circle
+        cx="258"
+        cy="92"
+        r="30"
+        strokeWidth="12"
+        stroke={b}
+        strokeDasharray="55 200"
+        strokeDashoffset="-112"
+        transform="rotate(-90 258 92)"
+      />
       <path d="M228 146 H288 M228 160 H272" stroke="#ffffff" strokeOpacity="0.3" />
     </>
   ),
@@ -144,10 +233,24 @@ const ART = {
       ].map(([x, o, hi, lo, up]) => (
         <g key={x} stroke={up ? a : b}>
           <path d={`M${x} ${hi - 8} V${lo + 10}`} strokeWidth="1.5" />
-          <rect x={x - 6} y={Math.min(o, hi)} width="12" height={Math.abs(o - hi) + 10} rx="2" fill={up ? a : b} fillOpacity="0.85" />
+          <rect
+            x={x - 6}
+            y={Math.min(o, hi)}
+            width="12"
+            height={Math.abs(o - hi) + 10}
+            rx="2"
+            fill={up ? a : b}
+            fillOpacity="0.85"
+          />
         </g>
       ))}
-      <path d="M30 150 C 90 140, 150 120, 286 60" stroke="#93c5fd" strokeOpacity="0.6" strokeWidth="1.5" strokeDasharray="3 4" />
+      <path
+        d="M30 150 C 90 140, 150 120, 286 60"
+        stroke="#93c5fd"
+        strokeOpacity="0.6"
+        strokeWidth="1.5"
+        strokeDasharray="3 4"
+      />
       <path d="M14 160 H306" stroke="#ffffff" strokeOpacity="0.08" />
     </>
   ),
@@ -160,7 +263,18 @@ const ART = {
         [164, 98],
       ].map(([x, y], i) => (
         <g key={i}>
-          <rect x={x} y={y} width="138" height="72" rx="10" fill="#ffffff" fillOpacity={i === 0 ? 0.1 : 0.05} stroke={i === 0 ? a : '#ffffff'} strokeOpacity={i === 0 ? 1 : 0.15} strokeWidth={i === 0 ? 2 : 1} />
+          <rect
+            x={x}
+            y={y}
+            width="138"
+            height="72"
+            rx="10"
+            fill="#ffffff"
+            fillOpacity={i === 0 ? 0.1 : 0.05}
+            stroke={i === 0 ? a : '#ffffff'}
+            strokeOpacity={i === 0 ? 1 : 0.15}
+            strokeWidth={i === 0 ? 2 : 1}
+          />
           <circle cx={x + 69} cy={y + 30} r="12" fill={i % 2 ? b : a} fillOpacity="0.4" stroke="none" />
           <path d={`M${x + 49} ${y + 62} q20 -18 40 0`} fill={i % 2 ? b : a} fillOpacity="0.3" stroke="none" />
         </g>
@@ -195,7 +309,16 @@ const ART = {
           <text x="184" y={98 + i * 18} fill="#8aa0c0" stroke="none" fontSize="8" fontFamily="system-ui">
             {k}
           </text>
-          <rect x="222" y={91 + i * 18} width={w} height="8" rx="4" fill={b} fillOpacity={0.9 - i * 0.15} stroke="none" />
+          <rect
+            x="222"
+            y={91 + i * 18}
+            width={w}
+            height="8"
+            rx="4"
+            fill={b}
+            fillOpacity={0.9 - i * 0.15}
+            stroke="none"
+          />
         </g>
       ))}
     </>
@@ -214,7 +337,18 @@ const ART = {
         [244, 120],
         [272, 96],
       ].map(([x, y], i) => (
-        <rect key={i} x={x} y={y} width="24" height={190 - y} rx="2" fill="#ffffff" fillOpacity="0.05" stroke="#ffffff" strokeOpacity="0.14" />
+        <rect
+          key={i}
+          x={x}
+          y={y}
+          width="24"
+          height={190 - y}
+          rx="2"
+          fill="#ffffff"
+          fillOpacity="0.05"
+          stroke="#ffffff"
+          strokeOpacity="0.14"
+        />
       ))}
       {[
         [32, 60, 116, 40],
@@ -243,7 +377,16 @@ const ART = {
       {[0, 1, 2].map((i) => (
         <g key={i}>
           {card(18 + i * 72, 26, 62, 92)}
-          <rect x={26 + i * 72} y="34" width="46" height="46" rx="6" fill={i === 1 ? b : a} fillOpacity="0.25" stroke="none" />
+          <rect
+            x={26 + i * 72}
+            y="34"
+            width="46"
+            height="46"
+            rx="6"
+            fill={i === 1 ? b : a}
+            fillOpacity="0.25"
+            stroke="none"
+          />
           <path d={`M${26 + i * 72} 92 h40 M${26 + i * 72} 104 h24`} stroke="#ffffff" strokeOpacity="0.4" />
         </g>
       ))}
@@ -297,7 +440,12 @@ const ART = {
       {card(162, 22, 142, 156)}
       <path d="M172 60 Q 200 40 230 70 T 294 80" stroke="#ffffff" strokeOpacity="0.18" />
       <path d="M172 120 Q 210 100 240 130 T 294 140" stroke="#ffffff" strokeOpacity="0.18" />
-      <path d="M233 64 c -16 0 -24 12 -24 22 c 0 18 24 40 24 40 s 24 -22 24 -40 c 0 -10 -8 -22 -24 -22 z" fill={a} fillOpacity="0.85" stroke="none" />
+      <path
+        d="M233 64 c -16 0 -24 12 -24 22 c 0 18 24 40 24 40 s 24 -22 24 -40 c 0 -10 -8 -22 -24 -22 z"
+        fill={a}
+        fillOpacity="0.85"
+        stroke="none"
+      />
       <circle cx="233" cy="86" r="8" fill="#0b1428" stroke="none" />
       <circle cx="190" cy="150" r="5" fill={b} stroke="none" />
       <circle cx="276" cy="112" r="5" fill={b} stroke="none" />
@@ -305,14 +453,39 @@ const ART = {
   ),
   mail: (a, b) => (
     <>
-      <rect x="40" y="52" width="130" height="92" rx="10" fill="#ffffff" fillOpacity="0.06" strokeWidth="2" stroke={b} />
+      <rect
+        x="40"
+        y="52"
+        width="130"
+        height="92"
+        rx="10"
+        fill="#ffffff"
+        fillOpacity="0.06"
+        strokeWidth="2"
+        stroke={b}
+      />
       <path d="M40 60 L105 108 L170 60" strokeWidth="2" stroke={b} />
-      <path d="M200 70 l40 -16 l40 16 v30 c0 26 -20 40 -40 48 c-20 -8 -40 -22 -40 -48 z" fill={a} fillOpacity="0.2" stroke={a} strokeWidth="2.5" />
+      <path
+        d="M200 70 l40 -16 l40 16 v30 c0 26 -20 40 -40 48 c-20 -8 -40 -22 -40 -48 z"
+        fill={a}
+        fillOpacity="0.2"
+        stroke={a}
+        strokeWidth="2.5"
+      />
       <path d="M226 88 l28 28 M254 88 l-28 28" stroke={a} strokeWidth="3" />
       <text x="105" y="176" textAnchor="middle" fill="#8aa0c0" stroke="none" fontSize="10" fontFamily="system-ui">
         TF-IDF → classifier
       </text>
-      <text x="240" y="176" textAnchor="middle" fill="#fca5a5" stroke="none" fontSize="10" fontWeight="700" fontFamily="system-ui">
+      <text
+        x="240"
+        y="176"
+        textAnchor="middle"
+        fill="#fca5a5"
+        stroke="none"
+        fontSize="10"
+        fontWeight="700"
+        fontFamily="system-ui"
+      >
         SPAM
       </text>
     </>
@@ -325,8 +498,26 @@ const ART = {
           <text x="44" y={45 + i * 38} fill="#cbd5e1" stroke="none" fontSize="10" fontFamily="ui-monospace, monospace">
             {['name@company.com', 'user@tempmail.xyz', 'hello@gmial.con', 'team@startup.io'][i]}
           </text>
-          <rect x="226" y={33 + i * 38} width="52" height="16" rx="8" fill={i === 1 || i === 2 ? '#ef4444' : a} fillOpacity="0.3" stroke="none" />
-          <text x="252" y={45 + i * 38} textAnchor="middle" fill={i === 1 || i === 2 ? '#fca5a5' : '#86efac'} stroke="none" fontSize="8" fontWeight="700" fontFamily="system-ui">
+          <rect
+            x="226"
+            y={33 + i * 38}
+            width="52"
+            height="16"
+            rx="8"
+            fill={i === 1 || i === 2 ? '#ef4444' : a}
+            fillOpacity="0.3"
+            stroke="none"
+          />
+          <text
+            x="252"
+            y={45 + i * 38}
+            textAnchor="middle"
+            fill={i === 1 || i === 2 ? '#fca5a5' : '#86efac'}
+            stroke="none"
+            fontSize="8"
+            fontWeight="700"
+            fontFamily="system-ui"
+          >
             {['VALID', 'DISPOSABLE', 'NO MX', 'VALID'][i]}
           </text>
         </g>

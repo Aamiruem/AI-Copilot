@@ -473,7 +473,8 @@ function Explore() {
     return findProjects(base, filters)
   }, [filters, onlySaved, savedList])
   const counts = useMemo(
-    () => Object.fromEntries(CATEGORIES.map((c) => [c.id, findProjects(PROJECTS, { ...filters, category: c.id }).length])),
+    () =>
+      Object.fromEntries(CATEGORIES.map((c) => [c.id, findProjects(PROJECTS, { ...filters, category: c.id }).length])),
     [filters],
   )
   const dirty = filters.query || filters.category !== 'all' || filters.sort !== 'latest' || onlySaved
@@ -794,7 +795,13 @@ function About() {
           <p>{PROFILE.current}</p>
           <p className="pf-muted small">{PROFILE.location}</p>
           <div className="pf-row center">
-            <a className="pf-icon" href={PROFILE.links.github} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+            <a
+              className="pf-icon"
+              href={PROFILE.links.github}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="GitHub"
+            >
               <Github size={18} />
             </a>
             <a
@@ -1077,8 +1084,8 @@ function Contact() {
               </a>
             </div>
             <small id="pf-form-note" className="pf-muted">
-              “Send Message” delivers to my inbox here. WhatsApp and Email open your own app with the message filled
-              in — you confirm the send.
+              “Send Message” delivers to my inbox here. WhatsApp and Email open your own app with the message filled in
+              — you confirm the send.
             </small>
           </form>
         )}

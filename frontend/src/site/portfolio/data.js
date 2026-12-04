@@ -608,12 +608,15 @@ export function findProjects(list, { query = '', category = 'all', sort = 'lates
     ]
       .join(' ')
       .toLowerCase()
-  let out = list.filter((p) => (category === 'all' || p.categories.includes(category)) && words.every((w) => hay(p).includes(w)))
+  let out = list.filter(
+    (p) => (category === 'all' || p.categories.includes(category)) && words.every((w) => hay(p).includes(w)),
+  )
   const by = {
     latest: (a, b) => b.updated.localeCompare(a.updated),
     featured: (a, b) => Number(b.featured) - Number(a.featured) || b.updated.localeCompare(a.updated),
     az: (a, b) => a.title.localeCompare(b.title),
-    category: (a, b) => categoryLabel(a.category).localeCompare(categoryLabel(b.category)) || a.title.localeCompare(b.title),
+    category: (a, b) =>
+      categoryLabel(a.category).localeCompare(categoryLabel(b.category)) || a.title.localeCompare(b.title),
   }
   out = [...out].sort(by[sort] || by.latest)
   return out

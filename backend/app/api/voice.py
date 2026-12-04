@@ -326,7 +326,7 @@ async def recording(request: Request, db: Session = Depends(get_db)):
                    user_id=call.user_id)
         except telephony.TelephonyError as exc:
             notify(db, call.user_id, "support.recording_delete_failed", "Delete a call recording by hand",
-                   f"The caller asked not to be recorded, but deleting it failed: {exc}", link="support-history")
+                   f"The caller asked not to be recorded, but deleting it failed: {exc}", link="assistant-history")
         db.commit()
     return {"ok": True}
 
@@ -347,7 +347,7 @@ async def voicemail_done(request: Request, db: Session = Depends(get_db)):
     db.commit()
     who = customer.name or service.mask_phone(customer.phone) if customer else "unknown caller"
     notify(db, call.user_id, "support.voicemail", f"New voicemail from {who}",
-           f"{call.recording_seconds or 0}s message. Open the call history to listen.", link="support-history")
+           f"{call.recording_seconds or 0}s message. Open the call history to listen.", link="assistant-history")
     service._publish(call.user_id, "support_call", service.call_dict(call, customer))
     return _xml(telephony.twiml_hangup("Thank you. Your message has been recorded. Goodbye.", call.language,
                                        voice_opts(assistant.get_config(db, call.user_id))))

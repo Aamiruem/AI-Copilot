@@ -716,7 +716,7 @@ async def _after_call(db: Session, call: SupportCall, customer: SupportCustomer 
                 and not any(t.get("role") == "customer" for t in loads(call.transcript, []))):
             notify(db, call.user_id, "support.missed_call",
                    f"Missed call from {customer.name or mask_phone(customer.phone) if customer else 'unknown caller'}",
-                   "The caller hung up before saying anything.", link="support-history")
+                   "The caller hung up before saying anything.", link="assistant-history")
         db.commit()
     except Exception:  # noqa: BLE001
         log.exception("Post-call processing failed for call %s", call.id)

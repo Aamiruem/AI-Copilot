@@ -66,9 +66,10 @@ export function ProjectPage({ project: p }) {
   const index = PROJECTS.findIndex((x) => x.slug === p.slug)
   const prev = PROJECTS[(index - 1 + PROJECTS.length) % PROJECTS.length]
   const next = PROJECTS[(index + 1) % PROJECTS.length]
-  const related = PROJECTS.filter(
-    (x) => x.slug !== p.slug && x.categories.some((c) => p.categories.includes(c)),
-  ).slice(0, 3)
+  const related = PROJECTS.filter((x) => x.slug !== p.slug && x.categories.some((c) => p.categories.includes(c))).slice(
+    0,
+    3,
+  )
   const sections = [
     ['overview', 'Overview', p.overview],
     ['problem', 'Problem statement', p.problem],

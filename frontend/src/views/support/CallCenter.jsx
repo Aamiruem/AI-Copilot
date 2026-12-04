@@ -6,6 +6,7 @@ import { live } from '../../lib/live'
 import { toast } from '../../lib/toast'
 import { CALL_LABEL, CALL_TONE, Chip, duration } from './shared'
 import { PageHeader } from '../../components/PageHeader'
+import { LiveControls } from '../assistant/LiveControls'
 
 const ACTIVE = ['initiating', 'ringing', 'connected', 'in_conversation', 'on_hold']
 // browser speech recognition / synthesis language per call language (same set as the phone agent)
@@ -241,6 +242,7 @@ function CallDetail({ id, onChanged }) {
         </div>
       </div>
       {call.error && <div className="alert">{call.error}</div>}
+      {ACTIVE.includes(call.status) && <LiveControls call={call} onCall={setCall} />}
       <ol className="transcript" aria-live="polite">
         {call.transcript.map((t, k) => (
           <li key={k} className={t.role}>

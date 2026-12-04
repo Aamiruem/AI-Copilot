@@ -1,5 +1,9 @@
 import {
   Mic,
+  Power,
+  MessageSquareText,
+  History,
+  UsersRound,
   Building2,
   Target,
   Activity,
@@ -120,6 +124,12 @@ import { SupportCases } from './views/support/SupportCases'
 import { SupportCustomers } from './views/support/SupportCustomers'
 import { SupportOverview } from './views/support/SupportOverview'
 import { SupportSettings } from './views/support/SupportSettings'
+import { AssistantDashboard } from './views/assistant/AssistantDashboard'
+import { AssistantInstructions } from './views/assistant/AssistantInstructions'
+import { CallHistory } from './views/assistant/CallHistory'
+import { FollowUps } from './views/assistant/FollowUps'
+import { HumanAgents } from './views/assistant/HumanAgents'
+import { CallAnalytics } from './views/assistant/CallAnalytics'
 import { CommandCenter } from './views/control/CommandCenter'
 import { CyberAcademy } from './views/cyber/CyberAcademy'
 import { CyberControl } from './views/cyber/CyberControl'
@@ -281,6 +291,22 @@ const NAV_GROUPS = [
     ],
   },
   {
+    label: 'AI call assistant',
+    items: [
+      { id: 'assistant', label: 'Call assistant', icon: Power, hint: 'Turn the AI on or off; live calls; setup' },
+      {
+        id: 'assistant-instructions',
+        label: 'AI instructions',
+        icon: MessageSquareText,
+        hint: 'Tell your AI how to handle calls',
+      },
+      { id: 'assistant-history', label: 'Call history', icon: History, hint: 'Search, filter, export every call' },
+      { id: 'assistant-followups', label: 'Follow-ups', icon: ClipboardCheck, hint: 'Approve post-call actions' },
+      { id: 'assistant-agents', label: 'Human agents', icon: UsersRound, hint: 'Who takes over from the AI' },
+      { id: 'assistant-analytics', label: 'Call analytics', icon: BarChart3, hint: 'Numbers from real calls' },
+    ],
+  },
+  {
     label: 'Travel & bookings',
     items: [
       { id: 'travel', label: 'Travel overview', icon: Plane, hint: 'Trips, bookings, spending and activity' },
@@ -308,7 +334,7 @@ const NAV_GROUPS = [
         label: 'Travel settings',
         icon: SlidersHorizontal,
         hint: 'Permission, limits, travellers',
-      }, 
+      },
     ],
   },
   {
@@ -628,12 +654,14 @@ function Shell({ user, setUser }) {
   const [travelTarget, setTravelTarget] = useState(null)
   const [supportCall, setSupportCall] = useState(null)
   const [cyberTarget, setCyberTarget] = useState(null)
+  const [historyBox, setHistoryBox] = useState(null)
   const go = useCallback((v, target) => {
     if (['cyber-hack', 'cyber-reports', 'cyber-devices', 'cyber-incidents'].includes(v)) setCyberTarget(target ?? null)
     if (v === 'support-issues') setSupportIssue(target ?? null)
     if (v === 'social-posts') setSocialTarget(target ?? null)
     if (v === 'travel-search' || v === 'travel-bookings') setTravelTarget(target ?? null)
     if (v === 'support-calls' && target !== undefined) setSupportCall(target)
+    if (v === 'assistant-history') setHistoryBox(target ?? null)
     navigate(`/app/${v === 'usage' ? 'analytics' : v}`)
     setMenuOpen(false)
     window.scrollTo({ top: 0 })
@@ -799,7 +827,8 @@ function Shell({ user, setUser }) {
         )}
 
         <div className="content">
-          {view === 'home' && <JarvisHome
+          {view === 'home' && (
+            <JarvisHome
               go={go}
               user={user}
               health={health}
@@ -808,7 +837,8 @@ function Shell({ user, setUser }) {
               agent={agent}
               setAgent={setAgent}
               openConversation={openConversation}
-            />}
+            />
+          )}
           {view === 'tour' && <Home go={go} agentsCount={agents.length} />}
           {view === 'overview' && (
             <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
@@ -836,6 +866,12 @@ function Shell({ user, setUser }) {
           {view === 'support-leads' && <SalesLeads openCall={(id) => go('support-calls', id)} />}
           {view === 'support-catalog' && <CallCatalog />}
           {view === 'support-settings' && <SupportSettings />}
+          {view === 'assistant' && <AssistantDashboard go={go} />}
+          {view === 'assistant-instructions' && <AssistantInstructions />}
+          {view === 'assistant-history' && <CallHistory box={historyBox} go={go} />}
+          {view === 'assistant-followups' && <FollowUps />}
+          {view === 'assistant-agents' && <HumanAgents />}
+          {view === 'assistant-analytics' && <CallAnalytics />}
           {view === 'ml' && <MlStudio />}
           {view === 'admin-content' && allowed('content.manage') && <SiteContent />}
           {view === 'agents' && (

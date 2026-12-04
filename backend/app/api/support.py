@@ -348,6 +348,8 @@ async def call_turn(call_id: str, req: TurnIn, user: User = Depends(current_user
         raise HTTPException(409, "Phone calls are driven by the telephony provider, not by this endpoint.")
     if c.status != "in_conversation":
         raise HTTPException(409, f"This call is {c.status}.")
+    if (loads(c.state, {}) or {}).get("paused"):
+        raise HTTPException(409, "A supervisor paused the AI on this call. Resume it to continue.")
     if not chat_limiter.allow(f"user:{user.id}"):
         raise HTTPException(429, "Rate limit exceeded. Try again in a minute.")
     turn = await service.handle_turn(db, c, req.text.strip())

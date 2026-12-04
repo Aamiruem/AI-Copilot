@@ -320,6 +320,27 @@ export async function apiBlob(path, { json, signal, timeout = 30000 } = {}) {
   return go(true)
 }
 
+/** Authenticated GET returning a Blob (e.g. a call recording to play in an <audio> element). */
+export async function getBlob(path) {
+  const go = async (retry) => {
+    const res = await fetch(`${getApiBase()}${path}`, {
+      headers: session.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {},
+    })
+    if (res.status === 401 && retry && (await refreshSession())) return go(false)
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`
+      try {
+        detail = (await res.json()).detail || detail
+      } catch {
+        /* not JSON */
+      }
+      throw new ApiError(detail, res.status)
+    }
+    return res.blob()
+  }
+  return go(true)
+}
+
 /** Authenticated download (e.g. conversation export). Saves the file through a temporary link. */
 export async function download(path, filename) {
   const go = async (retry) => {

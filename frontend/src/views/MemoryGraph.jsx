@@ -42,7 +42,7 @@ export function buildGraph({ memories = [], docs = [], projects = [] }, query = 
   const used = CLUSTERS.filter((c) => items.some((it) => it.cluster === c.id))
   const hubs = used.map((c, i) => {
     const a = (i / Math.max(1, used.length)) * Math.PI * 2 - Math.PI / 2
-    return { ...c, x: CX + Math.cos(a) * 250, y: CY + Math.sin(a) * 200, angle: a }
+    return { ...c, x: CX + Math.cos(a) * 210, y: CY + Math.sin(a) * 200, angle: a }
   })
   const leaves = []
   for (const h of hubs) {
@@ -50,8 +50,9 @@ export function buildGraph({ memories = [], docs = [], projects = [] }, query = 
     mine.forEach((it, k) => {
       const spread = Math.min(Math.PI * 0.9, 0.32 * mine.length)
       const a = h.angle + (mine.length > 1 ? (k / (mine.length - 1) - 0.5) * spread : 0)
-      const r = 110 + (k % 2) * 34
-      leaves.push({ ...it, color: h.color, x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r * 0.85 })
+      const r = 125 + (k % 2) * 40
+      const x = h.x + Math.cos(a) * r
+      leaves.push({ ...it, color: h.color, x, y: h.y + Math.sin(a) * r * 0.85, left: x < h.x - 1 })
     })
   }
   return { hubs, leaves, total: items.length }
@@ -190,8 +191,8 @@ export function MemoryGraph({ go }) {
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSel(l)}
               >
                 <circle r="7" style={{ fill: l.color }} />
-                <text x="11" y="4">
-                  {clip(l.title, 22)}
+                <text x={l.left ? -11 : 11} y="4" textAnchor={l.left ? 'end' : 'start'}>
+                  {clip(l.title, 18)}
                 </text>
               </g>
             ))}

@@ -89,7 +89,9 @@ export function LiveWave({ jv, listening, interim, transcript }) {
   }, [jv])
 
   const st = replyStats(transcript)
-  const source = mic === 'live' ? 'microphone' : jv.speaking ? 'reply audio' : 'idle'
+  const replyAudio = jv.speaking && Boolean(jv.analyser?.())
+  const source =
+    mic === 'live' ? 'microphone' : replyAudio ? 'reply audio' : jv.speaking ? 'browser voice (no signal)' : 'idle'
   return (
     <section className="vi-wave" aria-label="Live voice waveform">
       <header>

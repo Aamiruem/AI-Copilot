@@ -285,3 +285,16 @@
     display: none;
   }
 }
+
+/* the dock stays dark in the light theme too (the light theme's white-field rule outranks .jvd-ask input) */
+:root[data-theme='light'] .jvd-ask input {
+  background: rgba(2, 8, 18, 0.9);
+  border-color: rgba(63, 208, 255, 0.35);
+  color: #e4f4ff;
+}
+:root[data-theme='light'] .jvd-ask input:focus {
+  border-color: #3fd0ff;
+}
+.jvd-ask input::placeholder {
+  color: #84a3bd;
+}

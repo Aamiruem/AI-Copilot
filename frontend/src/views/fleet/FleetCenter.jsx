@@ -124,7 +124,8 @@ export function FleetCenter({ go: appGo, user, visible = true }) {
       setBackend({ ok: true, at: new Date().toISOString() })
     } catch (e) {
       setError(e)
-      setBackend({ ok: false, at: new Date().toISOString() })
+      // status 0 = no answer at all; any HTTP status means the server is up but refused/lacks the route
+      setBackend({ ok: false, outdated: e?.status === 404, at: new Date().toISOString() })
     }
   }, [])
 
@@ -300,7 +301,13 @@ function TopBar({ data, backend, go, reload }) {
             title={backend.at ? `Last checked ${new Date(backend.at).toLocaleTimeString()}` : ''}
           >
             <i aria-hidden="true" />
-            {backend.ok === false ? 'Backend unreachable' : backend.ok ? 'Backend connected' : 'Backend…'}
+            {backend.ok === false
+              ? backend.outdated
+                ? 'Backend outdated'
+                : 'Backend unreachable'
+              : backend.ok
+                ? 'Backend connected'
+                : 'Backend…'}
           </span>
         </div>
         <div className="mac-top-tools">

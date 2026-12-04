@@ -281,6 +281,13 @@ async function request(path, { json, form, auth = true, retry = true, headers, t
   if (!res.ok) {
     if (res.status === 401 && auth) setSession({ refresh_token: null })
     const detail = data && typeof data === 'object' && 'detail' in data ? data.detail : res.statusText
+    // FastAPI's bare route-miss: the server is up but older than this web app (not yet redeployed)
+    if (res.status === 404 && detail === 'Not Found')
+      throw new ApiError(
+        `The server at ${base} does not have this feature yet (${path.split('?')[0]}). ` +
+          'It is running an older version: redeploy the backend.',
+        404,
+      )
     const message = Array.isArray(detail)
       ? detail.map((d) => `${d.loc?.slice(-1)[0] ?? ''}: ${d.msg}`).join('; ')
       : typeof detail === 'string'

@@ -125,8 +125,12 @@ def test_sales_call_answers_qualifies_books_and_offers_details(client, realty, d
     assert "send them manually" in lead.notes
     ended = db.get(SupportCall, call["id"])
     assert ended.status == "completed" and ended.purpose == "sales" and ended.lead_id == lead.id
-    # the day-before reminder call is queued for the booking
-    assert db.query(SupportCall).filter(SupportCall.lead_id == lead.id, SupportCall.purpose == "reminder").count() == 1
+    # the day-before reminder call is queued for the booking, unless that moment has already passed
+    # ("Saturday" asked on a Friday is tomorrow: no reminder call is placed in the past)
+    starts = appt.starts_at if appt.starts_at.tzinfo else appt.starts_at.replace(tzinfo=UTC)
+    expected = 1 if starts - timedelta(days=1) > datetime.now(UTC) + timedelta(hours=2) else 0
+    reminders = db.query(SupportCall).filter(SupportCall.lead_id == lead.id, SupportCall.purpose == "reminder")
+    assert reminders.count() == expected
 
     listed = client.get("/api/support/leads", headers=h).json()
     assert listed["funnel"]["leads"] == 1 and listed["funnel"]["booked"] == 1

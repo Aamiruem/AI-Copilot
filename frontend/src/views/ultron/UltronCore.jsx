@@ -1,0 +1,414 @@
+// ULTRON Core: the cinematic command dashboard. Every panel is live data — host telemetry and engines from
+// /api/jarvis/hud, the agent fleet from /api/fleet/overview, threats from /api/cyber/monitor — and the objective box
+// hands real work to the Central Orchestrator (/api/fleet/tasks). When a check fails, the panel says so.
+import { Activity, AudioLines, BarChart3, Globe2, Network, Send, ShieldAlert, Siren, Target } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../../lib/api'
+import { toast } from '../../lib/toast'
+import './ultron.css'
+
+const pct = (n) => `${Math.round(Number(n) || 0)}%`
+const gb = (b) => `${((Number(b) || 0) / 1024 ** 3).toFixed(1)} GB`
+const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour12: false }) : '--:--:--')
+const uptime = (s) => {
+  const d = Math.floor(s / 86400)
+  const h = Math.floor((s % 86400) / 3600)
+  return d ? `${d}d ${h}h` : `${h}h ${Math.floor((s % 3600) / 60)}m`
+}
+
+/** The health checks behind the "power core" percentage. Each is a real, named condition. */
+export function coreChecks(hud, fleet, monitor) {
+  if (!hud) return []
+  const severe = (monitor?.alerts || []).filter((a) => a.severity === 'critical' || a.severity === 'high').length
+  const stalled = (hud.workers || []).filter((w) => w.state === 'stalled')
+  return [
+    { id: 'api', label: 'API online', ok: true },
+    {
+      id: 'model',
+      label: 'AI model connected',
+      ok: Boolean(hud.engines?.cloud?.ok || hud.engines?.local?.ok),
+    },
+    { id: 'halt', label: 'Emergency stop off', ok: !hud.halt?.on },
+    { id: 'workers', label: 'Background workers', ok: stalled.length === 0, detail: stalled.map((w) => w.label) },
+    { id: 'agents', label: 'No failed agents', ok: !fleet || (fleet.kpis?.failed || 0) === 0 },
+    { id: 'threats', label: 'No severe threats', ok: severe === 0 },
+  ]
+}
+
+export function UltronCore({ go }) {
+  const [hud, setHud] = useState(null)
+  const [fleet, setFleet] = useState(null)
+  const [monitor, setMonitor] = useState(null)
+  const [version, setVersion] = useState('')
+  const [error, setError] = useState('')
+  const [objective, setObjective] = useState('')
+  const [sending, setSending] = useState(false)
+  const inputRef = useRef(null)
+
+  const loadHud = useCallback(async () => {
+    try {
+      setHud(await api('/api/jarvis/hud'))
+      setError('')
+    } catch (e) {
+      setError(e.message || 'The core is unreachable.')
+    }
+  }, [])
+  useEffect(() => {
+    void loadHud()
+    const t = setInterval(loadHud, 4000)
+    return () => clearInterval(t)
+  }, [loadHud])
+  useEffect(() => {
+    const pull = () => {
+      api('/api/fleet/overview')
+        .then(setFleet)
+        .catch(() => {})
+      api('/api/cyber/monitor')
+        .then(setMonitor)
+        .catch(() => {})
+    }
+    pull()
+    api('/health')
+      .then((h) => setVersion(h.version || ''))
+      .catch(() => {})
+    const t = setInterval(pull, 15000)
+    return () => clearInterval(t)
+  }, [])
+
+  const checks = useMemo(() => coreChecks(hud, fleet, monitor), [hud, fleet, monitor])
+  const power = checks.length ? Math.round((100 * checks.filter((c) => c.ok).length) / checks.length) : 0
+  const counts = hud?.tasks?.counts || {}
+  const live = (hud?.tasks?.items || []).filter((j) => ['running', 'queued', 'paused'].includes(j.status))
+  const running = counts.running || 0
+  const threats = (monitor?.alerts || []).length
+  const done = counts.completed || 0
+  const failed = counts.failed || 0
+  const state = hud?.halt?.on ? 'halted' : running ? 'executing' : error ? 'offline' : 'standby'
+  const agents = fleet?.kpis
+
+  const submit = async (e) => {
+    e.preventDefault()
+    const text = objective.trim()
+    if (!text) return inputRef.current?.focus()
+    setSending(true)
+    try {
+      await api('/api/fleet/tasks', {
+        method: 'POST',
+        json: { agent: 'ma-orchestrator', prompt: text, title: text.slice(0, 80) },
+      })
+      setObjective('')
+      toast.ok('Objective accepted — the orchestrator is planning it')
+      void loadHud()
+    } catch (err) {
+      toast.err(err)
+    } finally {
+      setSending(false)
+    }
+  }
+  const openVoice = () => {
+    sessionStorage.setItem('jarvis.tab', 'interface')
+    go('jarvis')
+  }
+
+  return (
+    <div className={`uc uc-${state}`}>
+      <header className="uc-top">
+        <div className="uc-brand">
+          <ReactorMark />
+          <div>
+            <h1>ULTRON</h1>
+            <span>Artificial intelligence core</span>
+            <small>{version ? `Version ${version}` : 'Connecting…'}</small>
+          </div>
+        </div>
+        <div className="uc-dots" aria-hidden>
+          <i className="on" />
+          <i className={running ? 'on' : ''} />
+          <i className={threats ? 'warn' : ''} />
+        </div>
+        <div className="uc-state" role="status">
+          <b>{state.toUpperCase()}</b>
+          <small>
+            {state === 'executing'
+              ? `${running} task${running === 1 ? '' : 's'} running`
+              : state === 'halted'
+                ? hud.halt.reason || 'Emergency stop is on'
+                : state === 'offline'
+                  ? error
+                  : 'Awaiting an objective'}
+          </small>
+        </div>
+      </header>
+
+      <div className="uc-grid">
+        {/* left column */}
+        <section className="uc-col">
+          <Panel title="System status" accent>
+            <div className="uc-status">
+              <Radar active={state === 'executing'} />
+              <dl>
+                <dt>Power core</dt>
+                <dd>{hud ? pct(power) : '—'}</dd>
+                <dt>Systems</dt>
+                <dd className={state === 'halted' || state === 'offline' ? 'bad' : ''}>
+                  {state === 'halted' ? 'HALTED' : state === 'offline' ? 'OFFLINE' : 'ONLINE'}
+                </dd>
+                <dt>Model</dt>
+                <dd className={hud && !checks.find((c) => c.id === 'model')?.ok ? 'bad' : ''}>
+                  {hud?.engines?.cloud?.ok ? hud.engines.cloud.model : hud?.engines?.local?.ok ? 'Local' : 'DEMO'}
+                </dd>
+                <dt>Threats</dt>
+                <dd className={threats ? 'bad' : ''}>{monitor ? threats || 'NONE' : '—'}</dd>
+              </dl>
+            </div>
+          </Panel>
+          <Panel title="Live capabilities">
+            <Bar label="CPU" value={hud?.host?.cpu} />
+            <Bar label="Memory" value={hud?.host?.mem?.percent} />
+            <Bar label="Disk" value={hud?.host?.disk?.percent} />
+            <Bar label="Agents active" value={agents ? (100 * (agents.busy || 0)) / Math.max(1, agents.total) : null} />
+            <Bar label="Task success" value={done + failed ? (100 * done) / (done + failed) : null} empty="no tasks" />
+          </Panel>
+          <Panel title="System log">
+            <div className="uc-log" aria-live="polite">
+              {(hud?.activity || []).length === 0 ? (
+                <div className="uc-empty">No requests yet today. Ask JARVIS or give an objective.</div>
+              ) : (
+                hud.activity.slice(0, 8).map((t) => (
+                  <div key={t.id} className="uc-logrow">
+                    <time>{clock(t.created_at)}</time>
+                    <span title={t.reply}>{t.query}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </Panel>
+        </section>
+
+        {/* centre */}
+        <section className="uc-center">
+          <button
+            className="uc-reactor"
+            onClick={() => inputRef.current?.focus()}
+            aria-label="Give ULTRON an objective"
+          >
+            <Reactor state={state} load={hud?.host?.cpu || 0} />
+          </button>
+          <form className="uc-objective" onSubmit={submit}>
+            <label htmlFor="uc-obj">Objective</label>
+            <div>
+              <input
+                id="uc-obj"
+                ref={inputRef}
+                value={objective}
+                onChange={(e) => setObjective(e.target.value)}
+                placeholder="Describe what you want done — the orchestrator plans it and assigns agents"
+                maxLength={2000}
+                disabled={sending}
+              />
+              <button type="submit" disabled={sending || !objective.trim()} aria-label="Send objective">
+                <Send size={16} />
+              </button>
+            </div>
+            <small>Sensitive actions still wait for your approval in the Approval Center.</small>
+          </form>
+        </section>
+
+        {/* right column */}
+        <section className="uc-col">
+          <Panel title="Global network" icon={Globe2}>
+            <ul className="uc-net">
+              <li>
+                <i className={hud?.engines?.cloud?.ok ? 'on' : ''} /> Cloud model
+                <b>{hud?.engines?.cloud?.ok ? hud.engines.cloud.model : 'not configured'}</b>
+              </li>
+              <li>
+                <i className={hud?.engines?.local?.ok ? 'on' : ''} /> Local models
+                <b>{hud?.engines?.local?.ok ? hud.engines.local.models.length : 'offline'}</b>
+              </li>
+              <li>
+                <i className={hud ? 'on' : ''} /> Workers
+                <b>
+                  {(hud?.workers || []).filter((w) => w.state === 'running').length}/{(hud?.workers || []).length}{' '}
+                  running
+                </b>
+              </li>
+              <li>
+                <i className={hud ? 'on' : ''} /> Host
+                <b>{hud ? `${hud.host.os} · up ${uptime(hud.host.uptime_s)}` : '—'}</b>
+              </li>
+            </ul>
+          </Panel>
+          <Panel title="Objective" icon={Target}>
+            {live.length === 0 ? (
+              <div className="uc-empty">No active objective.</div>
+            ) : (
+              live.slice(0, 4).map((j) => (
+                <button key={j.id} className="uc-task" onClick={() => go('agent-control')}>
+                  <span className={`uc-pill ${j.status}`}>{j.status}</span>
+                  <span className="grow">{j.title}</span>
+                </button>
+              ))
+            )}
+          </Panel>
+          <Panel title="Mission protocol">
+            <ol className="uc-protocol">
+              <li className={counts.queued ? 'on' : ''}>
+                Analyze <b>{counts.queued || 0} queued</b>
+              </li>
+              <li className={running ? 'on' : ''}>
+                Execute <b>{running} running</b>
+              </li>
+              <li className={done ? 'on' : ''}>
+                Verify <b>{done} completed</b>
+              </li>
+              <li className={failed ? 'bad' : ''}>
+                Recover <b>{failed} failed</b>
+              </li>
+            </ol>
+          </Panel>
+          <Panel title="Power core">
+            <div className="uc-power">
+              <Ring value={power} />
+              <ul>
+                {checks.map((c) => (
+                  <li key={c.id} className={c.ok ? '' : 'bad'} title={c.detail?.join(', ')}>
+                    {c.ok ? '✓' : '✕'} {c.label}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </Panel>
+        </section>
+      </div>
+
+      <nav className="uc-dock" aria-label="ULTRON modules">
+        <button onClick={openVoice}>
+          <AudioLines size={20} /> Voice
+        </button>
+        <button onClick={() => go('agent-network')}>
+          <Network size={20} /> Agent network
+        </button>
+        <button onClick={() => go('analytics')}>
+          <BarChart3 size={20} /> Analytics
+        </button>
+        <button onClick={() => go('cyber-alerts')}>
+          <Siren size={20} /> Alerts
+        </button>
+        <button onClick={() => go('approvals')}>
+          <ShieldAlert size={20} /> Approvals {hud?.approvals ? `(${hud.approvals})` : ''}
+        </button>
+        <button onClick={() => go('control')}>
+          <Activity size={20} /> Control
+        </button>
+      </nav>
+    </div>
+  )
+}
+
+function Panel({ title, icon: Icon, accent, children }) {
+  return (
+    <div className={`uc-panel ${accent ? 'accent' : ''}`}>
+      <h2>
+        {Icon ? <Icon size={14} /> : <i className="uc-tick" />} {title}
+      </h2>
+      {children}
+    </div>
+  )
+}
+
+function Bar({ label, value, empty = '—' }) {
+  const known = value !== null && value !== undefined && !Number.isNaN(Number(value))
+  return (
+    <div className="uc-bar">
+      <span>{label}</span>
+      <div className="uc-track">
+        <i style={{ width: known ? `${Math.min(100, Number(value))}%` : 0 }} />
+      </div>
+      <b>{known ? pct(value) : empty}</b>
+    </div>
+  )
+}
+
+function Ring({ value }) {
+  const r = 54
+  const c = 2 * Math.PI * r
+  return (
+    <svg viewBox="0 0 140 140" className="uc-ring" role="img" aria-label={`Power core ${value}%`}>
+      <circle cx="70" cy="70" r={r} className="bg" />
+      <circle
+        cx="70"
+        cy="70"
+        r={r}
+        className="fg"
+        strokeDasharray={`${(c * value) / 100} ${c}`}
+        transform="rotate(-90 70 70)"
+      />
+      <text x="70" y="78" textAnchor="middle">
+        {value}%
+      </text>
+    </svg>
+  )
+}
+
+function Radar({ active }) {
+  return (
+    <svg viewBox="0 0 100 100" className={`uc-radar ${active ? 'on' : ''}`} aria-hidden>
+      {[46, 32, 18].map((r) => (
+        <circle key={r} cx="50" cy="50" r={r} />
+      ))}
+      <path d="M50 4V96M4 50H96" />
+      <g className="sweep">
+        <path d="M50 50L50 4A46 46 0 0 1 90 28Z" />
+      </g>
+      <circle cx="50" cy="50" r="3" className="dot" />
+    </svg>
+  )
+}
+
+export function ReactorMark() {
+  return (
+    <svg viewBox="-50 -50 100 100" className="uc-mark" aria-hidden>
+      <circle r="44" />
+      <path d="M0-30L26 15H-26Z" />
+      <circle r="9" className="core" />
+    </svg>
+  )
+}
+
+/** Original reactor artwork: rotating rings around a glowing core. Spin speed follows the work being done. */
+function Reactor({ state, load }) {
+  const ticks = Array.from({ length: 72 }, (_, i) => i * 5)
+  return (
+    <svg viewBox="-210 -210 420 420" className={`uc-core ${state}`} style={{ '--load': Math.min(1, load / 100) }}>
+      <defs>
+        <radialGradient id="uc-glow">
+          <stop offset="0" stopColor="#fff" />
+          <stop offset="0.25" stopColor="#ffb4a8" />
+          <stop offset="0.55" stopColor="#ff2a1a" />
+          <stop offset="1" stopColor="#5a0000" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle r="200" className="ring dash spin-slow" />
+      <g className="spin-rev">
+        {ticks.map((a) => (
+          <line key={a} y1={-176} y2={a % 30 === 0 ? -160 : -168} transform={`rotate(${a})`} className="tick" />
+        ))}
+      </g>
+      <circle r="150" className="ring thin" />
+      <g className="spin">
+        {[0, 120, 240].map((a) => (
+          <path key={a} d="M0 -128A128 128 0 0 1 110.85 -64" transform={`rotate(${a})`} className="arc" />
+        ))}
+      </g>
+      <g className="spin-rev-slow">
+        {[60, 180, 300].map((a) => (
+          <path key={a} d="M0 -104A104 104 0 0 1 73.5 -73.5" transform={`rotate(${a})`} className="arc thin" />
+        ))}
+      </g>
+      <polygon points="0,-78 67.5,39 -67.5,39" className="tri" />
+      <circle r="96" fill="url(#uc-glow)" className="halo" />
+      <circle r="34" className="eye" />
+    </svg>
+  )
+}

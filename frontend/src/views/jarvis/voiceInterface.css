@@ -1,0 +1,410 @@
+/* JARVIS Voice Interface (.vi-*): a dark teal HUD in every theme. */
+.vi {
+  --vi-bg: #04080c;
+  --vi-teal: #5fd0e6;
+  --vi-teal-2: #3a8fa3;
+  --vi-line: rgba(95, 208, 230, 0.22);
+  --vi-text: #e6f6fb;
+  --vi-dim: #7fa5b0;
+  --vi-red: #e0584f;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  gap: 14px;
+  min-height: min(78vh, 760px);
+  padding: 16px;
+  border-radius: 16px;
+  color: var(--vi-text);
+  font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
+  background:
+    linear-gradient(rgba(95, 208, 230, 0.04) 1px, transparent 1px) 0 0 / 46px 46px,
+    linear-gradient(90deg, rgba(95, 208, 230, 0.04) 1px, transparent 1px) 0 0 / 46px 46px,
+    radial-gradient(circle at 40% 50%, rgba(40, 120, 140, 0.25), transparent 55%),
+    var(--vi-bg);
+  border: 1px solid rgba(95, 208, 230, 0.12);
+}
+@media (max-width: 900px) {
+  .vi {
+    grid-template-columns: 1fr;
+  }
+}
+.vi-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 520px;
+  border-left: 2px solid var(--vi-line);
+  border-top: 2px solid transparent;
+}
+.vi-title {
+  position: absolute;
+  top: 6px;
+  left: 18px;
+  padding-left: 14px;
+  border-left: 2px solid var(--vi-teal-2);
+}
+.vi-title h2 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 38px);
+  letter-spacing: 0.32em;
+  color: #dff7ff;
+}
+.vi-title span {
+  font-size: 12px;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: var(--vi-dim);
+}
+.vi-gauge {
+  position: absolute;
+  left: 4%;
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+}
+.vi-g1 {
+  top: 34%;
+}
+.vi-g2 {
+  top: 62%;
+  left: 7%;
+  width: 78px;
+  height: 78px;
+}
+.vi-gauge svg {
+  position: absolute;
+  inset: 0;
+}
+.vi-gauge .bg {
+  fill: none;
+  stroke: rgba(95, 208, 230, 0.12);
+  stroke-width: 4;
+}
+.vi-gauge .fg {
+  fill: none;
+  stroke: var(--vi-teal);
+  stroke-width: 4;
+  transition: stroke-dasharray 0.8s ease;
+}
+.vi-gauge span {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--vi-dim);
+  text-align: center;
+}
+.vi-gauge b {
+  display: block;
+  color: var(--vi-text);
+  letter-spacing: 0.05em;
+  font-size: 13px;
+}
+.vi-gear-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px dashed rgba(95, 208, 230, 0.16);
+  pointer-events: none;
+}
+.vi-gear-ring.r1 {
+  top: 8%;
+  left: 20%;
+  width: 150px;
+  height: 150px;
+  animation: vi-spin 50s linear infinite;
+}
+.vi-gear-ring.r2 {
+  bottom: 6%;
+  left: 24%;
+  width: 120px;
+  height: 120px;
+  animation: vi-spin 40s linear infinite reverse;
+}
+.vi-orb {
+  --lvl: 0;
+  position: relative;
+  width: min(62vmin, 460px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.vi-orb:focus-visible {
+  outline: 2px solid var(--vi-teal);
+  outline-offset: 6px;
+}
+.vi-orb svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.vi-dot {
+  fill: none;
+  stroke: rgba(95, 208, 230, 0.35);
+  stroke-dasharray: 1 7;
+  stroke-width: 1.5;
+}
+.vi-arc {
+  fill: none;
+  stroke: rgba(95, 208, 230, 0.75);
+  stroke-width: 5;
+}
+.vi-arc.red {
+  stroke: var(--vi-red);
+}
+.vi-tick {
+  stroke: rgba(95, 208, 230, 0.6);
+  stroke-width: 2;
+}
+.vi-dash {
+  fill: none;
+  stroke: rgba(95, 208, 230, 0.7);
+  stroke-width: 3;
+  stroke-dasharray: 6 8;
+}
+.vi-line {
+  fill: none;
+  stroke: rgba(95, 208, 230, 0.45);
+  stroke-width: 2;
+}
+.vi-line.faint {
+  stroke: rgba(95, 208, 230, 0.2);
+}
+.vi-spin,
+.vi-spin-rev {
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+.vi-spin {
+  animation: vi-spin 30s linear infinite;
+}
+.vi-spin-rev {
+  animation: vi-spin 60s linear infinite reverse;
+}
+.vi-speaking .vi-spin {
+  animation-duration: 8s;
+}
+.vi-thinking .vi-spin {
+  animation-duration: 4s;
+}
+.vi-core {
+  position: relative;
+  width: 42%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: radial-gradient(circle at 50% 42%, #d8f6ff 0, #6fd3ea 22%, #2f93b0 60%, #134a5c 100%);
+  box-shadow:
+    0 0 calc(30px + var(--lvl) * 90px) rgba(95, 208, 230, calc(0.35 + var(--lvl) * 0.6)),
+    inset 0 -10px 30px rgba(0, 0, 0, 0.35);
+  transform: scale(calc(1 + var(--lvl) * 0.12));
+  transition: transform 0.08s linear;
+}
+.vi-listening .vi-core {
+  background: radial-gradient(circle at 50% 42%, #e7fff4 0, #6fe0b0 25%, #2e9d74 62%, #0f4a35 100%);
+  animation: vi-breathe 1.2s ease-in-out infinite;
+}
+.vi-thinking .vi-core {
+  animation: vi-breathe 0.8s ease-in-out infinite;
+}
+.vi-state {
+  position: absolute;
+  left: 18px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--vi-teal-2);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  font-size: 14px;
+}
+.vi-state i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--vi-dim);
+}
+.vi-speaking .vi-state i,
+.vi-listening .vi-state i {
+  background: var(--vi-teal);
+  box-shadow: 0 0 10px var(--vi-teal);
+}
+.vi-listening .vi-state i {
+  background: #6fe0b0;
+}
+.vi-state em {
+  color: var(--vi-red);
+  font-style: normal;
+  letter-spacing: 0.1em;
+}
+.vi-bars {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-30%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 46px;
+}
+.vi-bars i {
+  width: 6px;
+  height: 100%;
+  border-radius: 1px;
+  background: rgba(95, 208, 230, 0.55);
+  transform-origin: center;
+  transform: scaleY(0.12);
+}
+.vi-side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.vi-gear {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--vi-line);
+  background: #071016;
+  color: var(--vi-text);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.vi-log {
+  flex: 1;
+  min-height: 300px;
+  max-height: 560px;
+  overflow: auto;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--vi-line);
+  background: rgba(8, 22, 30, 0.75);
+}
+.vi-log h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  letter-spacing: 0.4em;
+  font-weight: 500;
+  color: var(--vi-teal);
+  text-transform: uppercase;
+}
+.vi-log h3 i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vi-teal);
+}
+.vi-turn p {
+  margin: 0 0 10px;
+  line-height: 1.6;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vi-turn p.err {
+  color: #ffb4ad;
+}
+.vi-turn b {
+  font-weight: 500;
+  margin-right: 6px;
+}
+.vi-turn b.usr {
+  color: var(--vi-dim);
+}
+.vi-turn b.ai {
+  color: var(--vi-teal);
+}
+.vi-hint {
+  color: var(--vi-dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.vi-type {
+  display: flex;
+  gap: 8px;
+}
+.vi-type input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--vi-line);
+  background: #061017;
+  color: var(--vi-text);
+  font: inherit;
+}
+.vi-type input:focus {
+  outline: none;
+  border-color: var(--vi-teal);
+}
+.vi-type button,
+.vi-actions button {
+  border-radius: 8px;
+  border: 1px solid var(--vi-line);
+  background: #0a1a22;
+  color: var(--vi-text);
+  font: inherit;
+  cursor: pointer;
+}
+.vi-type button {
+  padding: 0 14px;
+}
+.vi-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.vi-actions button {
+  padding: 14px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  font-size: 13px;
+}
+.vi-actions button.on {
+  border-color: var(--vi-teal);
+  background: #0e2a35;
+  color: #fff;
+}
+.vi-actions button:disabled,
+.vi-type button:disabled {
+  color: var(--vi-dim);
+  cursor: default;
+}
+@keyframes vi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes vi-breathe {
+  50% {
+    transform: scale(1.06);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vi *,
+  .vi-gear-ring {
+    animation: none !important;
+  }
+}
+/* the HUD is dark in every theme: beat the global light-theme input colours */
+:root[data-theme='light'] .vi-type input {
+  background: #061017;
+  border-color: var(--vi-line);
+}

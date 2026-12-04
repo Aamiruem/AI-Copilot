@@ -1,6 +1,7 @@
 // Shared building blocks for the Cyber Command pages: frame + section tabs, severity chips, live updates,
 // the AI command bar (text + voice) and small SVG visualisations. All data comes from /api/cyber.
 import {
+  AlertTriangle,
   Activity,
   BookOpen,
   Bot,
@@ -55,6 +56,7 @@ export const TABS = [
   { id: 'cyber-devices', label: 'Devices', icon: MonitorSmartphone },
   { id: 'cyber-vulns', label: 'Vulnerabilities', icon: Bug },
   { id: 'cyber-incidents', label: 'Incidents', icon: Siren },
+  { id: 'cyber-alerts', label: 'Alerts', icon: AlertTriangle },
   { id: 'cyber-soc', label: 'SOC', icon: Activity },
   { id: 'cyber-targets', label: 'Scope', icon: Target },
   { sep: true },

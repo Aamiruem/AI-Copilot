@@ -245,12 +245,20 @@ class Orchestrator:
         return "\n\n".join(parts)
 
     # ---------------------------------------------------------- utilities
-    def provider_for(self, agent: AgentSpec) -> LLMProvider:
+    def _model_override(self, agent: AgentSpec) -> str:
         if self.roster is not None:
-            model = self.roster.models.get(agent.id, "")
-        else:
-            cfg = self.configs.get(agent.id)
-            model = cfg.model if cfg else ""
+            return self.roster.models.get(agent.id, "")
+        cfg = self.configs.get(agent.id)
+        return cfg.model if cfg else ""
+
+    def model_name_for(self, agent: AgentSpec) -> str:
+        """The model this agent's steps run on ("" in demo mode), without building a provider."""
+        if not getattr(self.provider, "available", False):
+            return ""
+        return (self._model_override(agent) if self.provider_factory else "") or getattr(self.provider, "model", "")
+
+    def provider_for(self, agent: AgentSpec) -> LLMProvider:
+        model = self._model_override(agent)
         if model and self.provider_factory:
             return self.provider_factory(model)
         return self.provider
@@ -406,8 +414,9 @@ class Orchestrator:
                                              step_id=step["id"])
         ms = round((time.perf_counter() - started) * 1000)
         tokens = {k: self.usage[k] - before[k] for k in self.usage}
+        model = self.model_name_for(agent)
         await self.message(task_id=step["id"], source=agent.id, target=self.hub, kind="result",
-                           content=output, payload={"ms": ms, "tokens": tokens}, status="completed")
+                           content=output, payload={"ms": ms, "tokens": tokens, "model": model}, status="completed")
         await self.emit("step_completed", {"index": index, "id": step["id"], "agent": agent.id, "ms": ms,
                                            "preview": _preview(output, 280)})
         return StepResult(index, step["id"], agent.id, step["task"], output)

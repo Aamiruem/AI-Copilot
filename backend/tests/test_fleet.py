@@ -264,3 +264,47 @@ def test_workflows_accept_fleet_agents(client):
                                                        "steps": [{"agent": "ma-research", "prompt": "Find X"},
                                                                  {"agent": "ma-writing", "prompt": "Summarise"}]})
     assert r.status_code == 201, r.text
+
+
+def test_topology_shows_real_traffic_and_failures(client, db):
+    u = make_user(client)
+    h = u["headers"]
+    empty = client.get("/api/fleet/topology", headers=h).json()
+    agents = [n for n in empty["nodes"] if n["type"] == "agent"]
+    assert len(agents) == 27 and all(n["health"] == "healthy" for n in agents)
+    assert not [lk for lk in empty["links"] if lk["kind"] == "message"]  # no invented traffic
+    assert any(n["type"] == "rag" for n in empty["nodes"])
+    for i in range(3):
+        db.add(AgentMessage(user_id=u["user"]["id"], run_id="r1", task_id=f"r1:{i}", parent_task_id="r1",
+                            source="ma-orchestrator", target="ma-research", type="delegate", content="go"))
+    db.add(Job(user_id=u["user"]["id"], title="Broken", prompt="x", agent="ma-research", status="failed", error="boom",
+               started_at=now_utc() - timedelta(minutes=2), finished_at=now_utc()))
+    db.commit()
+    t = client.get("/api/fleet/topology", headers=h).json()
+    msg = [lk for lk in t["links"] if lk["kind"] == "message"]
+    assert msg == [{"source": "ma-orchestrator", "target": "ma-research", "kind": "message", "count": 3}]
+    research = next(n for n in t["nodes"] if n["id"] == "ma-research")
+    assert research["health"] == "critical" and "boom" in research["issues"][0]
+    assert t["summary"]["critical"] >= 1 and t["flow"]["messages_24h"] == 3
+
+
+def test_topology_with_configured_models_marks_failing_ones(client, db):
+    from app.models import AutopilotModelCall
+
+    u = make_user(client)
+    uid = u["user"]["id"]
+    for ok in (False, False, True):
+        db.add(AutopilotModelCall(user_id=uid, task="coding", model="m-bad", ok=ok, latency_ms=100))
+    db.add(AgentMessage(user_id=uid, run_id="r2", task_id="r2:1", parent_task_id="r2", source="ma-research",
+                        target="ma-orchestrator", type="result", content="ok",
+                        payload=json.dumps({"ms": 500, "model": "m-good"})))
+    db.commit()
+    listing = {"provider": "openai", "default": "m-good",
+               "models": [{"id": "m-good", "source": "default", "kind": "advanced"},
+                          {"id": "m-bad", "source": "configured", "kind": "fast"}]}
+    t = fleet.topology(db, uid, listing)
+    models = {n["id"]: n for n in t["nodes"] if n["type"] == "model"}
+    assert models["model:m-good"]["health"] == "healthy" and models["model:m-good"]["default"] is True
+    assert models["model:m-good"]["calls"] == 1 and models["model:m-good"]["avg_ms"] == 500  # agent steps count
+    assert models["model:m-bad"]["health"] == "critical" and models["model:m-bad"]["calls"] == 3
+    assert any(lk["kind"] == "uses" and lk["target"] == "model:m-good" for lk in t["links"])

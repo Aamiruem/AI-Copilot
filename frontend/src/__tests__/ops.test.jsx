@@ -1,0 +1,264 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../lib/api', () => ({ api: vi.fn() }))
+vi.mock('../lib/live', () => ({ live: { on: () => () => {}, emit: () => {} } }))
+
+import { api } from '../lib/api'
+import { CyberAlerts, mergeAlerts } from '../views/cyber/CyberAlerts'
+import { AgentNetwork, visibleIds } from '../views/fleet/AgentNetwork'
+import { UltronCore, coreChecks } from '../views/ultron/UltronCore'
+import { VoiceInterface, voiceState } from '../views/jarvis/VoiceInterface'
+
+afterEach(() => {
+  vi.mocked(api).mockReset()
+  sessionStorage.clear()
+})
+
+function route(map) {
+  vi.mocked(api).mockImplementation((path, init) => {
+    const method = init?.method || 'GET'
+    for (const [prefix, value] of map) {
+      const [m, p] = prefix.includes(' ') ? prefix.split(' ') : ['GET', prefix]
+      if (m === method && path.startsWith(p))
+        return Promise.resolve(typeof value === 'function' ? value(path, init) : value)
+    }
+    return Promise.reject(new Error(`unexpected ${method} ${path}`))
+  })
+}
+
+const MONITOR = {
+  at: '2026-12-04T10:00:00Z',
+  alerts: [
+    { severity: 'high', type: 'Failed sign-ins', detail: '9 failed sign-ins in the last 24 h on this platform.' },
+    { severity: 'medium', type: 'Resource', detail: 'CPU at 97%' },
+  ],
+}
+const OVERVIEW = {
+  alerts_by_day: [{ day: '2026-12-04', critical: 1, high: 0, medium: 2, low: 0 }],
+  incidents: [
+    {
+      id: 'f1',
+      title: 'SMB exposed',
+      host: '10.0.0.5',
+      severity: 'critical',
+      category: 'exposure',
+      created_at: '2026-12-04T09:00:00Z',
+    },
+  ],
+}
+
+describe('Critical alerts wall', () => {
+  it('merges live alerts and findings worst-first', () => {
+    const a = mergeAlerts(MONITOR, OVERVIEW)
+    expect(a.map((x) => x.severity)).toEqual(['critical', 'high', 'medium'])
+    expect(mergeAlerts(null, null)).toEqual([])
+  })
+
+  it('shows real counts, filters by family and opens an incident with the right playbook', async () => {
+    let posted = null
+    route([
+      ['/api/cyber/monitor', MONITOR],
+      ['/api/cyber/overview', OVERVIEW],
+      [
+        'POST /api/cyber/incidents',
+        (_p, init) => {
+          posted = init.json
+          return { id: 'i1' }
+        },
+      ],
+      ['/api/cyber/incidents', { items: [{ id: 'i0', title: 'Old', severity: 'low', stage: 'closed' }] }],
+    ])
+    const go = vi.fn()
+    render(<CyberAlerts go={go} />)
+    expect(await screen.findByText('3 alerts · 2 severe')).toBeInTheDocument()
+    const list = screen.getByLabelText('Alerts')
+    // closed incidents do not count as active
+    expect(screen.getByText('active incidents').previousSibling).toHaveTextContent('0')
+    fireEvent.click(screen.getByRole('button', { name: /Breach attempt/ }))
+    await waitFor(() => expect(within(list).queryByText('Resource')).not.toBeInTheDocument())
+    fireEvent.click(within(list).getByText('Failed sign-ins'))
+    fireEvent.click(await screen.findByRole('button', { name: /Open incident/ }))
+    await waitFor(() => expect(posted).toMatchObject({ severity: 'high', playbook: 'brute_force' }))
+  })
+
+  it('says all clear when nothing was detected', async () => {
+    route([
+      ['/api/cyber/monitor', { alerts: [] }],
+      ['/api/cyber/overview', { alerts_by_day: [], incidents: [] }],
+      ['/api/cyber/incidents', { items: [] }],
+    ])
+    render(<CyberAlerts go={vi.fn()} />)
+    expect(await screen.findByText('ALL CLEAR')).toBeInTheDocument()
+  })
+})
+
+const TOPO = {
+  nodes: [
+    {
+      id: 'ma-orchestrator',
+      label: 'Central Orchestrator',
+      type: 'agent',
+      health: 'healthy',
+      issues: [],
+      activity: 0,
+      status: 'idle',
+      number: 1,
+    },
+    {
+      id: 'ma-research',
+      label: 'Research Agent',
+      type: 'agent',
+      health: 'critical',
+      issues: ['Last task failed: boom'],
+      activity: 3,
+      status: 'failed',
+      number: 2,
+    },
+    {
+      id: 'ma-idle',
+      label: 'Idle Agent',
+      type: 'agent',
+      health: 'healthy',
+      issues: [],
+      activity: 0,
+      status: 'idle',
+      number: 3,
+    },
+    {
+      id: 'model:gemini-2.5-flash',
+      label: 'gemini-2.5-flash',
+      type: 'model',
+      health: 'healthy',
+      issues: [],
+      calls: 8,
+      avg_ms: 900,
+      default: true,
+    },
+    {
+      id: 'rag',
+      label: 'Knowledge (RAG)',
+      type: 'rag',
+      health: 'warning',
+      issues: ['Embeddings are off'],
+      docs: 0,
+      chunks: 0,
+      embedded: 0,
+    },
+  ],
+  links: [{ source: 'ma-orchestrator', target: 'ma-research', kind: 'message', count: 3 }],
+  summary: { healthy: 3, warning: 1, critical: 1 },
+  flow: { messages_24h: 3, model_calls_24h: 8, model_errors_24h: 0, avg_step_ms: 1200 },
+  system: { halted: false, llm: { available: true, model: 'gemini-2.5-flash' } },
+}
+
+describe('Agent network', () => {
+  it('draws only agents that did something unless asked for all', () => {
+    expect(visibleIds(TOPO, false).has('ma-idle')).toBe(false)
+    expect(visibleIds(TOPO, true).has('ma-idle')).toBe(true)
+    expect(visibleIds(TOPO, false).has('ma-research')).toBe(true)
+  })
+
+  it('lists health, shows issues and links to the right page', async () => {
+    route([['/api/fleet/topology', TOPO]])
+    const go = vi.fn()
+    render(<AgentNetwork go={go} />)
+    expect(await screen.findByText('Critical (1)')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByText('Research Agent')[0])
+    expect(await screen.findByText('Last task failed: boom')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Open in Multi-Agent Control/ }))
+    expect(go).toHaveBeenCalledWith('agent-control')
+    fireEvent.change(screen.getByLabelText('Search the network'), { target: { value: 'zzz' } })
+    expect(screen.getByText('Nothing matches “zzz”.')).toBeInTheDocument()
+  })
+})
+
+const HUD = {
+  host: { os: 'Windows 11', cpu: 31, mem: { percent: 62 }, disk: { percent: 40 }, uptime_s: 7200 },
+  engines: { cloud: { ok: true, model: 'gemini-2.5-flash' }, local: { ok: false, models: [] } },
+  tasks: {
+    counts: { running: 1, completed: 3, failed: 1 },
+    items: [{ id: 'j1', title: 'Write report', status: 'running' }],
+  },
+  activity: [{ id: 't1', query: 'what time is it', reply: 'Noon', created_at: '2026-12-04T12:00:00Z' }],
+  workers: [{ name: 'jobs', label: 'Jobs', state: 'running' }],
+  halt: { on: false },
+  approvals: 2,
+}
+
+describe('ULTRON core', () => {
+  it('computes the power core from named checks', () => {
+    const checks = coreChecks(HUD, { kpis: { failed: 1 } }, { alerts: [{ severity: 'high' }] })
+    expect(checks.filter((c) => !c.ok).map((c) => c.id)).toEqual(['agents', 'threats'])
+    expect(coreChecks(null)).toEqual([])
+  })
+
+  it('shows live state and hands an objective to the orchestrator', async () => {
+    let task = null
+    route([
+      ['/api/jarvis/hud', HUD],
+      ['/api/fleet/overview', { kpis: { total: 27, busy: 1, failed: 0 } }],
+      ['/api/cyber/monitor', { alerts: [] }],
+      ['/health', { version: '2.1.0' }],
+      [
+        'POST /api/fleet/tasks',
+        (_p, init) => {
+          task = init.json
+          return { id: 'j2' }
+        },
+      ],
+    ])
+    const go = vi.fn()
+    render(<UltronCore go={go} />)
+    expect(await screen.findByText('EXECUTING')).toBeInTheDocument()
+    expect(screen.getByText('Write report')).toBeInTheDocument()
+    expect(await screen.findByText('Version 2.1.0')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Objective'), { target: { value: 'Summarise open incidents' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send objective' }))
+    await waitFor(() => expect(task).toMatchObject({ agent: 'ma-orchestrator', prompt: 'Summarise open incidents' }))
+    fireEvent.click(screen.getByRole('button', { name: /Voice/ }))
+    expect(sessionStorage.getItem('jarvis.tab')).toBe('interface')
+    expect(go).toHaveBeenCalledWith('jarvis')
+  })
+})
+
+describe('JARVIS voice interface', () => {
+  it('names the state in priority order', () => {
+    expect(voiceState({ speaking: true, listening: true })).toBe('speaking')
+    expect(voiceState({ listening: true, busy: true })).toBe('listening')
+    expect(voiceState({ phase: 'processing' })).toBe('thinking')
+    expect(voiceState({})).toBe('standby')
+  })
+
+  it('shows the transcript, sends typed commands, mutes and interrupts', async () => {
+    route([['/api/jarvis/hud', HUD]])
+    const jv = { speaking: true, stop: vi.fn(), analyser: () => null }
+    const updatePrefs = vi.fn()
+    const send = vi.fn()
+    const listen = vi.fn()
+    render(
+      <VoiceInterface
+        jv={jv}
+        prefs={{ muted: false }}
+        updatePrefs={updatePrefs}
+        status={{ listening: false, busy: false }}
+        phase="idle"
+        transcript={[{ q: "How's it going?", r: { reply: 'All systems running.' }, at: 1 }]}
+        bridge={{ current: { send, listen } }}
+        onSettings={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('All systems running.')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Speaking…')
+    expect(await screen.findByText('31%')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Type a command to JARVIS'), { target: { value: 'open youtube' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(send).toHaveBeenCalledWith('open youtube')
+    fireEvent.click(screen.getByRole('button', { name: 'Interrupt' }))
+    expect(jv.stop).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Mute' }))
+    expect(updatePrefs).toHaveBeenCalledWith({ muted: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Tap to talk' }))
+    expect(listen).toHaveBeenCalled()
+  })
+})

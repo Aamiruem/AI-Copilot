@@ -1,4 +1,6 @@
 import {
+  AlertTriangle,
+  Atom,
   Mic,
   Power,
   MessageSquareText,
@@ -145,6 +147,7 @@ import { CyberVulns } from './views/cyber/CyberVulns'
 import { CyberLab } from './views/cyber/CyberLab'
 import { CyberReports } from './views/cyber/CyberReports'
 import { CyberSoc } from './views/cyber/CyberSoc'
+import { CyberAlerts } from './views/cyber/CyberAlerts'
 import { CyberTargets } from './views/cyber/CyberTargets'
 import { CyberTerminal } from './views/cyber/CyberTerminal'
 import { CyberTools } from './views/cyber/CyberTools'
@@ -152,6 +155,8 @@ import { HackCenter } from './views/cyber/HackCenter'
 import { Jarvis } from './views/jarvis/Jarvis'
 import { ControlCenter } from './views/control/ControlCenter'
 import { FleetCenter } from './views/fleet/FleetCenter'
+import { AgentNetwork } from './views/fleet/AgentNetwork'
+import { UltronCore } from './views/ultron/UltronCore'
 import { AutopilotHome } from './views/autopilot/AutopilotHome'
 import { ModelRouter } from './views/autopilot/ModelRouter'
 import { ProjectView } from './views/autopilot/ProjectView'
@@ -189,6 +194,7 @@ const NAV_GROUPS = [
     label: 'JARVIS',
     items: [
       { id: 'jarvis', label: 'JARVIS', icon: Orbit, hint: 'Local-first voice assistant, briefing, research, monitors' },
+      { id: 'ultron', label: 'ULTRON Core', icon: Atom, hint: 'Command dashboard: live core, objectives, health' },
     ],
   },
   {
@@ -241,6 +247,12 @@ const NAV_GROUPS = [
         icon: Network,
         hint: '27 specialist agents: tasks, tools, permissions and approvals',
       },
+      {
+        id: 'agent-network',
+        label: 'Agent Network',
+        icon: Share2,
+        hint: 'Live topology: agents, models, MCP servers, knowledge',
+      },
       { id: 'builder', label: 'Agent Builder', icon: Wand2, hint: 'Create custom agents with roles and tools' },
       { id: 'jobs', label: 'Automation', icon: Workflow, hint: 'Background tasks: queue, priorities, retries' },
       { id: 'ml', label: 'ML Studio', icon: FlaskConical, hint: 'Train, evaluate and use machine-learning models' },
@@ -256,6 +268,12 @@ const NAV_GROUPS = [
         label: 'Security command',
         icon: ShieldHalf,
         hint: 'Topology, incidents, posture and live alerts',
+      },
+      {
+        id: 'cyber-alerts',
+        label: 'Critical alerts',
+        icon: AlertTriangle,
+        hint: 'Live threat wall: alerts by severity',
       },
       { id: 'cyber-hack', label: '⚡ HACK', icon: Zap, hint: 'Authorized security assessments with live control' },
       { id: 'cyber-network', label: 'Network map', icon: Waypoints, hint: 'Force-directed map and device list' },
@@ -927,6 +945,9 @@ function Shell({ user, setUser }) {
           {view === 'cyber' && <CyberDashboard go={go} />}
           {view === 'cyber-hack' && <HackCenter go={go} initialAssessment={cyberTarget} />}
           {view === 'cyber-soc' && <CyberSoc go={go} />}
+          {view === 'cyber-alerts' && <CyberAlerts go={go} />}
+          {view === 'agent-network' && <AgentNetwork go={go} />}
+          {view === 'ultron' && <UltronCore go={go} />}
           {view === 'cyber-network' && <CyberNetworkMap go={go} />}
           {view === 'cyber-devices' && <CyberDevices key={cyberTarget || 'all'} go={go} initialDevice={cyberTarget} />}
           {view === 'cyber-vulns' && <CyberVulns go={go} />}

@@ -289,6 +289,13 @@ def analytics(days: int = Query(default=14, ge=1, le=90), user: User = Depends(c
     return fleet.analytics(db, user.id, days)
 
 
+@router.get("/topology")
+async def topology(days: int = Query(default=7, ge=1, le=90), user: User = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    """Agent network map: agents, models, MCP servers and knowledge, with health and real message traffic."""
+    return fleet.topology(db, user.id, await chat_models.listing(), days)
+
+
 @router.get("/models")
 async def models(user: User = Depends(current_user), db: Session = Depends(get_db)):
     listing = await chat_models.listing()

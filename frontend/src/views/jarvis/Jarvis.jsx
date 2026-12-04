@@ -15,6 +15,7 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Orbit,
   Monitor,
   Newspaper,
   Plus,
@@ -48,9 +49,11 @@ import { COMMANDS, DEFAULT_VISION, Eyes, EyesCanvas, beep } from './Eyes'
 import './jarvis.css'
 import './commandCenter.css'
 import { CommandCenter } from './CommandCenter'
+import { VoiceInterface } from './VoiceInterface'
 
 const TABS = [
   ['hud', 'Command Center', Gauge],
+  ['interface', 'Voice HUD', Orbit],
   ['console', 'Console', Sparkles],
   ['eyes', 'Eyes', ScanEye],
   ['voice', 'Voice center', AudioLines],
@@ -100,6 +103,11 @@ export function Jarvis({ go }) {
   })
   useEffect(() => sessionStorage.removeItem('jarvis.tab'), [])
   const [lastExchange, setLastExchange] = useState(null)
+  const [transcript, setTranscript] = useState([]) // this session's exchanges, for the Voice HUD
+  const onExchange = useCallback((x) => {
+    setLastExchange(x)
+    setTranscript((t) => [...t.slice(-59), x])
+  }, [])
   const [phase, setPhase] = useState('idle') // the console's 8-state machine, mirrored on the Command Center // latest command + reply, mirrored on the Command Center
   const [prefs, setPrefs] = useState(DEFAULT_VOICE)
   const [status, setStatus] = useState({ listening: false, busy: false, handsFree: false })
@@ -286,7 +294,7 @@ export function Jarvis({ go }) {
           go={go}
           visible={tab === 'console' || tab === 'hud'}
           onSpecial={(t) => setTab(t)}
-          onExchange={setLastExchange}
+          onExchange={onExchange}
           onPhase={setPhase}
           jv={jv}
           prefs={prefs}
@@ -308,6 +316,18 @@ export function Jarvis({ go }) {
           send={(q) => bridge.current.send?.(q)}
           listen={() => bridge.current.listen?.()}
           go={go}
+        />
+      )}
+      {tab === 'interface' && (
+        <VoiceInterface
+          jv={jv}
+          prefs={prefs}
+          updatePrefs={updatePrefs}
+          status={status}
+          phase={phase}
+          transcript={transcript}
+          bridge={bridge}
+          onSettings={() => setTab('voice')}
         />
       )}
       {tab === 'eyes' && (

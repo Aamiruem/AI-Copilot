@@ -9,10 +9,11 @@ Truthfulness rules this module follows:
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from ..agents.orchestrator import ACTIVE_STEPS, ACTIVE_WORK, Roster
@@ -658,3 +659,121 @@ def runs(db: Session, user_id: str, limit: int = 30) -> list[dict]:
     run_ids = [j.run_id for j in jobs if j.run_id]
     by_id = {r.id: r for r in db.query(Run).filter(Run.id.in_(run_ids)).all()} if run_ids else {}
     return [task_dict(j, by_id.get(j.run_id)) for j in jobs]
+
+
+# ------------------------------------------------------------------ topology (agent network map)
+def topology(db: Session, user_id: str, listing: dict, days: int = 7) -> dict:
+    """The live agent network: agents, the models they run on, MCP servers and the knowledge base, joined by the
+    traffic that really flowed between them. Health comes from recorded failures, never from guesses."""
+    from ..config import settings
+    from ..models import AutopilotModelCall, KnowledgeChunk, KnowledgeDoc, McpServer
+
+    ov = overview(db, user_id)
+    since = now_utc() - timedelta(days=days)
+    day = now_utc() - timedelta(hours=24)
+    nodes: list[dict] = []
+    links: list[dict] = []
+
+    def node(nid: str, label: str, kind: str, issues: list[str], warn: list[str] | None = None, **extra: Any) -> None:
+        health = "critical" if issues else ("warning" if warn else "healthy")
+        nodes.append({"id": nid, "label": label, "type": kind, "health": health, "issues": issues + (warn or []),
+                      **extra})
+
+    # models: configured ones, with the last 24 h of recorded calls
+    calls = (db.query(AutopilotModelCall.model, func.count(), func.sum(case((AutopilotModelCall.ok.is_(False), 1), else_=0)),
+                      func.avg(AutopilotModelCall.latency_ms))
+             .filter(AutopilotModelCall.user_id == user_id, AutopilotModelCall.at >= day)
+             .group_by(AutopilotModelCall.model).all())
+    stats = {m: {"calls": n, "errors": int(e or 0), "avg_ms": int(ms or 0)} for m, n, e, ms in calls}
+    # agent steps also run on a model: the orchestrator records which one in each result message
+    steps = (db.query(AgentMessage.payload).filter(AgentMessage.user_id == user_id, AgentMessage.type == "result",
+                                                   AgentMessage.created_at >= day).limit(2000).all())
+    for (raw,) in steps:
+        pl = loads(raw, {})
+        if pl.get("model"):
+            s = stats.setdefault(pl["model"], {"calls": 0, "errors": 0, "avg_ms": 0})
+            s["avg_ms"] = round((s["avg_ms"] * s["calls"] + int(pl.get("ms") or 0)) / (s["calls"] + 1))
+            s["calls"] += 1
+    default = listing.get("default")
+    models = listing.get("models") or []
+    if not models:
+        node("model:demo", "No model (demo)", "model", [], ["No AI model is configured; answers are placeholders."],
+             calls=0)
+    for m in models:
+        s = stats.get(m["id"], {"calls": 0, "errors": 0, "avg_ms": 0})
+        bad = s["errors"] and s["errors"] >= max(2, s["calls"] // 2)
+        node(f"model:{m['id']}", m["id"], "model",
+             [f"{s['errors']} of {s['calls']} calls failed in 24 h"] if bad else [],
+             [f"{s['errors']} failed call(s) in 24 h"] if s["errors"] and not bad else [],
+             source=m.get("source", ""), model_kind=m.get("kind", ""), calls=s["calls"], avg_ms=s["avg_ms"],
+             default=m["id"] == default)
+
+    # agents: every agent is listed; the map shows the hub plus agents that did something or need attention
+    traffic = (db.query(AgentMessage.source, AgentMessage.target, func.count())
+               .filter(AgentMessage.user_id == user_id, AgentMessage.created_at >= since)
+               .group_by(AgentMessage.source, AgentMessage.target).all())
+    agents = ov["agents"]
+    model_ids = {m["id"] for m in models}
+    for a in agents:
+        issues, warn = [], []
+        if a["status"] == "failed":
+            issues.append(f"Last task failed: {a.get('last_error') or 'see logs'}"[:200])
+        if a["status"] == "stopped":
+            warn.append("Stopped by an operator")
+        if a["status"] == "paused":
+            warn.append("Paused")
+        if a.get("pending_approvals"):
+            warn.append(f"{a['pending_approvals']} action(s) awaiting approval")
+        model = a.get("model") or default or ""
+        if a.get("model") and models and a["model"] not in model_ids:
+            issues.append(f"Assigned model {a['model']} is not available on this server")
+        node(a["id"], a["name"], "agent", issues, warn, number=a["number"], group=a["group"], icon=a["icon"],
+             status=a["status"], current_task=a.get("current_task", ""), activity=a["activity_count"],
+             last_activity=iso(a["last_activity"]) if isinstance(a["last_activity"], datetime) else a["last_activity"],
+             model=model)
+        if model and (f"model:{model}" in {n["id"] for n in nodes}):
+            links.append({"source": a["id"], "target": f"model:{model}", "kind": "uses", "count": 0})
+    for src, dst, n in traffic:
+        if src != dst:
+            links.append({"source": src, "target": dst, "kind": "message", "count": n})
+
+    # MCP servers
+    for s in db.query(McpServer).filter(McpServer.enabled.is_(True)).all():
+        issues = [f"{s.status}: {(s.last_error or 'unreachable')[:160]}"] if s.status in ("offline", "error") else []
+        warn = ["Not checked yet"] if s.status == "unknown" else []
+        node(f"mcp:{s.id}", s.name, "mcp", issues, warn, latency_ms=s.latency_ms, transport=s.transport)
+        links.append({"source": f"{PREFIX}orchestrator", "target": f"mcp:{s.id}", "kind": "tools", "count": 0})
+
+    # knowledge base (RAG)
+    docs = db.query(func.count(KnowledgeDoc.id)).filter(KnowledgeDoc.user_id == user_id).scalar() or 0
+    chunks = db.query(func.count(KnowledgeChunk.id)).filter(KnowledgeChunk.user_id == user_id).scalar() or 0
+    embedded = (db.query(func.count(KnowledgeChunk.id))
+                .filter(KnowledgeChunk.user_id == user_id, KnowledgeChunk.embedding.isnot(None)).scalar() or 0)
+    rag_warn = []
+    if not settings.embedding_model:
+        rag_warn.append("Embeddings are off, so search is keyword-only")
+    elif chunks and embedded < chunks:
+        rag_warn.append(f"{chunks - embedded} of {chunks} chunks have no embedding")
+    node("rag", "Knowledge (RAG)", "rag", [], rag_warn, docs=docs, chunks=chunks, embedded=embedded,
+         embedding_model=settings.embedding_model or "")
+    links.append({"source": f"{PREFIX}orchestrator", "target": "rag", "kind": "retrieval", "count": 0})
+
+    # flow numbers for the status panel
+    msgs_24h = (db.query(func.count(AgentMessage.id))
+                .filter(AgentMessage.user_id == user_id, AgentMessage.created_at >= day).scalar() or 0)
+    results = (db.query(AgentMessage.payload).filter(AgentMessage.user_id == user_id, AgentMessage.type == "result",
+                                                     AgentMessage.created_at >= since).limit(500).all())
+    ms = [loads(p, {}).get("ms", 0) for (p,) in results]
+    ms = [m for m in ms if m]
+    counts = Counter(n["health"] for n in nodes)
+    return {
+        "nodes": nodes, "links": links,
+        "summary": {"healthy": counts.get("healthy", 0), "warning": counts.get("warning", 0),
+                    "critical": counts.get("critical", 0), "agents": len(agents), "models": len(models),
+                    "mcp": sum(1 for n in nodes if n["type"] == "mcp")},
+        "flow": {"messages_24h": msgs_24h, "messages_window": sum(n for _, _, n in traffic),
+                 "model_calls_24h": sum(s["calls"] for s in stats.values()),
+                 "model_errors_24h": sum(s["errors"] for s in stats.values()),
+                 "avg_step_ms": round(sum(ms) / len(ms)) if ms else None, "window_days": days},
+        "system": ov["system"], "kpis": ov["kpis"], "checked_at": iso(now_utc()),
+    }

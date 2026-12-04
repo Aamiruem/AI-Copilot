@@ -157,6 +157,9 @@ class Settings(BaseSettings):
     # Computer control (open allow-listed apps, list/search your folders, organize Downloads with undo). Off by
     # default; even when on it only answers requests from this same machine (loopback), never a hosted server's users.
     jarvis_allow_computer_control: bool = False
+    # AI Autopilot: may generated projects' commands (tests, builds, installs) run on this server? Only roles with
+    # autopilot.exec ever run them; false = static checks only for everyone.
+    autopilot_exec: bool = True
     cyber_allow_local_targets: bool = True
     cyber_max_concurrent: int = 3  # assessments running at once per installation
     cyber_lab_runtime: str = "docker"  # container CLI used for practice labs (labs need it installed)

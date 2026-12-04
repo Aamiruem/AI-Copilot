@@ -24,6 +24,7 @@ PERMISSIONS: dict[str, set[str]] = {
     "mcp.manage": {"super_admin", "admin", "developer"},  # MCP servers, tool permissions, all MCP logs
     "content.manage": {"super_admin", "admin"},  # blog posts and the contact inbox of the public website
     "cyber.approve": {"super_admin", "admin"},  # approve private-network test targets; cyber policy
+    "autopilot.exec": {"super_admin", "admin", "developer"},  # run generated projects' commands on this server
 }
 
 

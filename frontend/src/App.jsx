@@ -74,6 +74,9 @@ import {
   XCircle,
   Network,
   House,
+  Rocket,
+  FolderKanban,
+  Route,
 } from 'lucide-react'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { ConsentBanner } from './components/ConsentBanner'
@@ -149,6 +152,10 @@ import { HackCenter } from './views/cyber/HackCenter'
 import { Jarvis } from './views/jarvis/Jarvis'
 import { ControlCenter } from './views/control/ControlCenter'
 import { FleetCenter } from './views/fleet/FleetCenter'
+import { AutopilotHome } from './views/autopilot/AutopilotHome'
+import { ModelRouter } from './views/autopilot/ModelRouter'
+import { ProjectView } from './views/autopilot/ProjectView'
+import { Projects } from './views/autopilot/Projects'
 import { SocialAccounts } from './views/social/SocialAccounts'
 import { TravelBookings } from './views/travel/TravelBookings'
 import { TravelCompare } from './views/travel/TravelCompare'
@@ -182,6 +189,29 @@ const NAV_GROUPS = [
     label: 'JARVIS',
     items: [
       { id: 'jarvis', label: 'JARVIS', icon: Orbit, hint: 'Local-first voice assistant, briefing, research, monitors' },
+    ],
+  },
+  {
+    label: 'AI Autopilot',
+    items: [
+      {
+        id: 'autopilot',
+        label: 'Autopilot',
+        icon: Rocket,
+        hint: 'Describe a project: AI plans, builds, tests and fixes it',
+      },
+      {
+        id: 'projects',
+        label: 'My Projects',
+        icon: FolderKanban,
+        hint: 'Projects, progress, code, builds and versions',
+      },
+      {
+        id: 'model-router',
+        label: 'Model router',
+        icon: Route,
+        hint: 'Which AI model does which task; usage and cost',
+      },
     ],
   },
   {
@@ -400,7 +430,7 @@ const NAV_GROUPS = [
 ]
 // sidebar colours for items without their own page entry
 const NAV_HUES = { workspace: 'violet', overview: 'blue', 'cyber-hack': 'rose', jarvis: 'cyan' }
-const LEGACY = { home: 'Home', usage: 'Analytics' }
+const LEGACY = { home: 'Home', usage: 'Analytics', project: 'Project' }
 const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
 
 const AUTH_ROUTES = {
@@ -662,7 +692,7 @@ function Shell({ user, setUser }) {
     if (v === 'travel-search' || v === 'travel-bookings') setTravelTarget(target ?? null)
     if (v === 'support-calls' && target !== undefined) setSupportCall(target)
     if (v === 'assistant-history') setHistoryBox(target ?? null)
-    navigate(`/app/${v === 'usage' ? 'analytics' : v}`)
+    navigate(v === 'project' && target ? `/app/project/${target}` : `/app/${v === 'usage' ? 'analytics' : v}`)
     setMenuOpen(false)
     window.scrollTo({ top: 0 })
   }, [])
@@ -873,6 +903,11 @@ function Shell({ user, setUser }) {
           {view === 'assistant-agents' && <HumanAgents />}
           {view === 'assistant-analytics' && <CallAnalytics />}
           {view === 'ml' && <MlStudio />}
+          {view === 'autopilot' && <AutopilotHome go={go} />}
+          {view === 'projects' && <Projects go={go} />}
+          {view === 'project' &&
+            (path.split('/')[3] ? <ProjectView id={path.split('/')[3]} go={go} /> : <Projects go={go} />)}
+          {view === 'model-router' && <ModelRouter />}
           {view === 'admin-content' && allowed('content.manage') && <SiteContent />}
           {view === 'agents' && (
             <Agents pickAgent={pickAgent} isAdmin={allowed('agents.manage')} canEditModel={allowed('models.manage')} />
@@ -944,7 +979,7 @@ function Shell({ user, setUser }) {
         openConversation={openConversation}
         askAI={askAI}
       />
-      <JarvisDock go={go} hidden={view === 'jarvis' || view === 'workspace'} />
+      <JarvisDock go={go} hidden={view === 'jarvis' || view === 'workspace' || view === 'project'} />
       <BottomNav view={view} go={go} openMenu={() => setMenuOpen(true)} />
       <Toaster />
     </div>

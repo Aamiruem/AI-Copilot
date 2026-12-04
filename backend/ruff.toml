@@ -8,3 +8,4 @@ ignore = ["B008"]  # FastAPI Depends() in defaults is idiomatic
 [lint.per-file-ignores]
 "tests/*" = ["E402"]
 "app/main.py" = ["E402"]  # direct-run handoff block must precede the package imports
+"app/autopilot/templates.py" = ["E501"]  # starter-project file contents (CSS one-liners)

@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api.auth import router as auth_router
+from .api.autopilot import router as autopilot_router
 from .api.chat_hub import router as chat_hub_router
 from .api.fleet import router as fleet_router
 from .api.home import router as home_router
@@ -66,6 +67,9 @@ async def lifespan(_app: FastAPI):
         from .cyber import runner as cyber_runner
 
         cyber_runner.recover(db)  # assessments interrupted by a restart become retryable "failed" runs
+        from .autopilot import engine as autopilot_engine
+
+        autopilot_engine.recover_interrupted(db)  # Autopilot runs cut off by a restart become resumable
         load_custom_agents(db)
     _ = settings.workspace_path  # ensure the sandbox exists
     provider = get_provider()
@@ -113,7 +117,8 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allo
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
+    if "frame-ancestors" not in response.headers.get("content-security-policy", ""):  # Autopilot preview opts in
+        response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     if settings.environment == "production":
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
@@ -129,6 +134,7 @@ def health():
 
 
 app.include_router(auth_router)
+app.include_router(autopilot_router)
 app.include_router(control_router)
 app.include_router(cyber_router)
 app.include_router(cyber_ops_router)

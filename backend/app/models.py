@@ -1469,3 +1469,100 @@ class Note(Base):
     pinned: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+# ----------------------------------------------------------------- AI Autopilot (project builder)
+class AutopilotProject(Base):
+    """A software project the Autopilot plans, writes, tests and fixes. Files live in the owner's workspace under
+    projects/<folder>; plan, questions and settings are JSON."""
+
+    __tablename__ = "ap_projects"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    requirement: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(40), default="")
+    stack: Mapped[str] = mapped_column(String(40), default="")
+    folder: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    phase: Mapped[str] = mapped_column(String(24), default="")
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    current_agent: Mapped[str] = mapped_column(String(60), default="")
+    current_task: Mapped[str] = mapped_column(String(300), default="")
+    verified: Mapped[str] = mapped_column(String(300), default="")
+    questions: Mapped[str] = mapped_column(Text, default="[]")
+    plan: Mapped[str] = mapped_column(Text, default="{}")
+    settings: Mapped[str] = mapped_column(Text, default="{}")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class AutopilotRun(Base):
+    """One build / test / command / AI edit on a project, with its captured log and outcome."""
+
+    __tablename__ = "ap_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("ap_projects.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(20), default="autopilot")
+    status: Mapped[str] = mapped_column(String(20), default="running")
+    title: Mapped[str] = mapped_column(String(300), default="")
+    log: Mapped[str] = mapped_column(Text, default="")
+    result: Mapped[str] = mapped_column(Text, default="{}")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AutopilotEvent(Base):
+    """Timeline entry: which agent did what (step, file written, test result, error, model call)."""
+
+    __tablename__ = "ap_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("ap_projects.id", ondelete="CASCADE"), index=True)
+    agent: Mapped[str] = mapped_column(String(60), default="")
+    kind: Mapped[str] = mapped_column(String(20), default="info")
+    message: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class AutopilotCheckpoint(Base):
+    """A restorable snapshot (ZIP outside the user's workspace) of a project's files."""
+
+    __tablename__ = "ap_checkpoints"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("ap_projects.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(200), default="")
+    file_count: Mapped[int] = mapped_column(Integer, default=0)
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class AutopilotModelCall(Base):
+    """Telemetry for the model router: which model served which task, latency, tokens, cost, errors."""
+
+    __tablename__ = "ap_model_calls"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    project_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    task: Mapped[str] = mapped_column(String(30), default="")
+    model: Mapped[str] = mapped_column(String(200), default="")
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_in: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, default=0)
+    cost: Mapped[float] = mapped_column(Float, default=0.0)
+    error: Mapped[str] = mapped_column(String(500), default="")
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class AutopilotPrefs(Base):
+    """Per-user model routing overrides: {task: model id} ("" = automatic)."""
+
+    __tablename__ = "ap_prefs"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    routes: Mapped[str] = mapped_column(Text, default="{}")

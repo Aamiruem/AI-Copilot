@@ -4,7 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 
 # Fonts for the social media graphics (Latin + Devanagari). Without them Pillow falls back to a plain font.
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-lohit-deva \
+# Node.js + npm: the AI Autopilot checks, builds and tests generated JavaScript projects.
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-lohit-deva nodejs npm \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt requirements-postgres.txt ./

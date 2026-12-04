@@ -160,6 +160,8 @@ class Settings(BaseSettings):
     # AI Autopilot: may generated projects' commands (tests, builds, installs) run on this server? Only roles with
     # autopilot.exec ever run them; false = static checks only for everyone.
     autopilot_exec: bool = True
+    # Files the Autopilot builder drafts at the same time (model calls in parallel; 1 = one by one).
+    autopilot_parallel_files: int = 3
     cyber_allow_local_targets: bool = True
     cyber_max_concurrent: int = 3  # assessments running at once per installation
     cyber_lab_runtime: str = "docker"  # container CLI used for practice labs (labs need it installed)

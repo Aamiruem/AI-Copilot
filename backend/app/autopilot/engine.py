@@ -19,6 +19,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import SessionLocal
 from ..llm import LLMError
 from ..models import AutopilotCheckpoint, AutopilotEvent, AutopilotProject, AutopilotRun, dumps, loads, new_id
@@ -302,6 +303,26 @@ async def phase_analyze(ctx: Ctx) -> None:
         raise Pause
 
 
+def _file_key(path: str) -> str:
+    folder, _, name = path.lower().rpartition("/")
+    stem, dot, ext = name.rpartition(".")
+    stem = stem if dot else name
+    return f"{folder}/{stem.rstrip('s').replace('-', '').replace('_', '')}.{ext if dot else ''}"
+
+
+# Other names models give a starter's entry files; planning them separately only adds dead duplicate files.
+STARTER_ALIASES = {
+    "static-web": {"script.js": "app.js", "main.js": "app.js", "index.js": "app.js", "main.css": "styles.css",
+                   "style.css": "styles.css"},
+    "react-vite": {"src/index.jsx": "src/main.jsx"},
+}
+
+
+def same_file(a: str, b: str) -> bool:
+    """True for names that mean the same file: style.css / styles.css, README.md / readme.md."""
+    return a == b or _file_key(a) == _file_key(b)
+
+
 async def phase_plan(ctx: Ctx) -> None:
     p = ctx.p
     a = ctx.plan.get("analysis", {})
@@ -314,7 +335,9 @@ async def phase_plan(ctx: Ctx) -> None:
         + ". Reply with JSON only:\n"
         '{"stack": "stack id", "stack_reason": "one sentence", "files": [{"path": "relative/path.ext", '
         '"purpose": "what this file does"}]}\n'
-        "List every file the project needs (max 20), including tests and README.md. Paths are relative.\n\n"
+        "List every file the project needs (max 20), including tests and README.md. Paths are relative.\n"
+        f"If you pick the {STACKS[hint]['label']}, its starter already has these files (keep their exact names): "
+        f"{', '.join(templates.TEMPLATES[hint])}.\n\n"
         f"PROJECT: {a.get('name', p.name)}\nSUMMARY: {a.get('summary', '')}\nFEATURES: {json.dumps(a.get('features', []))}\n"
         f"ANSWERS:\n{chr(10).join(answers) or '(none)'}\n\nREQUEST:\n{p.requirement[:4000]}")))
     stack = data.get("stack") if data and data.get("stack") in STACKS else hint
@@ -327,6 +350,8 @@ async def phase_plan(ctx: Ctx) -> None:
         path = str(f.get("path", "") if isinstance(f, dict) else f).strip().replace("\\", "/").lstrip("/")
         if not path or ".." in path.split("/") or path.split("/")[0] in workspace.SKIP_DIRS or len(path) > 150:
             continue
+        path = STARTER_ALIASES.get(stack, {}).get(path.lower(), path)  # script.js -> the starter's app.js
+        path = next((c for c in core if same_file(c, path)), path)  # README.MD / style.css -> the starter's name
         files[path] = {"path": path, "purpose": str((f.get("purpose") if isinstance(f, dict) else "") or
                                                     files.get(path, {}).get("purpose", ""))[:300],
                        "agent": agent_for(path)}
@@ -390,7 +415,21 @@ def _context_files(ctx: Ctx, exclude: str, budget: int = 14_000) -> str:
     return "\n".join(out)
 
 
+async def _draft(ctx: Ctx, t: dict, starter: str | None, purpose: str, context: str) -> str | None:
+    """One model call for one planned file; None when the model gave nothing usable."""
+    path = t["path"]
+    reply = await ask(ctx, t["agent"], (
+        f"{_brief(ctx)}\n\nFILES ALREADY WRITTEN:\n{context or '(none yet)'}\n\n"
+        + (f"STARTER VERSION OF {path} (extend it to deliver the features; keep it working):\n```\n{starter}\n```\n\n"
+           if starter else "")
+        + f"Write the complete, final content of `{path}` ({purpose}). It must work with the other "
+          "files and the stack. No placeholders or TODOs. Reply with only the file content in one code block."))
+    return extract_code(reply) if reply and reply.strip() else None
+
+
 async def phase_build(ctx: Ctx) -> None:
+    """Writes the planned files, up to settings.autopilot_parallel_files model drafts at once. Everything runs on this
+    one event loop, so the shared database session is never used by two threads, and a resumed run skips done files."""
     p = ctx.p
     stack = p.stack
     core = templates.render(stack, ctx.plan.get("analysis", {}).get("name") or p.name, p.description or p.requirement,
@@ -401,22 +440,17 @@ async def phase_build(ctx: Ctx) -> None:
         event(ctx, "pm", "info", "Demo mode: no language model is connected, so the Autopilot writes the working "
                                  f"starter template of the {STACKS[stack]['label']}. Connect a model for custom code.")
     total = max(1, len(tasks))
-    for i, t in enumerate(tasks):
-        if t["status"] == "done":
-            continue
+    finished = sum(1 for t in tasks if t["status"] == "done")
+    pending = [t for t in tasks if t["status"] != "done"]
+    width = max(1, settings.autopilot_parallel_files)
+    if ctx.llm and width > 1 and len(pending) > 1:
+        event(ctx, "pm", "info", f"Writing {len(pending)} files, up to {width} at the same time.")
+    slots = asyncio.Semaphore(width)
+    in_flight: list[str] = []
+
+    def store(t: dict, content: str | None) -> None:
+        nonlocal finished
         path, agent = t["path"], t["agent"]
-        event(ctx, agent, "step", f"Writing {path}", f"Writing {path}")
-        content = None
-        if ctx.llm:
-            starter = core.get(path)
-            reply = await ask(ctx, agent, (
-                f"{_brief(ctx)}\n\nFILES ALREADY WRITTEN:\n{_context_files(ctx, path) or '(none yet)'}\n\n"
-                + (f"STARTER VERSION OF {path} (extend it to deliver the features; keep it working):\n```\n{starter}\n```\n\n"
-                   if starter else "")
-                + f"Write the complete, final content of `{path}` ({purposes.get(path, '')}). It must work with the other "
-                  "files and the stack. No placeholders or TODOs. Reply with only the file content in one code block."))
-            if reply and reply.strip():
-                content = extract_code(reply)
         if content is None and path in core:
             content = core[path]
             if ctx.llm:
@@ -432,8 +466,29 @@ async def phase_build(ctx: Ctx) -> None:
             except workspace.WorkspaceError as exc:
                 t["status"] = "skipped"
                 event(ctx, agent, "error", f"Could not write {path}: {exc}")
-        p.progress = PHASE_DONE["design"] + round((PHASE_DONE["build"] - PHASE_DONE["design"]) * (i + 1) / total)
+        finished += 1
+        p.progress = PHASE_DONE["design"] + round((PHASE_DONE["build"] - PHASE_DONE["design"]) * min(finished, total) / total)
         _save_plan(ctx)
+
+    async def write_one(t: dict) -> None:
+        # A sliding window: the next file starts as soon as any slot frees, and it sees every file already written.
+        async with slots:
+            path = t["path"]
+            in_flight.append(path)
+            event(ctx, t["agent"], "step", f"Writing {path}",
+                  f"Writing {path}" if len(in_flight) == 1 else f"Writing {len(in_flight)} files: " + ", ".join(in_flight))
+            content = None
+            try:
+                if ctx.llm:
+                    content = await _draft(ctx, t, core.get(path), purposes.get(path, ""), _context_files(ctx, path))
+            except Exception as exc:  # noqa: BLE001 - one bad draft must not sink the other files
+                log.warning("autopilot draft of %s failed: %s", path, exc)
+                event(ctx, t["agent"], "error", f"Drafting {path} failed: {exc}")
+            finally:
+                in_flight.remove(path)
+            store(t, content)
+
+    await asyncio.gather(*(write_one(t) for t in pending))
     done = sum(1 for t in tasks if t["status"] == "done")
     event(ctx, "pm", "success", f"{done} of {len(tasks)} files written.")
 
@@ -510,11 +565,33 @@ async def phase_verify(ctx: Ctx) -> None:
           + (f" {len(res['errors'])} problem(s)." if res["errors"] else ""))
 
 
+MISSING_RX = re.compile(r"No module named '([A-Za-z0-9_.]+)'|([A-Za-z0-9_.\-]+) is not installed")
+
+
+def missing_packages(base: Path, res: dict) -> list[str]:
+    """Third-party packages the failing run could not import (the project's own modules are code bugs, not these)."""
+    out: list[str] = []
+    for a, b in MISSING_RX.findall("\n".join(res.get("errors", []))):
+        name = a or b
+        top = name.split(".")[0]
+        if (base / f"{top}.py").exists() or (base / top).is_dir() or name in out:
+            continue
+        out.append(name)
+    return out
+
+
 async def phase_fix(ctx: Ctx) -> None:
     st = project_settings(ctx.p)
     res = ctx.plan.get("verification") or {}
     rounds = 0
     while not res.get("ok") and rounds < int(st["max_fix_rounds"]):
+        if ctx.can_exec and not st["auto_install"] and (missing := missing_packages(ctx.base, res)):
+            # Rewriting code cannot install a package: stop here instead of spending fix rounds on it.
+            ctx.plan["missing_packages"] = missing
+            event(ctx, "testing", "error", f"The tests need packages that are not installed: {', '.join(missing)}. "
+                                           "Turn on 'Install packages' in this project's Settings and run the Autopilot "
+                                           "again (packages go only into the project's own .deps folder).")
+            break
         rounds += 1
         event(ctx, "debugging", "step", f"Fix round {rounds}: {len(res.get('errors', []))} problem(s).",
               f"Fixing errors (round {rounds})")

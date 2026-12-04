@@ -1,4 +1,5 @@
 """AI Autopilot: pipeline (demo + scripted model), self-healing, permissions, workspace safety, preview, router."""
+import asyncio
 import io
 import re
 import zipfile
@@ -89,6 +90,7 @@ class FakeProvider:
 
     def __init__(self):
         self.prompts = []
+        self.active = self.peak = 0  # file drafts in flight at once (the builder works in parallel waves)
 
     async def complete(self, messages, tools=None):
         prompt = messages[-1]["content"]
@@ -106,6 +108,11 @@ class FakeProvider:
         if "FAILS VERIFICATION" in prompt:
             return LLMResult(content="### FILE: extra.py\n```python\ndef helper():\n    return 1\n```\nFixed the syntax.")
         m = re.search(r"final content of `([^`]+)`", prompt)
+        if m:
+            self.active += 1
+            self.peak = max(self.peak, self.active)
+            await asyncio.sleep(0.05)
+            self.active -= 1
         if m and m.group(1) == "extra.py":
             return LLMResult(content="```python\ndef helper(:\n    return 1\n```")  # broken on purpose
         starter = re.search(r"STARTER VERSION OF [^\n]+\n```\n(.*?)```", prompt, re.S)
@@ -142,6 +149,7 @@ def test_model_run_asks_questions_builds_and_fixes_its_own_error(client, db, fak
     events = " ".join(e["message"] for e in client.get(f"/api/autopilot/projects/{p['id']}/events", headers=h).json())
     assert "Rewrote extra.py" in events and "fake-coder" in events
     assert any("Python version?" in pr and "3.12" in pr for pr in fake_model.prompts)  # answers reach the architect
+    assert fake_model.peak >= 2 and "at the same time" in events  # files were drafted in parallel
     r = client.get("/api/autopilot/router", headers=h).json()
     assert r["tasks"][0]["model"] == "fake-coder" and r["stats"][0]["calls"] >= 5
     edit = client.post(f"/api/autopilot/projects/{p['id']}/ai-edit", headers=h, json={"message": "Fix the helper"})
@@ -268,3 +276,32 @@ def test_category_features_and_agents_are_guessed_sensibly():
     assert engine.guess_category("An online store for candles with a cart and checkout") == "e-commerce"
     assert engine.guess_features(coffee) == ["Menu", "Opening hours", "Contact form"]
     assert engine.agent_for("app.js") == "frontend" and engine.agent_for("server.js") == "backend"
+
+
+@pytest.mark.parametrize(("a", "b", "same"), [
+    ("styles.css", "style.css", True),
+    ("README.md", "readme.md", True),
+    ("app/main.py", "app/mains.py", True),
+    ("app/main.py", "main.py", False),
+    ("styles.css", "styles.js", False),
+    ("app.js", "api.js", False),
+])
+def test_planned_files_reuse_the_starter_names(a, b, same):
+    assert engine.same_file(a, b) is same
+
+
+def test_static_web_aliases_point_at_the_starter_files():
+    for alias, target in engine.STARTER_ALIASES["static-web"].items():
+        assert target in engine.templates.TEMPLATES["static-web"], alias
+    assert engine.STARTER_ALIASES["react-vite"]["src/index.jsx"] in engine.templates.TEMPLATES["react-vite"]
+
+
+def test_missing_packages_are_told_apart_from_broken_local_imports(tmp_path):
+    (tmp_path / "app").mkdir()
+    (tmp_path / "helpers.py").write_text("x = 1\n")
+    res = {"errors": ["E   ImportError: email-validator is not installed, run `pip install 'pydantic[email]'`",
+                      "ModuleNotFoundError: No module named 'app.crud'",
+                      "ModuleNotFoundError: No module named 'helpers'",
+                      "ModuleNotFoundError: No module named 'sqlalchemy.orm'"]}
+    assert engine.missing_packages(tmp_path, res) == ["email-validator", "sqlalchemy.orm"]
+    assert engine.missing_packages(tmp_path, {"errors": ["AssertionError: 1 != 2"]}) == []

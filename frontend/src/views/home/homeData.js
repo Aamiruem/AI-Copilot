@@ -12,7 +12,6 @@ import {
   FolderOpen,
   Globe,
   Image,
-  LayoutGrid,
   ListChecks,
   MessageSquare,
   Mic,
@@ -23,38 +22,20 @@ import {
   Sparkles,
   Video,
   Workflow,
-  Wrench,
-  BookOpen,
-  History,
-  Settings,
 } from 'lucide-react'
 
-/** Top bar items: [id, label, icon, action] — action is { view } (app page), { section } (scroll) or { fn }. */
-export const NAV = [
-  ['home', 'Home', LayoutGrid, { section: 'jh-top' }],
-  ['chat', 'AI Chat', MessageSquare, { view: 'workspace' }],
-  ['voice', 'Voice Assistant', Mic, { section: 'jh-voice' }],
-  ['agents', 'Agents', Bot, { view: 'agent-control' }],
-  ['automation', 'Automation', Workflow, { view: 'jobs' }],
-  ['projects', 'Projects', FolderOpen, { section: 'jh-productivity' }],
-  ['tools', 'Tools', Wrench, { view: 'agent-control', page: 'tools' }],
-  ['knowledge', 'Knowledge Base', BookOpen, { view: 'knowledge' }],
-  ['history', 'History', History, { section: 'jh-activity' }],
-  ['settings', 'Settings', Settings, { view: 'settings' }],
-]
-
-/** Section index for the collapsible rail. */
+/** Sections of the page: [id, full label, short tab label] — the JARVIS bar's scroll-spy tabs. */
 export const SECTIONS = [
-  ['jh-top', 'Home'],
-  ['jh-chat', 'Ask JARVIS'],
-  ['jh-quick', 'Quick access'],
-  ['jh-monitor', 'System monitor'],
-  ['jh-agents', 'AI agents'],
-  ['jh-voice', 'Voice assistant'],
-  ['jh-command', 'Command center'],
-  ['jh-productivity', 'Productivity'],
-  ['jh-activity', 'Recent activity'],
-  ['jh-capabilities', 'Capabilities'],
+  ['jh-top', 'Overview', 'Overview'],
+  ['jh-chat', 'Ask JARVIS', 'Ask'],
+  ['jh-quick', 'Quick access', 'Quick access'],
+  ['jh-monitor', 'System monitor', 'Monitor'],
+  ['jh-agents', 'AI agents', 'Agents'],
+  ['jh-voice', 'Voice assistant', 'Voice'],
+  ['jh-command', 'Command center', 'Commands'],
+  ['jh-productivity', 'Productivity', 'Productivity'],
+  ['jh-activity', 'Recent activity', 'Activity'],
+  ['jh-capabilities', 'Capabilities', 'Capabilities'],
 ]
 
 export const SUGGESTIONS = [

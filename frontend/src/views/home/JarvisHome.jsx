@@ -10,8 +10,6 @@ import {
   ListChecks,
   MessageSquare,
   Mic,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plug,
   Search,
   SlidersHorizontal,
@@ -51,7 +49,7 @@ import {
 import './home.css'
 
 const PREFS_KEY = 'jh.prefs'
-const DEFAULT_PREFS = { hidden: [], refresh: 5, compact: false, reduceMotion: false, rail: true }
+const DEFAULT_PREFS = { hidden: [], refresh: 5, compact: false, reduceMotion: false }
 function loadPrefs() {
   try {
     return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }
@@ -173,7 +171,7 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
         if (vis[0]) setActive(vis[0].target.id)
       },
-      { rootMargin: '-20% 0px -60% 0px' },
+      { rootMargin: '-140px 0px -55% 0px' },
     )
     els.forEach((el) => io.observe(el))
     return () => io.disconnect()
@@ -194,19 +192,16 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
   ]
 
   return (
-    <div
-      className={`jh ${prefs.compact ? 'compact' : ''} ${prefs.reduceMotion ? 'still' : ''} ${prefs.rail ? '' : 'rail-off'}`}
-    >
+    <div className={`jh ${prefs.compact ? 'compact' : ''} ${prefs.reduceMotion ? 'still' : ''}`}>
       <HomeNav
-        go={go}
-        user={user}
         online={online && health !== 'offline'}
         model={llm?.available}
+        sections={SECTIONS.filter(([id]) => shown(id))}
+        active={active}
+        onJump={scrollTo}
         actions={actions}
         onSettings={() => setSettingsOpen(true)}
         onShortcuts={() => setKeysOpen(true)}
-        unread={summary?.notifications_unread || 0}
-        reloadSummary={reloadSummary}
       />
       {!online && (
         <p className="jh-offline" role="alert">
@@ -221,35 +216,6 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
         </p>
       )}
       <div className="jh-layout">
-        <aside className="jh-rail" aria-label="Sections on this page">
-          <button
-            className="jh-icon-btn jh-rail-toggle"
-            onClick={() => setPrefs({ rail: !prefs.rail })}
-            aria-expanded={prefs.rail}
-            aria-label={prefs.rail ? 'Collapse section list' : 'Expand section list'}
-            data-tip={prefs.rail ? 'Collapse' : 'Expand'}
-          >
-            {prefs.rail ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
-          </button>
-          <nav>
-            {SECTIONS.filter(([id]) => shown(id)).map(([id, label]) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                className={active === id ? 'on' : ''}
-                aria-current={active === id ? 'location' : undefined}
-                onClick={(e) => {
-                  e.preventDefault()
-                  scrollTo(id)
-                }}
-                title={label}
-              >
-                <i aria-hidden="true" />
-                <span>{label}</span>
-              </a>
-            ))}
-          </nav>
-        </aside>
         <main className="jh-main">
           <HomeHero
             user={user}
@@ -259,6 +225,8 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
             voice={voice}
             go={go}
             onStartChat={startChat}
+            summary={summary}
+            agentCount={agents.length}
           />
           <HomeComposer ref={composer} go={go} caps={caps} agents={agents} agent={agent} setAgent={setAgent} />
 
@@ -506,10 +474,6 @@ function PrefsModal({ prefs, setPrefs, onClose, go }) {
             onChange={(e) => setPrefs({ reduceMotion: e.target.checked })}
           />
           <span>Reduce motion (orb and animations)</span>
-        </label>
-        <label className="jh-switch">
-          <input type="checkbox" checked={prefs.rail} onChange={(e) => setPrefs({ rail: e.target.checked })} />
-          <span>Show the section list</span>
         </label>
         <div className="jh-row end">
           <button

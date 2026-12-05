@@ -645,4 +645,11 @@ LIBRARY = [
         "https://manpages.ubuntu.com/manpages/noble/man8/apt.8.html",
     ),
 ]
+from .library_extra import EXTRA, NOTES, PARAMS  # noqa: E402 - part 2 builds on the list above
+
+for _cmd in LIBRARY:  # every command carries difficulty, common errors and security considerations
+    _cmd["level"], _cmd["errors"], _cmd["security"] = NOTES[_cmd["name"]]
+    _cmd["params"] = _cmd["params"] or PARAMS[_cmd["name"]]
+LIBRARY += EXTRA
+LEVELS = ["beginner", "intermediate", "advanced"]
 CATEGORIES = sorted({c["category"] for c in LIBRARY})

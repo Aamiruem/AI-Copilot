@@ -1,19 +1,10 @@
-// Academy & Intel: security modes, lessons with progress, CTF challenges, MITRE ATT&CK coverage and an
+// Academy & Intel: security modes, 13 courses (lessons, quizzes, certificates), CTF challenges, MITRE ATT&CK coverage and an
 // attack-chain view built from your own findings.
-import {
-  Award,
-  BookOpen,
-  CheckCircle2,
-  Flag,
-  GraduationCap,
-  Layers,
-  Lightbulb,
-  Loader2,
-  ShieldCheck,
-} from 'lucide-react'
+import { Award, CheckCircle2, Flag, Layers, Lightbulb, Loader2, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
+import { CourseCatalog } from './CyberCourses'
 import { CyberFrame, Panel, useCyberData } from './shared'
 
 const MODES = [
@@ -46,7 +37,11 @@ const MODES = [
     name: 'Yellow hat (learning & intel)',
     color: '#facc15',
     text: 'Learn, practise and research threats.',
-    items: ['15 lessons with progress', '10 CTF challenges', 'Command reference & sandboxed terminal'],
+    items: [
+      '13 courses · 42 lessons · quizzes & certificates',
+      '10 CTF challenges',
+      'Command library, subnet calculator & terminal',
+    ],
     view: 'cyber-academy',
   },
   {
@@ -67,7 +62,6 @@ export function CyberAcademy({ go }) {
   const { data, setData } = useCyberData('/api/cyber/academy', { events: false })
   const { data: cat } = useCyberData('/api/cyber/catalog', { events: false })
   const { data: findings } = useCyberData('/api/cyber/findings?limit=1000')
-  const [lesson, setLesson] = useState(null)
   const [answers, setAnswers] = useState({})
   const [busy, setBusy] = useState('')
   const hit = useMemo(() => {
@@ -75,14 +69,6 @@ export function CyberAcademy({ go }) {
     for (const f of findings || []) for (const a of f.attack || []) m[a.id] = (m[a.id] || 0) + 1
     return m
   }, [findings])
-  const complete = async (id) => {
-    try {
-      setData(await api(`/api/cyber/academy/lessons/${id}/complete`, { method: 'POST' }))
-      toast.ok('Lesson completed (+10)')
-    } catch (e) {
-      toast.err(e)
-    }
-  }
   const submit = async (c) => {
     setBusy(c.id)
     try {
@@ -130,39 +116,11 @@ export function CyberAcademy({ go }) {
           </div>
         ))}
       </div>
+      <div style={{ marginBottom: 14 }}>
+        <CourseCatalog data={data} setData={setData} go={go} />
+      </div>
       <div className="cy-grid wide">
         <div className="cy-col">
-          <Panel title="Lessons" icon={GraduationCap} className="glow-cyan">
-            {!data ? (
-              <div className="cy-empty">Loading…</div>
-            ) : (
-              <div className="cy-list">
-                {data.lessons.map((l) => (
-                  <div key={l.id}>
-                    <div className="cy-item click" onClick={() => setLesson(lesson === l.id ? null : l.id)}>
-                      {l.done ? <CheckCircle2 size={16} color="#22e58b" /> : <BookOpen size={16} className="cy-dim" />}
-                      <div className="grow">
-                        <div className="t">{l.title}</div>
-                        <div className="s">
-                          {l.track} · {l.minutes} min
-                        </div>
-                      </div>
-                    </div>
-                    {lesson === l.id && (
-                      <div className="finding">
-                        <p style={{ lineHeight: 1.65 }}>{l.body}</p>
-                        {!l.done && (
-                          <button className="cy-btn sm primary" onClick={() => complete(l.id)}>
-                            Mark complete
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
           <Panel title="MITRE ATT&CK — techniques seen in your findings" icon={Layers} className="glow">
             <div className="attack-matrix">
               {tactics.map((t) => (

@@ -1,6 +1,8 @@
 """Static knowledge for Cyber Command: the assessment catalogue, tool registry, agents, MITRE ATT&CK subset,
 academy lessons, CTF challenges and an educational command reference (examples are never executed)."""
 
+from .courses import NEW_LESSONS
+
 # ------------------------------------------------------------------ the HACK menu (Cybersecurity Execution Center)
 # needs: "target" (an approved scope), "file" (an upload), "text" (pasted input), "policy" (a form) or "none".
 ASSESSMENTS = [
@@ -1016,6 +1018,7 @@ LESSONS = [
         "help: CompTIA Security+, eJPT, OSCP (offensive), BTL1/CySA+ (defensive).",
     },
 ]
+LESSONS += NEW_LESSONS  # the 13-course curriculum (courses.py) builds on these 15 lessons
 LESSON_BY_ID = {lesson["id"]: lesson for lesson in LESSONS}
 
 # Flags are checked server-side and never sent to the browser.

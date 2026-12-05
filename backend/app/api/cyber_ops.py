@@ -21,8 +21,9 @@ from ..security.rbac import has
 from ..services.audit import record
 from ..cyber import devices as dev
 from ..cyber import incidents as inc
-from ..cyber import reports, runner, scope, vulnintel
+from ..cyber import oui, reports, runner, scope, vulnintel
 from ..cyber.library import CATEGORIES as LIB_CATEGORIES
+from ..cyber.library import LEVELS as LIB_LEVELS
 from ..cyber.library import LIBRARY
 
 router = APIRouter(prefix="/api/cyber", tags=["cyber-ops"])
@@ -310,7 +311,28 @@ def network_map(user: User = Depends(current_user), db: Session = Depends(get_db
             }
         )
     threat_list = [reports.finding_dict(f) for f in sorted(open_f, key=lambda f: SEV_ORDER.index(f.severity))[:100]]
+    for row in [*inventory, *nodes]:  # manufacturer from the MAC (real registries only) or "randomized"
+        if row.get("mac"):
+            row.update(oui.lookup(row["mac"]))
     return {"nodes": nodes[:300], "links": links[:500], "inventory": inventory, "threats": threat_list}
+
+
+# ------------------------------------------------------------------ MAC vendor registry
+@router.get("/oui/status")
+def oui_status(user: User = Depends(current_user)):
+    return oui.status()
+
+
+@router.post("/oui/update")
+def oui_update(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not has(user, "cyber.approve"):
+        raise HTTPException(403, "Administrators only.")
+    try:
+        out = oui.download()
+    except oui.OuiError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    record(db, "cyber.oui_updated", f"{out['entries']} vendor prefixes", user.email, user.id)
+    return out
 
 
 # ------------------------------------------------------------------ vulnerabilities
@@ -495,15 +517,16 @@ def patch_incident(iid: str, req: IncidentPatch, user: User = Depends(current_us
 
 # ------------------------------------------------------------------ library
 @router.get("/library")
-def library(q: str = "", category: str = "", user: User = Depends(current_user)):
+def library(q: str = "", category: str = "", level: str = "", user: User = Depends(current_user)):
     ql = q.lower()
     items = [
         c
         for c in LIBRARY
         if (not category or c["category"] == category)
-        and (not ql or ql in f"{c['name']} {c['description']} {c['syntax']} {c['example']}".lower())
+        and (not level or c["level"] == level)
+        and (not ql or ql in f"{c['name']} {c['description']} {c['syntax']} {c['example']} {c['security']}".lower())
     ]
-    return {"categories": LIB_CATEGORIES, "items": items, "total": len(LIBRARY)}
+    return {"categories": LIB_CATEGORIES, "levels": LIB_LEVELS, "items": items, "total": len(LIBRARY)}
 
 
 # ------------------------------------------------------------------ global operations & session controls

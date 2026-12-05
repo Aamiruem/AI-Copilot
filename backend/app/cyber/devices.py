@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 
 from ..models import CyberDevice, dumps, iso, loads
 from .agent.aamir_agent import collect
+from . import oui
 from .checks import RISKY_PORTS
 
 CATEGORIES = ("computer", "server", "vm", "network", "iot", "mobile", "container", "cloud")
@@ -164,6 +165,7 @@ def as_dict(d: CyberDevice, full: bool = False) -> dict:
         "os": d.os,
         "ip": d.ip,
         "mac": d.mac,
+        **oui.lookup(d.mac),  # vendor (real registries) or randomized
         "agent_version": d.agent_version,
         "interval": d.interval,
         "last_seen": iso(d.last_seen),

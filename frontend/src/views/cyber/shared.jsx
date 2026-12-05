@@ -709,3 +709,39 @@ export function FindingCard({ f, onStatus, open = false }) {
     </details>
   )
 }
+
+/** The manufacturer behind a MAC address (from the IEEE / Nmap / Wireshark registry), or a note that it is randomized. */
+export function macVendor(row) {
+  if (!row?.mac) return ''
+  if (row.randomized) return 'randomized MAC (private address — no vendor)'
+  return row.vendor || ''
+}
+
+/** Which vendor registry is loaded, with an admin-only button to download the official IEEE list. */
+export function OuiStatus() {
+  const { data, setData } = useCyberData('/api/cyber/oui/status', { events: false })
+  const [busy, setBusy] = useState(false)
+  const update = async () => {
+    setBusy(true)
+    try {
+      const r = await api('/api/cyber/oui/update', { method: 'POST' })
+      setData(r)
+      toast.ok(`Vendor database updated: ${r.entries.toLocaleString()} manufacturers`)
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!data) return null
+  return (
+    <div className="cy-row cy-small cy-dim" style={{ gap: 6 }}>
+      <span>
+        MAC vendors: {data.entries ? `${data.entries.toLocaleString()} from ${data.source}` : 'no registry loaded'}
+      </span>
+      <button className="cy-btn sm ghost" onClick={update} disabled={busy} title="Admins only">
+        {busy ? <Loader2 size={12} className="spin" /> : data.ieee_file ? 'Refresh IEEE list' : 'Download IEEE list'}
+      </button>
+    </div>
+  )
+}

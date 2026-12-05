@@ -17,7 +17,7 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 import { api, download, getApiBase } from '../../lib/api'
 import { toast } from '../../lib/toast'
-import { CyberFrame, Panel, Ring, Sev, St, ago, bytes, useCyberData } from './shared'
+import { CyberFrame, Panel, Ring, Sev, St, ago, bytes, useCyberData, macVendor } from './shared'
 
 const CATS = ['computer', 'server', 'vm', 'network', 'iot', 'mobile', 'container', 'cloud']
 
@@ -302,6 +302,8 @@ function DeviceDetail({ id, onToken, onDeleted, onChanged }) {
           <dd className="mono">
             {d.ip || '—'} · {d.mac || '—'}
           </dd>
+          <dt>Manufacturer</dt>
+          <dd className="cy-small">{macVendor(d) || (d.mac ? 'not in the vendor registry' : '—')}</dd>
           <dt>Owner & consent</dt>
           <dd className="cy-small">
             {d.owner} — {d.consent}

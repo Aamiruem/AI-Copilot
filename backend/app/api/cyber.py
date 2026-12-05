@@ -4,6 +4,7 @@ Authorization model: every network action needs an approved CyberTarget owned by
 auto-approved (when enabled), public targets prove ownership with a token file, private networks need an admin's
 approval. Every state change is written to the audit log and the security event timeline."""
 
+import hashlib
 import re
 import uuid
 from collections import Counter
@@ -25,6 +26,7 @@ from ..security.rate_limit import RateLimiter
 from ..security.rbac import has
 from ..services.audit import record
 from ..cyber import analysis, commands, labs, monitor, reports, runner, scope, tools
+from ..cyber.courses import COURSE_BY_ID, COURSES, PASS_MARK
 from ..cyber.knowledge import AGENTS, ASSESSMENTS, ATTACK, COMMANDS, CTF, CTF_BY_ID, LESSON_BY_ID, LESSONS, TACTICS
 
 router = APIRouter(prefix="/api/cyber", tags=["cyber"])
@@ -860,9 +862,42 @@ def academy(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return {
         "lessons": [{**lesson, "done": f"lesson:{lesson['id']}" in done} for lesson in LESSONS],
         "ctf": [{k: v for k, v in c.items() if k != "flag"} | {"solved": f"ctf:{c['id']}" in done} for c in CTF],
+        "courses": [_course_view(c, done) for c in COURSES],
+        "pass_mark": PASS_MARK,
         "points": sum(done.values()),
-        "max_points": sum(c["points"] for c in CTF) + 10 * len(LESSONS),
-        "completed": len(done),
+        "max_points": sum(c["points"] for c in CTF) + 10 * len(LESSONS) + 50 * len(COURSES),
+        "completed": sum(1 for k in done if k.startswith(("lesson:", "ctf:"))),
+    }
+
+
+def _course_view(c: dict, done: dict) -> dict:
+    """A course as the browser sees it: quiz questions without their answers, plus this user's progress."""
+    lessons_done = sum(1 for lid in c["lessons"] if f"lesson:{lid}" in done)
+    passed = f"quiz:{c['id']}" in done
+    return {
+        **{k: v for k, v in c.items() if k != "quiz"},
+        "quiz": [{"q": q["q"], "options": q["options"]} for q in c["quiz"]],
+        "lessons_done": lessons_done,
+        "quiz_passed": passed,
+        "complete": passed and lessons_done == len(c["lessons"]),
+        "certified": f"cert:{c['id']}" in done,
+    }
+
+
+def _cert_id(row: CyberProgress) -> str:
+    # The row id is random, so the verification code can't be guessed from the user or course.
+    return hashlib.sha256(f"{row.id}:{row.user_id}:{row.item}".encode()).hexdigest()[:20].upper()
+
+
+def _cert_view(row: CyberProgress, holder: str, c: dict) -> dict:
+    return {
+        "holder": holder,
+        "course": c["title"],
+        "course_id": c["id"],
+        "level": c["level"],
+        "lessons": len(c["lessons"]),
+        "issued": iso(row.created_at),
+        "verification_id": _cert_id(row),
     }
 
 
@@ -875,6 +910,63 @@ def complete_lesson(lesson_id: str, user: User = Depends(current_user), db: Sess
         db.add(CyberProgress(user_id=user.id, item=item, points=10))
         db.commit()
     return academy(user, db)
+
+
+class QuizIn(BaseModel):
+    answers: list[int] = Field(max_length=20)
+
+
+@router.post("/academy/courses/{cid}/quiz")
+def submit_quiz(cid: str, req: QuizIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = COURSE_BY_ID.get(cid)
+    if not c:
+        raise HTTPException(404, "Unknown course.")
+    if len(req.answers) != len(c["quiz"]):
+        raise HTTPException(422, f"Answer all {len(c['quiz'])} questions.")
+    if not terminal_limiter.allow(f"quiz:{user.id}"):
+        raise HTTPException(429, "Too many attempts this minute.")
+    results = [{"correct": a == q["answer"], "answer": q["answer"], "why": q["why"]} for a, q in zip(req.answers, c["quiz"], strict=True)]
+    score = round(100 * sum(r["correct"] for r in results) / len(results))
+    passed = score >= PASS_MARK
+    item = f"quiz:{cid}"
+    if passed and not db.query(CyberProgress).filter(CyberProgress.user_id == user.id, CyberProgress.item == item).first():
+        db.add(CyberProgress(user_id=user.id, item=item, points=50))
+        db.commit()
+        runner.event(db, user.id, "academy.quiz", f"{c['title']} quiz passed ({score}%)")
+    return {"score": score, "passed": passed, "results": results, **academy(user, db)}
+
+
+@router.post("/academy/courses/{cid}/certificate")
+def issue_certificate(cid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = COURSE_BY_ID.get(cid)
+    if not c:
+        raise HTTPException(404, "Unknown course.")
+    done = {p.item for p in db.query(CyberProgress).filter(CyberProgress.user_id == user.id).all()}
+    missing = [lid for lid in c["lessons"] if f"lesson:{lid}" not in done]
+    if missing or f"quiz:{cid}" not in done:
+        raise HTTPException(409, "Complete every lesson and pass the quiz first.")
+    item = f"cert:{cid}"
+    row = db.query(CyberProgress).filter(CyberProgress.user_id == user.id, CyberProgress.item == item).first()
+    if not row:
+        row = CyberProgress(user_id=user.id, item=item, points=0)
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        record(db, "cyber.certificate", c["title"], user.email, user.id)
+    return _cert_view(row, user.name or user.email, c)
+
+
+@router.get("/academy/verify/{code}")
+def verify_certificate(code: str, db: Session = Depends(get_db)):
+    """Public check that a certificate's verification ID is genuine (shows holder, course and date only)."""
+    code = code.strip().upper()
+    if not re.fullmatch(r"[0-9A-F]{20}", code):
+        raise HTTPException(404, "No certificate has that verification ID.")
+    for row in db.query(CyberProgress).filter(CyberProgress.item.like("cert:%")).all():
+        if _cert_id(row) == code and (c := COURSE_BY_ID.get(row.item[5:])):
+            u = db.get(User, row.user_id)
+            return _cert_view(row, (u.name or "Academy graduate") if u else "Academy graduate", c)
+    raise HTTPException(404, "No certificate has that verification ID.")
 
 
 class FlagIn(BaseModel):

@@ -1539,3 +1539,93 @@
   color: var(--cy-text);
   color-scheme: dark;
 }
+
+/* ---------------------------------------------------------------- academy certificate */
+.cy-cert-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 6, 23, 0.72);
+  padding: 20px;
+}
+.cy-cert {
+  width: min(760px, 100%);
+  background: #fffdf5;
+  color: #1e293b;
+  border: 10px double #b8860b;
+  border-radius: 6px;
+  padding: 34px 40px;
+  text-align: center;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.cy-cert h1 {
+  font-size: 34px;
+  margin: 6px 0 10px;
+  color: #0f172a;
+}
+.cy-cert h2 {
+  margin: 4px 0 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 22px;
+}
+.cy-cert h3 {
+  font-size: 22px;
+  color: #92400e;
+  margin: 6px 0 12px;
+}
+.cy-cert p {
+  margin: 4px 0;
+}
+.cy-cert .cy-dim {
+  color: #64748b;
+}
+.cy-cert-kicker {
+  display: block;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #92400e;
+}
+.cy-cert-actions {
+  margin-top: 16px;
+}
+/* the certificate is portalled to <body>, outside .cy, so its buttons carry their own look */
+.cy-cert .cy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid #94a3b8;
+  background: #fff;
+  color: #1e293b;
+  font:
+    600 13px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.cy-cert .cy-btn.primary {
+  background: #92400e;
+  border-color: #92400e;
+  color: #fff;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .cy-cert-wrap,
+  .cy-cert-wrap * {
+    visibility: visible;
+  }
+  .cy-cert-wrap {
+    position: absolute;
+    inset: 0;
+    background: none;
+  }
+  .cy-cert-actions {
+    display: none !important;
+  }
+}

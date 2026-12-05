@@ -24,7 +24,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CyberFrame, FindingCard, SEV_COLOR, Sev, ago, useCyberData } from './shared'
+import { CyberFrame, FindingCard, SEV_COLOR, Sev, ago, useCyberData, macVendor, OuiStatus } from './shared'
 
 const ICON = {
   platform: ShieldCheck,
@@ -357,6 +357,7 @@ export function CyberNetworkMap({ go }) {
                 {selected.type}
                 {selected.ip && ` · ${selected.ip}`}
                 {selected.mac && ` · ${selected.mac}`}
+                {macVendor(selected) && ` · ${macVendor(selected)}`}
                 {selected.detail && ` · ${selected.detail}`}
               </div>
               <div className="cy-row">
@@ -397,7 +398,9 @@ function DevicePanel({ data, sel, onSelect, onClose }) {
   const [type, setType] = useState('')
   const inv = useMemo(() => {
     let rows = (data?.inventory || []).filter(
-      (r) => (!type || r.type === type) && (!q || `${r.name} ${r.ip} ${r.mac}`.toLowerCase().includes(q.toLowerCase())),
+      (r) =>
+        (!type || r.type === type) &&
+        (!q || `${r.name} ${r.ip} ${r.mac} ${r.vendor || ''}`.toLowerCase().includes(q.toLowerCase())),
     )
     rows = [...rows].sort((a, b) =>
       sort === 'name'
@@ -432,7 +435,7 @@ function DevicePanel({ data, sel, onSelect, onClose }) {
               <Search size={14} className="cy-dim" />
               <input
                 className="cy-input"
-                placeholder="Search name, IP, MAC"
+                placeholder="Search name, IP, MAC, vendor"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
@@ -457,6 +460,9 @@ function DevicePanel({ data, sel, onSelect, onClose }) {
           </div>
         )}
       </div>
+      <div style={{ padding: '0 14px 8px' }}>
+        <OuiStatus />
+      </div>
       <div className="device-list">
         {tab === 'devices' ? (
           inv.length === 0 ? (
@@ -477,6 +483,7 @@ function DevicePanel({ data, sel, onSelect, onClose }) {
                   <span className="mono">{r.mac || '—'}</span>
                   <span className="mono">{r.ip || '—'}</span>
                 </div>
+                {macVendor(r) && <div className="cy-small cy-dim">{macVendor(r)}</div>}
                 <div className="cy-row cy-small" style={{ marginTop: 6, gap: 6 }}>
                   <span className="tag">{r.type}</span>
                   <span className="cy-dim">{r.source}</span>

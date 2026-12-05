@@ -82,14 +82,14 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
     act(
       async () => {
         const body = { title: t.title.trim(), notes: t.notes || '', due: t.due || '', priority: t.priority || 'normal' }
-        if (t.id) await api(`/api/tasks/${t.id}`, { method: 'PATCH', body })
-        else await api('/api/tasks', { method: 'POST', body })
+        if (t.id) await api(`/api/tasks/${t.id}`, { method: 'PATCH', json: body })
+        else await api('/api/tasks', { method: 'POST', json: body })
         setEditing(null)
       },
       t.id ? 'Task updated' : 'Task added',
     )
   const toggleTask = (t) =>
-    act(() => api(`/api/tasks/${t.id}`, { method: 'PATCH', body: { status: t.status === 'done' ? 'open' : 'done' } }))
+    act(() => api(`/api/tasks/${t.id}`, { method: 'PATCH', json: { status: t.status === 'done' ? 'open' : 'done' } }))
   const deleteTask = async (t) => {
     const ok = await confirm({
       title: 'Delete this task?',
@@ -345,7 +345,7 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
               const text = noteDraft.trim()
               if (!text) return
               void noteAct(async () => {
-                await api('/api/notes', { method: 'POST', body: { text } })
+                await api('/api/notes', { method: 'POST', json: { text } })
                 setNoteDraft('')
               }, 'Note saved')
             }}
@@ -374,7 +374,7 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
                     onSubmit={(e) => {
                       e.preventDefault()
                       void noteAct(async () => {
-                        await api(`/api/notes/${n.id}`, { method: 'PATCH', body: { text: noteEdit.text } })
+                        await api(`/api/notes/${n.id}`, { method: 'PATCH', json: { text: noteEdit.text } })
                         setNoteEdit(null)
                       }, 'Note updated')
                     }}
@@ -404,7 +404,7 @@ export const HomeProductivity = forwardRef(function HomeProductivity(
                         className="jh-icon-btn"
                         aria-label={n.pinned ? 'Unpin note' : 'Pin note'}
                         onClick={() =>
-                          noteAct(() => api(`/api/notes/${n.id}`, { method: 'PATCH', body: { pinned: !n.pinned } }))
+                          noteAct(() => api(`/api/notes/${n.id}`, { method: 'PATCH', json: { pinned: !n.pinned } }))
                         }
                       >
                         {n.pinned ? <PinOff size={13} /> : <Pin size={13} />}

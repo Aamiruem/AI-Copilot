@@ -102,10 +102,10 @@ export const HomeCommand = forwardRef(function HomeCommand(
     try {
       const out = await api('/api/command', {
         method: 'POST',
-        body: { text: cmd, source, tz_offset_minutes: -new Date().getTimezoneOffset() },
+        json: { text: cmd, source, tz_offset_minutes: -new Date().getTimezoneOffset() },
       })
       if (out.run_chat) {
-        const job = await api('/api/fleet/dispatch', { method: 'POST', body: { text: cmd } })
+        const job = await api('/api/fleet/dispatch', { method: 'POST', json: { text: cmd } })
         push({
           text: cmd,
           status: 'running',
@@ -148,7 +148,7 @@ export const HomeCommand = forwardRef(function HomeCommand(
     })
     if (!ok) return
     try {
-      await api(`/api/approvals/${a.id}/decision`, { method: 'POST', body: { approved } })
+      await api(`/api/approvals/${a.id}/decision`, { method: 'POST', json: { approved } })
       toast.ok(approved ? 'Approved — the action runs now.' : 'Denied.')
       void reloadApprovals()
       void reloadCC()

@@ -62,7 +62,8 @@ def _verb(t: str) -> str | None:
             return intent
     if re.match(r"^(go to|switch to|take me to)\b", low):
         return "open"
-    if re.match(r"^(what('?s| is) (running|happening|going on)|how are (my )?tasks|kya chal raha)", low):
+    if re.match(r"^(what('?s| is) (running|happening|going on|the (status|progress))|how are (my )?tasks|kya chal raha)",
+                low):
         return "status"
     if re.match(r"^(carry on|keep going|pick up where|continue (the )?(previous|last))", low):
         return "continue"
@@ -79,7 +80,9 @@ def _verb(t: str) -> str | None:
 COMMON_WORDS = {"start", "stat", "stats", "state", "stay", "store", "story", "stock", "post", "posts", "pass", "past",
                 "paste", "pose", "rose", "resolve", "reset", "rest", "result", "results", "return", "review", "show",
                 "shop", "stack", "step", "stops", "contact", "content", "context", "open", "remove", "rename",
-                "remember", "retire", "write", "plan", "summarise", "summarize"}
+                "remember", "retire", "write", "plan", "summarise", "summarize",
+                # question words: "what is the status?" must never fuzzy-match "halt" (= stop)
+                "what", "when", "where", "which", "whose", "why", "how", "who"}
 
 
 def _due(text: str, now: datetime, tz_minutes: int) -> tuple[str, str]:

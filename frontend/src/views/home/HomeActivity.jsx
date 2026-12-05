@@ -134,7 +134,7 @@ export function HomeActivity({ summary, reload, go, confirm, openConversation, o
     })
     if (!ok) return
     try {
-      const r = await api('/api/home/clear', { method: 'POST', body: { scope, confirm: 'clear' } })
+      const r = await api('/api/home/clear', { method: 'POST', json: { scope, confirm: 'clear' } })
       toast.ok(`Cleared ${r.deleted} item${r.deleted === 1 ? '' : 's'}.`)
       void reload()
     } catch (e) {

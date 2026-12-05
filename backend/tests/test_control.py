@@ -76,6 +76,9 @@ def test_normalize_and_intents():
     assert command.normalize("Hey Jarvis, please stop everything") == "stop everything"
     assert command._verb("stpo the current operation") == "stop"  # misspelling
     assert command._verb("what's running right now") == "status"
+    # the home page's example chip: "what" once fuzzy-matched "halt" and stopped the answer instead
+    assert command._verb(command.normalize("What is the status?")) == "status"
+    assert command._verb("what is the time") is None
     assert command._verb("continue the previous task") == "continue"
     assert command._verb("रोको") == "stop"
     assert command._verb("write a poem about rain") is None

@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     app_name: str = "Autopilot"
-    app_version: str = "2.1.1"
+    app_version: str = "2.1.2"
     environment: str = "development"  # development | production
 
     # --- Security -----------------------------------------------------------
@@ -161,6 +161,14 @@ class Settings(BaseSettings):
     # and switches itself off on hosted servers (Render, Heroku, Cloud Run, Vercel), so it never describes a server.
     jarvis_pc_insight: bool = True
     jarvis_pc_sample_seconds: int = 60  # one history sample per minute for the trend charts (0 = off)
+
+    # --- Creator Studio -----------------------------------------------------
+    # Optional YouTube Data API v3 key (Google Cloud console, "YouTube Data API v3", API key). With it the
+    # opportunity score also measures competition and originality from recent uploads. Without it those two
+    # criteria are marked unknown. Each topic checked costs ~101 of the default 10,000 daily quota units.
+    youtube_api_key: str = ""
+    creator_daily: bool = True  # daily opportunity report for users who set a niche (JARVIS worker)
+
     # ALTRON mailbox: your Gmail (or any IMAP/SMTP mailbox) through an app password — Google Account > Security >
     # 2-Step Verification > App passwords. Only the sign-in emails in JARVIS_MAIL_OWNERS (default: the mailbox address
     # itself) may read it or send from it, so other users of a hosted server never see your mail. Replies are only

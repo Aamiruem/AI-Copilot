@@ -4,6 +4,7 @@
 import { apiBlob } from './api'
 import {
   Bot,
+  Clapperboard,
   Calculator,
   CalendarDays,
   Clock,
@@ -54,6 +55,10 @@ export const JARVIS_GROUPS = [
       { label: 'Startup apps', icon: Power, send: 'What applications start automatically?' },
       { label: 'Recent errors', icon: AlertTriangle, send: 'What errors have occurred recently?' },
     ],
+  },
+  {
+    title: 'Creator',
+    items: [{ label: 'Content opportunities', icon: Clapperboard, send: 'Find five YouTube topics for my channel' }],
   },
   {
     title: 'Productivity',

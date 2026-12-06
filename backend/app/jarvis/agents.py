@@ -232,6 +232,10 @@ async def run_due_once() -> int:
         from ..services import profile_sync
 
         done += await profile_sync.run_due_once(db)
+        # Creator Studio: the daily "I found five content opportunities" report for users who set a niche
+        from ..creator import studio as creator_studio
+
+        done += await creator_studio.run_due_once(db)
     return done
 
 

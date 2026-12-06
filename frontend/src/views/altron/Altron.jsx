@@ -247,9 +247,18 @@ export function Altron({ go }) {
       { id: 'mail', label: 'Gmail', state: 'run' },
       { id: 'social', label: 'Social accounts', state: 'run' },
     ])
-    const hud = api('/api/jarvis/hud')
-      .then((h) => {
-        set('core', { state: 'ok', detail: `${h.host?.os || 'online'}` })
+    // where the AI core runs: on a hosted server its OS is the cloud machine's, never the user's PC
+    const where = api('/api/jarvis/pc/status').catch(() => null)
+    const hud = Promise.all([api('/api/jarvis/hud'), where])
+      .then(([h, w]) => {
+        set('core', {
+          state: 'ok',
+          detail: w?.hosted
+            ? 'online (hosted server, not your PC)'
+            : w?.local
+              ? `on this PC (${h.host?.os || 'online'})`
+              : 'online',
+        })
         const m = h.engines?.cloud?.ok ? h.engines.cloud.model : h.engines?.local?.ok ? 'local model' : ''
         set('model', m ? { state: 'ok', detail: m } : { state: 'fail', detail: 'no model — demo answers only' })
       })
@@ -282,7 +291,7 @@ export function Altron({ go }) {
           'pc',
           s.enabled
             ? { state: 'ok', detail: `${s.apps.length} apps, files, diagnosis` }
-            : { state: 'warn', detail: 'read-only (see setup)' },
+            : { state: 'warn', detail: s.local ? 'off (see setup)' : 'needs the desktop app on your PC' },
         )
       })
       .catch(() => set('pc', { state: 'warn', detail: 'unavailable' }))

@@ -24,6 +24,7 @@ from .api.home import router as home_router
 from .api.control import router as control_router
 from .api.cyber import router as cyber_router
 from .api.cyber_ops import router as cyber_ops_router
+from .api.creator import router as creator_router
 from .api.jarvis import router as jarvis_router
 from .api.jobs import router as jobs_router
 from .api.mcp import router as mcp_router
@@ -144,6 +145,7 @@ app.include_router(autopilot_router)
 app.include_router(control_router)
 app.include_router(cyber_router)
 app.include_router(cyber_ops_router)
+app.include_router(creator_router)
 app.include_router(jarvis_router)
 app.include_router(api_router)
 app.include_router(chat_hub_router)

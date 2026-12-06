@@ -80,6 +80,7 @@ import {
   MessageSquareText,
   History,
   UsersRound,
+  Clapperboard,
 } from 'lucide-react'
 
 // navy / violet / blue / cyan family, plus a few warm accents for variety
@@ -1163,6 +1164,14 @@ export const PAGES = {
         action: go('Open settings', 'settings'),
       },
     ],
+  },
+  creator: {
+    icon: Clapperboard,
+    hue: HUES.sky,
+    eyebrow: 'Creator command center',
+    title: 'Creator Studio',
+    sub: 'Content opportunities scored from real search and interest data, then complete packages: script, voiceover, subtitles, thumbnail and drafts.',
+    cards: [],
   },
   'my-profile': {
     icon: IdCard,

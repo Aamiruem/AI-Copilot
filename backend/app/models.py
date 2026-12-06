@@ -1606,3 +1606,62 @@ class PcSample(Base):
     tx_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
     battery: Mapped[float | None] = mapped_column(Float, nullable=True)
     top_app: Mapped[str] = mapped_column(String(120), default="")
+
+
+# ----------------------------------------------------------------- Creator Studio (YouTube / Instagram)
+class CreatorProfile(Base):
+    """What the user's channel is about, used to find and score content opportunities (one row per user)."""
+
+    __tablename__ = "creator_profiles"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    niche: Mapped[str] = mapped_column(String(200), default="")
+    audience: Mapped[str] = mapped_column(String(500), default="")
+    pillars: Mapped[str] = mapped_column(Text, default="[]")  # JSON list of content pillars
+    channel_url: Mapped[str] = mapped_column(String(300), default="")
+    language: Mapped[str] = mapped_column(String(10), default="en")
+    region: Mapped[str] = mapped_column(String(4), default="IN")
+    tone: Mapped[str] = mapped_column(String(200), default="")
+    address_as: Mapped[str] = mapped_column(String(40), default="Sir")
+    voice: Mapped[str] = mapped_column(String(30), default="professional")
+    daily: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_report_day: Mapped[str] = mapped_column(String(10), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CreatorReport(Base):
+    """One opportunity scan: the ranked topics with every criterion, and the spoken-style report text."""
+
+    __tablename__ = "creator_reports"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    niche: Mapped[str] = mapped_column(String(200), default="")
+    opportunities: Mapped[str] = mapped_column(Text, default="[]")
+    text: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="[]")
+    signals: Mapped[str] = mapped_column(Text, default="{}")  # which sources answered
+    origin: Mapped[str] = mapped_column(String(12), default="manual")  # manual | daily
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CreatorPackage(Base):
+    """A complete content package for one topic. Approving it creates social drafts; it never publishes."""
+
+    __tablename__ = "creator_packages"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    topic: Mapped[str] = mapped_column(String(200), default="")
+    opportunity: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(16), default="draft", index=True)  # draft | approved
+    content: Mapped[str] = mapped_column(Text, default="{}")
+    sources: Mapped[str] = mapped_column(Text, default="[]")
+    checks: Mapped[str] = mapped_column(Text, default="{}")
+    model: Mapped[str] = mapped_column(String(120), default="")
+    voice_file: Mapped[str] = mapped_column(String(120), default="")
+    subtitles: Mapped[str] = mapped_column(Text, default="")
+    voice_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    thumbnail_media_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("social_media.id", ondelete="SET NULL"), nullable=True)
+    post_ids: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

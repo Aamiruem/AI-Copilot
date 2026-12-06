@@ -507,6 +507,30 @@ Quick start for the local brain: install [Ollama](https://ollama.com), then `oll
   - Leads tracks enquiries, with reply drafts that never promise prices or dates. Replies are never sent automatically.
 - **Public images:** Instagram and Threads download images from `PUBLIC_API_URL/api/social/public-media/<token>/…`, so set `PUBLIC_API_URL` to the API's public https address.
 
+## Creator Studio (YouTube and Instagram)
+
+**Creator Studio** (under *Social media*) finds content opportunities from real data, then writes a complete package for the topic you pick. It never uploads or publishes anything.
+
+- **Channel settings:** your niche, audience, pillars, language, search region, tone, voiceover voice and how the report addresses you ("Sir" by default).
+- **Opportunities:** candidate topics are YouTube's own search suggestions around your niche. Each topic gets a score from 0 to 100, built from eight criteria: audience demand, search interest, competition, growth potential, audience relevance, channel relevance, originality and ease of production. Every criterion is labelled:
+  - **Measured:** taken from a real signal. Search interest comes from the topic's rank in YouTube's suggestions. Demand and 30-day growth come from Wikipedia page views of the matching article; when no article matches the topic, the niche's article is used and the note says so. Competition and originality come from the YouTube Data API, and only when `YOUTUBE_API_KEY` is set.
+  - **Estimate:** a stated rule applied to the wording or to your profile.
+  - **No data:** left out of the score, and the weights of the other criteria are rebalanced.
+
+  Confidence is the share of the score that was measured. Scores rank ideas against each other; they are not a forecast of views.
+- **Daily report:** for users who set a niche (and `CREATOR_DAILY=true`), the JARVIS worker sends a notification once a day: "Sir, I found five content opportunities…".
+- **Content package** (needs a language model):
+  - The model writes from web search sources and is told never to invent statistics, quotes or stories.
+  - The package contains five title options, a hook, a sectioned script, a call to action, a description, tags, hashtags, a thumbnail idea, a Short script, an Instagram Reel script with caption, a pinned comment and publishing notes.
+  - Chapter times and length are calculated from the script at 150 words per minute.
+  - Checks enforce YouTube and Instagram limits: title 100 characters, description 5,000 bytes and no angle brackets, tags 500 characters, at most 15 hashtags, chapter rules, and Instagram's 2,200-character caption and 30 hashtags.
+- **Voiceover and subtitles:** the neural voice (edge-tts) reads the whole script, up to about 10 minutes. The `.srt` subtitles are timed from the voice service's sentence timings. Editing the script discards the old voiceover.
+- **Thumbnail:** a branded 1280 × 720 PNG, made with the Social graphics engine.
+- **Approve → drafts:** creates a YouTube draft (title, description with chapters, tags, thumbnail) and an Instagram draft in *Posts & approvals*. They follow the normal review and verification flow.
+- **Not built in:** video editing and rendering (use your own editor with the MP3 and SRT), YouTube upload (the YouTube API needs OAuth app verification), and Google Trends (it has no official API).
+- **JARVIS:** "find five YouTube topics for my channel", "content opportunities" or "what should I post today" open Creator Studio.
+- Endpoints: `/api/creator/*`
+
 ## Automation workflows
 
 **Automation → Workflows** runs agent steps on a trigger: manual, every N minutes (at least 15), or daily at a local time.

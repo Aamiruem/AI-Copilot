@@ -72,6 +72,7 @@ import {
   Sun,
   UserRound,
   IdCard,
+  Clapperboard,
   Wand2,
   Workflow,
   X,
@@ -162,6 +163,7 @@ import { AgentObservability } from './views/fleet/AgentObservability'
 import { UltronCore } from './views/ultron/UltronCore'
 import { Altron } from './views/altron/Altron'
 import { MyProfile } from './views/myprofile/MyProfile'
+import { CreatorStudio } from './views/creator/CreatorStudio'
 import { AutopilotHome } from './views/autopilot/AutopilotHome'
 import { ModelRouter } from './views/autopilot/ModelRouter'
 import { ProjectView } from './views/autopilot/ProjectView'
@@ -413,6 +415,12 @@ const NAV_GROUPS = [
     label: 'Social media',
     items: [
       { id: 'social', label: 'Social overview', icon: Share2, hint: 'Posts, accounts, weekly targets and activity' },
+      {
+        id: 'creator',
+        label: 'Creator Studio',
+        icon: Clapperboard,
+        hint: 'YouTube & Instagram: scored content opportunities, scripts, voiceover, thumbnails',
+      },
       {
         id: 'social-create',
         label: 'Create content',
@@ -1004,6 +1012,7 @@ function Shell({ user, setUser }) {
           {view === 'travel-bookings' && <TravelBookings key={travelTarget || 'all'} initialStatus={travelTarget} />}
           {view === 'travel-settings' && <TravelSettings />}
           {view === 'social' && <SocialOverview go={go} />}
+          {view === 'creator' && <CreatorStudio go={go} />}
           {view === 'social-create' && <SocialCreate go={go} />}
           {view === 'social-posts' && <SocialPosts initialStatus={socialTarget} />}
           {view === 'social-calendar' && <SocialCalendar />}

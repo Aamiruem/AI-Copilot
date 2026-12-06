@@ -79,6 +79,10 @@ PAGES = {
     "help": "help",
     "models": "models",
     "ml studio": "ml",
+    "creator": "creator",
+    "creator studio": "creator",
+    "youtube studio": "creator",
+    "content studio": "creator",
 }
 APPS = {  # desktop-app allowlist: spoken name -> (app id, label). Electron maps ids to fixed OS commands.
     "calculator": ("calculator", "Calculator"),
@@ -325,6 +329,12 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
             return _r("open_url", "web", f"Opening {target}.", [{"type": "open_url", "url": SITES[target]}])
         if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?", target):
             return _r("open_url", "web", f"Opening {target}.", [{"type": "open_url", "url": f"https://{target}"}])
+    if re.search(r"\b(?:content|video|youtube|reel|shorts?) (?:opportunit(?:y|ies)|topics?|ideas?)\b|"
+                 r"\btrending (?:topics?|videos?) (?:for|on|in) (?:my )?(?:youtube|channel|niche)\b|"
+                 r"\bwhat should i (?:post|make|upload)\b", low):
+        return _r("navigate", "app", "Opening Creator Studio. I score topics from YouTube search suggestions and "
+                  "Wikipedia interest; press Find opportunities to run a fresh scan.",
+                  [{"type": "navigate", "view": "creator"}])
     if m := re.fullmatch(
         r"(?:jarvis,? )?(?:please )?(?:make|create|generate|build|prepare|design|write)(?: me)? (?:a |an |the )?"
         r"(?:ppt|powerpoint|power point|presentation|slides?|slide ?deck|deck)(?: presentation)?"

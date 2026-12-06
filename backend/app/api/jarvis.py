@@ -3,6 +3,7 @@ briefing, deep research, monitors and doctor."""
 
 from typing import Literal
 
+import asyncio
 import json
 import re
 from urllib.parse import quote
@@ -738,10 +739,11 @@ def pc_status(request: Request, user: User = Depends(current_user)):
 
 
 @router.get("/pc/overview")
-def pc_overview(request: Request, user: User = Depends(current_user)):
-    """Live counters plus the busiest programs: what the dashboard refreshes every few seconds."""
+async def pc_overview(request: Request, user: User = Depends(current_user)):
+    """Live counters plus the busiest programs (measured in parallel): what the dashboard refreshes every 10 s."""
     _pc(request, user)
-    return {"live": pcinfo.live(), "processes": pcinfo.processes(10)}
+    live, procs = await asyncio.gather(asyncio.to_thread(pcinfo.live), asyncio.to_thread(pcinfo.processes, 10))
+    return {"live": live, "processes": procs}
 
 
 @router.get("/pc/specs")

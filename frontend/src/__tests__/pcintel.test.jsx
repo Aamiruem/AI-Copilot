@@ -76,13 +76,63 @@ function routes(status) {
   })
 }
 
+const HOSTED = { enabled: false, hosted: true, reason: "I'm connected to a hosted server, so I can't see your PC." }
+const BRIDGE_DATA = {
+  '/bridge/pc/status': { enabled: true, bridge: true, hosted: false, sampling: true, interval_s: 60 },
+  '/bridge/pc/overview': { live: LIVE, processes: PROCS },
+  '/bridge/pc/specs': SPECS,
+  '/bridge/pc/analyze': ANALYSIS,
+  '/bridge/pc/history': HISTORY,
+  '/bridge/pc/startup': STARTUP,
+}
+function bridge(up) {
+  const calls = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url) => {
+      calls.push(url)
+      if (!up) throw new TypeError('Failed to fetch')
+      const u = new URL(url)
+      if (u.pathname === '/bridge/pc/answer') return Response.json({ reply: 'You have 1.4 GB of RAM free.' })
+      return Response.json(BRIDGE_DATA[u.pathname])
+    }),
+  )
+  return calls
+}
+
 describe('PC Intelligence', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
   it('explains why it is off instead of showing empty numbers', async () => {
-    routes({ enabled: false, reason: "I'm connected to a hosted server, so I can't see your PC." })
+    routes({ enabled: false, hosted: false, reason: 'PC Intelligence is switched off (JARVIS_PC_INSIGHT=false).' })
+    const calls = bridge(true)
     render(<PcIntel />)
     expect(await screen.findByText(/isn't available here/)).toBeTruthy()
-    expect(screen.getByText(/hosted server/)).toBeTruthy()
+    expect(screen.getByText(/switched off/)).toBeTruthy()
     expect(vi.mocked(api).mock.calls.every(([p]) => p === '/api/jarvis/pc/status')).toBe(true)
+    expect(calls).toHaveLength(0) // a backend on this PC answers for itself: no bridge lookup
+  })
+
+  it('on a hosted server, reads this PC through the local bridge and answers PC questions from it', async () => {
+    routes(HOSTED)
+    const calls = bridge(true)
+    const speak = vi.fn()
+    render(<PcIntel jv={{ speak }} />)
+    expect(await screen.findByText('88%')).toBeTruthy()
+    expect(screen.getByText(/via the PC bridge on this computer/)).toBeTruthy()
+    expect(calls.every((u) => u.startsWith('http://127.0.0.1:8765/bridge/pc/'))).toBe(true)
+    expect(vi.mocked(api).mock.calls.map(([p]) => p)).toEqual(['/api/jarvis/pc/status'])
+    fireEvent.click(await screen.findByRole('button', { name: 'How much RAM is available?' }))
+    await waitFor(() => expect(speak).toHaveBeenCalledWith('You have 1.4 GB of RAM free.'))
+  })
+
+  it('on a hosted server without the bridge, shows the one-time setup', async () => {
+    routes(HOSTED)
+    bridge(false)
+    render(<PcIntel />)
+    expect(await screen.findByText('Connect this PC')).toBeTruthy()
+    expect(screen.getByText(/install-pc-bridge\.ps1/)).toBeTruthy()
+    expect(screen.getByText(/connects by itself as soon as it starts/)).toBeTruthy()
   })
 
   it('shows measured tiles, findings, history, hardware and startup apps', async () => {

@@ -35,6 +35,7 @@ import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { Markdown } from '../../components/Markdown'
 import { DEFAULT_VOICE } from '../jarvis/VoiceCenter'
 import { queueCreatorStart } from '../../lib/jarvisCommands'
+import { probeBridge } from '../../lib/pcSource'
 import { AltronMail } from './AltronMail'
 import {
   STEPS,
@@ -250,12 +251,15 @@ export function Altron({ go }) {
     ])
     // where the AI core runs: on a hosted server its OS is the cloud machine's, never the user's PC
     const where = api('/api/jarvis/pc/status').catch(() => null)
-    const hud = Promise.all([api('/api/jarvis/hud'), where])
-      .then(([h, w]) => {
+    const bridge = where.then((w) => (w?.hosted ? probeBridge() : null))
+    const hud = Promise.all([api('/api/jarvis/hud'), where, bridge])
+      .then(([h, w, b]) => {
         set('core', {
           state: 'ok',
           detail: w?.hosted
-            ? 'online (hosted server, not your PC)'
+            ? b?.enabled
+              ? 'online (hosted server; this PC connected through the PC bridge)'
+              : 'online (hosted server, not your PC)'
             : w?.local
               ? `on this PC (${h.host?.os || 'online'})`
               : 'online',

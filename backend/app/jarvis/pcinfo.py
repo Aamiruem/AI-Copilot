@@ -377,15 +377,21 @@ def live() -> dict:
 
 
 # ---------------------------------------------------------------- processes, windows, services
+_proc_read = {"at": 0.0}
+
+
 def processes(limit: int = 15) -> dict:
-    """Running programs grouped by name (Chrome runs dozens of processes), measured over ~0.7 s."""
-    procs = list(psutil.process_iter(["pid", "name", "memory_info", "exe"]))
-    for p in procs:
-        try:
-            p.cpu_percent(None)
-        except (psutil.Error, OSError):
-            pass
-    time.sleep(0.7)
+    """Running programs grouped by name (Chrome runs dozens of processes). CPU is measured since the previous reading
+    when that was under 30 s ago (psutil keeps the process objects, so the dashboard's 10 s refresh gives a 10 s
+    average without waiting), otherwise over 0.7 s. A program started since the last reading shows 0% once."""
+    procs = list(psutil.process_iter(["pid", "name", "memory_info"]))
+    if time.time() - _proc_read["at"] > 30:
+        for p in procs:
+            try:
+                p.cpu_percent(None)
+            except (psutil.Error, OSError):
+                pass
+        time.sleep(0.7)
     cores = psutil.cpu_count() or 1
     total_mem = psutil.virtual_memory().total
     grouped: dict[str, dict] = {}
@@ -404,6 +410,7 @@ def processes(limit: int = 15) -> dict:
         g["count"] += 1
         if len(g["pids"]) < 5:
             g["pids"].append(p.pid)  # p.info can lack "pid" when the process exits mid-scan
+    _proc_read["at"] = time.time()
     rows = [{**g, "cpu": round(g["cpu"], 1), "mem_mb": round(g["mem_mb"]),
              "mem_pct": round(g["mem_mb"] * 2**20 / total_mem * 100, 1)} for g in grouped.values()]
     return {
@@ -719,6 +726,11 @@ def sample() -> dict:
 def record_sample(db) -> None:
     from ..models import PcSample
 
+    last = db.query(PcSample.at).order_by(PcSample.at.desc()).first()
+    if last and settings.jarvis_pc_sample_seconds > 0:  # the backend and the PC bridge may both be running
+        at = last[0] if last[0].tzinfo else last[0].replace(tzinfo=UTC)
+        if (datetime.now(UTC) - at).total_seconds() < settings.jarvis_pc_sample_seconds * 0.5:
+            return
     s = sample()
     db.add(PcSample(at=datetime.now(UTC), **s))
     cutoff = datetime.now(UTC) - timedelta(days=HISTORY_DAYS)

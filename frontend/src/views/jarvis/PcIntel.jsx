@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
+import { bridgeAnswer, pcGet, probeBridge, setPcBridge } from '../../lib/pcSource'
 import { toast } from '../../lib/toast'
 import './pcintel.css'
 
@@ -54,7 +55,7 @@ function useJson(path, { auto = true } = {}) {
     async (suffix = '') => {
       setBusy(true)
       try {
-        setData(await api(path + suffix))
+        setData(await pcGet(path + suffix))
         setError('')
       } catch (e) {
         setError(e.message)
@@ -70,35 +71,104 @@ function useJson(path, { auto = true } = {}) {
   return { data, error, busy, load }
 }
 
+const INSTALL = 'powershell -ExecutionPolicy Bypass -File pc-bridge\\install-pc-bridge.ps1'
+
 export function PcIntel({ jv }) {
-  const status = useJson('/api/jarvis/pc/status')
-  const s = status.data
-  if (!s) {
-    return status.error ? (
-      <div className="pi-off">{status.error}</div>
-    ) : (
-      <div className="jv-empty">Checking access…</div>
-    )
-  }
-  if (!s.enabled) {
+  // server: the backend runs on this PC · bridge: hosted backend, PC read through the local bridge · off: neither
+  const [st, setSt] = useState({ phase: 'checking' })
+  const check = useCallback(async () => {
+    let s = null
+    let err = ''
+    try {
+      s = await api('/api/jarvis/pc/status')
+    } catch (e) {
+      err = e.message
+    }
+    if (s?.enabled) {
+      setPcBridge(false)
+      setSt({ phase: 'server', s })
+      return
+    }
+    const b = s && !s.hosted ? null : await probeBridge() // a backend on this PC answers for itself
+    if (b?.enabled) {
+      setPcBridge(true)
+      setSt({ phase: 'bridge', s: b })
+      return
+    }
+    setPcBridge(false)
+    setSt({ phase: 'off', s, err, bridge: b })
+  }, [])
+  useEffect(() => {
+    void check()
+    return () => setPcBridge(false)
+  }, [check])
+  // While the PC isn't connected, look for the bridge every 5 s: the dashboard appears as soon as it starts.
+  const waiting = st.phase === 'off' && (!st.s || st.s.hosted)
+  useEffect(() => {
+    if (!waiting) return undefined
+    const t = setInterval(async () => {
+      if (document.visibilityState === 'visible' && (await probeBridge())) void check()
+    }, 5000)
+    return () => clearInterval(t)
+  }, [waiting, check])
+
+  if (st.phase === 'checking') return <div className="jv-empty">Checking access…</div>
+  if (st.phase === 'server' || st.phase === 'bridge')
+    return <Dashboard jv={jv} sampling={st.s.sampling} interval={st.s.interval_s} bridge={st.phase === 'bridge'} />
+  if (!waiting)
     return (
       <section className="jv-panel pi-off" role="status">
         <MonitorCog size={22} aria-hidden="true" />
         <div>
           <b>PC Intelligence isn't available here</b>
-          <p>{s.reason}</p>
-          <p className="jv-dim jv-small">
-            It reads your computer directly (hardware, live load, apps, startup, Windows errors), so it only works when
-            the Autopilot backend runs on the same PC you're using.
-          </p>
+          <p>{st.s?.reason || st.err}</p>
         </div>
       </section>
     )
-  }
-  return <Dashboard jv={jv} sampling={s.sampling} interval={s.interval_s} />
+  const copy = () =>
+    navigator.clipboard?.writeText(INSTALL).then(
+      () => toast.ok('Command copied'),
+      () => toast.err('Copy failed: select the command and copy it'),
+    )
+  return (
+    <section className="jv-panel pi-off" role="status">
+      <MonitorCog size={22} aria-hidden="true" />
+      <div>
+        <b>Connect this PC</b>
+        <p>
+          {st.s
+            ? 'This site runs on a hosted server, which cannot see your computer.'
+            : `The server is not answering (${st.err}).`}{' '}
+          The Autopilot PC bridge reads your PC for this page. It runs on your computer, is read-only, and only answers
+          this site on 127.0.0.1.
+        </p>
+        <ol className="pi-steps">
+          <li>
+            One-time setup: in the Autopilot project folder on this PC, run
+            <span className="pi-cmd">
+              <code>{INSTALL}</code>
+              <button className="jv-btn sm ghost" onClick={copy}>
+                Copy
+              </button>
+            </span>
+            It then starts by itself every time you sign in to Windows.
+          </li>
+          <li>If the browser asks to let this site access apps or devices on this computer, choose Allow.</li>
+        </ol>
+        <p className="jv-dim jv-small">
+          {st.bridge
+            ? `The bridge is running but says: ${st.bridge.reason}`
+            : 'Waiting for the bridge… this page connects by itself as soon as it starts.'}
+        </p>
+        <button className="jv-btn sm" onClick={() => void check()}>
+          <RefreshCw size={13} aria-hidden="true" /> Check again
+        </button>
+      </div>
+    </section>
+  )
 }
 
-function Dashboard({ jv, sampling, interval }) {
+function Dashboard({ jv, sampling, interval, bridge = false }) {
   const overview = useJson('/api/jarvis/pc/overview')
   const specs = useJson('/api/jarvis/pc/specs')
   const analysis = useJson('/api/jarvis/pc/analyze')
@@ -142,6 +212,7 @@ function Dashboard({ jv, sampling, interval }) {
           <p className="jv-dim jv-small">
             {sp ? `${[sp.manufacturer, sp.model].filter(Boolean).join(' ')} · ${sp.os.name} · ` : ''}
             {live ? `up ${hm(live.uptime_h)} · ${live.processes} processes` : 'reading live counters…'}
+            {bridge && ' · via the PC bridge on this computer'}
           </p>
         </div>
         <div className="jv-row">
@@ -321,7 +392,10 @@ function AskPc({ jv }) {
     setBusy(true)
     setQ(t)
     try {
-      const r = await api('/api/jarvis/ask', { method: 'POST', json: { text: t } })
+      // through the PC bridge, PC questions are answered from this computer; anything else goes to JARVIS
+      const r =
+        (await bridgeAnswer(t).catch(() => null)) ||
+        (await api('/api/jarvis/ask', { method: 'POST', json: { text: t } }))
       setA({ q: t, reply: r.reply, intent: r.intent })
       jv?.speak?.(r.reply)
     } catch (e) {
@@ -706,7 +780,7 @@ function Explorer() {
     loading.current.add(key)
     setBusy(key)
     try {
-      const d = await api(url)
+      const d = await pcGet(url)
       setCache((c) => ({ ...c, [key]: { data: d } }))
     } catch (e) {
       setCache((c) => ({ ...c, [key]: { error: e.message } }))

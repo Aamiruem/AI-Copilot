@@ -12,8 +12,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ..config import settings as app_settings
 from ..db import get_db
-from ..jarvis import agents, brain, computer, engines, mailbox, skills, slides, vision, voice
+from ..jarvis import agents, brain, computer, engines, mailbox, pcinfo, skills, slides, vision, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -47,11 +48,12 @@ class AskIn(BaseModel):
 
 
 @router.post("/ask")
-async def ask(req: AskIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+async def ask(req: AskIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not ask_limiter.allow(f"jarvis:{user.id}"):
         raise HTTPException(429, "Too many requests — give me a moment.")
+    pc = pcinfo.access(request.client.host if request.client else None)
     out = await brain.ask(db, user, req.text, req.history, _ctx(db, user), vision=req.vision, mode=req.mode,
-                         context=req.context, topic=req.topic)
+                         context=req.context, topic=req.topic, pc=pc)
     record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", user.email, user.id)
     return out
 
@@ -713,3 +715,98 @@ async def mail_read(uid: str, user: User = Depends(current_user)):
     _mail(user)
     await _mail_run(mailbox.mark_read, uid)
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ PC Intelligence (read-only, this machine only)
+pc_limiter = RateLimiter(150)  # the dashboard polls live counters every few seconds
+
+
+def _pc(request: Request, user: User) -> None:
+    """Gate every PC Intelligence call: a loopback client, not a hosted server, and a rate limit."""
+    try:
+        pcinfo.require(request.client.host if request.client else None)
+    except pcinfo.InsightError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    if not pc_limiter.allow(f"pci:{user.id}"):
+        raise HTTPException(429, "Too many PC requests this minute.")
+
+
+@router.get("/pc/status")
+def pc_status(request: Request, user: User = Depends(current_user)):
+    return {**pcinfo.access(request.client.host if request.client else None),
+            "sampling": pcinfo.sampler._task is not None, "interval_s": app_settings.jarvis_pc_sample_seconds}
+
+
+@router.get("/pc/overview")
+def pc_overview(request: Request, user: User = Depends(current_user)):
+    """Live counters plus the busiest programs: what the dashboard refreshes every few seconds."""
+    _pc(request, user)
+    return {"live": pcinfo.live(), "processes": pcinfo.processes(10)}
+
+
+@router.get("/pc/specs")
+def pc_specs(request: Request, refresh: bool = False, user: User = Depends(current_user)):
+    _pc(request, user)
+    return pcinfo.specs(refresh)
+
+
+@router.get("/pc/windows")
+def pc_windows(request: Request, user: User = Depends(current_user)):
+    _pc(request, user)
+    return pcinfo.windows()
+
+
+@router.get("/pc/services")
+def pc_services(request: Request, user: User = Depends(current_user)):
+    _pc(request, user)
+    return pcinfo.services()
+
+
+@router.get("/pc/apps")
+def pc_apps(request: Request, user: User = Depends(current_user)):
+    _pc(request, user)
+    return pcinfo.installed_apps()
+
+
+@router.get("/pc/startup")
+def pc_startup(request: Request, user: User = Depends(current_user)):
+    _pc(request, user)
+    return pcinfo.startup_apps()
+
+
+@router.get("/pc/network")
+def pc_network(request: Request, user: User = Depends(current_user)):
+    _pc(request, user)
+    return pcinfo.network()
+
+
+@router.get("/pc/errors")
+def pc_errors(request: Request, hours: int = Query(24, ge=1, le=168), user: User = Depends(current_user)):
+    _pc(request, user)
+    return pcinfo.recent_errors(hours)
+
+
+@router.get("/pc/tools")
+def pc_tools(request: Request, user: User = Depends(current_user)):
+    _pc(request, user)
+    return pcinfo.dev_tools()
+
+
+@router.get("/pc/temps")
+def pc_temps(request: Request, user: User = Depends(current_user)):
+    _pc(request, user)
+    return pcinfo.temperatures()
+
+
+@router.get("/pc/history")
+def pc_history(request: Request, hours: int = Query(24, ge=1, le=168), user: User = Depends(current_user),
+               db: Session = Depends(get_db)):
+    _pc(request, user)
+    return pcinfo.history(db, hours)
+
+
+@router.get("/pc/analyze")
+def pc_analyze(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """What is slowing the PC down: measured findings (facts, estimates and suggestions are labelled)."""
+    _pc(request, user)
+    return pcinfo.analyze(pcinfo.history(db, 1)["points"])

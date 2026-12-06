@@ -50,9 +50,11 @@ import './jarvis.css'
 import './commandCenter.css'
 import { CommandCenter } from './CommandCenter'
 import { VoiceInterface } from './VoiceInterface'
+import { PcIntel } from './PcIntel'
 
 const TABS = [
   ['hud', 'Command Center', Gauge],
+  ['pc', 'PC Intelligence', Monitor],
   ['interface', 'Voice HUD', Orbit],
   ['console', 'Console', Sparkles],
   ['eyes', 'Eyes', ScanEye],
@@ -343,6 +345,7 @@ export function Jarvis({ go }) {
           speak={(t) => jv.speak(t)}
         />
       )}
+      {tab === 'pc' && <PcIntel jv={jv} />}
       {tab === 'voice' && <VoiceCenter jv={jv} prefs={prefs} updatePrefs={updatePrefs} status={status} />}
       {tab === 'briefing' && <Briefing jv={jv} />}
       {tab === 'research' && <Research />}
@@ -555,8 +558,12 @@ function Console({
         const w = window.open(a.url, '_blank', 'noopener')
         if (!w) setMsgs((m) => m.map((x, i) => (i === idx ? { ...x, blocked: [...(x.blocked || []), a.url] } : x)))
       } else if (a.type === 'navigate') {
-        if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
-        go(a.view)
+        if (a.view === 'jarvis' && a.tab && onSpecial)
+          onSpecial(a.tab) // already here: just switch the tab
+        else {
+          if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
+          go(a.view)
+        }
       } else if (a.type === 'timer') {
         const id = `${Date.now()}`
         const ends = Date.now() + a.seconds * 1000

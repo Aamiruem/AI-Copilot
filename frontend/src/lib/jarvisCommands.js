@@ -26,6 +26,11 @@ import {
   Sunrise,
   Timer,
   Youtube,
+  Activity,
+  AlertTriangle,
+  HardDrive,
+  MonitorCog,
+  Power,
 } from 'lucide-react'
 
 export const JARVIS_GROUPS = [
@@ -37,6 +42,17 @@ export const JARVIS_GROUPS = [
       { label: 'Weather', icon: CloudSun, send: 'Weather' },
       { label: 'News', icon: Newspaper, send: 'Latest news' },
       { label: 'System', icon: Cpu, send: 'System status' },
+    ],
+  },
+  {
+    title: 'My PC',
+    items: [
+      { label: 'Understand my PC', icon: MonitorCog, send: 'JARVIS, understand my PC' },
+      { label: "What's slowing it", icon: Activity, send: 'What is slowing down my computer?' },
+      { label: 'Top apps', icon: Cpu, send: 'Which application is consuming the most resources?' },
+      { label: 'Storage left', icon: HardDrive, send: 'How much storage is remaining?' },
+      { label: 'Startup apps', icon: Power, send: 'What applications start automatically?' },
+      { label: 'Recent errors', icon: AlertTriangle, send: 'What errors have occurred recently?' },
     ],
   },
   {

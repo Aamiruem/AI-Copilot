@@ -1588,3 +1588,21 @@ class OwnerProfile(Base):
     last_synced: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ----------------------------------------------------------------- JARVIS PC Intelligence history
+class PcSample(Base):
+    """One measurement of this PC (taken every minute by jarvis.pcinfo.Sampler, kept 7 days) for the trend charts.
+    Only recorded when the backend runs on the user's own computer, never on a hosted server."""
+
+    __tablename__ = "pc_samples"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    cpu: Mapped[float] = mapped_column(Float, default=0)
+    mem: Mapped[float] = mapped_column(Float, default=0)
+    disk: Mapped[float | None] = mapped_column(Float, nullable=True)
+    gpu: Mapped[float | None] = mapped_column(Float, nullable=True)
+    rx_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tx_kbps: Mapped[float | None] = mapped_column(Float, nullable=True)
+    battery: Mapped[float | None] = mapped_column(Float, nullable=True)
+    top_app: Mapped[str] = mapped_column(String(120), default="")

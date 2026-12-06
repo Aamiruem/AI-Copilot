@@ -157,6 +157,10 @@ class Settings(BaseSettings):
     # Computer control (open allow-listed apps, list/search your folders, organize Downloads with undo). Off by
     # default; even when on it only answers requests from this same machine (loopback), never a hosted server's users.
     jarvis_allow_computer_control: bool = False
+    # PC Intelligence (read-only: hardware, live load, apps, startup, errors, history). Only answers this same machine
+    # and switches itself off on hosted servers (Render, Heroku, Cloud Run, Vercel), so it never describes a server.
+    jarvis_pc_insight: bool = True
+    jarvis_pc_sample_seconds: int = 60  # one history sample per minute for the trend charts (0 = off)
     # ALTRON mailbox: your Gmail (or any IMAP/SMTP mailbox) through an app password — Google Account > Security >
     # 2-Step Verification > App passwords. Only the sign-in emails in JARVIS_MAIL_OWNERS (default: the mailbox address
     # itself) may read it or send from it, so other users of a hosted server never see your mail. Replies are only

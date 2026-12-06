@@ -1,0 +1,401 @@
+/* JARVIS PC Intelligence (tab `pc`). Prefix: pi-. Lives inside .jv, so it is always dark. */
+.pi {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pi-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pi-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--jv-mono);
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.pi-head p {
+  margin: 4px 0 0;
+}
+.pi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.pi-error {
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 84, 112, 0.4);
+  border-radius: 10px;
+  color: #ffc2cd;
+  font-size: 13px;
+}
+.pi-off {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  color: var(--jv-text);
+}
+.pi-off svg {
+  flex: none;
+  color: var(--jv-cyan);
+}
+.pi-off p {
+  margin: 6px 0 0;
+}
+.pi-spin {
+  animation: pi-spin 0.9s linear infinite;
+}
+@keyframes pi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* KPI tiles: status is a word + a colour, never colour alone */
+.pi-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.pi-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--jv-line);
+  border-radius: 14px;
+  background: var(--jv-panel);
+  min-width: 0;
+}
+.pi-tile-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--jv-dim);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pi-tile-top em {
+  margin-left: auto;
+  font-style: normal;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.pi-tile.warn .pi-tile-top em {
+  color: var(--jv-amber);
+}
+.pi-tile.high .pi-tile-top em {
+  color: var(--jv-red);
+}
+.pi-tile.ok .pi-tile-top em {
+  color: var(--jv-green);
+}
+.pi-tile b {
+  font-family: var(--jv-mono);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.pi-tile small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--jv-dim);
+  font-size: 12px;
+}
+.pi-meter {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(132, 163, 189, 0.16);
+  overflow: hidden;
+}
+.pi-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--jv-cyan);
+  transition: width 0.6s ease;
+}
+.pi-meter.warn i {
+  background: var(--jv-amber);
+}
+.pi-meter.high i {
+  background: var(--jv-red);
+}
+
+/* findings */
+.pi-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pi-findings li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--jv-line);
+  border-left-width: 3px;
+  border-radius: 10px;
+}
+.pi-findings li.high {
+  border-left-color: var(--jv-red);
+}
+.pi-findings li.medium {
+  border-left-color: var(--jv-amber);
+}
+.pi-findings li.low {
+  border-left-color: var(--jv-cyan);
+}
+.pi-findings li.ok {
+  border-left-color: var(--jv-green);
+}
+.pi-findings p {
+  margin: 2px 0 0;
+  color: var(--jv-dim);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.pi-badge {
+  min-width: 58px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--jv-line2);
+  font-size: 11px;
+  text-align: center;
+}
+.pi-kind {
+  color: var(--jv-dim);
+  font-size: 11px;
+}
+
+/* ask */
+.pi-ask {
+  display: flex;
+  gap: 8px;
+}
+.pi-ask input,
+.pi-search {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--jv-line2);
+  border-radius: 10px;
+  background: rgba(2, 8, 18, 0.7);
+  color: var(--jv-text);
+}
+.pi-search {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.pi-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.pi-answer {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--jv-cyan);
+  border-radius: 8px;
+  background: rgba(63, 208, 255, 0.06);
+}
+.pi-answer p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
+/* segmented controls + tabs */
+.pi-seg {
+  display: inline-flex;
+  border: 1px solid var(--jv-line2);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.pi-seg button,
+.pi-tabs button {
+  border: 0;
+  background: transparent;
+  color: var(--jv-dim);
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pi-seg button.on,
+.pi-tabs button.on {
+  background: rgba(63, 208, 255, 0.16);
+  color: var(--jv-text);
+}
+.pi-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.pi-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--jv-line);
+  border-radius: 999px;
+}
+.pi-seg button:focus-visible,
+.pi-tabs button:focus-visible {
+  outline: 2px solid var(--jv-cyan);
+  outline-offset: -2px;
+}
+
+/* trend charts (small multiples, same 0-100% scale) */
+.pi-charts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.pi-chart {
+  margin: 0;
+  min-width: 0;
+}
+.pi-chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.pi-chart-box {
+  position: relative;
+}
+.pi-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  outline: none;
+}
+.pi-chart svg:focus-visible {
+  outline: 2px solid var(--jv-cyan);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.pi-axis {
+  fill: var(--jv-dim);
+  font-size: 9px;
+  font-family: var(--jv-mono);
+}
+.pi-base {
+  stroke: rgba(132, 163, 189, 0.35);
+  stroke-width: 1;
+}
+.pi-cross {
+  stroke: rgba(228, 244, 255, 0.45);
+  stroke-width: 1;
+}
+.pi-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px;
+  border: 1px solid var(--jv-line2);
+  border-radius: 8px;
+  background: #04101d;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pi-tip small {
+  color: var(--jv-dim);
+}
+.pi-busiest {
+  margin: 10px 0 0;
+}
+
+/* tables + definition lists */
+.pi-table-wrap {
+  max-height: 220px;
+  overflow: auto;
+}
+.pi-table-wrap.tall {
+  max-height: 380px;
+}
+.pi-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.pi-table th {
+  position: sticky;
+  top: 0;
+  background: #06111f;
+  color: var(--jv-dim);
+  font-weight: 500;
+  text-align: left;
+}
+.pi-table th,
+.pi-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(64, 196, 255, 0.1);
+  vertical-align: top;
+}
+.pi-table td {
+  overflow-wrap: anywhere;
+}
+.pi-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pi-dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.pi-dl > div {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(64, 196, 255, 0.08);
+}
+.pi-dl dt {
+  color: var(--jv-dim);
+  font-size: 12px;
+}
+.pi-dl dd {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1000px) {
+  .pi-grid,
+  .pi-charts {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .pi-dl > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pi-spin {
+    animation: none;
+  }
+  .pi-meter i {
+    transition: none;
+  }
+}

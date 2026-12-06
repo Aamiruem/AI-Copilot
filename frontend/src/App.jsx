@@ -981,7 +981,7 @@ function Shell({ user, setUser }) {
           {view === 'memory-center' && <MemoryGraph go={go} />}
           {view === 'ultron' && <UltronCore go={go} />}
           {view === 'altron' && <Altron go={go} />}
-          {view === 'cyber-network' && <CyberNetworkMap go={go} />}
+          {view === 'cyber-network' && <CyberNetwork Map go={go} />}
           {view === 'cyber-devices' && <CyberDevices key={cyberTarget || 'all'} go={go} initialDevice={cyberTarget} />}
           {view === 'cyber-vulns' && <CyberVulns go={go} />}
           {view === 'cyber-incidents' && (

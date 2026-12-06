@@ -340,7 +340,7 @@ def diagnose() -> dict:
         name = p.info.get("name") or ""
         if not name or name.lower() in ("system idle process", "idle"):
             continue
-        rows.append({"name": name, "pid": p.info["pid"], "cpu": round(cpu, 1), "mem_mb": round(mem / 2**20)})
+        rows.append({"name": name, "pid": p.pid, "cpu": round(cpu, 1), "mem_mb": round(mem / 2**20)})
     # group by program name (Chrome, Edge … run many processes)
     grouped: dict[str, dict] = {}
     for r in rows:

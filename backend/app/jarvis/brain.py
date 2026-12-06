@@ -377,15 +377,26 @@ def apply_remind(db: Session, user, q: dict) -> None:
 
 async def ask(
     db: Session, user, text: str, history: list[dict], ctx=None, vision: str = "", mode: str = "",
-    context: str = "", topic: str = "",
+    context: str = "", topic: str = "", pc: dict | None = None,
 ) -> dict:
-    from . import multitask  # local import: multitask builds on this module
+    """`pc` is pcinfo.access() for this request (None for callers that don't know: legacy behaviour). On this machine
+    PC questions get measured answers; on a hosted server an honest "I can't see your PC"; from another device on
+    the user's own network only the plain status answer it always had."""
+    import asyncio
+
+    from . import multitask, pcinfo  # local import: multitask builds on this module
 
     if len(parts := multitask.split(text)) >= 2:
         return await multitask.run(db, user, parts, ctx)
     s = get_settings(db, user.id)
     started = datetime.now(UTC)
-    q = memory_command(db, user.id, text) or await actions.quick(
+    q = memory_command(db, user.id, text)
+    key = pcinfo.match(text) if not q and pc is not None and not mode else None  # ALTRON diagnoses with the model
+    if key and pc["enabled"]:  # measured on this machine (blocking OS calls, so off the event loop)
+        q = await asyncio.to_thread(pcinfo.answer, text, db)
+    elif key and (pc["hosted"] or key != "status"):
+        q = {"intent": "pc_unavailable", "category": "system", "reply": pc["reason"], "actions": [], "sources": []}
+    q = q or await actions.quick(
         text, tz_min=s.tz_offset_min, location=s.location, news_topic=s.news_topic, ctx=ctx
     )
     if q and mode and context and q["intent"] == "system":  # ALTRON measured more: let the model diagnose

@@ -134,6 +134,7 @@ export async function downloadPresentation(topic) {
 export function queueCreatorStart(a) {
   sessionStorage.setItem('creator.start', JSON.stringify({ topic: a.topic, language: a.language, full: a.full }))
   sessionStorage.setItem('creator.tab', 'pipeline')
+  window.dispatchEvent(new Event('creator-queue')) // picked up at once if Creator Studio is already open
 }
 
 /** Execute client-side actions returned by /api/jarvis/ask. Returns URLs the browser blocked (popup blocker). */
@@ -145,6 +146,7 @@ export function runJarvisActions(actions, { go, speak, toast, onTimer }) {
       if (!w) blocked.push(a.url)
     } else if (a.type === 'navigate') {
       if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
+      if (a.view === 'creator') window.dispatchEvent(new Event('creator-queue'))
       go(a.view)
     } else if (a.type === 'creator_start') {
       queueCreatorStart(a)

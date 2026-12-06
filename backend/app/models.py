@@ -1566,3 +1566,25 @@ class AutopilotPrefs(Base):
     __tablename__ = "ap_prefs"
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     routes: Mapped[str] = mapped_column(Text, default="{}")
+
+
+# ----------------------------------------------------------------- my public profile (portfolio + social sync)
+class OwnerProfile(Base):
+    """The user's own public profile, gathered from their portfolio site, GitHub and LeetCode and refreshed daily.
+
+    `data` is the latest snapshot ({site, github, leetcode, socials, ...}); `changes` is a JSON list of what changed
+    between refreshes (newest first). LinkedIn / Instagram are links only: they cannot be read without signing in."""
+
+    __tablename__ = "owner_profiles"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    site_url: Mapped[str] = mapped_column(String(500), default="")
+    github_user: Mapped[str] = mapped_column(String(80), default="")  # "" = detect from the site's links
+    leetcode_user: Mapped[str] = mapped_column(String(80), default="")
+    daily: Mapped[bool] = mapped_column(Boolean, default=True)
+    share_with_jarvis: Mapped[bool] = mapped_column(Boolean, default=True)
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    changes: Mapped[str] = mapped_column(Text, default="[]")
+    status: Mapped[str] = mapped_column(String(500), default="")  # per-source result of the last refresh
+    last_synced: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

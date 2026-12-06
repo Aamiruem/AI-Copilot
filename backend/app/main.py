@@ -29,6 +29,7 @@ from .api.jobs import router as jobs_router
 from .api.mcp import router as mcp_router
 from .api.ml import router as ml_router
 from .api.platform import router as platform_router
+from .api.profile import router as profile_router
 from .api.routes import router as api_router
 from .api.search import router as search_router
 from .api.site import router as site_router
@@ -145,6 +146,7 @@ app.include_router(fleet_router)
 app.include_router(home_router)
 app.include_router(jobs_router)
 app.include_router(platform_router)
+app.include_router(profile_router)
 app.include_router(mcp_router)
 app.include_router(ml_router)
 app.include_router(search_router)

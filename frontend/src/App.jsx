@@ -978,7 +978,7 @@ function Shell({ user, setUser }) {
           {view === 'cyber-vulns' && <CyberVulns go={go} />}
           {view === 'cyber-incidents' && (
             <CyberIncidents key={cyberTarget || 'all'} go={go} initialIncident={cyberTarget} />
-          )}
+          )}remove all
           {view === 'cyber-library' && <CyberLibrary go={go} />}
           {view === 'cyber-targets' && <CyberTargets go={go} />}
           {view === 'cyber-tools' && <CyberTools go={go} />}

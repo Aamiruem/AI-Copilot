@@ -228,6 +228,10 @@ async def run_due_once() -> int:
                     "/app/jarvis",
                 )
                 done += 1
+        # "My profile": refresh the user's portfolio site, GitHub and LeetCode once a day
+        from ..services import profile_sync
+
+        done += await profile_sync.run_due_once(db)
     return done
 
 

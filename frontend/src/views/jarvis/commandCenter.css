@@ -13,25 +13,11 @@
     inset 0 0 80px rgba(63, 208, 255, 0.06),
     0 20px 60px rgba(0, 0, 0, 0.45);
 }
-.jv-hud-grid {
-  position: absolute;
-  inset: auto -20% -10% -20%;
-  height: 55%;
-  z-index: -1;
-  background-image: linear-gradient(rgba(63, 208, 255, 0.16) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(63, 208, 255, 0.16) 1px, transparent 1px);
-  background-size: 44px 44px;
-  transform: perspective(520px) rotateX(62deg);
-  transform-origin: 50% 0;
-  mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
-  animation: jv-hud-floor 14s linear infinite;
-}
 .jv-hud-scan {
   position: absolute;
   inset: 0;
   z-index: 3;
   pointer-events: none;
-  background: repeating-linear-gradient(180deg, rgba(120, 220, 255, 0.035) 0 1px, transparent 1px 4px);
   mix-blend-mode: screen;
 }
 .jv-hud-scan::after {
@@ -42,11 +28,6 @@
   height: 120px;
   background: linear-gradient(180deg, transparent, rgba(63, 208, 255, 0.07), transparent);
   animation: jv-hud-sweep 7s linear infinite;
-}
-@keyframes jv-hud-floor {
-  to {
-    background-position: 0 44px;
-  }
 }
 @keyframes jv-hud-sweep {
   from {
@@ -803,7 +784,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jv-hud-grid,
   .jv-hud-scan::after,
   .jv-hud-reactor .spin,
   .jv-hud-reactor .glow {

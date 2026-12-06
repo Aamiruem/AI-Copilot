@@ -41,12 +41,8 @@ function Frame({ id, children, label }) {
           <stop offset="0" stopColor={a} />
           <stop offset="1" stopColor={b} />
         </linearGradient>
-        <pattern id={`grid-${id}`} width="20" height="20" patternUnits="userSpaceOnUse">
-          <path d="M20 0H0V20" fill="none" stroke="#ffffff" strokeOpacity="0.04" />
-        </pattern>
       </defs>
       <rect width="320" height="200" fill={`url(#bg-${id})`} />
-      <rect width="320" height="200" fill={`url(#grid-${id})`} />
       <rect width="320" height="200" fill={`url(#glow-${id})`} />
       <g stroke={`url(#ab-${id})`} fill="none" strokeLinecap="round" strokeLinejoin="round">
         {children(a, b, `url(#ab-${id})`)}

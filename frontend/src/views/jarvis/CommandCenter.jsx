@@ -258,7 +258,6 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go }) {
 
   return (
     <div className="jv-hud">
-      <div className="jv-hud-grid" aria-hidden="true" />
       <div className="jv-hud-scan" aria-hidden="true" />
 
       <div className="jv-hud-top">

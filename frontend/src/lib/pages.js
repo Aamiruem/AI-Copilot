@@ -22,6 +22,7 @@ import {
   FileSearch,
   Gauge,
   HeartPulse,
+  IdCard,
   Headset,
   KeyRound,
   Languages,
@@ -1162,6 +1163,14 @@ export const PAGES = {
         action: go('Open settings', 'settings'),
       },
     ],
+  },
+  'my-profile': {
+    icon: IdCard,
+    hue: HUES.sky,
+    eyebrow: 'Account',
+    title: 'My public profile',
+    sub: 'Your portfolio site, GitHub and LeetCode in one place, refreshed once a day.',
+    cards: [],
   },
   audit: {
     icon: ScrollText,

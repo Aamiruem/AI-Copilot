@@ -49,16 +49,6 @@
   position: relative;
   color-scheme: dark;
 }
-.cy::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: linear-gradient(rgba(96, 140, 220, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(96, 140, 220, 0.03) 1px, transparent 1px);
-  background-size: 36px 36px;
-  mask-image: linear-gradient(180deg, #000, transparent 70%);
-}
 .cy > * {
   position: relative;
 }
@@ -1491,10 +1481,6 @@
   background: radial-gradient(1200px 600px at 10% -10%, rgba(37, 99, 235, 0.08), transparent 60%),
     radial-gradient(900px 500px at 100% 0%, rgba(109, 40, 217, 0.06), transparent 60%),
     linear-gradient(180deg, #f4f7fb, var(--cy-bg));
-}
-:root[data-theme='light'] .cy::before {
-  background-image: linear-gradient(rgba(30, 64, 140, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(30, 64, 140, 0.05) 1px, transparent 1px);
 }
 :root[data-theme='light'] .cy .cy-panel,
 :root[data-theme='light'] .cy .device-card,

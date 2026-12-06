@@ -219,12 +219,8 @@
   --error: #ea4335;
 }
 :root[data-skin='jarvis'] body {
-  background:
-    radial-gradient(900px 500px at 70% -10%, rgb(0 217 255 / 0.1), transparent 70%),
-    radial-gradient(700px 420px at 0% 100%, rgb(66 133 244 / 0.1), transparent 70%),
-    linear-gradient(rgb(0 217 255 / 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
-    linear-gradient(90deg, rgb(0 217 255 / 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
-    #080d18;
+  background: radial-gradient(900px 500px at 70% -10%, rgb(0 217 255 / 0.1), transparent 70%),
+    radial-gradient(700px 420px at 0% 100%, rgb(66 133 244 / 0.1), transparent 70%), #080d18;
 }
 :root[data-skin='jarvis'] .panel,
 :root[data-skin='jarvis'] .card,

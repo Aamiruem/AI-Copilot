@@ -8,9 +8,7 @@
   border-radius: 16px;
   color: var(--mg-text);
   border: 1px solid var(--mg-line);
-  background: radial-gradient(circle at 42% 50%, rgba(110, 80, 255, 0.22), transparent 45%),
-    repeating-linear-gradient(0deg, rgba(90, 140, 255, 0.04) 0 1px, transparent 1px 34px),
-    repeating-linear-gradient(90deg, rgba(90, 140, 255, 0.04) 0 1px, transparent 1px 34px), var(--mg-bg);
+  background: radial-gradient(circle at 42% 50%, rgba(110, 80, 255, 0.22), transparent 45%), var(--mg-bg);
 }
 .mg-head {
   display: flex;

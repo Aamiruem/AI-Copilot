@@ -13,7 +13,6 @@
   overflow: hidden;
   color: var(--uc-text);
   background: radial-gradient(circle at 50% 42%, rgba(255, 40, 30, 0.16), transparent 42%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.015) 0 1px, transparent 1px 4px),
     linear-gradient(180deg, #0b0b0e, var(--uc-bg));
   border: 1px solid var(--uc-line);
   border-radius: 18px;

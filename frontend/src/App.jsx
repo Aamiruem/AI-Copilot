@@ -71,6 +71,7 @@ import {
   ShieldCheck,
   Sun,
   UserRound,
+  IdCard,
   Wand2,
   Workflow,
   X,
@@ -160,6 +161,7 @@ import { AgentNetwork } from './views/fleet/AgentNetwork'
 import { AgentObservability } from './views/fleet/AgentObservability'
 import { UltronCore } from './views/ultron/UltronCore'
 import { Altron } from './views/altron/Altron'
+import { MyProfile } from './views/myprofile/MyProfile'
 import { AutopilotHome } from './views/autopilot/AutopilotHome'
 import { ModelRouter } from './views/autopilot/ModelRouter'
 import { ProjectView } from './views/autopilot/ProjectView'
@@ -456,6 +458,12 @@ const NAV_GROUPS = [
       { id: 'settings', label: 'Settings', icon: SettingsIcon, hint: 'Appearance and connection' },
       { id: 'help', label: 'Help & Support', icon: LifeBuoy, hint: 'Guides, shortcuts and diagnostics' },
       { id: 'profile', label: 'Profile', icon: UserRound, hint: 'Your account and data' },
+      {
+        id: 'my-profile',
+        label: 'My public profile',
+        icon: IdCard,
+        hint: 'Your portfolio site, GitHub and LeetCode in one place, refreshed daily',
+      },
       { id: 'audit', label: 'Activity log', icon: ScrollText, hint: 'Audit trail of actions' },
       {
         id: 'admin-content',
@@ -978,7 +986,7 @@ function Shell({ user, setUser }) {
           {view === 'cyber-vulns' && <CyberVulns go={go} />}
           {view === 'cyber-incidents' && (
             <CyberIncidents key={cyberTarget || 'all'} go={go} initialIncident={cyberTarget} />
-          )}remove all
+          )}
           {view === 'cyber-library' && <CyberLibrary go={go} />}
           {view === 'cyber-targets' && <CyberTargets go={go} />}
           {view === 'cyber-tools' && <CyberTools go={go} />}
@@ -1009,6 +1017,7 @@ function Shell({ user, setUser }) {
           {view === 'settings' && <Settings system={system} onSaved={() => void refresh()} go={go} />}
           {view === 'help' && <Help go={go} system={system} user={user} />}
           {view === 'profile' && <Profile me={user} onUpdated={setUser} />}
+          {view === 'my-profile' && <MyProfile />}
           {view === 'admin' && allowed('users.view') && <Admin me={user} />}
         </div>
       </main>

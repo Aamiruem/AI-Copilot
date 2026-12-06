@@ -834,7 +834,7 @@
   padding: 30px;
   color: var(--jv-dim);
   border-radius: 12px;
-  background: repeating-linear-gradient(0deg, rgba(63, 208, 255, 0.03) 0 2px, transparent 2px 4px), #01060d;
+  background: #01060d;
 }
 .jv-eyes-off svg {
   color: var(--jv-cyan);

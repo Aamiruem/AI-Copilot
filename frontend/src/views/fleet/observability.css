@@ -10,9 +10,7 @@
   border-radius: 16px;
   color: var(--ob-text);
   background: radial-gradient(ellipse at 50% 115%, rgba(63, 224, 240, 0.18), transparent 55%),
-    radial-gradient(ellipse at 50% -10%, rgba(109, 139, 255, 0.14), transparent 50%),
-    repeating-linear-gradient(0deg, rgba(120, 200, 255, 0.035) 0 1px, transparent 1px 40px),
-    repeating-linear-gradient(90deg, rgba(120, 200, 255, 0.035) 0 1px, transparent 1px 40px), var(--ob-bg);
+    radial-gradient(ellipse at 50% -10%, rgba(109, 139, 255, 0.14), transparent 50%), var(--ob-bg);
   border: 1px solid var(--ob-line);
   min-height: 70vh;
 }

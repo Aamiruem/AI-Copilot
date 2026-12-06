@@ -451,6 +451,7 @@ def overview(db: Session, user_id: str) -> dict:
         "avg_quality": round(sum(q) / len(q)) if q else None,
         "per_day": [{"day": k, "packages": v} for k, v in per_day.items()],
         "report": {"id": latest.id, "niche": latest.niche, "at": iso(latest.created_at), "text": latest.text,
+                   "count": len(opps),
                    "top": [{"topic": o["topic"], "score": o["score"], "confidence": o["confidence_label"],
                             "format": o["format"]} for o in opps[:3]]} if latest else None,
         "labels": LABELS,

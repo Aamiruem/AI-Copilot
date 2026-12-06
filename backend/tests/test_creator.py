@@ -29,7 +29,7 @@ def fake_signals(monkeypatch):
             return SUGGEST[term]
         return [term, f"{term} pdf", f"{term} notes"] if "course" in term else [term]
 
-    async def wiki_article(term, *, lang="en"):
+    async def wiki_article(term, *, lang="en", match=None):
         return {"title": "Python (programming language)", "url": "https://en.wikipedia.org/wiki/Python"}
 
     async def pageviews(title, *, lang="en", days=60, today=None):
@@ -180,7 +180,7 @@ def test_jarvis_opens_creator_studio(phrase):
 
 
 def test_a_failed_source_is_reported_as_a_failure_not_as_no_match(monkeypatch):
-    async def busy(term, *, lang="en"):
+    async def busy(term, *, lang="en", match=None):
         raise signals.SignalError("en.wikipedia.org returned HTTP 429 (rate limited)")
 
     async def sugg(term, *, lang="en", region="IN"):
@@ -201,3 +201,16 @@ def test_wikipedia_searches_only_for_topics_that_name_something_new():
     assert not studio.needs_own_article("python programming full course 2026", "python programming")
     assert studio.needs_own_article("python programming vscode", "python programming")
     assert studio.needs_own_article("personal finance podcast india", "personal finance india")
+
+
+def test_scan_skips_other_language_audiences_and_matches_acronyms():
+    from app.creator.studio import _title_matches, for_language
+
+    cands = [{"topic": t} for t in ("python machine learning in tamil", "ai tools bangla tutorial",
+                                    "ai tools in hindi", "ai tools for students")]
+    keep, dropped = for_language(cands, "hinglish", "AI tools")
+    assert [c["topic"] for c in keep] == ["ai tools in hindi", "ai tools for students"] and dropped == 2
+    assert len(for_language(cands, "en", "tamil python")[0]) == 3  # the niche itself asks for Tamil
+    assert _title_matches("Artificial intelligence", "AI tools")
+    assert _title_matches("Large language model", "LLMs explained")
+    assert not _title_matches("F Sharp (programming language)", "python programming")

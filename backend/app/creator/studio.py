@@ -146,14 +146,28 @@ async def candidates(niche: str | list[str], *, lang: str = "en",
     return out[:MAX_CANDIDATES + 2 * (len(bases) > 1)], notes
 
 
+ACRONYMS = {"ai": "artificial intelligence", "ml": "machine learning", "llm": "large language model",
+            "llms": "large language model", "nlp": "natural language processing", "seo": "search engine optimization",
+            "ui": "user interface", "ux": "user experience", "os": "operating system", "dsa": "data structure algorithm",
+            "iot": "internet things", "ar": "augmented reality", "vr": "virtual reality", "gpu": "graphics processing unit"}
+
+
+def _match_words(text: str) -> set[str]:
+    """Words for title matching: acronyms also count as their spelled-out words, and plurals as singulars."""
+    ws = scoring.words(text)
+    for w in list(ws):
+        ws |= scoring.words(ACRONYMS.get(w, ""))
+    return ws | {w[:-1] for w in ws if len(w) > 3 and w.endswith("s") and not w.endswith("ss")}
+
+
 def _title_matches(title: str, topic: str) -> bool:
     """A Wikipedia hit counts only if most words of its title (outside brackets) are in the topic."""
     core = scoring.words(re.sub(r"\(.*?\)", "", title))
-    return bool(core) and len(core & scoring.words(topic)) * 2 >= len(core)
+    return bool(core) and len(core & _match_words(topic)) * 2 >= len(core)
 
 
 async def _wiki(term: str, lang: str) -> tuple[dict | None, dict | None]:
-    art = await signals.wiki_article(term, lang=lang)
+    art = await signals.wiki_article(term, lang=lang, match=lambda t: _title_matches(t, term))
     if not art or not _title_matches(art["title"], term):
         return None, None
     return art, signals.interest(await signals.pageviews(art["title"], lang=lang))
@@ -165,6 +179,19 @@ MODIFIERS = {"beginners", "beginner", "basics", "basic", "course", "full", "tuto
              "malayalam", "free", "online", "easy", "complete", "new", "latest", "today", "explained", "learn",
              "learning", "pdf", "notes", "class", "lecture", "step", "kids", "students", "2024", "2025", "2026",
              "2027", "mobile", "language", "hours", "minutes", "minute", "hour", "day", "days", "series", "part"}
+OTHER_LANGS = {"tamil", "telugu", "bangla", "bengali", "kannada", "malayalam", "marathi", "urdu", "gujarati",
+               "punjabi", "odia", "assamese", "nepali", "sinhala", "arabic", "spanish", "french", "german",
+               "portuguese", "indonesian", "russian", "japanese", "korean", "chinese", "turkish", "vietnamese"}
+LANG_WORDS = {"en": {"english"}, "hi": {"hindi"}, "hinglish": {"hindi", "hinglish", "english"}}
+
+
+def for_language(cands: list[dict], language: str, niche: str) -> tuple[list[dict], int]:
+    """Drop suggestions made for a different language's audience ('… in tamil'), unless the niche asks for it."""
+    wanted = LANG_WORDS.get(language, set()) | scoring.words(niche)
+    keep = [c for c in cands if not (scoring.words(c["topic"]) & OTHER_LANGS) - wanted]
+    return keep, len(cands) - len(keep)
+
+
 WIKI_SEARCHES = 4  # Wikipedia searches per scan beyond the niche's own (Wikimedia rate-limits bursts)
 
 
@@ -247,6 +274,10 @@ async def discover(db: Session, user_id: str, niche: str = "", origin: str = "ma
     lang, region = ("hi" if pd["language"] == "hi" else "en"), pd["region"]  # Hinglish searches are Latin-script
     bases = [niche] if typed else [niche] + [p for p in pd["pillars"] if len(p) <= 60][:2]
     cands, notes = await candidates(bases, lang=lang, region=region)
+    cands, dropped = for_language(cands, pd["language"], " ".join(bases))
+    if dropped:
+        notes.append(f"Skipped {dropped} suggestion(s) aimed at another language's audience (e.g. Tamil or Bangla "
+                     "tutorials): your channel is in " + LANGUAGES[pd["language"]] + ".")
     if not cands:
         cands = [{"topic": niche, "base": niche}]
     sem = asyncio.Semaphore(4)

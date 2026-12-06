@@ -185,6 +185,11 @@ async def render(db: Session, pkg: CreatorPackage, kind: str) -> dict:
             audio, cues, total = await _short_voice(db, pkg)
         subs = pkg.short_subtitles
         scenes = short_scenes(cues, total, (c.get("short") or {}).get("title") or c.get("title", ""))
+    measured = (await asyncio.to_thread(probe, exe, audio))["seconds"]
+    if measured and abs(measured - total) > 0.05:  # time the pictures to the real audio, not the last subtitle
+        scale = measured / total if total > 0 else 1
+        total = measured
+        scenes = [(spec, round(secs * scale, 3)) for spec, secs in scenes]
     if total <= 0:
         raise CreatorError("The voiceover has no measurable length.")
     w, h = FORMATS[kind]
@@ -210,10 +215,11 @@ async def render(db: Session, pkg: CreatorPackage, kind: str) -> dict:
             cmd += ["-i", "subs.srt", "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:s", "mov_text",
                     "-metadata:s:s:0", f"language={'hin' if pkg.language == 'hi' else 'eng'}"]
         if burn:
-            cmd += ["-vf", "subtitles=subs.srt:force_style='Fontsize=17,Outline=2,Shadow=0,MarginV=24'"]
+            cmd += ["-vf", "subtitles=subs.srt:force_style='Fontsize=17,Outline=2,Shadow=0,MarginV=46'"]
         cmd += ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-c:v", "libx264", "-preset", "veryfast", "-tune",
                 "stillimage", "-r", "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
-                "-shortest", "-movflags", "+faststart", out_name]
+                # -shortest alone overshoots when a video filter buffers frames: cap at the measured audio length
+                "-shortest", "-t", f"{total:.3f}", "-movflags", "+faststart", out_name]
         try:
             res = await asyncio.to_thread(_run, cmd, str(tmp), RENDER_TIMEOUT)
         except subprocess.TimeoutExpired as exc:

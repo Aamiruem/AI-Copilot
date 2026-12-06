@@ -94,11 +94,15 @@ async def suggestions(term: str, *, lang: str = "en", region: str = "IN") -> lis
     return out
 
 
-async def wiki_article(term: str, *, lang: str = "en") -> dict | None:
-    """The most relevant Wikipedia article for the term (full-text search), or None."""
+async def wiki_article(term: str, *, lang: str = "en", match=None) -> dict | None:
+    """The most relevant Wikipedia article for the term (full-text search), or None. With `match`, the first of the
+    top five hits whose title passes it (list pages skipped), still in one request."""
     data = await _get_json(f"https://{lang}.wikipedia.org/w/api.php",
-                           {"action": "query", "list": "search", "srsearch": term, "srlimit": 1, "format": "json"})
+                           {"action": "query", "list": "search", "srsearch": term, "srlimit": 5 if match else 1,
+                            "format": "json"})
     hits = (data or {}).get("query", {}).get("search", []) if isinstance(data, dict) else []
+    if match:
+        hits = [h for h in hits if not h["title"].startswith(("List of", "Lists of")) and match(h["title"])]
     if not hits:
         return None
     title = hits[0]["title"]

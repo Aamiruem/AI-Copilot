@@ -221,7 +221,7 @@ function DayBars({ rows }) {
                      H${cx + bw / 2 - rad} Q${cx + bw / 2},${top} ${cx + bw / 2},${top + rad} V${H - pad.b} Z`}
                 />
               )}
-              {(i % 2 === rows.length % 2 || i === rows.length - 1) && (
+              {(rows.length - 1 - i) % 2 === 0 && (
                 <text x={cx} y={H - 6} textAnchor="middle" className="cs-axis">
                   {day(r.day)}
                 </text>
@@ -263,7 +263,7 @@ function Workflow({ o, onTab }) {
   const s = o.stages
   const sum = (...k) => k.reduce((a, x) => a + (s[x] || 0), 0)
   const nodes = [
-    ['Opportunities', o.report?.top?.length ? `${o.report.top.length}+ scored` : 'no scan', Radar, 'opps'],
+    ['Opportunities', o.report ? `${o.report.count ?? o.report.top.length} scored` : 'no scan', Radar, 'opps'],
     [
       'Agents working',
       sum('understanding', 'researching', 'planning', 'generating', 'editing', 'producing', 'validating', 'paused'),

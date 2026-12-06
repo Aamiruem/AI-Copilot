@@ -26,8 +26,15 @@ const QUEUE = [
 ]
 
 export function Approvals({ packages, selected, setSelected, reload, onTab, go }) {
+  const reviewable = packages.filter((p) => QUEUE.some(([, f]) => f(p)))
   const pick =
-    selected && packages.some((p) => p.id === selected) ? selected : packages.find((p) => DECIDE.has(p.stage))?.id
+    selected && packages.some((p) => p.id === selected)
+      ? selected
+      : (reviewable.find((p) => DECIDE.has(p.stage)) || reviewable[0])?.id
+  // keep the package on screen after a decision moves it to another group
+  useEffect(() => {
+    if (pick && pick !== selected) setSelected(pick)
+  }, [pick, selected, setSelected])
   const groups = QUEUE.map(([label, f]) => [label, packages.filter(f)]).filter(([, list]) => list.length)
   if (!groups.length)
     return (
@@ -65,7 +72,7 @@ export function Approvals({ packages, selected, setSelected, reload, onTab, go }
       {pick ? (
         <Review key={pick} id={pick} reload={reload} onTab={onTab} go={go} />
       ) : (
-        <p className="cs-dim">Nothing is waiting for a decision. Pick a package on the left to see its history.</p>
+        <p className="cs-dim">Pick a package on the left to see its decision history.</p>
       )}
     </div>
   )

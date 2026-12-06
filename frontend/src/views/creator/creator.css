@@ -896,8 +896,9 @@ button.cs-kpi:focus-visible {
 }
 .cs-agent {
   display: flex;
-  flex: 1 0 150px;
+  flex: 1 1 0;
   align-items: center;
+  min-width: 108px;
 }
 .cs-agent-card {
   display: flex;
@@ -906,7 +907,7 @@ button.cs-kpi:focus-visible {
   align-self: stretch;
   gap: 3px;
   min-width: 0;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: rgb(8 20 39 / 0.85);
@@ -988,7 +989,7 @@ button.cs-kpi:focus-visible {
 }
 .cs-link {
   flex: none;
-  width: 18px;
+  width: 10px;
   height: 2px;
   border-radius: 2px;
   background: var(--line-2);
@@ -1257,4 +1258,15 @@ button.cs-kpi:focus-visible {
   .cs-agent-card {
     transition: none;
   }
+}
+
+/* outlined danger buttons on the dark panel (the global .btn.danger is a filled style) */
+.cs .btn.ghost.danger {
+  border: 1px solid rgb(255 122 138 / 0.45);
+  background: transparent;
+  box-shadow: none;
+  color: var(--cs-red);
+}
+.cs .btn.ghost.danger:hover:not(:disabled) {
+  background: rgb(255 122 138 / 0.12);
 }

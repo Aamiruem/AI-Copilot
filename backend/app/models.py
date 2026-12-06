@@ -1623,6 +1623,8 @@ class CreatorProfile(Base):
     tone: Mapped[str] = mapped_column(String(200), default="")
     address_as: Mapped[str] = mapped_column(String(40), default="Sir")
     voice: Mapped[str] = mapped_column(String(30), default="professional")
+    instagram_niche: Mapped[str] = mapped_column(String(300), default="")
+    brand_style: Mapped[str] = mapped_column(String(300), default="")
     daily: Mapped[bool] = mapped_column(Boolean, default=True)
     last_report_day: Mapped[str] = mapped_column(String(10), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
@@ -1663,5 +1665,38 @@ class CreatorPackage(Base):
     thumbnail_media_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("social_media.id", ondelete="SET NULL"), nullable=True)
     post_ids: Mapped[str] = mapped_column(Text, default="[]")
+    # orchestrated pipeline (creator/pipeline.py): understanding -> researching -> planning -> generating ->
+    # editing -> producing -> validating -> waiting_for_approval | needs_revision -> approved | rejected
+    language: Mapped[str] = mapped_column(String(10), default="en")  # en | hi | hinglish
+    full: Mapped[bool] = mapped_column(Boolean, default=False)  # also produce voice, thumbnail and videos
+    instructions: Mapped[str] = mapped_column(Text, default="")
+    stage: Mapped[str] = mapped_column(String(24), default="waiting_for_approval", index=True)
+    stage_log: Mapped[str] = mapped_column(Text, default="[]")
+    error: Mapped[str] = mapped_column(Text, default="")
+    resume_from: Mapped[str] = mapped_column(String(24), default="")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    quality: Mapped[str] = mapped_column(Text, default="{}")
+    videos: Mapped[str] = mapped_column(Text, default="{}")  # {"long": {...}, "short": {...}}
+    short_voice_file: Mapped[str] = mapped_column(String(120), default="")
+    short_subtitles: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CreatorApproval(Base):
+    """One approval decision, tied to an exact content version (hash) and its platforms. Editing approved content
+    supersedes the approval, so changed content always needs a new one."""
+
+    __tablename__ = "creator_approvals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    package_id: Mapped[str] = mapped_column(String(36), ForeignKey("creator_packages.id", ondelete="CASCADE"),
+                                            index=True)
+    user_id: Mapped[str | None] = _owner()
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    content_hash: Mapped[str] = mapped_column(String(64), default="")
+    platforms: Mapped[str] = mapped_column(Text, default="[]")
+    decision: Mapped[str] = mapped_column(String(12), default="approved")  # approved | rejected | superseded
+    reason: Mapped[str] = mapped_column(Text, default="")
+    post_ids: Mapped[str] = mapped_column(Text, default="[]")
+    actor: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)

@@ -130,6 +130,12 @@ export async function downloadPresentation(topic) {
   return { name, seconds: Math.max(1, Math.round((Date.now() - t0) / 1000)) }
 }
 
+/** Hand a spoken "prepare a YouTube tutorial on …" to Creator Studio, which starts the package when it opens. */
+export function queueCreatorStart(a) {
+  sessionStorage.setItem('creator.start', JSON.stringify({ topic: a.topic, language: a.language, full: a.full }))
+  sessionStorage.setItem('creator.tab', 'pipeline')
+}
+
 /** Execute client-side actions returned by /api/jarvis/ask. Returns URLs the browser blocked (popup blocker). */
 export function runJarvisActions(actions, { go, speak, toast, onTimer }) {
   const blocked = []
@@ -138,7 +144,11 @@ export function runJarvisActions(actions, { go, speak, toast, onTimer }) {
       const w = window.open(a.url, '_blank', 'noopener')
       if (!w) blocked.push(a.url)
     } else if (a.type === 'navigate') {
+      if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
       go(a.view)
+    } else if (a.type === 'creator_start') {
+      queueCreatorStart(a)
+      go('creator')
     } else if (a.type === 'timer') {
       onTimer?.(a)
       setTimeout(() => {

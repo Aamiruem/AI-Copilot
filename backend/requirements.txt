@@ -20,4 +20,5 @@ joblib>=1.4,<2
 Pillow>=10.4,<13  # social media graphics (posters, carousels, PDF)
 psutil>=6,<8  # CPU / memory monitoring in the control center
 edge-tts>=7,<8  # JARVIS neural voice (optional at runtime: falls back to the browser voice)
+imageio-ffmpeg>=0.5,<1  # Creator Studio video rendering (bundled FFmpeg binary; no system install needed)
 pytest>=8,<10  # AI Autopilot runs generated projects' test suites on the server

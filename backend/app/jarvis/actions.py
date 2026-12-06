@@ -307,6 +307,39 @@ async def github_search(query: str) -> dict:
     )
 
 
+_LANG_WORDS = {"hindi": "hi", "english": "en", "hinglish": "hinglish"}
+
+
+def _creator_command(low: str) -> dict | None:
+    """Creator Studio voice commands. Starting a package only researches and writes; publishing always waits for
+    the creator's approval in the Approval Center."""
+    if re.search(r"\b(?:show|open)(?: me)?(?: my)? (?:content )?approval(?:s| queue| center)\b", low):
+        return _r("navigate", "app", "Opening your approval queue.",
+                  [{"type": "navigate", "view": "creator", "tab": "approvals"}])
+    if re.search(r"\b(?:prepare|plan|make|create)(?: me)?(?: my)? (?:next week'?s|weekly) content calendar\b", low):
+        return _r("navigate", "app", "Opening the content calendar. Approved packages appear there as drafts you "
+                  "can schedule.", [{"type": "navigate", "view": "social-calendar"}])
+    if re.search(r"\banaly[sz]e my (?:latest |recent )?(?:videos|posts|reels|content)\b", low):
+        return _r("navigate", "app", "Opening Social analytics. It shows only numbers the platforms reported for "
+                  "your connected accounts.", [{"type": "navigate", "view": "social-analytics"}])
+    m = re.search(r"\b(?:prepare|make|create|write|build)(?: me)?(?: a| an)?(?: complete| full)? "
+                  r"(youtube (?:tutorial|video|short)|instagram reel|reel|short|tutorial|video)"
+                  r"(?: (?:on|about|for) (.+?))?(?: in (hindi|english|hinglish))?$", low)
+    if not m:
+        return None
+    kind, topic, lang = m.group(1), (m.group(2) or "").strip(" .,"), _LANG_WORDS.get(m.group(3) or "", "")
+    if not topic:
+        return _r("navigate", "app", f"Which topic should the {kind} be about? Pick one from today's "
+                  "opportunities or say: prepare a YouTube tutorial on <topic>.",
+                  [{"type": "navigate", "view": "creator", "tab": "opps"}])
+    full = "reel" in kind or "short" in kind or "complete" in low or "full" in low
+    say = {"hi": " in Hindi", "hinglish": " in Hinglish", "en": " in English"}.get(lang, "")
+    return _r("creator_start", "app", f"Preparing a {kind} on {topic}{say}: research, script, QA"
+              + (", voiceover, thumbnail and videos" if full else "") + ". It will wait for your approval; "
+              "nothing is published.", [{"type": "creator_start", "topic": topic[:200], "language": lang,
+                                         "full": full}])
+
+
 async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic: str = "", ctx=None) -> dict | None:
     """Return an instant answer, or None when the request needs the language model."""
     t = text.strip()
@@ -329,7 +362,10 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
             return _r("open_url", "web", f"Opening {target}.", [{"type": "open_url", "url": SITES[target]}])
         if re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?", target):
             return _r("open_url", "web", f"Opening {target}.", [{"type": "open_url", "url": f"https://{target}"}])
+    if creator := _creator_command(low):
+        return creator
     if re.search(r"\b(?:content|video|youtube|reel|shorts?) (?:opportunit(?:y|ies)|topics?|ideas?)\b|"
+                 r"\btrending (?:ai |tech |technology )?topics\b|"
                  r"\btrending (?:topics?|videos?) (?:for|on|in) (?:my )?(?:youtube|channel|niche)\b|"
                  r"\bwhat should i (?:post|make|upload)\b", low):
         return _r("navigate", "app", "Opening Creator Studio. I score topics from YouTube search suggestions and "

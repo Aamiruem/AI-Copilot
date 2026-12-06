@@ -4,10 +4,10 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..creator import studio
+from ..creator import media, pipeline, studio
 from ..creator.studio import CreatorError
 from ..db import get_db
-from ..models import CreatorPackage, CreatorReport, User
+from ..models import CreatorPackage, CreatorReport, User, dumps
 from ..security.auth import current_user
 from ..services.audit import record
 from ..security.rate_limit import RateLimiter
@@ -26,12 +26,14 @@ class ProfileIn(BaseModel):
     audience: str = Field("", max_length=500)
     pillars: list[str] = Field(default_factory=list, max_length=8)
     channel_url: str = Field("", max_length=300)
-    language: str = Field("en", pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
+    language: str = Field("en", pattern=r"^(en|hi|hinglish)$")
     region: str = Field("IN", pattern=r"^[A-Za-z]{2}$")
     tone: str = Field("", max_length=200)
     address_as: str = Field("Sir", max_length=40)
     voice: str = Field("professional", max_length=30)
     daily: bool = True
+    instagram_niche: str = Field("", max_length=300)
+    brand_style: str = Field("", max_length=300)
 
 
 class ScanIn(BaseModel):
@@ -41,6 +43,25 @@ class ScanIn(BaseModel):
 class PackageIn(BaseModel):
     topic: str = Field(min_length=2, max_length=200)
     report_id: str | None = None
+    language: str = Field("en", pattern=r"^(en|hi|hinglish)$")
+    full: bool = False  # also make the voiceover, thumbnail and both videos
+    instructions: str = Field("", max_length=2000)
+
+
+class NotesIn(BaseModel):
+    instructions: str = Field("", max_length=2000)
+
+
+class ApproveIn(BaseModel):
+    platforms: list[str] = Field(default_factory=lambda: ["youtube", "instagram"], max_length=2)
+
+
+class RejectIn(BaseModel):
+    reason: str = Field("", max_length=1000)
+
+
+class VideoIn(BaseModel):
+    kind: str = Field("long", pattern=r"^(long|short)$")
 
 
 class PackageEdit(BaseModel):
@@ -119,15 +140,22 @@ def latest(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return {"report": studio.report_dict(r) if r else None}
 
 
+@router.get("/overview")
+def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return pipeline.overview(db, user.id)
+
+
 @router.get("/packages")
 def packages(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = (db.query(CreatorPackage).filter(CreatorPackage.user_id == user.id)
             .order_by(CreatorPackage.created_at.desc()).limit(100).all())
-    return {"packages": [studio.package_dict(db, p, full=False) for p in rows]}
+    return {"packages": [studio.package_dict(db, pipeline.refresh_stale(db, p), full=False) for p in rows],
+            "labels": pipeline.LABELS}
 
 
-@router.post("/packages")
+@router.post("/packages", status_code=202)
 async def new_package(req: PackageIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Starts the orchestrated pipeline in the background; poll GET /packages/{id} for its stage."""
     _limit(write_limiter, user)
     opp = None
     if req.report_id:
@@ -136,22 +164,28 @@ async def new_package(req: PackageIn, user: User = Depends(current_user), db: Se
             raise HTTPException(404, "Report not found.")
         opp = next((o for o in studio.report_dict(r)["opportunities"] if o["topic"] == req.topic), None)
     try:
-        p = await studio.create_package(db, user.id, req.topic, opp)
+        p = pipeline.start(db, user.id, req.topic, language=req.language, full=req.full, opportunity=opp,
+                           instructions=req.instructions)
     except CreatorError as exc:
         raise _err(exc) from exc
-    record(db, "creator.package", p.topic, user.email, user.id)
+    record(db, "creator.package", f"{p.topic} ({p.language}{', full' if p.full else ''})", user.email, user.id)
     return studio.package_dict(db, p)
 
 
 @router.get("/packages/{pid}")
 def get_package(pid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return studio.package_dict(db, _pkg(db, user, pid))
+    p = pipeline.refresh_stale(db, _pkg(db, user, pid))
+    return {**studio.package_dict(db, p), "running": pipeline.is_running(p.id)}
 
 
 @router.patch("/packages/{pid}")
-def edit_package(pid: str, req: PackageEdit, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def edit_package(pid: str, req: PackageEdit, withdraw_approval: bool = False, user: User = Depends(current_user),
+                 db: Session = Depends(get_db)):
+    p = _pkg(db, user, pid)
     try:
-        p = studio.update_package(db, _pkg(db, user, pid), req.model_dump(exclude_none=True))
+        if p.stage == "approved" and withdraw_approval:
+            pipeline.withdraw(db, p, user.email)
+        p = studio.update_package(db, p, req.model_dump(exclude_none=True))
     except CreatorError as exc:
         raise _err(exc) from exc
     return studio.package_dict(db, p)
@@ -159,17 +193,119 @@ def edit_package(pid: str, req: PackageEdit, user: User = Depends(current_user),
 
 @router.delete("/packages/{pid}")
 def delete_package(pid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    studio.delete_package(db, _pkg(db, user, pid))
+    p = _pkg(db, user, pid)
+    if pipeline.is_running(p.id):
+        raise HTTPException(409, "Cancel the package before deleting it.")
+    studio.delete_package(db, p)
     return {"ok": True}
+
+
+def _control(fn, pid: str, user: User, db: Session, *args):
+    p = _pkg(db, user, pid)
+    try:
+        msg = fn(db, p, *args)
+    except CreatorError as exc:
+        raise _err(exc) from exc
+    db.refresh(p)
+    return {**studio.package_dict(db, p), "running": pipeline.is_running(p.id), "message": msg or ""}
+
+
+@router.post("/packages/{pid}/pause")
+def pause(pid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _control(pipeline.pause, pid, user, db)
+
+
+@router.post("/packages/{pid}/resume")
+async def resume(pid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _control(pipeline.resume, pid, user, db)
+
+
+@router.post("/packages/{pid}/cancel")
+async def cancel(pid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _control(pipeline.cancel, pid, user, db)
+
+
+@router.post("/packages/{pid}/retry")
+async def retry(pid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _limit(write_limiter, user)
+    return _control(pipeline.retry, pid, user, db)
+
+
+@router.post("/packages/{pid}/regenerate")
+async def regenerate(pid: str, req: NotesIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _limit(write_limiter, user)
+    return _control(pipeline.regenerate, pid, user, db, req.instructions, user.email)
+
+
+def _assets_allowed(p: CreatorPackage) -> None:
+    if pipeline.is_running(p.id):
+        raise HTTPException(409, "The package is still being prepared.")
+    if p.stage == "approved":
+        raise HTTPException(409, "This version is approved: edit it (which withdraws the approval) to change media.")
+
+
+def _requality(db: Session, p: CreatorPackage) -> None:
+    from ..creator import quality
+    from ..models import loads
+
+    report = quality.quick(db, p, loads(p.quality, {}))
+    p.quality = dumps(report)
+    if p.stage in {"waiting_for_approval", "needs_revision"}:
+        p.stage = "needs_revision" if report["status"] == "fail" else "waiting_for_approval"
+    db.commit()
 
 
 @router.post("/packages/{pid}/voiceover")
 async def voiceover(pid: str, req: VoiceIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _limit(write_limiter, user)
+    p = _pkg(db, user, pid)
+    _assets_allowed(p)
     try:
-        p = await studio.make_voiceover(db, _pkg(db, user, pid), req.persona)
+        media.drop_videos(p, ("long",))  # the long video is timed to the old voice
+        p = await studio.make_voiceover(db, p, req.persona)
     except CreatorError as exc:
         raise _err(exc) from exc
+    _requality(db, p)
+    return studio.package_dict(db, p)
+
+
+@router.post("/packages/{pid}/video")
+async def video(pid: str, req: VideoIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _limit(write_limiter, user)
+    p = _pkg(db, user, pid)
+    _assets_allowed(p)
+    try:
+        await media.render(db, p, req.kind)
+    except CreatorError as exc:
+        raise _err(exc) from exc
+    _requality(db, p)
+    record(db, "creator.video", f"{p.topic}: {req.kind}", user.email, user.id)
+    return studio.package_dict(db, p)
+
+
+@router.get("/packages/{pid}/video/{kind}.mp4")
+def video_file(pid: str, kind: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = _pkg(db, user, pid)
+    try:
+        path = media.video_path(p, kind)
+    except CreatorError as exc:
+        raise _err(exc) from exc
+    return FileResponse(path, media_type="video/mp4", filename=f"{kind}-{p.id[:8]}.mp4")
+
+
+@router.get("/packages/{pid}/approvals")
+def approvals(pid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return {"approvals": pipeline.history(db, _pkg(db, user, pid))}
+
+
+@router.post("/packages/{pid}/reject")
+def reject(pid: str, req: RejectIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = _pkg(db, user, pid)
+    try:
+        pipeline.reject(db, p, req.reason, user.email)
+    except CreatorError as exc:
+        raise _err(exc) from exc
+    record(db, "creator.reject", p.topic, user.email, user.id)
     return studio.package_dict(db, p)
 
 
@@ -195,19 +331,23 @@ def subtitles(pid: str, user: User = Depends(current_user), db: Session = Depend
 @router.post("/packages/{pid}/thumbnail")
 def thumbnail(pid: str, req: ThumbIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _limit(write_limiter, user)
+    p = _pkg(db, user, pid)
+    _assets_allowed(p)
     try:
-        p = studio.make_thumbnail(db, _pkg(db, user, pid), req.model_dump(exclude_none=True))
+        p = studio.make_thumbnail(db, p, req.model_dump(exclude_none=True))
     except CreatorError as exc:
         raise _err(exc) from exc
+    _requality(db, p)
     return studio.package_dict(db, p)
 
 
 @router.post("/packages/{pid}/approve")
-def approve(pid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def approve(pid: str, req: ApproveIn | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     p = _pkg(db, user, pid)
     try:
-        posts = studio.approve(db, p, actor=user.email)
+        a, posts = pipeline.approve(db, p, (req or ApproveIn()).platforms, user.email)
     except CreatorError as exc:
         raise _err(exc) from exc
-    record(db, "creator.approve", f"{p.topic}: {len(posts)} draft(s)", user.email, user.id)
-    return {**studio.package_dict(db, p), "drafts": [{"id": x.id, "platform": x.platform} for x in posts]}
+    record(db, "creator.approve", f"{p.topic} v{a.version}: {len(posts)} draft(s)", user.email, user.id)
+    return {**studio.package_dict(db, p), "approval_id": a.id,
+            "drafts": [{"id": x.id, "platform": x.platform} for x in posts]}

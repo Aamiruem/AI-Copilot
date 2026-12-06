@@ -51,15 +51,17 @@ def profile_dict(p: CreatorProfile | None) -> dict:
     if p is None:
         return {"configured": False, "niche": "", "audience": "", "pillars": [], "channel_url": "", "language": "en",
                 "region": "IN", "tone": "", "address_as": "Sir", "voice": "professional", "daily": True,
-                "last_report_day": ""}
+                "last_report_day": "", "instagram_niche": "", "brand_style": ""}
     return {"configured": bool(p.niche), "niche": p.niche, "audience": p.audience, "pillars": loads(p.pillars, []),
             "channel_url": p.channel_url, "language": p.language, "region": p.region, "tone": p.tone,
-            "address_as": p.address_as, "voice": p.voice, "daily": p.daily, "last_report_day": p.last_report_day}
+            "address_as": p.address_as, "voice": p.voice, "daily": p.daily, "last_report_day": p.last_report_day,
+            "instagram_niche": p.instagram_niche, "brand_style": p.brand_style}
 
 
 def update_profile(db: Session, user_id: str, data: dict) -> CreatorProfile:
     p = get_profile(db, user_id, create=True)
-    for k in ("niche", "audience", "channel_url", "language", "region", "tone", "address_as", "voice", "daily"):
+    for k in ("niche", "audience", "channel_url", "language", "region", "tone", "address_as", "voice", "daily",
+              "instagram_niche", "brand_style"):
         if k in data and data[k] is not None:
             setattr(p, k, data[k].strip() if isinstance(data[k], str) else data[k])
     if data.get("pillars") is not None:
@@ -79,6 +81,9 @@ def status() -> dict:
         import edge_tts  # noqa: F401
     except ImportError:  # pragma: no cover - installed with requirements
         voice_ok = False
+    from . import media  # media imports this module
+
+    video_ok = media.ffmpeg_exe()
     return {
         "sources": [
             {"id": "youtube_suggest", "label": "YouTube search suggestions", "connected": True,
@@ -93,8 +98,11 @@ def status() -> dict:
         ],
         "llm": {"available": provider.available, "model": getattr(provider, "model", "")},
         "voice": voice_ok,
-        "video_render": False,  # no video editor/renderer here: voiceover, subtitles and thumbnail only
-        "publishing": "drafts only — you review and publish from Social; YouTube upload is manual",
+        "video_render": bool(video_ok),
+        "video_detail": ("FFmpeg: 1080p video + 9:16 Short, voice, subtitles"
+                         + (" burned in" if video_ok and media.burns_subtitles(video_ok) else "")
+                         if video_ok else "FFmpeg not found: install imageio-ffmpeg"),
+        "publishing": "drafts only — you approve, then review and publish from Social; YouTube upload is manual",
     }
 
 
@@ -103,11 +111,20 @@ def _words_key(text: str) -> str:
     return " ".join(sorted(scoring.words(text)))
 
 
-async def candidates(niche: str, *, lang: str = "en", region: str = "IN") -> tuple[list[dict], list[str]]:
-    """Topics people actually search for around the niche, interleaved across a few seed phrasings. Each keeps the
-    seed it came from and its rank in YouTube's suggestion list (YouTube orders suggestions by popularity)."""
+async def candidates(niche: str | list[str], *, lang: str = "en",
+                     region: str = "IN") -> tuple[list[dict], list[str]]:
+    """Topics people actually search for around the niche (and up to two more pillars), interleaved across a few
+    seed phrasings. Each keeps its base topic, the seed it came from and its rank in YouTube's suggestion list
+    (YouTube orders suggestions by popularity)."""
     year = datetime.now(UTC).year
-    seeds = [niche, f"how to {niche}", f"{niche} for beginners", f"{niche} vs", f"{niche} {year}"]
+    bases = [b for b in ([niche] if isinstance(niche, str) else niche) if b and b.strip()][:3]
+    if len(bases) == 1:
+        b = bases[0]
+        pairs = [(b, b), (b, f"how to {b}"), (b, f"{b} for beginners"), (b, f"{b} vs"), (b, f"{b} {year}")]
+    else:
+        pairs = [(b, s) for b in bases for s in (b, f"how to {b}", f"{b} {year}")]
+    seeds = [s for _, s in pairs]
+    base_of = dict((s, b) for b, s in pairs)
     notes: list[str] = []
     lists: list[list[str]] = []
     for s in seeds:
@@ -116,7 +133,7 @@ async def candidates(niche: str, *, lang: str = "en", region: str = "IN") -> tup
         except SignalError as exc:
             notes.append(str(exc))
             lists.append([])
-    out, seen = [], {_words_key(niche)} | {s.lower() for s in seeds}
+    out, seen = [], {_words_key(b) for b in bases} | {s.lower() for s in seeds}
     for i in range(max((len(x) for x in lists), default=0)):
         for seed, lst in zip(seeds, lists, strict=True):
             if i < len(lst):
@@ -125,8 +142,8 @@ async def candidates(niche: str, *, lang: str = "en", region: str = "IN") -> tup
                 if c.lower() in seen or key in seen or len(c) > 80 or not key:
                     continue
                 seen.update({c.lower(), key})
-                out.append({"topic": c, "seed": seed, "rank": i + 1, "of": len(lst)})
-    return out[:MAX_CANDIDATES], notes
+                out.append({"topic": c, "seed": seed, "rank": i + 1, "of": len(lst), "base": base_of[seed]})
+    return out[:MAX_CANDIDATES + 2 * (len(bases) > 1)], notes
 
 
 def _title_matches(title: str, topic: str) -> bool:
@@ -223,23 +240,26 @@ def _past_topics(db: Session, user_id: str) -> list[str]:
 async def discover(db: Session, user_id: str, niche: str = "", origin: str = "manual") -> CreatorReport:
     prof = get_profile(db, user_id)
     pd = profile_dict(prof)
-    niche = (niche or pd["niche"]).strip()
+    typed = niche.strip()
+    niche = (typed or pd["niche"]).strip()
     if not niche:
         raise CreatorError("Tell me your niche first (Creator settings), or type a topic to scan.")
-    lang, region = pd["language"], pd["region"]
-    cands, notes = await candidates(niche, lang=lang, region=region)
+    lang, region = ("hi" if pd["language"] == "hi" else "en"), pd["region"]  # Hinglish searches are Latin-script
+    bases = [niche] if typed else [niche] + [p for p in pd["pillars"] if len(p) <= 60][:2]
+    cands, notes = await candidates(bases, lang=lang, region=region)
     if not cands:
-        cands = [{"topic": niche}]
+        cands = [{"topic": niche, "base": niche}]
     sem = asyncio.Semaphore(4)
     budget = WIKI_SEARCHES
     for c in cands:  # spend the few Wikipedia searches on topics that name something beyond the niche
-        c["own_wiki"] = budget > 0 and needs_own_article(c["topic"], niche)
+        c["own_wiki"] = budget > 0 and needs_own_article(c["topic"], c.get("base", niche))
         budget -= c["own_wiki"]
 
     async def one(c: dict) -> tuple[str, dict]:
         async with sem:
             seed = {k: c[k] for k in ("seed", "rank", "of")} if "seed" in c else None
-            return c["topic"], await topic_signals(c["topic"], lang=lang, region=region, notes=notes, niche=niche,
+            return c["topic"], await topic_signals(c["topic"], lang=lang, region=region, notes=notes,
+                                                   niche=c.get("base", niche),
                                                    seed=seed, own_wiki=c.get("own_wiki", True))
 
     results = await asyncio.gather(*(one(c) for c in cands))
@@ -392,80 +412,134 @@ async def _sources(topic: str) -> tuple[list[dict], list[str]]:
             for r in res if r.get("url")], []
 
 
-async def create_package(db: Session, user_id: str, topic: str, opportunity: dict | None = None) -> CreatorPackage:
-    from ..llm import get_provider
+LANGUAGES = {"en": "English", "hi": "Hindi", "hinglish": "Hinglish"}
+LANG_RULES = {
+    "en": "Write everything in clear, simple English.",
+    "hi": "Write the titles, narration, description, Short and Reel in Hindi using Devanagari script. Keep technical "
+          "names (Python, AI, API, ChatGPT, GPU) in English letters. Tags may mix Hindi and English.",
+    "hinglish": "Write in natural Hinglish: Hindi sentences in Latin letters mixed with English technical words, the "
+                "way Indian tech creators speak (for example 'Aaj hum dekhenge ki Python kaise kaam karta hai'). "
+                "Never use Devanagari.",
+}
 
-    topic = topic.strip()
-    if not topic:
-        raise CreatorError("Choose a topic.")
-    provider = get_provider()
-    if not provider.available:
-        raise CreatorError("Writing scripts needs a language model, and none is configured (LLM_PROVIDER=demo). "
-                           "Opportunity research still works without one.", 409)
-    pd = profile_dict(get_profile(db, user_id))
-    sources, notes = await _sources(topic)
-    opp = opportunity or {}
+
+def build_prompt(pd: dict, topic: str, opp: dict, sources: list[dict], language: str = "en",
+                 instructions: str = "", feedback: list[str] | None = None) -> str:
+    """The brief the script agent writes from: profile, measured signals, sources, language and corrections."""
     facts = [f"- {c['note']}" for c in (opp.get("criteria") or {}).values() if c.get("basis") == "measured"]
-    prompt = (
-        "You are a YouTube scriptwriter and strategist. Write a complete content package for ONE video.\n"
+    return (
+        "You are a YouTube and Instagram scriptwriter and strategist for an educational technology channel. Write a "
+        "complete, ORIGINAL content package for ONE video.\n"
         "Rules: use only facts supported by the SOURCES below or common, uncontroversial knowledge; never invent "
         "statistics, quotes, studies, prices, dates or personal stories; if a point needs a number you do not have, "
-        "say so in plain words. Write narration that sounds natural spoken aloud. No links in the description.\n\n"
-        f"TOPIC: {topic}\nCHANNEL NICHE: {pd['niche'] or '(not set)'}\nAUDIENCE: {pd['audience'] or '(not set)'}\n"
-        f"TONE: {pd['tone'] or 'clear, friendly, expert'}\nLANGUAGE: {pd['language']}\n"
+        "say so in plain words. Never copy sentences from the sources or from other creators: explain in your own "
+        "words. Include a practical demonstration or example where it helps. Write narration that sounds natural "
+        "spoken aloud. No links in the description.\n"
+        f"LANGUAGE: {LANG_RULES.get(language, LANG_RULES['en'])}\n\n"
+        f"TOPIC: {topic}\nYOUTUBE NICHE: {pd.get('niche') or '(not set)'}\n"
+        f"INSTAGRAM NICHE: {pd.get('instagram_niche') or pd.get('niche') or '(not set)'}\n"
+        f"AUDIENCE: {pd.get('audience') or '(not set)'}\nBRAND STYLE: {pd.get('brand_style') or '(not set)'}\n"
+        f"TONE: {pd.get('tone') or 'clear, friendly, expert'}\n"
         f"SUGGESTED FORMAT: {opp.get('format', 'Long video (8-12 min)')}\n"
-        "MEASURED SIGNALS:\n" + ("\n".join(facts) or "- none") + "\n\nSOURCES:\n"
-        + ("\n".join(f"[{i}] {s['title']} | {s['url']} | {s['snippet']}" for i, s in enumerate(sources, 1))
+        + (f"CREATOR'S INSTRUCTIONS: {instructions}\n" if instructions else "")
+        + ("FIX THESE PROBLEMS FROM THE LAST DRAFT:\n" + "\n".join(f"- {f}" for f in feedback) + "\n"
+           if feedback else "")
+        + "MEASURED SIGNALS:\n" + ("\n".join(facts) or "- none") + "\n\nSOURCES:\n"
+        + ("\n".join(f"[{i}] {s['title']} | {s['url']} | {s.get('snippet', '')}" for i, s in enumerate(sources, 1))
            or "(none)")
         + f"\n\nReturn JSON only, exactly this shape:\n{PACKAGE_SCHEMA}")
-    try:
-        reply = await provider.complete([{"role": "user", "content": prompt}])
-    except CreatorError:
-        raise
-    except Exception as exc:  # noqa: BLE001 - provider errors are shown to the user
-        raise CreatorError(f"The language model failed: {exc}", 502) from exc
-    content = clean_content(_json(reply.content or ""))
-    if not content["sections"] and not content["hook"]:
-        raise CreatorError("The model returned an empty script. Try again.", 502)
-    content["sources_count"] = len(sources)
-    content["notes"] = notes
-    pkg = CreatorPackage(user_id=user_id, topic=topic[:200], opportunity=dumps(opp), content=dumps(content),
-                         sources=dumps(sources), checks=dumps(check(content)),
-                         model=(reply.model or getattr(provider, "model", ""))[:120])
-    db.add(pkg)
-    db.commit()
-    return pkg
 
 
+def autofix(c: dict) -> tuple[dict, list[str]]:
+    """Deterministic edits that bring a draft inside platform limits. Returns the content and what was changed."""
+    fixes = []
+    title = c.get("title", "")
+    if len(title) > 100:
+        c["title"] = title[:100].rsplit(" ", 1)[0]
+        fixes.append("shortened the title to 100 characters")
+    if "<" in c.get("description", "") or ">" in c.get("description", ""):
+        c["description"] = c["description"].replace("<", "(").replace(">", ")")
+        fixes.append("replaced < and > in the description (YouTube rejects them)")
+    tags = list(c.get("tags", []))
+    while tags and sum(len(t) + (2 if " " in t else 0) for t in tags) + len(tags) - 1 > 500:
+        tags.pop()
+    if len(tags) != len(c.get("tags", [])):
+        fixes.append(f"dropped {len(c['tags']) - len(tags)} tags to stay under 500 characters")
+        c["tags"] = tags
+    if len(c.get("hashtags", [])) > 15:
+        c["hashtags"] = c["hashtags"][:3]
+        fixes.append("cut hashtags to 3 (YouTube ignores all of them above 15)")
+    reel = c.get("reel") or {}
+    if len(reel.get("hashtags", [])) > 30:
+        reel["hashtags"] = reel["hashtags"][:30]
+        fixes.append("cut Instagram hashtags to 30")
+    if len(reel.get("caption", "")) > 2200:
+        reel["caption"] = reel["caption"][:2200].rsplit(" ", 1)[0]
+        fixes.append("shortened the Instagram caption to 2,200 characters")
+    return c, fixes
+
+
+EDITABLE_STAGES = {"waiting_for_approval", "needs_revision", "rejected", "failed", "cancelled", "paused"}
 EDITABLE = {"title", "hook", "sections", "cta", "description", "tags", "hashtags", "thumbnail", "short", "reel",
             "pinned_comment"}
 
 
 def update_package(db: Session, pkg: CreatorPackage, edits: dict) -> CreatorPackage:
-    if pkg.status != "draft":
-        raise CreatorError("This package was approved: edit its drafts in Social instead.", 409)
+    """Apply the creator's edits as a new version. Approved content must be withdrawn first (pipeline.withdraw)."""
+    from . import media, quality
+
+    if pkg.stage == "approved":
+        raise CreatorError("This package is approved. Editing it withdraws the approval: confirm that first.", 409)
+    if pkg.stage not in EDITABLE_STAGES:
+        raise CreatorError("The package is still being prepared: wait for it, pause it, or cancel it first.", 409)
     c = loads(pkg.content, {})
     raw = {**c, **{k: v for k, v in edits.items() if k in EDITABLE and v is not None}}
     keep = {k: c.get(k) for k in ("sources_count", "notes")}
     new = {**clean_content(raw), **keep}
     if "title" in edits and edits["title"] is not None:
         new["title"] = str(edits["title"]).strip()[:200]
+    if new == c:
+        return pkg
     script_changed = new["narration"] != c.get("narration")
+    short_changed = (new.get("short") or {}).get("script") != (c.get("short") or {}).get("script")
     pkg.content = dumps(new)
     pkg.checks = dumps(check(new))
-    if script_changed and pkg.voice_file:  # the old voiceover no longer matches the script
-        _voice_path(pkg).unlink(missing_ok=True)
+    pkg.version = (pkg.version or 1) + 1
+    if script_changed:  # the old voiceover and long video no longer match the script
+        if pkg.voice_file:
+            _voice_path(pkg).unlink(missing_ok=True)
         pkg.voice_file, pkg.subtitles, pkg.voice_seconds = "", "", None
+        media.drop_videos(pkg, ("long",))
+    if short_changed:
+        if pkg.short_voice_file:
+            (creator_dir(pkg.user_id) / pkg.short_voice_file).unlink(missing_ok=True)
+        pkg.short_voice_file, pkg.short_subtitles = "", ""
+        media.drop_videos(pkg, ("short",))
+    report = quality.quick(db, pkg, loads(pkg.quality, {}))
+    pkg.quality = dumps(report)
+    pkg.stage = "needs_revision" if report["status"] == "fail" else "waiting_for_approval"
+    pkg.status = "draft"
     pkg.updated_at = datetime.now(UTC)
     db.commit()
     return pkg
 
 
 def package_dict(db: Session, pkg: CreatorPackage, full: bool = True) -> dict:
+    from ..models import SocialPost
+    from ..social.service import LIVE
+
     c = loads(pkg.content, {})
-    d = {"id": pkg.id, "topic": pkg.topic, "status": pkg.status, "title": c.get("title", ""),
+    q = loads(pkg.quality, {}) or {}
+    post_ids = loads(pkg.post_ids, [])
+    posts = db.query(SocialPost).filter(SocialPost.id.in_(post_ids)).all() if post_ids else []
+    published = [p for p in posts if p.status in LIVE]
+    stage = "published" if pkg.stage == "approved" and published else pkg.stage
+    d = {"id": pkg.id, "topic": pkg.topic, "status": pkg.status, "stage": stage, "title": c.get("title", ""),
+         "language": pkg.language or "en", "full": pkg.full, "version": pkg.version or 1,
          "score": (loads(pkg.opportunity, {}) or {}).get("score"), "est_seconds": c.get("est_seconds"),
          "has_voice": bool(pkg.voice_file), "has_thumbnail": bool(pkg.thumbnail_media_id),
+         "videos": sorted((loads(pkg.videos, {}) or {}).keys()), "quality_status": q.get("status"),
+         "quality_score": q.get("score"), "error": pkg.error,
          "created_at": iso(pkg.created_at), "updated_at": iso(pkg.updated_at)}
     if not full:
         return d
@@ -478,7 +552,11 @@ def package_dict(db: Session, pkg: CreatorPackage, full: bool = True) -> dict:
             thumb = social.media_dict(m)
     return {**d, "content": c, "sources": loads(pkg.sources, []), "checks": loads(pkg.checks, {}),
             "opportunity": loads(pkg.opportunity, {}), "model": pkg.model, "subtitles": pkg.subtitles,
-            "voice_seconds": pkg.voice_seconds, "thumbnail": thumb, "post_ids": loads(pkg.post_ids, [])}
+            "voice_seconds": pkg.voice_seconds, "thumbnail": thumb, "post_ids": post_ids,
+            "posts": [{"id": p.id, "platform": p.platform, "status": p.status, "url": p.post_url} for p in posts],
+            "quality": q, "stage_log": loads(pkg.stage_log, []), "instructions": pkg.instructions,
+            "video_meta": loads(pkg.videos, {}) or {}, "short_subtitles": pkg.short_subtitles,
+            "has_short_voice": bool(pkg.short_voice_file), "resume_from": pkg.resume_from}
 
 
 # ===================================================================== voiceover + subtitles
@@ -557,9 +635,21 @@ async def _tts(text: str, voice: str, rate: str, pitch: str) -> tuple[bytes, lis
     return bytes(audio), cues
 
 
-async def make_voiceover(db: Session, pkg: CreatorPackage, persona: str = "") -> CreatorPackage:
+LANG_VOICE = {"hi": "hi-IN", "hinglish": "en-IN"}  # male neural voices: Madhur (Hindi), Prabhat (reads Hinglish)
+
+
+def voice_for(db: Session, pkg: CreatorPackage, persona: str, text: str) -> tuple[str, str, str]:
+    """(voice, rate, pitch) for this package: its language picks the voice, the persona sets the delivery."""
     from ..jarvis import voice as jv
 
+    pd = profile_dict(get_profile(db, pkg.user_id))
+    persona = persona if persona in jv.PERSONAS else pd["voice"] if pd["voice"] in jv.PERSONAS else "professional"
+    p = jv.PERSONAS[persona]
+    voice = jv.pick_voice(persona, LANG_VOICE.get(pkg.language or "en", "auto"), text)
+    return voice, f"{p['rate']:+d}%", f"{p['pitch']:+d}Hz"
+
+
+async def make_voiceover(db: Session, pkg: CreatorPackage, persona: str = "") -> CreatorPackage:
     c = loads(pkg.content, {})
     text = speech_text(c.get("narration", ""))
     if not text:
@@ -567,13 +657,9 @@ async def make_voiceover(db: Session, pkg: CreatorPackage, persona: str = "") ->
     if len(text) > MAX_VOICE_CHARS:
         raise CreatorError(f"The script is too long for one voiceover ({len(text):,} characters, the limit is "
                            f"{MAX_VOICE_CHARS:,}). Shorten it, or record the long version yourself.")
-    pd = profile_dict(get_profile(db, pkg.user_id))
-    persona = persona if persona in jv.PERSONAS else pd["voice"] if pd["voice"] in jv.PERSONAS else "professional"
-    p = jv.PERSONAS[persona]
-    lang = {"hi": "hi-IN"}.get(pd["language"][:2], "auto")
-    voice = jv.pick_voice(persona, lang, text)
+    voice, rate, pitch = voice_for(db, pkg, persona, text)
     try:
-        audio, cues = await _tts(text, voice, f"{p['rate']:+d}%", f"{p['pitch']:+d}Hz")
+        audio, cues = await _tts(text, voice, rate, pitch)
     except ImportError as exc:  # pragma: no cover
         raise CreatorError("The neural voice is not installed on the server (pip install edge-tts).", 503) from exc
     except Exception as exc:  # noqa: BLE001 - the online voice service failed
@@ -621,13 +707,12 @@ def make_thumbnail(db: Session, pkg: CreatorPackage, spec: dict | None = None) -
     return pkg
 
 
-def approve(db: Session, pkg: CreatorPackage, actor: str = "you") -> list:
-    """Create a YouTube draft and an Instagram draft in Social. They are drafts: nothing is published."""
+def approve(db: Session, pkg: CreatorPackage, actor: str = "you",
+            platforms: tuple[str, ...] = ("youtube", "instagram")) -> list:
+    """Create drafts in Social for the chosen platforms. They are drafts: nothing is published here."""
     from ..social import service as social
     from ..social.service import SocialError
 
-    if pkg.status != "draft":
-        raise CreatorError("This package was already approved.", 409)
     c = loads(pkg.content, {})
     result = check(c)
     if not result["ok"]:
@@ -636,11 +721,16 @@ def approve(db: Session, pkg: CreatorPackage, actor: str = "you") -> list:
     if c.get("chapters") and len(c["chapters"]) >= 3:
         desc += "\n\nChapters\n" + "\n".join(f"{x['time']} {x['title']}" for x in c["chapters"])
     reel = c.get("reel") or {}
-    variants = [{"platform": "youtube", "title": c["title"], "caption": desc, "hashtags": c.get("hashtags", []),
-                 "extra": {"video_title": c["title"], "tags": c.get("tags", [])}}]
-    if reel.get("caption"):
+    variants = []
+    if "youtube" in platforms:
+        variants.append({"platform": "youtube", "title": c["title"], "caption": desc,
+                         "hashtags": c.get("hashtags", []), "extra": {"video_title": c["title"],
+                                                                      "tags": c.get("tags", [])}})
+    if "instagram" in platforms and reel.get("caption"):
         variants.append({"platform": "instagram", "title": c["title"], "caption": reel["caption"],
                          "hashtags": reel.get("hashtags", []), "media_id": None})
+    if not variants:
+        raise CreatorError("Choose at least one platform (Instagram needs a Reel caption).")
     sources = [{"title": s.get("title", ""), "url": s["url"]} for s in loads(pkg.sources, []) if s.get("url")]
     try:
         posts = social.create_group(db, pkg.user_id, title=c["title"], category="educational", variants=variants,
@@ -648,6 +738,7 @@ def approve(db: Session, pkg: CreatorPackage, actor: str = "you") -> list:
     except SocialError as exc:
         raise CreatorError(str(exc)) from exc
     pkg.status = "approved"
+    pkg.stage = "approved"
     pkg.post_ids = dumps([p.id for p in posts])
     pkg.updated_at = datetime.now(UTC)
     db.commit()
@@ -655,8 +746,13 @@ def approve(db: Session, pkg: CreatorPackage, actor: str = "you") -> list:
 
 
 def delete_package(db: Session, pkg: CreatorPackage) -> None:
+    from . import media
+
     if pkg.voice_file:
         _voice_path(pkg).unlink(missing_ok=True)
+    if pkg.short_voice_file:
+        (creator_dir(pkg.user_id) / pkg.short_voice_file).unlink(missing_ok=True)
+    media.drop_videos(pkg)
     db.delete(pkg)
     db.commit()
 

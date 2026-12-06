@@ -34,6 +34,7 @@ import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { Markdown } from '../../components/Markdown'
 import { DEFAULT_VOICE } from '../jarvis/VoiceCenter'
+import { queueCreatorStart } from '../../lib/jarvisCommands'
 import { AltronMail } from './AltronMail'
 import {
   STEPS,
@@ -399,6 +400,11 @@ export function Altron({ go }) {
         return w
           ? { ok: true, text: `Opened ${a.url}` }
           : { ok: false, text: 'The browser blocked the new tab — allow pop-ups.' }
+      }
+      if (a.type === 'creator_start') {
+        queueCreatorStart(a)
+        setTimeout(() => go('creator'), 2500)
+        return { ok: true, text: `Preparing “${a.topic}” in Creator Studio (waits for your approval)…` }
       }
       if (a.type === 'navigate') {
         if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)

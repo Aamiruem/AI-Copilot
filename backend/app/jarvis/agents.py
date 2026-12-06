@@ -79,7 +79,30 @@ async def digest(db: Session, user_id: str, s: JarvisSettings, ctx=None) -> dict
         )
     except Exception as exc:  # noqa: BLE001
         sections.append({"title": "Headlines", "text": f"Unavailable ({type(exc).__name__})."})
-    spoken = f"{greet}. " + " ".join(f"{x['title']}: {x['text']}" for x in sections)
+    opener = f"{greet}."
+    try:  # Creator Intelligence: only what is true right now (a scan from today, real pipeline counts)
+        from ..creator import pipeline as creator_pipeline
+        from ..creator import studio as creator_studio
+
+        prof = creator_studio.get_profile(db, user_id)
+        if prof is not None and prof.niche:
+            ov = creator_pipeline.overview(db, user_id)
+            rep = ov["report"]
+            fresh = bool(rep and rep["at"] and rep["at"][:10] == datetime.now(UTC).strftime("%Y-%m-%d"))
+            bits = []
+            if fresh and rep["top"]:
+                bits.append(f"Today's scan found {len(rep['top'])}+ opportunities; top: {rep['top'][0]['topic']} "
+                            f"({rep['top'][0]['score']}/100).")
+            bits.append(f"Pipeline: {ov['in_progress']} in progress, {ov['waiting']} waiting for your approval, "
+                        f"{ov['needs_revision']} need revision.")
+            sections.append({"title": "Creator Intelligence", "text": " ".join(bits)})
+            opener = (f"{greet}, {prof.address_as or 'Sir'}. JARVIS is online. Your Creator Intelligence System is "
+                      "ready." + (" I've checked your content pipeline and found new AI and technology opportunities "
+                                  "for YouTube and Instagram. Would you like me to prepare today's content?"
+                                  if fresh and rep["top"] else ""))
+    except Exception:  # noqa: BLE001 - the briefing never fails because of one section
+        log.exception("creator briefing section failed")
+    spoken = f"{opener} " + " ".join(f"{x['title']}: {x['text']}" for x in sections)
     return {"greeting": greet, "sections": sections, "spoken": spoken[:3000], "generated_at": datetime.now(UTC).isoformat()}
 
 

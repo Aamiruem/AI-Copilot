@@ -39,7 +39,7 @@ import { api } from '../../lib/api'
 import { useClapWake } from '../../lib/useClapWake'
 import { applyOrganize, describeFolder, launchOnPc, planOrganize, searchFiles, undoOrganize } from '../../lib/computer'
 import { toast } from '../../lib/toast'
-import { JARVIS_GROUPS, downloadPresentation } from '../../lib/jarvisCommands'
+import { JARVIS_GROUPS, downloadPresentation, queueCreatorStart } from '../../lib/jarvisCommands'
 import { useVoiceCommand, wakeLabel } from '../../lib/useVoiceCommand'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { VoiceCenter, Waveform, DEFAULT_VOICE } from './VoiceCenter'
@@ -557,6 +557,9 @@ function Console({
       if (a.type === 'open_url') {
         const w = window.open(a.url, '_blank', 'noopener')
         if (!w) setMsgs((m) => m.map((x, i) => (i === idx ? { ...x, blocked: [...(x.blocked || []), a.url] } : x)))
+      } else if (a.type === 'creator_start') {
+        queueCreatorStart(a)
+        go('creator')
       } else if (a.type === 'navigate') {
         if (a.view === 'jarvis' && a.tab && onSpecial)
           onSpecial(a.tab) // already here: just switch the tab

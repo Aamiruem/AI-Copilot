@@ -190,6 +190,12 @@ def normalize_plan(raw_steps: list, enabled: set[str], default_task: str, limit:
     return steps
 
 
+def memory_block(memories: list[str]) -> str:
+    """The exact text every agent receives from the user's Memory page (the page shows it as a preview)."""
+    return ("The user's saved preferences and standing instructions (from their Memory settings):\n"
+            + "\n".join(f"- {m}" for m in memories))
+
+
 class Orchestrator:
     def __init__(self, provider: LLMProvider, db: Session, emit: Emit, *, run_id: str, conversation_id: str | None,
                  user_id: str | None = None, provider_factory: ProviderFactory | None = None,
@@ -232,8 +238,7 @@ class Orchestrator:
         """Per-user instructions appended to every specialist and the synthesiser."""
         parts = []
         if self.memories:
-            parts.append("The user's saved preferences and standing instructions (from their Memory settings):\n"
-                         + "\n".join(f"- {m}" for m in self.memories))
+            parts.append(memory_block(self.memories))
         if self.feedback:
             parts.append("Feedback this user gave on earlier answers. Repeat what they liked and avoid what they "
                          "disliked:\n" + "\n".join(

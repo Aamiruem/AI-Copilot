@@ -200,6 +200,38 @@ def add_memory(req: MemoryCreate, user: User = Depends(current_user), db: Sessio
     return {"id": m.id, "kind": m.kind, "content": m.content, "created_at": iso(m.created_at)}
 
 
+class MemoryPatch(BaseModel):
+    content: str | None = Field(default=None, min_length=1, max_length=2000)
+    kind: str | None = Field(default=None, pattern="^(preference|instruction|fact)$")
+
+
+@router.get("/memories/context")
+def memory_context(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Exactly what agents receive from Memory (same order, same 50-item cap as the orchestrator)."""
+    from ..agents.orchestrator import memory_block
+
+    items = [m.content for m in db.query(Memory).filter(Memory.user_id == user.id)
+             .order_by(Memory.created_at).limit(50)]
+    text = memory_block(items) if items else ""
+    return {"text": text, "count": len(items), "limit": 50, "chars": len(text),
+            "approx_tokens": round(len(text) / 4)}
+
+
+@router.patch("/memories/{memory_id}")
+def update_memory(memory_id: str, req: MemoryPatch, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    m = db.get(Memory, memory_id)
+    if not m or m.user_id != user.id:
+        raise HTTPException(404, "Memory not found")
+    if req.content is not None:
+        m.content = req.content.strip()
+    if req.kind is not None:
+        m.kind = req.kind
+    db.commit()
+    record(db, "memory.updated", f"id={m.id}; kind={m.kind}", actor=user.email, user_id=user.id)
+    return {"id": m.id, "kind": m.kind, "content": m.content, "created_at": iso(m.created_at)}
+
+
 @router.delete("/memories/{memory_id}")
 def delete_memory(memory_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     m = db.get(Memory, memory_id)

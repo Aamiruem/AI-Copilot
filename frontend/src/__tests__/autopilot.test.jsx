@@ -285,4 +285,71 @@ describe('AI Autopilot', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save/ }))
     await waitFor(() => expect(saved).toEqual({ routes: { coding: 'llama-3.3-70b' } }))
   })
+  it('model router shows analytics, recommendations, presets and the setup guide', async () => {
+    const tasks = [
+      { task: 'coding', label: 'Writing code', prefers: ['advanced'], route: '', model: 'm-fast', reason: 'auto' },
+      { task: 'docs', label: 'Documentation', prefers: ['fast'], route: '', model: 'm-fast', reason: 'auto' },
+    ]
+    const models = [
+      { id: 'm-fast', kind: 'fast', source: 'default' },
+      { id: 'm-think', kind: 'reasoning', source: 'configured' },
+    ]
+    const analytics = {
+      days: 7,
+      totals: {
+        calls: 10,
+        ok: 9,
+        errors: 1,
+        success_rate: 90,
+        avg_latency_ms: 2400,
+        p95_latency_ms: 5000,
+        tokens_in: 1000,
+        tokens_out: 500,
+        cost: 0,
+      },
+      series: [
+        { day: '2026-12-06', calls: 4, errors: 1, tokens: 600 },
+        { day: '2026-12-07', calls: 6, errors: 0, tokens: 900 },
+      ],
+      by_task: [{ task: 'coding', label: 'Writing code', calls: 10, errors: 1, avg_latency_ms: 2400, models: {} }],
+      errors: [{ at: new Date().toISOString(), task: 'coding', model: 'm-fast', error: '429 Too Many Requests' }],
+      per_model: [],
+    }
+    let saved = null
+    const body = {
+      provider: 'openai',
+      default: 'm-fast',
+      models,
+      tasks,
+      stats: [
+        { model: 'm-fast', calls: 10, errors: 1, avg_latency_ms: 2400, tokens_in: 1000, tokens_out: 500, cost: 0 },
+      ],
+      analytics,
+      insights: [{ level: 'warn', title: 'Rate limits hit recently', detail: 'Free tiers allow few calls.' }],
+      can_check: true,
+    }
+    route([
+      [
+        'PUT /api/autopilot/router',
+        (_p, init) => {
+          saved = init.json
+          return body
+        },
+      ],
+      ['/api/autopilot/router', body],
+    ])
+    render(<ModelRouter />)
+    expect(await screen.findByText('90%')).toBeInTheDocument()
+    expect(screen.getByText('Rate limits hit recently')).toBeInTheDocument()
+    expect(screen.getByText('429 Too Many Requests')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /10 in total/ })).toBeInTheDocument()
+    expect(screen.getByText('Connect another provider')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Quality first/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))
+    await waitFor(() => expect(saved).toEqual({ routes: { coding: 'm-think', docs: 'm-think' } }))
+    fireEvent.click(screen.getByRole('button', { name: '7d' }))
+    await waitFor(() =>
+      expect(vi.mocked(api).mock.calls.some(([p]) => p === '/api/autopilot/router?days=7')).toBe(true),
+    )
+  })
 })

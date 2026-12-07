@@ -43,7 +43,7 @@ export const autopilot = {
     const r = await api(`${P(id)}/preview-url`)
     return { ...r, url: `${getApiBase()}${r.path}` }
   },
-  router: () => api('/api/autopilot/router'),
+  router: (days = 30) => api(`/api/autopilot/router?days=${days}`),
   saveRoutes: (routes) => api('/api/autopilot/router', { method: 'PUT', json: { routes } }),
   checkModel: () => api('/api/autopilot/router/check', { method: 'POST', timeout: 60000 }),
 }

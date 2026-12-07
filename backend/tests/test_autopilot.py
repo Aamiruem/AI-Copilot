@@ -332,3 +332,39 @@ def test_chosen_design_style_is_used_and_unknown_styles_are_refused(client):
     assert done["settings"]["design_style"] == "Minimalist"
     ov = client.get("/api/autopilot/overview", headers=h).json()
     assert "Minimalist" in ov["style_palettes"]
+
+
+def test_router_analytics_and_insights_come_from_recorded_calls(client, db):
+    from app.models import AutopilotModelCall
+
+    u = make_user(client)
+    h = u["headers"]
+    uid = u["user"]["id"]
+    for i in range(6):
+        db.add(AutopilotModelCall(user_id=uid, task="coding", model="m-a", ok=i != 0, latency_ms=1000 * (i + 1),
+                                  tokens_in=100, tokens_out=50, cost=0.001,
+                                  error="" if i else "429 Too Many Requests"))
+    db.add(AutopilotModelCall(user_id=uid, task="docs", model="m-b", ok=True, latency_ms=500, tokens_in=10, tokens_out=5))
+    db.commit()
+    r = client.get("/api/autopilot/router?days=7", headers=h).json()
+    a = r["analytics"]
+    assert a["days"] == 7 and len(a["series"]) == 7 and sum(d["calls"] for d in a["series"]) == 7
+    assert a["totals"]["calls"] == 7 and a["totals"]["errors"] == 1 and a["totals"]["success_rate"] == 85.7
+    assert a["totals"]["p95_latency_ms"] == 6000 and a["totals"]["tokens_in"] == 610
+    coding = next(t for t in a["by_task"] if t["task"] == "coding")
+    assert coding["calls"] == 6 and coding["models"] == {"m-a": 6} and coding["label"] == "Writing code"
+    assert a["errors"][0]["error"].startswith("429")
+    assert r["insights"][0]["title"] == "Connect a language model"  # demo server: setup comes first
+    assert client.get("/api/autopilot/router?days=500", headers=h).status_code == 422
+
+
+def test_router_insights_flag_failing_pinned_and_slow_models():
+    listing = {"models": [{"id": "m-a", "kind": "advanced", "source": "default"}]}
+    data = {"per_model": [{"model": "m-a", "calls": 10, "errors": 4}],
+            "by_task": [{"label": "Writing code", "calls": 4, "avg_latency_ms": 45_000}],
+            "errors": [{"error": "quota exceeded"}]}
+    titles = [i["title"] for i in ap_router.insights(listing, {"coding": "m-a"}, data)]
+    assert "Add a fallback model" in titles and "Offer more than one model" in titles
+    assert "m-a fails often" in titles and "Writing code is slow" in titles and "Rate limits hit recently" in titles
+    healthy = ap_router.insights({"models": listing["models"] * 2}, {}, {"per_model": [], "by_task": [], "errors": []})
+    assert [i["title"] for i in healthy if i["level"] != "info"] == []

@@ -677,7 +677,8 @@ def preview(project_id: str, token: str, path: str, db: Session = Depends(get_db
 
 # ----------------------------------------------------------------- model router
 @router.get("/router")
-async def get_router(user: User = Depends(current_user), db: Session = Depends(get_db)):
+async def get_router(days: int = Query(default=30, ge=1, le=90), user: User = Depends(current_user),
+                     db: Session = Depends(get_db)):
     listing = await chat_models.listing()
     routes = model_router.routes_for(db, user.id)
     tasks = []
@@ -685,9 +686,12 @@ async def get_router(user: User = Depends(current_user), db: Session = Depends(g
         pick = await model_router.choose(db, user.id, task)
         tasks.append({"task": task, "label": meta["label"], "prefers": meta["kinds"], "route": routes.get(task, ""),
                       "model": pick["model"], "reason": pick["reason"]})
+    data = model_router.analytics(db, user.id, days)
     return {"provider": listing.get("provider"), "default": listing.get("default"), "note": listing.get("note", ""),
-            "models": listing.get("models", []), "tasks": tasks, "stats": model_router.stats(db, user.id),
-            "fallback": settings.llm_fallback_model or "", "can_check": has(user, "models.manage")}
+            "models": listing.get("models", []), "tasks": tasks, "stats": data["per_model"], "analytics": data,
+            "insights": model_router.insights(listing, routes, data),
+            "fallback": settings.llm_fallback_model or "", "fallback_provider": settings.llm_fallback_provider or "",
+            "embeddings": settings.embedding_model or "", "can_check": has(user, "models.manage")}
 
 
 class RoutesIn(BaseModel):
@@ -700,7 +704,7 @@ async def put_router(req: RoutesIn, user: User = Depends(current_user), db: Sess
         model_router.save_routes(db, user.id, req.routes, await chat_models.allowed())
     except ValueError as exc:
         raise _fail(exc) from exc
-    return await get_router(user, db)
+    return await get_router(30, user, db)
 
 
 @router.post("/router/check")

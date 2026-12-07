@@ -38,6 +38,24 @@ STACKS: dict[str, dict] = {
 DESIGN_STYLES = ["Minimalist", "Modern SaaS", "Enterprise", "Futuristic AI", "Glassmorphism", "Material-inspired",
                  "Creative portfolio"]
 
+# A starting palette per style, used when no model proposes one (demo mode) or its reply has none.
+STYLE_PALETTES: dict[str, dict] = {
+    "Minimalist": {"background": "#ffffff", "surface": "#f5f5f4", "text": "#1c1917", "muted": "#57534e",
+                   "primary": "#1c1917", "accent": "#d97706"},
+    "Modern SaaS": {"background": "#0b1020", "surface": "#131a2e", "text": "#e8ecf6", "muted": "#9aa5c0",
+                    "primary": "#6d5dfc", "accent": "#22d3ee"},
+    "Enterprise": {"background": "#f8fafc", "surface": "#ffffff", "text": "#0f172a", "muted": "#475569",
+                   "primary": "#1d4ed8", "accent": "#0f766e"},
+    "Futuristic AI": {"background": "#05060f", "surface": "#0e1124", "text": "#e6f1ff", "muted": "#8fa3c7",
+                      "primary": "#00e5ff", "accent": "#b14bff"},
+    "Glassmorphism": {"background": "#1e1b4b", "surface": "#312e81", "text": "#f5f3ff", "muted": "#c4b5fd",
+                      "primary": "#a78bfa", "accent": "#f472b6"},
+    "Material-inspired": {"background": "#fefbff", "surface": "#f3edf7", "text": "#1d1b20", "muted": "#49454f",
+                          "primary": "#6750a4", "accent": "#7d5260"},
+    "Creative portfolio": {"background": "#fdf6ec", "surface": "#ffffff", "text": "#1f1a17", "muted": "#6b5e55",
+                           "primary": "#e4572e", "accent": "#17bebb"},
+}
+
 CATEGORIES = ["website", "web-app", "dashboard", "saas", "e-commerce", "crm-erp", "portfolio", "api", "ai-ml",
               "chatbot", "data-science", "automation", "other"]
 
@@ -84,4 +102,5 @@ DEFAULT_SETTINGS = {
     "run_tests": True,  # run the test command (needs command permission)
     "max_fix_rounds": 3,
     "model": "",  # project-wide model override ("" = router decides per task)
+    "design_style": "",  # one of DESIGN_STYLES ("" = the UI/UX Designer chooses)
 }

@@ -35,6 +35,7 @@ from .catalog import (
     PHASE_DONE,
     PHASE_STATUS,
     PHASES,
+    STYLE_PALETTES,
     RUNNING,
     STACKS,
 )
@@ -377,17 +378,21 @@ async def phase_design(ctx: Ctx) -> None:
         return
     a = ctx.plan.get("analysis", {})
     event(ctx, "designer", "step", "Designing the look: style, colours, type and layout.", "Designing the UI/UX")
-    default_style = STYLE_FOR.get(ctx.p.category, "Modern SaaS")
+    chosen = project_settings(ctx.p).get("design_style") or ""
+    chosen = chosen if chosen in DESIGN_STYLES else ""
+    default_style = chosen or STYLE_FOR.get(ctx.p.category, "Modern SaaS")
+    pick = (f"Use the {chosen} style (the user chose it)." if chosen
+            else f"Pick a style from {json.dumps(DESIGN_STYLES)}.")
     data = parse_json(await ask(ctx, "designer", (
         f"Design the UI for: {a.get('name', ctx.p.name)} - {a.get('summary', '')}\nCategory: {ctx.p.category}\n"
-        f"Pick a style from {json.dumps(DESIGN_STYLES)}. Reply with JSON only:\n"
+        f"{pick} Reply with JSON only:\n"
         '{"style": "...", "palette": {"background": "#hex", "surface": "#hex", "text": "#hex", "muted": "#hex", '
         '"primary": "#hex", "accent": "#hex"}, "font": "font family", "layout": ["section or screen", ...], '
         '"components": ["component", ...], "notes": "one sentence"}\nEnsure WCAG AA text contrast.')))
     design = data or {}
-    design["style"] = design.get("style") if design.get("style") in DESIGN_STYLES else default_style
-    design.setdefault("palette", {"background": "#0b1020", "surface": "#131a2e", "text": "#e8ecf6", "muted": "#9aa5c0",
-                                  "primary": "#6d5dfc", "accent": "#22d3ee"})
+    design["style"] = chosen or (design.get("style") if design.get("style") in DESIGN_STYLES else default_style)
+    if not isinstance(design.get("palette"), dict):
+        design["palette"] = dict(STYLE_PALETTES.get(design["style"], STYLE_PALETTES["Modern SaaS"]))
     design.setdefault("font", "Inter, system-ui, sans-serif")
     ctx.plan["design"] = design
     _save_plan(ctx)

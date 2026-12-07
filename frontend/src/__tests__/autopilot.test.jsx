@@ -115,6 +115,34 @@ describe('AI Autopilot', () => {
     expect(call[1].json.settings).toMatchObject({ auto_install: true })
   })
 
+  it('a template fills the brief, stack and design style, and the coach suggests what to add', async () => {
+    const go = vi.fn()
+    route([
+      [
+        '/api/autopilot/overview',
+        overview({
+          design_styles: ['Minimalist', 'Modern SaaS'],
+          style_palettes: { Minimalist: { background: '#fff', primary: '#111', accent: '#d97706' } },
+        }),
+      ],
+      ['/api/autopilot/projects?', [project({ id: 'r1', name: 'Recent Shop' })]],
+      ['POST /api/autopilot/projects', () => project({ id: 'new2' })],
+    ])
+    render(<AutopilotHome go={go} />)
+    expect(await screen.findByText('Recent Shop')).toBeInTheDocument()
+    const input = screen.getByLabelText('Project description')
+    fireEvent.change(input, { target: { value: 'A shop' } })
+    expect(screen.getByRole('button', { name: '+ Who is it for?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Online store/ }))
+    expect(input.value).toMatch(/handmade candles/)
+    expect(screen.getByRole('radio', { name: /Website/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Minimalist' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: /Start Autopilot/ }))
+    await waitFor(() => expect(go).toHaveBeenCalledWith('project', 'new2'))
+    const call = vi.mocked(api).mock.calls.find(([p, i]) => p === '/api/autopilot/projects' && i?.method === 'POST')
+    expect(call[1].json).toMatchObject({ stack: 'static-web', settings: { design_style: 'Minimalist' } })
+  })
+
   it('My Projects lists projects and deletes only after confirmation', async () => {
     let rows = [project(), project({ id: 'p2', name: 'API', status: 'failed', verified: 'Failing: tests.' })]
     route([

@@ -3,11 +3,18 @@ import {
   ArrowLeft,
   CheckCircle2,
   CircleDashed,
+  ClipboardCopy,
+  Code2,
+  Coins,
   Download,
+  ExternalLink,
+  FileCode2,
   FlaskConical,
   History,
+  LayoutGrid,
   Loader2,
   MessageCircleQuestion,
+  PackageCheck,
   Play,
   RotateCcw,
   Save,
@@ -16,20 +23,22 @@ import {
   Square,
   Trash2,
   XCircle,
+  Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirm } from '../../components/chat/ChatModal'
 import { autopilot, isRunning, timeAgo } from '../../lib/autopilot'
 import { toast } from '../../lib/toast'
+import { ProjectCover, StackBadge } from './art'
 import { CodeWorkspace } from './CodeWorkspace'
 import { Pipeline, Progress, StatusChip, Timeline, fmtBytes } from './common'
 
 const TABS = [
-  ['overview', 'Overview'],
-  ['code', 'Code'],
-  ['runs', 'Builds & tests'],
-  ['versions', 'Versions'],
-  ['settings', 'Settings'],
+  ['overview', 'Overview', LayoutGrid],
+  ['code', 'Code', Code2],
+  ['runs', 'Builds & tests', FlaskConical],
+  ['versions', 'Versions', History],
+  ['settings', 'Settings', Settings2],
 ]
 
 /** One project: live pipeline, questions, tasks, verification, code workspace, runs, versions and settings. */
@@ -108,16 +117,21 @@ export function ProjectView({ id, go }) {
     <div className="ap">
       {dialog}
       <header className="ap-project-head">
-        <button className="ap-back" onClick={() => go('projects')} aria-label="Back to My Projects">
-          <ArrowLeft size={16} />
-        </button>
+        <div className="ap-ph-lead">
+          <button className="ap-back" onClick={() => go('projects')} aria-label="Back to My Projects">
+            <ArrowLeft size={16} />
+          </button>
+          <ProjectCover seed={p.id} stack={p.stack} className="ap-ph-cover" />
+        </div>
         <div className="ap-ph-main">
           <div className="ap-ph-title">
             <h1>{p.name}</h1>
             <StatusChip project={p} />
+            <StackBadge stack={p.stack} label={p.stack_label} />
           </div>
           <p className="muted">
-            {p.stack_label || 'Stack chosen by the Autopilot'} · updated {timeAgo(p.updated_at)} · {p.folder}
+            {p.stack_label || 'Stack chosen by the Autopilot'} · updated {timeAgo(p.updated_at)} ·{' '}
+            <code>{p.folder}</code>
           </p>
           <Progress value={p.progress} live={running} label="Project progress" />
           <p className="ap-now">
@@ -166,14 +180,22 @@ export function ProjectView({ id, go }) {
       </header>
 
       <div className="ap-tabs big" role="tablist" aria-label="Project sections">
-        {TABS.map(([t, label]) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => pickTab(t)}>
-            {label}
-          </button>
-        ))}
+        {TABS.map(([t, label, Icon]) => {
+          const n = t === 'runs' ? p.runs.length : t === 'versions' ? p.checkpoints.length : 0
+          return (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => pickTab(t)}>
+              <Icon size={15} aria-hidden="true" /> {label}
+              {n > 0 && (
+                <span className="ap-count-badge" aria-hidden="true">
+                  {n}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
-      {tab === 'overview' && <Overview p={p} events={events} reload={load} />}
+      {tab === 'overview' && <Overview p={p} events={events} reload={load} openTab={pickTab} />}
       {tab === 'code' && <CodeWorkspace project={p} reload={load} />}
       {tab === 'runs' && <Runs p={p} />}
       {tab === 'versions' && <Versions p={p} reload={load} confirm={confirm} />}
@@ -182,14 +204,33 @@ export function ProjectView({ id, go }) {
   )
 }
 
-function Overview({ p, events, reload }) {
+const EVENT_FILTERS = [
+  ['all', 'All'],
+  ['file', 'Files'],
+  ['test', 'Tests'],
+  ['error', 'Errors'],
+]
+
+function Overview({ p, events, reload, openTab }) {
   const plan = p.plan || {}
   const v = plan.verification
   const review = plan.review || []
   const tasks = plan.tasks || []
+  const [evFilter, setEvFilter] = useState('all')
+  const shownEvents = [...events]
+    .reverse()
+    .filter((e) => evFilter === 'all' || e.kind === evFilter || (evFilter === 'test' && e.kind === 'success'))
+  const testState = v ? (v.ok ? 'Passed' : 'Failing') : isRunning(p) ? 'Running…' : 'Not run'
   return (
     <div className="ap-overview">
       <div className="ap-ov-main">
+        <div className="ap-stats">
+          <Stat icon={FileCode2} label="Files written" value={`${p.tasks_done}/${p.tasks_total}`} />
+          <Stat icon={FlaskConical} label="Verification" value={testState} tone={v ? (v.ok ? 'green' : 'red') : ''} />
+          <Stat icon={Zap} label="Tokens used" value={p.tokens.toLocaleString()} />
+          <Stat icon={Coins} label="Model cost" value={p.cost ? `$${p.cost.toFixed(4)}` : '$0'} />
+          <Stat icon={History} label="Checkpoints" value={p.checkpoints.length} />
+        </div>
         {p.status === 'needs_input' && <Questions p={p} reload={reload} />}
         <section className="panel">
           <div className="panel-head">
@@ -327,16 +368,119 @@ function Overview({ p, events, reload }) {
           <h4 className="ap-sub">Requirement</h4>
           <p className="ap-req">{p.requirement}</p>
         </section>
+        <Deliverables p={p} openTab={openTab} />
         <section className="panel">
           <div className="panel-head">
             <h3>Agent activity</h3>
+            <div className="ap-tabs small" role="tablist" aria-label="Filter activity">
+              {EVENT_FILTERS.map(([id, label]) => (
+                <button key={id} role="tab" aria-selected={evFilter === id} onClick={() => setEvFilter(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="ap-tl-scroll">
-            <Timeline events={[...events].reverse()} />
+            <Timeline events={shownEvents} empty="No events of this kind yet." />
           </div>
         </section>
       </aside>
     </div>
+  )
+}
+
+function Stat({ icon: Icon, label, value, tone = '' }) {
+  return (
+    <div className={`ap-stat${tone ? ` t-${tone}` : ''}`}>
+      <Icon size={16} aria-hidden="true" />
+      <div>
+        <b>{value}</b>
+        <small>{label}</small>
+      </div>
+    </div>
+  )
+}
+
+async function copy(text, what) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.ok(`${what} copied`)
+  } catch {
+    toast.err('Copy failed: your browser blocked the clipboard.')
+  }
+}
+
+/** What the project hands over: the ZIP, a live preview, how to run it, and where the docs are. */
+function Deliverables({ p, openTab }) {
+  const [busy, setBusy] = useState('')
+  const plan = p.plan || {}
+  const done = p.status === 'completed'
+  async function preview() {
+    setBusy('preview')
+    try {
+      const r = await autopilot.previewUrl(p.id)
+      window.open(r.url, '_blank', 'noopener,noreferrer')
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  async function zip() {
+    setBusy('zip')
+    try {
+      await autopilot.exportZip(p.id, p.name)
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <section className={`panel ap-deliver${done ? ' ready' : ''}`}>
+      <div className="panel-head">
+        <h3>
+          <PackageCheck size={15} /> Deliverables
+        </h3>
+        <span className="muted small">{done ? 'Ready' : 'Available as files are written'}</span>
+      </div>
+      <div className="ap-deliver-grid">
+        <button className="ap-deliver-btn" onClick={zip} disabled={busy === 'zip'}>
+          {busy === 'zip' ? <Loader2 size={16} className="ap-spin" /> : <Download size={16} />}
+          <span>
+            <b>Download ZIP</b>
+            <small>Source, README, Dockerfile</small>
+          </span>
+        </button>
+        {p.preview && (
+          <button className="ap-deliver-btn" onClick={preview} disabled={busy === 'preview' || !p.tasks_done}>
+            {busy === 'preview' ? <Loader2 size={16} className="ap-spin" /> : <ExternalLink size={16} />}
+            <span>
+              <b>Open live preview</b>
+              <small>New tab, sandboxed</small>
+            </span>
+          </button>
+        )}
+        <button className="ap-deliver-btn" onClick={() => openTab('code')}>
+          <Code2 size={16} />
+          <span>
+            <b>Open the code</b>
+            <small>Editor, terminal, AI edits</small>
+          </span>
+        </button>
+        {plan.run_command && (
+          <button className="ap-deliver-btn" onClick={() => copy(plan.run_command, 'Run command')}>
+            <ClipboardCopy size={16} />
+            <span>
+              <b>Copy run command</b>
+              <small>
+                <code>{plan.run_command}</code>
+              </small>
+            </span>
+          </button>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -531,12 +675,17 @@ function ProjectSettings({ p, reload, confirm, go }) {
     ...p.settings,
   }))
   const [models, setModels] = useState([])
+  const [styles, setStyles] = useState([])
   const [busy, setBusy] = useState('')
   useEffect(() => {
     autopilot
       .router()
       .then((r) => setModels(r.models || []))
       .catch(() => setModels([]))
+    autopilot
+      .overview()
+      .then((o) => setStyles(o.design_styles || []))
+      .catch(() => setStyles([]))
   }, [])
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   async function save() {
@@ -553,6 +702,7 @@ function ProjectSettings({ p, reload, confirm, go }) {
           run_tests: form.run_tests,
           max_fix_rounds: Number(form.max_fix_rounds),
           model: form.model,
+          design_style: form.design_style || '',
         },
       })
       toast.ok('Settings saved')
@@ -625,6 +775,19 @@ function ProjectSettings({ p, reload, confirm, go }) {
             </select>
           </label>
         </div>
+        {(!p.stack || p.preview) && styles.length > 0 && (
+          <label className="ap-field">
+            Design style (used on the next build)
+            <select value={form.design_style || ''} onChange={(e) => set('design_style', e.target.value)}>
+              <option value="">The UI/UX Designer decides</option>
+              {styles.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="ap-check">
           <input
             type="checkbox"

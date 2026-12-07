@@ -22,7 +22,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..autopilot import engine, router as model_router, runner, templates, workspace
-from ..autopilot.catalog import AGENTS, DEFAULT_SETTINGS, DESIGN_STYLES, PIPELINE, RUNNING, STACKS, TASKS
+from ..autopilot.catalog import (
+    AGENTS,
+    DEFAULT_SETTINGS,
+    DESIGN_STYLES,
+    PIPELINE,
+    RUNNING,
+    STACKS,
+    STYLE_PALETTES,
+    TASKS,
+)
 from ..config import settings
 from ..db import get_db
 from ..llm import LLMError, health_check
@@ -132,7 +141,7 @@ async def overview(user: User = Depends(current_user), db: Session = Depends(get
                   "coding_model": pick["model"], "note": listing.get("note", "")},
         "can_exec": can_exec(user), "exec_enabled": settings.autopilot_exec,
         "stacks": [{"id": k, **v} for k, v in STACKS.items()], "design_styles": DESIGN_STYLES,
-        "pipeline": PIPELINE,
+        "style_palettes": STYLE_PALETTES, "pipeline": PIPELINE,
     }
 
 
@@ -163,6 +172,10 @@ def _clean_settings(raw: dict, allowed_models: set[str]) -> dict:
         elif k == "model":
             if v and v not in allowed_models:
                 raise HTTPException(400, f"Model '{v}' is not offered by this server.")
+            out[k] = str(v or "")
+        elif k == "design_style":
+            if v and v not in DESIGN_STYLES:
+                raise HTTPException(400, f"Unknown design style '{v}'.")
             out[k] = str(v or "")
         else:
             out[k] = bool(v)

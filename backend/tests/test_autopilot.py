@@ -318,3 +318,17 @@ def test_retry_delay_follows_the_provider_hint():
     assert engine.retry_delay(LLMError("LLM: gemini is failing repeatedly; paused for 41s before trying again.")) == 41
     assert engine.retry_delay(LLMError("retryDelay: 900s")) == 60  # capped
     assert engine.retry_delay(LLMError("HTTP 503 overloaded")) == 20
+
+
+def test_chosen_design_style_is_used_and_unknown_styles_are_refused(client):
+    h = make_user(client)["headers"]
+    bad = client.post("/api/autopilot/projects", headers=h,
+                      json={"requirement": "A bakery website", "start": False, "settings": {"design_style": "Neon"}})
+    assert bad.status_code == 400
+    p = _create(client, h, "A landing page website for a bakery", settings={"design_style": "Minimalist"})
+    done = _wait(client, h, p["id"])
+    design = done["plan"]["design"]
+    assert design["style"] == "Minimalist" and design["palette"]["background"] == "#ffffff"
+    assert done["settings"]["design_style"] == "Minimalist"
+    ov = client.get("/api/autopilot/overview", headers=h).json()
+    assert "Minimalist" in ov["style_palettes"]

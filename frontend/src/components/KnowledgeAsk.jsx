@@ -1,4 +1,4 @@
-import { BrainCircuit, FileText, Globe, Layers, Link2, Loader2, Search, Telescope } from 'lucide-react'
+import { BrainCircuit, FileText, Globe, Layers, Link2, Loader2, Search, Sparkles, Telescope } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../lib/api'
 import { useI18n } from '../lib/i18n'
@@ -23,8 +23,9 @@ function host(url) {
   }
 }
 
-/** Ask your documents: sources, the exact passages used, and an answer with numbered references. */
-export function KnowledgeAsk() {
+/** Ask your documents: sources, the exact passages used, and an answer with numbered references.
+ * `suggestions` (optional) are starter questions shown until the first answer. */
+export function KnowledgeAsk({ suggestions = [] }) {
   const { lang } = useI18n()
   const [question, setQuestion] = useState('')
   const [opts, setOpts] = useState({ web: false, thinking: false, deep: false })
@@ -101,6 +102,16 @@ export function KnowledgeAsk() {
           ))}
         </div>
       </form>
+      {!result && suggestions.length > 0 && (
+        <div className="ask-suggest" aria-label="Suggested questions">
+          <Sparkles size={14} aria-hidden="true" />
+          {suggestions.map((s) => (
+            <button type="button" key={s} onClick={() => setQuestion(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
       {error && <div className="alert">{error}</div>}
 
       {result && (

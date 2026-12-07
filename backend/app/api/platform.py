@@ -1,6 +1,9 @@
 """Agent Center, knowledge ingestion (RAG), long-term memory, agent messages, usage/cost and model health."""
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlparse
+
+import httpx
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
@@ -13,10 +16,24 @@ from ..db import get_db
 from ..llm import embeddings_enabled, health_check
 from ..memory.ingest import SUPPORTED, IngestError, extract_text
 from ..memory.knowledge import hybrid_search, index_document
-from ..models import AgentConfig, AgentMessage, Job, KnowledgeDoc, Memory, Run, User, iso, loads, now_utc
+from ..models import (
+    AgentConfig,
+    AgentMessage,
+    Job,
+    KnowledgeChunk,
+    KnowledgeDoc,
+    Memory,
+    Run,
+    User,
+    iso,
+    loads,
+    now_utc,
+)
 from ..security.auth import current_user
 from ..security.rbac import has, require
 from ..services.audit import record
+from ..tools.base import ToolError
+from ..tools.web import html_to_text, safe_get
 
 router = APIRouter(prefix="/api", tags=["platform"])
 
@@ -42,8 +59,12 @@ def _doc_dict(d: KnowledgeDoc) -> dict:
 @router.get("/knowledge/status")
 def knowledge_status(user: User = Depends(current_user), db: Session = Depends(get_db)):
     docs = db.query(KnowledgeDoc).filter(KnowledgeDoc.user_id == user.id)
+    passages, size = (db.query(func.coalesce(func.sum(KnowledgeDoc.chunk_count), 0),
+                               func.coalesce(func.sum(KnowledgeDoc.size_bytes), 0))
+                      .filter(KnowledgeDoc.user_id == user.id).one())
     return {"semantic_search": embeddings_enabled(), "embedding_model": settings.embedding_model,
             "documents": docs.count(), "embedded_documents": docs.filter(KnowledgeDoc.embed_model != "").count(),
+            "passages": int(passages), "total_bytes": int(size),
             "supported_types": sorted(SUPPORTED), "max_upload_mb": settings.upload_max_mb}
 
 
@@ -72,6 +93,83 @@ async def reindex_document(doc_id: str, user: User = Depends(current_user), db: 
     if not doc or doc.user_id != user.id:
         raise HTTPException(404, "Document not found")
     await index_document(db, doc)
+    return _doc_dict(doc)
+
+
+def _own_doc(db: Session, user: User, doc_id: str) -> KnowledgeDoc:
+    doc = db.get(KnowledgeDoc, doc_id)
+    if not doc or doc.user_id != user.id:
+        raise HTTPException(404, "Document not found")
+    return doc
+
+
+@router.get("/knowledge/{doc_id}/detail")
+def knowledge_detail(doc_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The full text (capped) and the indexed passages of one document, for the viewer."""
+    doc = _own_doc(db, user, doc_id)
+    chunks = (db.query(KnowledgeChunk).filter(KnowledgeChunk.doc_id == doc.id).order_by(KnowledgeChunk.idx)
+              .limit(500).all())
+    return {**_doc_dict(doc), "content": doc.content[:200_000], "truncated": len(doc.content) > 200_000,
+            "passages": [{"idx": c.idx, "text": c.text, "embedded": bool(c.embedding)} for c in chunks]}
+
+
+class DocPatch(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+
+
+@router.patch("/knowledge/{doc_id}")
+def rename_document(doc_id: str, req: DocPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    doc = _own_doc(db, user, doc_id)
+    doc.title = req.title.strip()
+    db.commit()
+    return _doc_dict(doc)
+
+
+@router.post("/knowledge/reindex-all")
+async def reindex_all(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Rebuild every document's passages (and embeddings when configured), e.g. after setting EMBEDDING_MODEL."""
+    docs = db.query(KnowledgeDoc).filter(KnowledgeDoc.user_id == user.id).limit(500).all()
+    for doc in docs:
+        await index_document(db, doc)
+    record(db, "knowledge.reindexed", f"docs={len(docs)}", actor=user.email, user_id=user.id)
+    return {"documents": len(docs), "embedded": sum(1 for d in docs if d.embed_model),
+            "passages": sum(d.chunk_count for d in docs)}
+
+
+class UrlImport(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+    title: str = Field(default="", max_length=300)
+
+
+@router.post("/knowledge/import-url", status_code=201)
+async def import_url(req: UrlImport, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Save a public web page's readable text as a document. Private and internal addresses are refused."""
+    url = req.url.strip()
+    try:
+        resp = await safe_get(url)
+    except ToolError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, f"Could not fetch the page ({type(exc).__name__}).") from exc
+    if resp.status_code >= 400:
+        raise HTTPException(502, f"The page answered HTTP {resp.status_code}.")
+    ctype = resp.headers.get("content-type", "")
+    if "html" in ctype:
+        page_title, text = html_to_text(resp.text)
+    elif ctype.startswith("text/") or "json" in ctype:
+        page_title, text = "", resp.text
+    else:
+        raise HTTPException(422, f"Unsupported content type: {ctype or 'unknown'}. Download the file and upload it.")
+    if len(text.strip()) < 20:
+        raise HTTPException(422, "The page has no readable text (it may need JavaScript to render).")
+    host = urlparse(url).hostname or url
+    doc = KnowledgeDoc(user_id=user.id, title=(req.title.strip() or page_title or host)[:300],
+                       source=f"url:{url}"[:300], content=text[:2_000_000], filename=host[:300], mime="text/html",
+                       size_bytes=len(resp.content))
+    db.add(doc)
+    db.commit()
+    await index_document(db, doc)
+    record(db, "knowledge.imported_url", f"id={doc.id}; host={host}", actor=user.email, user_id=user.id)
     return _doc_dict(doc)
 
 

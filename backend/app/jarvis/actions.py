@@ -313,6 +313,11 @@ _LANG_WORDS = {"hindi": "hi", "english": "en", "hinglish": "hinglish"}
 def _creator_command(low: str) -> dict | None:
     """Creator Studio voice commands. Starting a package only researches and writes; publishing always waits for
     the creator's approval in the Approval Center."""
+    if re.search(r"\bemergency stop\b|\bstop (?:all |every )?(?:the )?(?:automations?|ongoing operations?|"
+                 r"operations|running tasks|content tasks)\b|\bstop everything\b", low):
+        return _r("emergency_stop", "app", "Emergency stop. Publishing is stopped, the daily autopilot is off, and "
+                  "every package being prepared will pause after its current step. Nothing is deleted; resume "
+                  "them from Creator Studio.", [{"type": "emergency_stop"}])
     if re.search(r"\b(?:stop|pause|halt|freeze|block)(?: all)?(?: (?:social|my|the))? "
                  r"(?:publishing|uploads|uploading|posting)\b", low):
         return _r("publishing_stop", "app", "Stopping all publishing. Nothing will be sent to any platform until you "

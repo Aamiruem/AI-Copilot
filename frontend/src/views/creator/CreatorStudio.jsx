@@ -9,6 +9,7 @@ import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { Approvals } from './Approvals'
 import { Calendar } from './Calendar'
+import { LiveTasks } from './LiveTasks'
 import { Opportunities } from './Opportunities'
 import { Overview } from './Overview'
 import { Pipeline } from './Pipeline'
@@ -182,6 +183,7 @@ export function CreatorStudio({ go }) {
   return (
     <div className="cs">
       <PageHeader id="creator" cards={false} />
+      <LiveTasks packages={packages} onTab={setTab} reload={loadPackages} />
       <div className="cs-tabs" role="tablist" aria-label="Creator Studio sections">
         {TABS.map(([id, label, Icon]) => (
           <button

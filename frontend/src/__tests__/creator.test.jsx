@@ -290,7 +290,9 @@ describe('Creator Studio', () => {
     expect(card('Script agent').className).toContain('active')
     expect(card('Media agent').className).toContain('pending')
     expect(within(card('Research agent')).getByText('Found 1 source.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Pause/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy() // the pipeline control
+    expect(screen.getByRole('button', { name: 'Pause python on mobile' })).toBeTruthy() // the live task monitor
+    expect(screen.getByRole('region', { name: 'Live tasks' })).toBeTruthy()
     expect(screen.getByText(/still writing/)).toBeTruthy()
     expect(toast.ok).toHaveBeenCalledWith(expect.stringMatching(/nothing is published/))
   })

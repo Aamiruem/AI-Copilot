@@ -23,6 +23,11 @@ const FALLBACK_PERSONAS = [
   { id: 'natural', label: 'JARVIS Natural', about: 'Friendly Indian-English voice, reads Hinglish naturally.' },
   { id: 'command', label: 'JARVIS Command', about: 'Authoritative and confident — briefings and alerts.' },
   { id: 'calm', label: 'JARVIS Calm', about: 'Relaxed and reassuring, a slower pace.' },
+  { id: 'friendly', label: 'Friendly assistant', about: 'Warm, conversational Indian-English female voice.' },
+  { id: 'energetic', label: 'Energetic creator', about: 'Upbeat and punchy, made for Shorts and Reels.' },
+  { id: 'executive', label: 'Corporate executive', about: 'Poised British female voice for reports and briefings.' },
+  { id: 'instructor', label: 'Educational instructor', about: 'Clear and patient, paced for learning.' },
+  { id: 'news', label: 'News presenter', about: 'Crisp, confident headline delivery.' },
 ]
 const SAMPLES = {
   professional: 'Good evening, sir. All systems are online and running at full capacity. How may I assist you?',
@@ -30,6 +35,11 @@ const SAMPLES = {
   natural: "Hey! I'm here and ready to help. Aaj kya plan hai? Let's get it done together.",
   command: 'Attention. Three tasks are pending and one needs your approval. Shall I proceed?',
   calm: "Take your time. I've organised everything for you, and nothing needs your attention right now.",
+  friendly: 'Hi! Your content is coming along nicely. Want me to start the next video while you grab a chai?',
+  energetic: "Let's go! Research is done, the script is ready, and your Short is rendering right now.",
+  executive: 'Here is your summary: two packages are ready for approval, and publishing is on schedule.',
+  instructor: "Let's take this step by step. First we research the topic, then we write a clear script.",
+  news: 'Good evening. Today in AI: new open models, faster agents, and what it means for creators.',
 }
 const HINDI_SAMPLE = 'नमस्ते सर। सभी सिस्टम ऑनलाइन हैं। मैं आपकी क्या सहायता कर सकता हूँ?'
 

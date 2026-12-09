@@ -60,9 +60,12 @@ async def ask(req: AskIn, request: Request, user: User = Depends(current_user), 
 
 
 # ------------------------------------------------------------------ voice
+Persona = Literal[tuple(voice.PERSONAS)]  # type: ignore[valid-type]
+
+
 class VoicePrefs(BaseModel):
     engine: Literal["neural", "browser"] = "neural"
-    persona: Literal["professional", "deep", "natural", "command", "calm"] = "professional"
+    persona: Persona = "professional"
     lang: Literal["auto", "en-IN", "en-GB", "en-US", "hi-IN"] = "auto"
     volume: int = Field(default=100, ge=0, le=100)
     boost: Literal["normal", "loud", "max"] = "loud"
@@ -84,7 +87,7 @@ def voices(user: User = Depends(current_user)):
 
 class TtsIn(BaseModel):
     text: str = Field(min_length=1, max_length=1500)
-    persona: Literal["professional", "deep", "natural", "command", "calm"] = "professional"
+    persona: Persona = "professional"
     lang: Literal["auto", "en-IN", "en-GB", "en-US", "hi-IN"] = "auto"
     rate: int = Field(default=0, ge=-50, le=50)
     pitch: int = Field(default=0, ge=-20, le=20)

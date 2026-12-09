@@ -400,3 +400,76 @@ def command_center(db: Session, user_id: str) -> dict:
     ]
     return {"sections": sections, "setup_done": bool(prof and prof.setup_done), "policy": pol,
             "paused": sset.publishing_paused}
+
+
+# ===================================================================== emergency stop + spoken status
+def emergency_stop(db: Session, user_id: str, actor: str) -> dict:
+    """STOP ALL AUTOMATIONS for content: publishing stops at once, the daily Social autopilot is switched off and
+    every package being prepared pauses after its current step (resumable, nothing is lost)."""
+    from ..social import service as social
+    from . import pipeline
+
+    social.set_publishing_paused(db, user_id, True, actor)
+    s = social.get_settings(db, user_id)
+    autopilot_was_on = s.autopilot_enabled
+    if autopilot_was_on:
+        s.autopilot_enabled = False
+        db.commit()
+    paused = []
+    for p in db.query(CreatorPackage).filter(CreatorPackage.user_id == user_id,
+                                             CreatorPackage.stage.in_(pipeline.RUNNING)).all():
+        if pipeline.is_running(p.id):
+            pipeline.pause(db, p)
+            paused.append(p.topic)
+    parts = ["Publishing is stopped"]
+    if autopilot_was_on:
+        parts.append("the daily Social autopilot is off")
+    parts.append(f"{len(paused)} package{'' if len(paused) == 1 else 's'} will pause after the current step"
+                 if paused else "no packages were being prepared")
+    summary = ", ".join(parts[:-1]) + " and " + parts[-1] + "."
+    social.activity(db, user_id, "automations.stopped", f"Emergency stop by {actor}: {summary}", level="warn")
+    return {"publishing_paused": True, "autopilot_stopped": autopilot_was_on, "paused_packages": paused,
+            "summary": summary}
+
+
+_STATUS = re.compile(
+    r"\b(status of (?:my |the )?(?:content|videos?|packages?|tasks?|uploads?)|content status|"
+    r"how many (?:tasks|packages|videos)(?: are)? (?:completed|done|ready|finished|left|running)|"
+    r"(?:what(?:'s| is) )?(?:my )?content (?:progress|update)|where (?:is|are) my (?:video|videos|content))\b", re.I)
+
+
+def spoken_status(db: Session, user_id: str) -> str:
+    """A short, spoken summary built only from this account's real packages and settings."""
+    from ..social import service as social
+    from . import pipeline
+
+    pkgs = db.query(CreatorPackage).filter(CreatorPackage.user_id == user_id).all()
+    if not pkgs:
+        return "You have no content packages yet. Say: prepare a YouTube tutorial on a topic, and I'll start one."
+    for p in pkgs:
+        pipeline.refresh_stale(db, p)
+    stages = [studio.package_dict(db, p, full=False) for p in pkgs]
+    running = [d for d in stages if d["stage"] in pipeline.RUNNING]
+    count = lambda *names: sum(1 for d in stages if d["stage"] in names)  # noqa: E731
+    out = [f"You have {len(pkgs)} content package{'' if len(pkgs) == 1 else 's'}."]
+    for d in running[:3]:
+        pr = d["progress"]
+        out.append(f"“{d['title'] or d['topic']}” is {pr['percent']} percent done, now on {pr['current'].lower()}.")
+    if len(running) > 3:
+        out.append(f"{len(running) - 3} more are in production.")
+    tallies = [(count("waiting_for_approval"), "waiting for your approval"), (count("needs_revision"),
+               "needing revision"), (count("approved"), "approved"), (count("published"), "published"),
+               (count("failed", "cancelled"), "stopped or failed")]
+    said = [f"{n} {label}" for n, label in tallies if n]
+    if said:
+        out.append(", ".join(said) + ".")
+    if social.publishing_paused(db, user_id):
+        out.append("All publishing is currently stopped.")
+    return " ".join(out)
+
+
+def status_command(db: Session, user_id: str, text: str) -> dict | None:
+    if not _STATUS.search(text or ""):
+        return None
+    return {"intent": "creator_status", "category": "app", "reply": spoken_status(db, user_id),
+            "actions": [{"type": "navigate", "view": "creator", "tab": "pipeline"}], "sources": []}

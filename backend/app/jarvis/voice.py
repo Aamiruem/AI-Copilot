@@ -16,7 +16,7 @@ try:  # optional dependency: without it JARVIS falls back to the browser voice
 except ImportError:  # pragma: no cover - depends on the installation
     edge_tts = None
 
-# 5 personalities: voice + prosody. rate in %, pitch in Hz (relative to the voice's natural delivery).
+# 10 personalities (male and female): voice + prosody. rate in %, pitch in Hz (relative to the voice's natural delivery).
 PERSONAS: dict[str, dict] = {
     "professional": {"label": "JARVIS Professional", "voice": "en-GB-RyanNeural", "rate": 0, "pitch": -2,
                      "about": "Sophisticated British delivery, measured and precise."},
@@ -28,6 +28,16 @@ PERSONAS: dict[str, dict] = {
                 "about": "Authoritative and confident — briefings and alerts."},
     "calm": {"label": "JARVIS Calm", "voice": "en-GB-ThomasNeural", "rate": -10, "pitch": -4,
              "about": "Relaxed and reassuring, a slower pace."},
+    "friendly": {"label": "Friendly assistant", "voice": "en-IN-NeerjaNeural", "rate": 2, "pitch": 0,
+                 "about": "Warm, conversational Indian-English female voice."},
+    "energetic": {"label": "Energetic creator", "voice": "en-US-AndrewNeural", "rate": 10, "pitch": 2,
+                  "about": "Upbeat and punchy, made for Shorts and Reels."},
+    "executive": {"label": "Corporate executive", "voice": "en-GB-SoniaNeural", "rate": -2, "pitch": -2,
+                  "about": "Poised British female voice for reports and briefings."},
+    "instructor": {"label": "Educational instructor", "voice": "en-IN-PrabhatNeural", "rate": -6, "pitch": 0,
+                   "about": "Clear and patient, paced for learning."},
+    "news": {"label": "News presenter", "voice": "en-US-AriaNeural", "rate": 4, "pitch": 0,
+             "about": "Crisp, confident headline delivery."},
 }
 # language choice -> voice that replaces the persona's (prosody stays). "auto" keeps the persona voice for
 # English and switches to the Hindi voice when the text is in Devanagari.

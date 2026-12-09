@@ -558,6 +558,12 @@ def update_package(db: Session, pkg: CreatorPackage, edits: dict) -> CreatorPack
     return pkg
 
 
+def _progress(pkg: CreatorPackage) -> dict:
+    from .pipeline import progress  # pipeline imports this module
+
+    return progress(pkg)
+
+
 def package_dict(db: Session, pkg: CreatorPackage, full: bool = True) -> dict:
     from ..models import SocialPost
     from ..social.service import LIVE
@@ -573,7 +579,7 @@ def package_dict(db: Session, pkg: CreatorPackage, full: bool = True) -> dict:
          "score": (loads(pkg.opportunity, {}) or {}).get("score"), "est_seconds": c.get("est_seconds"),
          "has_voice": bool(pkg.voice_file), "has_thumbnail": bool(pkg.thumbnail_media_id),
          "videos": sorted((loads(pkg.videos, {}) or {}).keys()), "quality_status": q.get("status"),
-         "quality_score": q.get("score"), "error": pkg.error,
+         "quality_score": q.get("score"), "error": pkg.error, "progress": _progress(pkg),
          "created_at": iso(pkg.created_at), "updated_at": iso(pkg.updated_at)}
     if not full:
         return d

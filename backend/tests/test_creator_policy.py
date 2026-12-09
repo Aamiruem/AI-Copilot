@@ -178,3 +178,60 @@ def test_agency_voice_commands(phrase, expect):
     from app.jarvis import actions
 
     assert asyncio.run(actions.quick(phrase))["actions"] == [expect]
+
+
+def test_progress_comes_only_from_finished_steps_and_real_media():
+    from app.creator import pipeline
+    from app.models import CreatorPackage, dumps
+
+    p = CreatorPackage(id="abcdef12-0000", stage="generating", full=False, videos="{}", resume_from="generating")
+    pr = pipeline.progress(p)
+    states = {s["id"]: s["state"] for s in pr["steps"]}
+    assert states == {"researching": "done", "planning": "done", "generating": "active", "editing": "pending",
+                      "producing": "skipped", "validating": "pending"}
+    assert pr["percent"] == round(100 * 20 / 70) and pr["current"] == "Script" and pr["task_id"] == "ABCDEF12"
+
+    p.full, p.stage = True, "producing"
+    p.voice_file, p.thumbnail_media_id, p.videos = "v.mp3", "m1", dumps({})
+    pr = pipeline.progress(p)
+    media = next(s for s in pr["steps"] if s["id"] == "producing")
+    assert media["percent"] == 50 and pr["percent"] == round(55 + 15)  # 55 done + half of 30
+
+    p.stage, p.resume_from = "failed", "producing"
+    assert next(s for s in pipeline.progress(p)["steps"] if s["id"] == "producing")["state"] == "failed"
+    p.stage = "waiting_for_approval"
+    pr = pipeline.progress(p)
+    assert pr["percent"] == 100 and pr["publishing"] == "Waiting for your approval"
+
+
+def test_emergency_stop_and_spoken_status(client, db, monkeypatch):
+    from app.jarvis import brain
+
+    u = make_user(client)
+    h = u["headers"]
+    use(monkeypatch, Model(PKG, REVIEW))
+    d = wait_stage(client, h, start(client, h)["id"], {"waiting_for_approval", "needs_revision", "failed"})
+    assert d["progress"]["percent"] == 100
+    client.put("/api/social/settings", headers=h, json={"autopilot_enabled": True})
+
+    out = client.post("/api/creator/emergency-stop", headers=h).json()
+    assert out["publishing_paused"] and out["autopilot_stopped"] and out["paused_packages"] == []
+    assert "Publishing is stopped" in out["summary"]
+    s = client.get("/api/social/settings", headers=h).json()
+    assert s["publishing_paused"] and not s["autopilot_enabled"]
+
+    report = client.get("/api/creator/status-report", headers=h).json()["text"]
+    assert report.startswith("You have 1 content package.") and "1 waiting for your approval" in report
+    assert "All publishing is currently stopped." in report
+    from app.models import User
+
+    user = db.get(User, u["user"]["id"])
+    r = asyncio.run(brain.ask(db, user, "Hello AI, what is the status of my content?", []))
+    assert r["intent"] == "creator_status" and r["reply"] == report
+
+
+@pytest.mark.parametrize("phrase", ["stop all automations", "Stop all ongoing operations", "emergency stop"])
+def test_emergency_voice_commands(phrase):
+    from app.jarvis import actions
+
+    assert asyncio.run(actions.quick(phrase))["actions"] == [{"type": "emergency_stop"}]

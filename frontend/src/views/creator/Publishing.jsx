@@ -46,6 +46,19 @@ export function Publishing({ go, onChanged }) {
       setBusy('')
     }
   }
+  const stopEverything = async () => {
+    setBusy('all')
+    try {
+      const r = await api('/api/creator/emergency-stop', { method: 'POST' })
+      toast.ok(r.summary)
+      await load()
+      onChanged?.()
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy('')
+    }
+  }
   const savePolicy = async (e) => {
     e.preventDefault()
     setBusy('policy')
@@ -104,14 +117,24 @@ export function Publishing({ go, onChanged }) {
             </button>
           )
         ) : (
-          <button className="btn danger" disabled={busy === 'switch'} onClick={() => setPaused(true)}>
-            {busy === 'switch' ? (
-              <Loader2 size={15} className="cs-spin" aria-hidden="true" />
-            ) : (
-              <OctagonX size={15} aria-hidden="true" />
-            )}{' '}
-            Stop all publishing
-          </button>
+          <div className="cs-row">
+            <button
+              className="btn ghost danger"
+              disabled={busy === 'all'}
+              onClick={stopEverything}
+              title="Also turns off the daily Social autopilot and pauses packages being prepared"
+            >
+              Stop all automations
+            </button>
+            <button className="btn danger" disabled={busy === 'switch'} onClick={() => setPaused(true)}>
+              {busy === 'switch' ? (
+                <Loader2 size={15} className="cs-spin" aria-hidden="true" />
+              ) : (
+                <OctagonX size={15} aria-hidden="true" />
+              )}{' '}
+              Stop all publishing
+            </button>
+          </div>
         )}
       </section>
 

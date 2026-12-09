@@ -483,3 +483,53 @@ def overview(db: Session, user_id: str) -> dict:
                             "format": o["format"]} for o in opps[:3]]} if latest else None,
         "labels": LABELS,
     }
+
+
+# ===================================================================== real progress
+# Weights of each agent's share of a package. Percentages come only from steps that have actually finished (and,
+# while media is produced, from the media files that really exist); a running step counts as 0 until it completes.
+PROGRESS = [("researching", "Research", 15), ("planning", "Planning", 5), ("generating", "Script", 25),
+            ("editing", "Editing and SEO", 10), ("producing", "Voice, thumbnail and video", 30),
+            ("validating", "Quality verification", 15)]
+
+
+def _media_done(pkg: CreatorPackage) -> tuple[int, int]:
+    vids = loads(pkg.videos, {}) or {}
+    have = [bool(pkg.voice_file), bool(pkg.thumbnail_media_id), "long" in vids, "short" in vids]
+    return sum(have), len(have)
+
+
+def progress(pkg: CreatorPackage) -> dict:
+    stage = pkg.stage
+    if stage in RUNNING:
+        at = "researching" if stage == "understanding" else stage
+    elif stage in {"paused", "failed", "cancelled"}:
+        at = pkg.resume_from or "understanding"
+        at = "researching" if at == "understanding" else at
+    else:
+        at = None  # validated: every agent step is done
+    order = [s for s, _, _ in PROGRESS]
+    idx = order.index(at) if at in order else len(order)
+    steps, total, done = [], 0.0, 0.0
+    for i, (sid, label, weight) in enumerate(PROGRESS):
+        if sid == "producing" and not pkg.full:
+            steps.append({"id": sid, "label": label, "state": "skipped", "percent": None})
+            continue
+        total += weight
+        if i < idx:
+            state, pct = "done", 100
+        elif i == idx:
+            state = {"paused": "paused", "failed": "failed", "cancelled": "failed"}.get(stage, "active")
+            pct = 0
+            if sid == "producing":
+                n, of = _media_done(pkg)
+                pct = round(100 * n / of)
+        else:
+            state, pct = "pending", 0
+        done += weight * pct / 100
+        steps.append({"id": sid, "label": label, "state": state, "percent": pct})
+    publish = {"waiting_for_approval": "Waiting for your approval", "needs_revision": "Needs revision",
+               "approved": "Approved: drafts in Social", "rejected": "Rejected"}.get(stage, "Pending approval")
+    current = next((s["label"] for s in steps if s["state"] in {"active", "paused", "failed"}), "")
+    return {"percent": round(100 * done / total) if total else 0, "steps": steps, "current": current,
+            "publishing": publish, "task_id": pkg.id[:8].upper()}

@@ -184,6 +184,19 @@ def put_policy(req: PolicyIn, user: User = Depends(current_user), db: Session = 
     return out
 
 
+@router.post("/emergency-stop")
+def emergency_stop(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """STOP ALL AUTOMATIONS: publishing off, Social autopilot off, running packages pause after their step."""
+    out = policy.emergency_stop(db, user.id, user.email)
+    record(db, "creator.emergency_stop", out["summary"], user.email, user.id)
+    return out
+
+
+@router.get("/status-report")
+def status_report(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return {"text": policy.spoken_status(db, user.id)}
+
+
 @router.get("/calendar")
 def get_calendar(days: int = 28, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return policy.calendar(db, user.id, days)

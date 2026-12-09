@@ -39,7 +39,13 @@ import { api } from '../../lib/api'
 import { useClapWake } from '../../lib/useClapWake'
 import { applyOrganize, describeFolder, launchOnPc, planOrganize, searchFiles, undoOrganize } from '../../lib/computer'
 import { toast } from '../../lib/toast'
-import { JARVIS_GROUPS, downloadPresentation, queueCreatorStart, stopAllPublishing } from '../../lib/jarvisCommands'
+import {
+  JARVIS_GROUPS,
+  downloadPresentation,
+  emergencyStop,
+  queueCreatorStart,
+  stopAllPublishing,
+} from '../../lib/jarvisCommands'
 import { useVoiceCommand, wakeLabel } from '../../lib/useVoiceCommand'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { VoiceCenter, Waveform, DEFAULT_VOICE } from './VoiceCenter'
@@ -560,6 +566,11 @@ function Console({
       } else if (a.type === 'creator_start') {
         queueCreatorStart(a)
         go('creator')
+      } else if (a.type === 'emergency_stop') {
+        emergencyStop().then(
+          (r) => toast.ok(r.summary),
+          (e) => say(`The emergency stop failed: ${e.message}`),
+        )
       } else if (a.type === 'publishing_stop') {
         stopAllPublishing().then(
           () => toast.ok('All publishing stopped.'),

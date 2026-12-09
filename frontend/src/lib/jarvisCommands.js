@@ -136,6 +136,13 @@ export async function stopAllPublishing() {
   window.dispatchEvent(new Event('publishing-changed'))
 }
 
+/** "Stop all automations": publishing off, Social autopilot off, running packages pause after their step. */
+export async function emergencyStop() {
+  const r = await api('/api/creator/emergency-stop', { method: 'POST' })
+  window.dispatchEvent(new Event('publishing-changed'))
+  return r
+}
+
 /** Hand a spoken "prepare a YouTube tutorial on …" to Creator Studio, which starts the package when it opens. */
 export function queueCreatorStart(a) {
   sessionStorage.setItem('creator.start', JSON.stringify({ topic: a.topic, language: a.language, full: a.full }))
@@ -157,6 +164,11 @@ export function runJarvisActions(actions, { go, speak, toast, onTimer }) {
     } else if (a.type === 'creator_start') {
       queueCreatorStart(a)
       go('creator')
+    } else if (a.type === 'emergency_stop') {
+      emergencyStop().then(
+        (r) => toast.ok(r.summary),
+        (e) => toast.err(`Emergency stop failed: ${e.message}`),
+      )
     } else if (a.type === 'publishing_stop') {
       stopAllPublishing().then(
         () => toast.ok('All publishing stopped.'),

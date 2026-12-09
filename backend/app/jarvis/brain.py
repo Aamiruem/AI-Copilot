@@ -391,6 +391,10 @@ async def ask(
     s = get_settings(db, user.id)
     started = datetime.now(UTC)
     q = memory_command(db, user.id, text)
+    if not q:  # "what is the status of my content?" is answered from real package data
+        from ..creator.policy import status_command
+
+        q = status_command(db, user.id, text)
     key = pcinfo.match(text) if not q and pc is not None and not mode else None  # ALTRON diagnoses with the model
     if key and pc["enabled"]:  # measured on this machine (blocking OS calls, so off the event loop)
         q = await asyncio.to_thread(pcinfo.answer, text, db)

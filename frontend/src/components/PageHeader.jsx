@@ -1,15 +1,16 @@
 import { ArrowRight, MessageSquarePlus } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { live } from '../lib/live'
+import { CATEGORY_OF, NAV_ITEM, pageHue } from '../lib/nav'
 import { PAGES } from '../lib/pages'
 
 /** Coloured icon tile for a page (used in headers and heroes). */
 export function PageIcon({ id, size = 26 }) {
   const page = PAGES[id]
   if (!page) return null
-  const Icon = page.icon
+  const Icon = NAV_ITEM[id]?.icon || page.icon
   return (
-    <span className="page-icon" style={{ '--hue': page.hue }} aria-hidden="true">
+    <span className="page-icon" style={{ '--hue': pageHue(id, page.hue) }} aria-hidden="true">
       <Icon size={size} />
     </span>
   )
@@ -29,12 +30,12 @@ export function PageHeader({ id, sub, children, cards = true }) {
   if (!page) return null
   return (
     <>
-      <header className="page-head fancy" style={{ '--hue': page.hue }}>
+      <header className="page-head fancy" style={{ '--hue': pageHue(id, page.hue) }}>
         <div className="page-head-left">
           <div className="page-head-main">
             <PageIcon id={id} />
             <div>
-              <div className="eyebrow">{t(page.eyebrow)}</div>
+              <div className="eyebrow">{t(CATEGORY_OF[id]?.label || page.eyebrow)}</div>
               <h1>{t(page.title)}</h1>
               <p className="sub">{sub ?? t(page.sub)}</p>
             </div>
@@ -97,7 +98,7 @@ export function HeaderArt({ id }) {
   const { t } = useI18n()
   const page = PAGES[id]
   if (!page) return null
-  const Icon = page.icon
+  const Icon = NAV_ITEM[id]?.icon || page.icon
   return (
     <div className="head-art" aria-hidden="true">
       <span className="ring r1" />

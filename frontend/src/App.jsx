@@ -1,88 +1,16 @@
 import {
-  AlertTriangle,
-  Atom,
   Mic,
-  Power,
-  MessageSquareText,
-  History,
-  UsersRound,
-  Building2,
-  Target,
-  Activity,
-  BrainCircuit,
   Orbit,
-  Bug,
-  Library,
-  MonitorSmartphone,
-  Siren,
-  Waypoints,
-  BookOpenCheck,
-  Crosshair,
-  FileWarning,
-  FlaskRound,
-  Radar,
-  ShieldHalf,
-  SquareTerminal,
-  Wrench,
   Zap,
-  BarChart3,
-  Command as CommandIcon,
-  Gauge,
   Compass,
-  Plane,
-  ReceiptText,
-  Scale,
-  Search as SearchIcon,
-  SlidersHorizontal,
-  CalendarDays,
-  ClipboardCheck,
-  Handshake,
-  LineChart,
-  Link2,
-  Palette,
-  PenSquare,
-  FlaskConical,
-  Newspaper,
-  ClipboardList,
-  Headset,
-  PhoneCall,
-  Settings2,
-  Users,
-  Bell,
-  BookOpen,
-  Bot,
-  Brain,
   CheckCircle2,
-  Cpu,
-  LayoutDashboard,
-  LifeBuoy,
-  ListChecks,
   Loader2,
   Menu,
-  MessageSquare,
-  Moon,
-  Plug,
-  Puzzle,
-  ScrollText,
   Search,
-  Settings as SettingsIcon,
-  Share2,
-  Shield,
-  ShieldCheck,
-  Sun,
   UserRound,
-  IdCard,
-  Clapperboard,
-  Wand2,
-  Workflow,
   X,
   XCircle,
-  Network,
-  House,
-  Rocket,
-  FolderKanban,
-  Route,
-  Contact,
+  ChevronDown,
 } from 'lucide-react'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { ConsentBanner } from './components/ConsentBanner'
@@ -109,7 +37,7 @@ import { PublicSite } from './site/PublicSite'
 // the projects showcase (/projects) is its own chunk, so the app and public site don't download it
 const Portfolio = lazy(() => import('./site/portfolio/Portfolio').then((m) => ({ default: m.Portfolio })))
 import { BRAND } from './lib/brand'
-import { HUES, PAGES } from './lib/pages'
+import { CATEGORY_OF, NAV_CATEGORIES } from './lib/nav'
 import { useI18n } from './lib/i18n'
 import { live } from './lib/live'
 import { ThemeMenu } from './components/ThemeMenu'
@@ -198,307 +126,9 @@ import { SharedConversation } from './views/SharedConversation'
 import { Tasks } from './views/Tasks'
 import { Workspace } from './views/Workspace'
 
-// Sidebar: the 15 primary sections, grouped, plus approvals/reminders/memory/activity/admin.
-const NAV_GROUPS = [
-  {
-    label: 'JARVIS',
-    items: [
-      {
-        id: 'altron',
-        label: 'ALTRON',
-        icon: Radar,
-        hint: 'Your personal AI: greets you, asks what to do, solves PC, social media and Gmail tasks',
-      },
-      { id: 'jarvis', label: 'JARVIS', icon: Orbit, hint: 'Local-first voice assistant, briefing, research, monitors' },
-      { id: 'ultron', label: 'ULTRON Core', icon: Atom, hint: 'Command dashboard: live core, objectives, health' },
-    ],
-  },
-  {
-    label: 'AI Autopilot',
-    items: [
-      {
-        id: 'autopilot',
-        label: 'Autopilot',
-        icon: Rocket,
-        hint: 'Describe a project: AI plans, builds, tests and fixes it',
-      },
-      {
-        id: 'projects',
-        label: 'My Projects',
-        icon: FolderKanban,
-        hint: 'Projects, progress, code, builds and versions',
-      },
-      {
-        id: 'model-router',
-        label: 'Model router',
-        icon: Route,
-        hint: 'Which AI model does which task; usage and cost',
-      },
-    ],
-  },
-  {
-    label: 'Workspace',
-    items: [
-      { id: 'home', label: 'Home', icon: House, hint: 'Your JARVIS home: chat, voice, agents, monitoring, tasks' },
-      { id: 'overview', label: 'Dashboard', icon: LayoutDashboard, hint: 'Live system overview and analytics' },
-      { id: 'command', label: 'Command Center', icon: CommandIcon, hint: 'Voice or text: one command, real execution' },
-      {
-        id: 'control',
-        label: 'Control Center',
-        icon: Gauge,
-        hint: 'Tasks, agents, automations, health, emergency stop',
-      },
-      { id: 'workspace', label: 'AI Chat', icon: MessageSquare, hint: 'Chat with the multi-agent orchestrator' },
-      { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen, hint: 'Upload and search documents (RAG)' },
-      { id: 'memory', label: 'Memory', icon: Brain, hint: 'Long-term memory you approved' },
-      {
-        id: 'memory-center',
-        label: 'Memory Center',
-        icon: BrainCircuit,
-        hint: 'Memories, documents and projects as one brain map',
-      },
-    ],
-  },
-  {
-    label: 'Agents & automation',
-    items: [
-      { id: 'agents', label: 'AI Agents', icon: Bot, hint: 'Specialist agents, status and tools' },
-      {
-        id: 'agent-control',
-        label: 'Multi-Agent Control',
-        icon: Network,
-        hint: '27 specialist agents: tasks, tools, permissions and approvals',
-      },
-      {
-        id: 'agent-network',
-        label: 'Agent Network',
-        icon: Share2,
-        hint: 'Live topology: agents, models, MCP servers, knowledge',
-      },
-      {
-        id: 'agent-observability',
-        label: 'Agent Observability',
-        icon: Activity,
-        hint: 'Per-agent latency, p95, throughput and failures',
-      },
-      { id: 'builder', label: 'Agent Builder', icon: Wand2, hint: 'Create custom agents with roles and tools' },
-      { id: 'jobs', label: 'Automation', icon: Workflow, hint: 'Background tasks: queue, priorities, retries' },
-      { id: 'ml', label: 'ML Studio', icon: FlaskConical, hint: 'Train, evaluate and use machine-learning models' },
-      { id: 'approvals', label: 'Approvals', icon: ShieldCheck, hint: 'Sensitive actions waiting for you' },
-      { id: 'tasks', label: 'Reminders', icon: ListChecks, hint: 'Tasks and reminders' },
-    ],
-  },
-  {
-    label: 'Cyber Command',
-    items: [
-      {
-        id: 'cyber',
-        label: 'Security command',
-        icon: ShieldHalf,
-        hint: 'Topology, incidents, posture and live alerts',
-      },
-      {
-        id: 'cyber-alerts',
-        label: 'Critical alerts',
-        icon: AlertTriangle,
-        hint: 'Live threat wall: alerts by severity',
-      },
-      { id: 'cyber-hack', label: '⚡ HACK', icon: Zap, hint: 'Authorized security assessments with live control' },
-      { id: 'cyber-network', label: 'Network map', icon: Waypoints, hint: 'Force-directed map and device list' },
-      {
-        id: 'cyber-devices',
-        label: 'Devices',
-        icon: MonitorSmartphone,
-        hint: 'Consent-based device enrollment and health',
-      },
-      { id: 'cyber-vulns', label: 'Vulnerabilities', icon: Bug, hint: 'Findings, CVE/CVSS (NVD) and CISA KEV' },
-      { id: 'cyber-incidents', label: 'Incidents', icon: Siren, hint: 'Detect → contain → recover with playbooks' },
-      { id: 'cyber-soc', label: 'SOC monitor', icon: Activity, hint: 'Live host, network and sign-in monitoring' },
-      { id: 'cyber-targets', label: 'Targets & scope', icon: Crosshair, hint: 'Authorize what may be tested' },
-      { id: 'cyber-tools', label: 'Tool center', icon: Wrench, hint: 'Security tools with real install status' },
-      {
-        id: 'cyber-terminal',
-        label: 'Security terminal',
-        icon: SquareTerminal,
-        hint: 'Sandboxed allowlisted terminal',
-      },
-      {
-        id: 'cyber-library',
-        label: 'Command library',
-        icon: Library,
-        hint: 'Syntax, parameters, risk and permissions',
-      },
-      { id: 'cyber-lab', label: 'Lab center', icon: FlaskRound, hint: 'Practice containers and analysis toolkit' },
-      { id: 'cyber-academy', label: 'Academy & intel', icon: BookOpenCheck, hint: 'Lessons, CTF, MITRE ATT&CK' },
-      { id: 'cyber-reports', label: 'Security reports', icon: FileWarning, hint: 'Findings, evidence and exports' },
-      { id: 'cyber-control', label: 'Cyber control', icon: Radar, hint: 'Agents, jobs, policy, emergency stop' },
-    ],
-  },
-  {
-    label: 'CRM',
-    items: [
-      {
-        id: 'crm',
-        label: 'UltraCRM',
-        icon: Contact,
-        hint: 'WhatsApp AI inbox, leads, deals pipeline, tickets with SLAs, tasks and voice commands',
-      },
-    ],
-  },
-  {
-    label: 'Customer support',
-    items: [
-      {
-        id: 'support',
-        label: 'Support overview',
-        icon: Headset,
-        hint: 'Detected problems, KPIs and the priority queue',
-      },
-      { id: 'support-issues', label: 'Cases', icon: ClipboardList, hint: 'Customer issues and their full lifecycle' },
-      { id: 'support-customers', label: 'Customers', icon: Users, hint: 'Customer records, consent and preferences' },
-      { id: 'support-calls', label: 'Call center', icon: PhoneCall, hint: 'Live calls, transcripts and test calls' },
-      {
-        id: 'support-leads',
-        label: 'Leads & bookings',
-        icon: Target,
-        hint: 'Leads the AI call agent qualified, visits booked, follow-ups',
-      },
-      {
-        id: 'support-catalog',
-        label: 'Catalog & pricing',
-        icon: Building2,
-        hint: 'Projects, services and products with live price and availability',
-      },
-      {
-        id: 'support-settings',
-        label: 'Support settings',
-        icon: Settings2,
-        hint: 'Calling rules, priorities and integrations',
-      },
-    ],
-  },
-  {
-    label: 'AI call assistant',
-    items: [
-      { id: 'assistant', label: 'Call assistant', icon: Power, hint: 'Turn the AI on or off; live calls; setup' },
-      {
-        id: 'assistant-instructions',
-        label: 'AI instructions',
-        icon: MessageSquareText,
-        hint: 'Tell your AI how to handle calls',
-      },
-      { id: 'assistant-history', label: 'Call history', icon: History, hint: 'Search, filter, export every call' },
-      { id: 'assistant-followups', label: 'Follow-ups', icon: ClipboardCheck, hint: 'Approve post-call actions' },
-      { id: 'assistant-agents', label: 'Human agents', icon: UsersRound, hint: 'Who takes over from the AI' },
-      { id: 'assistant-analytics', label: 'Call analytics', icon: BarChart3, hint: 'Numbers from real calls' },
-    ],
-  },
-  {
-    label: 'Travel & bookings',
-    items: [
-      { id: 'travel', label: 'Travel overview', icon: Plane, hint: 'Trips, bookings, spending and activity' },
-      {
-        id: 'travel-search',
-        label: 'Search & book',
-        icon: SearchIcon,
-        hint: 'Flights, hotels, trains, cabs, food, shopping',
-      },
-      { id: 'travel-compare', label: 'Price comparison', icon: Scale, hint: 'Compare by final payable amount' },
-      {
-        id: 'travel-destinations',
-        label: 'Destinations & trips',
-        icon: Compass,
-        hint: 'Research places, plan itineraries',
-      },
-      {
-        id: 'travel-bookings',
-        label: 'My bookings',
-        icon: ReceiptText,
-        hint: 'Status, verification, cancellations, refunds',
-      },
-      {
-        id: 'travel-settings',
-        label: 'Travel settings',
-        icon: SlidersHorizontal,
-        hint: 'Permission, limits, travellers',
-      },
-    ],
-  },
-  {
-    label: 'Social media',
-    items: [
-      { id: 'social', label: 'Social overview', icon: Share2, hint: 'Posts, accounts, weekly targets and activity' },
-      {
-        id: 'creator',
-        label: 'Creator Studio',
-        icon: Clapperboard,
-        hint: 'YouTube & Instagram: scored content opportunities, scripts, voiceover, thumbnails',
-      },
-      {
-        id: 'social-create',
-        label: 'Create content',
-        icon: PenSquare,
-        hint: 'Research, AI writing and branded graphics',
-      },
-      {
-        id: 'social-posts',
-        label: 'Posts & approvals',
-        icon: ClipboardCheck,
-        hint: 'Approve, publish, verify, history',
-      },
-      { id: 'social-calendar', label: 'Content calendar', icon: CalendarDays, hint: 'Scheduled and published posts' },
-      { id: 'social-accounts', label: 'Social accounts', icon: Link2, hint: 'Connect platforms with official APIs' },
-      {
-        id: 'social-analytics',
-        label: 'Social analytics',
-        icon: LineChart,
-        hint: 'Real metrics, reports and insights',
-      },
-      { id: 'social-leads', label: 'Leads', icon: Handshake, hint: 'Enquiries from social media and reply drafts' },
-      {
-        id: 'social-settings',
-        label: 'Brand & automation',
-        icon: Palette,
-        hint: 'Brand facts, approval mode, autopilot',
-      },
-    ],
-  },
-  {
-    label: 'Platform',
-    items: [
-      { id: 'models', label: 'AI Models', icon: Cpu, hint: 'Language models and per-agent models' },
-      { id: 'mcp', label: 'MCP Servers', icon: Plug, hint: 'Model Context Protocol connections and tools' },
-      { id: 'integrations', label: 'Integrations', icon: Puzzle, hint: 'Connection status of external services' },
-      { id: 'analytics', label: 'Analytics', icon: BarChart3, hint: 'Performance, usage and costs' },
-      { id: 'notifications', label: 'Notifications', icon: Bell, hint: 'Alerts and notification preferences' },
-    ],
-  },
-  {
-    label: 'Account',
-    items: [
-      { id: 'settings', label: 'Settings', icon: SettingsIcon, hint: 'Appearance and connection' },
-      { id: 'help', label: 'Help & Support', icon: LifeBuoy, hint: 'Guides, shortcuts and diagnostics' },
-      { id: 'profile', label: 'Profile', icon: UserRound, hint: 'Your account and data' },
-      {
-        id: 'my-profile',
-        label: 'My public profile',
-        icon: IdCard,
-        hint: 'Your portfolio site, GitHub and LeetCode in one place, refreshed daily',
-      },
-      { id: 'audit', label: 'Activity log', icon: ScrollText, hint: 'Audit trail of actions' },
-      {
-        id: 'admin-content',
-        label: 'Website content',
-        icon: Newspaper,
-        hint: 'Blog posts and the contact inbox',
-        permission: 'content.manage',
-      },
-      { id: 'admin', label: 'Admin', icon: Shield, hint: 'Users and system administration', permission: 'users.view' },
-    ],
-  },
-]
-// sidebar colours for items without their own page entry
-const NAV_HUES = { workspace: 'violet', overview: 'blue', 'cyber-hack': 'rose', jarvis: 'cyan' }
+// sidebar categories open on a first visit; the rest start folded
+const NAV_OPEN_BY_DEFAULT = ['assistants', 'overview']
+const NAV_COLLAPSED_KEY = 'copilot.nav.collapsed'
 const LEGACY = { home: 'Home', usage: 'Analytics', project: 'Project' }
 const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
 
@@ -779,11 +409,39 @@ function Shell({ user, setUser }) {
     go('workspace')
   }
 
+  // Sidebar categories you folded away (remembered); the category of the open page always stays open.
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(NAV_COLLAPSED_KEY))
+      if (Array.isArray(saved)) return saved
+    } catch {
+      /* first visit or unreadable: use the default */
+    }
+    return NAV_CATEGORIES.filter((c) => !NAV_OPEN_BY_DEFAULT.includes(c.id)).map((c) => c.id)
+  })
+  const toggleGroup = (id) =>
+    setCollapsed((cur) => {
+      const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+      try {
+        localStorage.setItem(NAV_COLLAPSED_KEY, JSON.stringify(next))
+      } catch {
+        /* storage full or blocked: keep it for this session only */
+      }
+      return next
+    })
+
+  // opening a page (from search, a link or a command) unfolds its category so the active item is visible
+  const viewCategory = CATEGORY_OF[view]?.id
+  useEffect(() => {
+    if (viewCategory) setCollapsed((cur) => (cur.includes(viewCategory) ? cur.filter((x) => x !== viewCategory) : cur))
+  }, [viewCategory])
+
   const groups = useMemo(
     () =>
-      NAV_GROUPS.map((g) => ({
+      NAV_CATEGORIES.map((g) => ({
         ...g,
         label: t(g.label),
+        blurb: t(g.blurb),
         items: g.items.filter((n) => !n.permission || allowed(n.permission)).map((n) => ({ ...n, label: t(n.label) })),
       })).filter((g) => g.items.length),
     [allowed, lang], // eslint-disable-line react-hooks/exhaustive-deps -- t is stable; lang drives re-translation
@@ -811,28 +469,49 @@ function Shell({ user, setUser }) {
           </button>
         </div>
         <nav aria-label="Main">
-          {groups.map((g) => (
-            <div key={g.label} className="nav-group">
-              <div className="nav-group-label">{g.label}</div>
-              {g.items.map(({ id, label, icon: Icon, soon }) => (
+          {groups.map((g) => {
+            const open = !collapsed.includes(g.id)
+            const GroupIcon = g.icon
+            return (
+              <div key={g.id} className={`nav-group${open ? ' open' : ''}`} style={{ '--hue': g.hue }}>
                 <button
-                  key={id}
-                  className={`nav ${view === id ? 'on' : ''}`}
-                  aria-current={view === id ? 'page' : undefined}
-                  onClick={() => go(id)}
-                  style={{ '--hue': PAGES[id]?.hue || HUES[NAV_HUES[id]] || HUES.blue }}
+                  className="nav-group-label"
+                  aria-expanded={open}
+                  aria-controls={`nav-${g.id}`}
+                  title={g.blurb}
+                  onClick={() => toggleGroup(g.id)}
                 >
-                  <span className="nav-ico" aria-hidden="true">
-                    <Icon size={17} />
-                  </span>{' '}
-                  <span>{label}</span>
-                  {soon && <em className="soon">{t('Soon')}</em>}
-                  {id === 'approvals' && pending > 0 && <em className="badge">{pending}</em>}
-                  {id === 'jobs' && activeJobs > 0 && <em className="badge cyan">{activeJobs}</em>}
+                  <span className="nav-group-ico" aria-hidden="true">
+                    <GroupIcon size={12} />
+                  </span>
+                  <span className="nav-group-name">{g.label}</span>
+                  <span className="nav-group-count">{g.items.length}</span>
+                  <ChevronDown size={13} className="nav-group-chev" aria-hidden="true" />
                 </button>
-              ))}
-            </div>
-          ))}
+                {open && (
+                  <div id={`nav-${g.id}`} className="nav-group-items">
+                    {g.items.map(({ id, label, icon: Icon, hint, soon }) => (
+                      <button
+                        key={id}
+                        className={`nav ${view === id ? 'on' : ''}`}
+                        aria-current={view === id ? 'page' : undefined}
+                        title={hint}
+                        onClick={() => go(id)}
+                      >
+                        <span className="nav-ico" aria-hidden="true">
+                          <Icon size={17} />
+                        </span>{' '}
+                        <span>{label}</span>
+                        {soon && <em className="soon">{t('Soon')}</em>}
+                        {id === 'approvals' && pending > 0 && <em className="badge">{pending}</em>}
+                        {id === 'jobs' && activeJobs > 0 && <em className="badge cyan">{activeJobs}</em>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </nav>
         <div className="status-card">
           <div>
@@ -860,8 +539,16 @@ function Shell({ user, setUser }) {
           <button className="icon-btn mobile-only" aria-label={t('Open menu')} onClick={() => setMenuOpen(true)}>
             <Menu size={19} />
           </button>
-          <span className="crumb">
-            {BRAND.name} <i>/</i> {title}
+          <span className="crumb" style={{ '--hue': CATEGORY_OF[view]?.hue }}>
+            {CATEGORY_OF[view] ? (
+              <b className="crumb-cat">
+                <span className="crumb-dot" aria-hidden="true" />
+                {t(CATEGORY_OF[view].label)}
+              </b>
+            ) : (
+              BRAND.name
+            )}{' '}
+            <i>/</i> {title}
           </span>
           <div className="search-pill">
             <button className="search-trigger" onClick={() => setSearchOpen(true)} aria-label="Search (Ctrl+K)">

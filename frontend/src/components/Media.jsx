@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { pageHue } from '../lib/nav'
 import { PAGES } from '../lib/pages'
 import { PageHighlights, PageIcon } from './PageHeader'
 
@@ -57,7 +58,7 @@ export function PageHero({ id, image, eyebrow, title, sub, children }) {
   const [zoom, setZoom] = useState(false)
   return (
     <>
-      <header className="page-hero" style={id ? { '--hue': PAGES[id]?.hue } : undefined}>
+      <header className="page-hero" style={id ? { '--hue': pageHue(id, PAGES[id]?.hue) } : undefined}>
         <div className="page-hero-body">
           {id && <PageIcon id={id} size={28} />}
           {eyebrow && <div className="eyebrow">{eyebrow}</div>}

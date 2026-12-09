@@ -5817,14 +5817,6 @@ h3 {
 :root[data-theme='light'] .nav.on {
   color: var(--text);
 }
-.nav-group-label {
-  font-size: 10.5px;
-  letter-spacing: 1.6px;
-  background: linear-gradient(90deg, #60a5fa, #a78bfa);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
 
 /* ---------------------------------------------------------- page headers */
 .page-head.fancy {
@@ -8104,5 +8096,113 @@ a,
   }
   .page.narrow > .span-all {
     grid-column: 1 / -1;
+  }
+}
+
+/* ---------------------------------------------------------- sidebar categories
+   Each category (see lib/nav.js) sets --hue: its header, icon tiles, active item and the page breadcrumb share it. */
+.nav-group + .nav-group {
+  margin-top: 4px;
+}
+.nav-group-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: color-mix(in srgb, var(--hue) 70%, var(--text));
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-group-label:hover {
+  background: color-mix(in srgb, var(--hue) 9%, transparent);
+}
+.nav-group-label:focus-visible {
+  outline: 2px solid var(--hue);
+  outline-offset: 1px;
+}
+.nav-group-ico {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--hue), color-mix(in srgb, var(--hue) 60%, #1e1b4b));
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--hue) 35%, transparent);
+}
+.nav-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-group-count {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-align: center;
+  color: color-mix(in srgb, var(--hue) 80%, var(--text));
+  background: color-mix(in srgb, var(--hue) 14%, transparent);
+}
+.nav-group-chev {
+  flex: none;
+  color: var(--dim);
+  transform: rotate(-90deg);
+  transition: transform 0.18s ease;
+}
+.nav-group.open .nav-group-chev {
+  transform: none;
+}
+.nav-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 6px 10px;
+  padding-left: 6px;
+  border-left: 1px solid color-mix(in srgb, var(--hue) 22%, transparent);
+}
+.nav-group-items .nav {
+  padding: 6px 8px;
+}
+.nav-group-items .nav-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.crumb-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--hue, var(--accent)) 75%, var(--text));
+}
+.crumb-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hue, var(--accent));
+  box-shadow: 0 0 8px var(--hue, var(--accent));
+}
+:root[data-theme='light'] .nav-group-label {
+  color: color-mix(in srgb, var(--hue) 70%, #0f172a);
+}
+:root[data-theme='light'] .crumb-cat {
+  color: color-mix(in srgb, var(--hue, var(--accent)) 65%, #0f172a);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-group-chev {
+    transition: none;
   }
 }

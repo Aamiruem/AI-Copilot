@@ -141,9 +141,11 @@ def refresh(db: Session, user_id: str, customer_id: str) -> list[dict]:
     db.query(CrmRecommendation).filter(CrmRecommendation.user_id == user_id,
                                        CrmRecommendation.customer_id == customer_id,
                                        CrmRecommendation.status == "open").delete(synchronize_session=False)
-    for r in found:
-        if (r["kind"], r["item"]) in decided:
+    seen = set(decided)
+    for r in found:  # one per (kind, item), even if the catalog lists an item twice
+        if (r["kind"], r["item"]) in seen:
             continue
+        seen.add((r["kind"], r["item"]))
         db.add(CrmRecommendation(user_id=user_id, customer_id=customer_id, kind=r["kind"], item=r["item"][:200],
                                  reason=r["reason"][:2000], strength=r["strength"]))
     db.commit()

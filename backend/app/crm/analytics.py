@@ -118,8 +118,9 @@ def customer_360(db: Session, user_id: str, customer_id: str) -> dict:
         for m in (db.query(CrmMessage).filter(CrmMessage.conversation_id.in_([x.id for x in convs]),
                                               CrmMessage.status.notin_(["draft", "discarded"]))
                   .order_by(CrmMessage.created_at.desc()).limit(100)):
+            out_title = "AI assistant reply" if m.author == "ai" else f"Reply by {m.author}"
             events.append({"at": iso(m.created_at), "type": "message", "direction": m.direction,
-                           "title": {"in": "Customer (WhatsApp)", "out": f"Reply by {m.author}",
+                           "title": {"in": "Customer (WhatsApp)", "out": out_title,
                                      "note": f"Note by {m.author}"}.get(m.direction, m.direction),
                            "detail": m.body[:300], "status": m.status, "ref": m.conversation_id})
     for call in db.query(SupportCall).filter(SupportCall.customer_id == c.id).limit(50):

@@ -288,6 +288,10 @@ def test_recommendations_respect_budget_and_track_precision(client):
                        "/recommendations", headers=h).json()
     products = [x for x in recs if x["kind"] == "product"]
     assert [p["item"] for p in products] == ["Skyline Residency"]  # the ₹3.2 crore villa is over budget
+    _catalog(u["user"]["id"])  # the same items listed twice still give one recommendation each
+    again = client.post(f"/api/crm/customers/{products[0]['customer_id']}/recommendations", headers=h).json()
+    assert [x["item"] for x in again if x["kind"] == "product"] == ["Skyline Residency"]
+    products = [x for x in again if x["kind"] == "product"]
     assert "budget" in products[0]["reason"] and 0 < products[0]["strength"] <= 1
     client.post(f"/api/crm/recommendations/{products[0]['id']}", json={"accepted": True}, headers=h)
     prec = client.get("/api/crm/overview", headers=h).json()["recommendations"]
@@ -369,3 +373,15 @@ def test_jarvis_answers_crm_questions_from_records(client):
         assert db.query(CrmMessage).filter(CrmMessage.user_id == u["user"]["id"]).count() == 0
         assert db.query(CallLead).filter(CallLead.name == "Zoya").count() == 1
         assert db.query(SupportCustomer).filter(SupportCustomer.name == "Zoya").count() == 1
+
+
+def test_unsent_drafts_do_not_count_as_the_ai_speaking(client):
+    u = make_user(client)
+    h = u["headers"]
+    for _ in range(7):  # drafts only (default mode): nothing reached the customer
+        _sim(client, h, "Do you have brochures?")
+    _auto(client, h)
+    r = _sim(client, h, "Hello")
+    assert r["action"] == "auto_sent", r  # no "long AI-only thread" hold from unsent drafts
+    out = [m for m in _thread(client, h, r["conversation_id"])["messages"] if m["status"] == "sandbox"]
+    assert "AI assistant" in out[-1]["body"]  # still introduces itself: the drafts were never sent

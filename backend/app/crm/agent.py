@@ -255,9 +255,11 @@ async def handle(db: Session, conv: CrmConversation, msg: CrmMessage, customer: 
         result["engine"] = "model"
     reply = result["reply"]
 
-    ai_before = any(m.direction == "out" and m.author == "ai" for m in history)
+    sent = [m for m in history if m.status != "draft"]  # unsent drafts never reached the customer
+    ai_before = any(m.direction == "out" and m.author == "ai" for m in sent)
     if not ai_before and "ai assistant" not in reply.lower():
-        reply = f"(AI assistant of {company}) {reply}"
+        who = "AI assistant" if company == "our company" else f"AI assistant of {company}"
+        reply = f"({who}) {reply}"
 
     reasons = []
     grounding = [sales_rules.catalog_text(items), *(h.text for h in hits), text]
@@ -276,7 +278,7 @@ async def handle(db: Session, conv: CrmConversation, msg: CrmMessage, customer: 
     if intent in {"complaint", "order_status"}:
         reasons.append(f"{intent.replace('_', ' ')} messages are reviewed by a person")
     streak = 0
-    for m in reversed(history):
+    for m in reversed(sent):
         if m.direction == "out" and m.author != "ai":
             break
         streak += m.direction == "out"

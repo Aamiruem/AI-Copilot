@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..creator import media, pipeline, studio
+from ..creator import media, pipeline, policy, studio
 from ..creator.studio import CreatorError
 from ..db import get_db
 from ..models import CreatorPackage, CreatorReport, User, dumps
@@ -88,6 +88,34 @@ class ThumbIn(BaseModel):
     label: str | None = Field(None, max_length=24)
 
 
+class SetupIn(BaseModel):
+    brand_name: str = Field("", max_length=120)
+    platforms: list[str] = Field(default_factory=list, max_length=8)
+    niche: str = Field("", max_length=200)
+    pillars: list[str] = Field(default_factory=list, max_length=8)
+    audience: str = Field("", max_length=500)
+    language: str = Field("en", pattern=r"^(en|hi|hinglish)$")
+    content_types: list[str] = Field(default_factory=list, max_length=10)
+    visual_style: str = Field("both", pattern=r"^(generated|footage|both)$")
+    voice: str = Field("professional", max_length=30)
+    colors: dict[str, str] = Field(default_factory=dict)
+    cadence: int = Field(3, ge=1, le=14)
+    budget: str = Field("", max_length=40)
+    publish_mode: str = Field("approve_each", pattern=r"^(approve_each|policy)$")
+    tone: str | None = Field(None, max_length=200)
+    brand_style: str | None = Field(None, max_length=300)
+    instagram_niche: str | None = Field(None, max_length=300)
+    channel_url: str | None = Field(None, max_length=300)
+
+
+class PolicyIn(BaseModel):
+    mode: str = Field("approve_each", pattern=r"^(approve_each|policy)$")
+    platforms: list[str] | None = Field(None, max_length=4)
+    max_per_day: int | None = Field(None, ge=1, le=5)
+    min_quality: int | None = Field(None, ge=70, le=100)
+    confirm: bool = False
+
+
 def _limit(limiter: RateLimiter, user: User) -> None:
     if not limiter.allow(f"creator:{user.id}"):
         raise HTTPException(429, "Too many requests: wait a minute.")
@@ -113,6 +141,57 @@ def get_profile(user: User = Depends(current_user), db: Session = Depends(get_db
 @router.put("/profile")
 def put_profile(req: ProfileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return studio.profile_dict(studio.update_profile(db, user.id, req.model_dump()))
+
+
+@router.get("/setup")
+def get_setup(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = studio.get_profile(db, user.id)
+    return {"setup": policy.setup_dict(p), "profile": studio.profile_dict(p),
+            "options": {"platforms": policy.PLATFORMS, "content_types": policy.CONTENT_TYPES,
+                        "visual_styles": policy.VISUAL_STYLES}}
+
+
+@router.post("/setup")
+def post_setup(req: SetupIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Save the guided-setup answers into the profile, the Social brand and posting frequency."""
+    _limit(write_limiter, user)
+    try:
+        out = policy.apply_setup(db, user.id, req.model_dump(), user.email)
+    except CreatorError as exc:
+        raise _err(exc) from exc
+    record(db, "creator.setup", ", ".join(out["setup"]["platforms"]), user.email, user.id)
+    return out
+
+
+@router.get("/policy")
+def get_policy(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..social import service as social
+
+    s = social.settings_dict(social.get_settings(db, user.id))
+    return {"policy": policy.policy_dict(studio.get_profile(db, user.id)),
+            "publishing": {k: s[k] for k in ("publishing_paused", "paused_at", "paused_by", "mode")},
+            "sensitive": [{"code": c, "label": label} for c, label, _ in policy.SENSITIVE]}
+
+
+@router.put("/policy")
+def put_policy(req: PolicyIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        out = policy.update_policy(db, user.id, req.model_dump(), user.email)
+    except CreatorError as exc:
+        raise _err(exc) from exc
+    record(db, "creator.policy", f"{out['mode']}: {', '.join(out['platforms'])}, max {out['max_per_day']}/day, "
+                                 f"QA >= {out['min_quality']}", user.email, user.id)
+    return out
+
+
+@router.get("/calendar")
+def get_calendar(days: int = 28, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return policy.calendar(db, user.id, days)
+
+
+@router.get("/command")
+def command(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return policy.command_center(db, user.id)
 
 
 @router.post("/scan")
@@ -291,6 +370,12 @@ def video_file(pid: str, kind: str, user: User = Depends(current_user), db: Sess
     except CreatorError as exc:
         raise _err(exc) from exc
     return FileResponse(path, media_type="video/mp4", filename=f"{kind}-{p.id[:8]}.mp4")
+
+
+@router.get("/packages/{pid}/policy")
+def package_policy(pid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Why the publishing policy would (or would not) approve this package on its own."""
+    return policy.evaluate(db, _pkg(db, user, pid))
 
 
 @router.get("/packages/{pid}/approvals")

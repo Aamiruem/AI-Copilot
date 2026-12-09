@@ -1,7 +1,7 @@
 // JARVIS quick-command buttons, shared by the JARVIS console and the floating JARVIS panel.
 // send: text sent to JARVIS as-is · fill: puts a starter phrase in the input for you to finish ·
 // special: handled by the caller (briefing, open the JARVIS page).
-import { apiBlob } from './api'
+import { api, apiBlob } from './api'
 import {
   Bot,
   Clapperboard,
@@ -130,6 +130,12 @@ export async function downloadPresentation(topic) {
   return { name, seconds: Math.max(1, Math.round((Date.now() - t0) / 1000)) }
 }
 
+/** "Stop all publishing": takes effect on the server at once. Resuming always needs a click in Creator Studio. */
+export async function stopAllPublishing() {
+  await api('/api/social/publishing', { method: 'POST', json: { paused: true } })
+  window.dispatchEvent(new Event('publishing-changed'))
+}
+
 /** Hand a spoken "prepare a YouTube tutorial on …" to Creator Studio, which starts the package when it opens. */
 export function queueCreatorStart(a) {
   sessionStorage.setItem('creator.start', JSON.stringify({ topic: a.topic, language: a.language, full: a.full }))
@@ -151,6 +157,11 @@ export function runJarvisActions(actions, { go, speak, toast, onTimer }) {
     } else if (a.type === 'creator_start') {
       queueCreatorStart(a)
       go('creator')
+    } else if (a.type === 'publishing_stop') {
+      stopAllPublishing().then(
+        () => toast.ok('All publishing stopped.'),
+        (e) => toast.err(`Could not stop publishing: ${e.message}`),
+      )
     } else if (a.type === 'timer') {
       onTimer?.(a)
       setTimeout(() => {

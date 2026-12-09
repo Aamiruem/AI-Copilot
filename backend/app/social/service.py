@@ -164,7 +164,30 @@ def settings_dict(s: SocialSettings) -> dict:
             "min_gap_minutes": s.min_gap_minutes, "utm_tracking": s.utm_tracking,
             "autopilot_enabled": s.autopilot_enabled, "autopilot_time": s.autopilot_time,
             "autopilot_ideas": s.autopilot_ideas, "last_autopilot_at": iso(s.last_autopilot_at),
-            "max_retries": settings.social_max_retries, "worker_seconds": settings.social_worker_seconds}
+            "max_retries": settings.social_max_retries, "worker_seconds": settings.social_worker_seconds,
+            "publishing_paused": s.publishing_paused, "paused_at": iso(s.paused_at), "paused_by": s.paused_by}
+
+
+def publishing_paused(db: Session, user_id: str) -> bool:
+    s = db.get(SocialSettings, user_id)
+    return bool(s and s.publishing_paused)
+
+
+def set_publishing_paused(db: Session, user_id: str, paused: bool, actor: str = "you") -> dict:
+    """The emergency stop: while paused nothing is sent to any platform (scheduled, retried or Publish now).
+    Scheduled posts keep their place and go out at their next due check after publishing resumes."""
+    s = get_settings(db, user_id)
+    if s.publishing_paused != paused:
+        s.publishing_paused = paused
+        s.paused_at = _now() if paused else None
+        s.paused_by = actor[:200] if paused else ""
+        db.commit()
+        waiting = db.query(SocialPost).filter(SocialPost.user_id == user_id, SocialPost.status == "scheduled").count()
+        activity(db, user_id, "publishing.stopped" if paused else "publishing.resumed",
+                 (f"All publishing stopped by {actor}. {waiting} scheduled post(s) are held." if paused else
+                  f"Publishing resumed by {actor}. {waiting} scheduled post(s) will go out when due."),
+                 level="warn" if paused else "info")
+    return settings_dict(s)
 
 
 def update_settings(db: Session, user_id: str, data: dict) -> dict:
@@ -802,6 +825,9 @@ async def publish(db: Session, p: SocialPost, actor: str = "system", force: bool
         return await verify(db, p)
     if not plat.publish:
         raise SocialError(f"{plat.name}: {plat.note}")
+    if publishing_paused(db, p.user_id):
+        raise SocialError("All publishing is stopped. Resume publishing first (Creator Studio > Publishing or "
+                          "say \"resume publishing\").")
     allowed = {"approved", "scheduled", "failed"} | ({"verification_required"} if force else set())
     if p.status not in allowed:
         raise SocialError("Approve the post before publishing it." if p.status in {"draft", "pending_approval"}
@@ -1293,7 +1319,10 @@ async def run_due_once() -> dict:
     stats = {"published": 0, "retried": 0, "verified": 0, "metrics": 0, "autopilot": 0}
     now = _now()
     with SessionLocal() as db:
-        due = db.query(SocialPost).filter(SocialPost.status == "scheduled", SocialPost.scheduled_at <= now).limit(20).all()
+        # paused workspaces keep their scheduled posts and retries untouched until publishing resumes
+        held = [s.user_id for s in db.query(SocialSettings).filter(SocialSettings.publishing_paused.is_(True)).all()]
+        due = db.query(SocialPost).filter(SocialPost.status == "scheduled", SocialPost.scheduled_at <= now,
+                                          SocialPost.user_id.not_in(held)).limit(20).all()
         for p in due:
             try:
                 await publish(db, p, actor="scheduler")
@@ -1305,7 +1334,7 @@ async def run_due_once() -> dict:
                 notify(db, p.user_id, "social.failed", f"Scheduled post not published: {p.title}"[:200], str(exc),
                        link="social-posts")
         retry = db.query(SocialPost).filter(SocialPost.status == "failed", SocialPost.next_retry_at.is_not(None),
-                                            SocialPost.next_retry_at <= now,
+                                            SocialPost.next_retry_at <= now, SocialPost.user_id.not_in(held),
                                             SocialPost.attempts < settings.social_max_retries).limit(20).all()
         for p in retry:
             p.next_retry_at = None

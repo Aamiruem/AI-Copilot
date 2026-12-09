@@ -313,6 +313,22 @@ _LANG_WORDS = {"hindi": "hi", "english": "en", "hinglish": "hinglish"}
 def _creator_command(low: str) -> dict | None:
     """Creator Studio voice commands. Starting a package only researches and writes; publishing always waits for
     the creator's approval in the Approval Center."""
+    if re.search(r"\b(?:stop|pause|halt|freeze|block)(?: all)?(?: (?:social|my|the))? "
+                 r"(?:publishing|uploads|uploading|posting)\b", low):
+        return _r("publishing_stop", "app", "Stopping all publishing. Nothing will be sent to any platform until you "
+                  "resume it in Creator Studio, Publishing.", [{"type": "publishing_stop"}])
+    if re.search(r"\b(?:resume|restart|unpause|start)(?: all)?(?: (?:social|my|the))? (?:publishing|uploads|posting)\b",
+                 low):
+        return _r("navigate", "app", "Resuming publishing needs your click: I've opened Creator Studio, Publishing.",
+                  [{"type": "navigate", "view": "creator", "tab": "publishing"}])
+    if re.search(r"\b(?:set ?up|configure|onboard)(?: my)? (?:youtube )?(?:channel|content agency|creator studio|"
+                 r"content agent|ai content agent)\b", low):
+        return _r("navigate", "app", "Let's set up your content agency. I'll ask one question at a time.",
+                  [{"type": "navigate", "view": "creator", "tab": "setup"}])
+    if re.search(r"\b(?:show|open)(?: me)?(?: the)? (?:final preview|next upload)\b|"
+                 r"\bprepare and verify my next upload\b", low):
+        return _r("navigate", "app", "Opening the Approval Center: every package there shows its final preview "
+                  "and quality report.", [{"type": "navigate", "view": "creator", "tab": "approvals"}])
     if re.search(r"\b(?:show|open)(?: me)?(?: my)? (?:content )?approval(?:s| queue| center)\b", low):
         return _r("navigate", "app", "Opening your approval queue.",
                   [{"type": "navigate", "view": "creator", "tab": "approvals"}])

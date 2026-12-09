@@ -218,6 +218,9 @@ describe('Creator Studio', () => {
   it('starts with the identity settings, fills the AI & technology preset and scans the channel', async () => {
     const calls = routes({ profile: { ...PROFILE, configured: false, niche: '' }, report: null })
     render(<CreatorStudio />)
+    // a new creator lands on the guided setup; the full identity form is one tab away
+    expect(await screen.findByRole('button', { name: /Start setup/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /Settings/ }))
     expect(await screen.findByText(/Tell me what your channel is about/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Use the AI & technology identity/ }))
     fireEvent.click(screen.getByRole('button', { name: /Save and find opportunities/ }))

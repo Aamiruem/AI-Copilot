@@ -869,6 +869,10 @@ class SocialSettings(Base):
     autopilot_time: Mapped[str] = mapped_column(String(5), default="08:00")
     autopilot_ideas: Mapped[int] = mapped_column(Integer, default=1)  # content ideas per daily run
     last_autopilot_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # "Stop all publishing": nothing is sent to any platform (scheduled, retried or manual) until resumed
+    publishing_paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paused_by: Mapped[str] = mapped_column(String(200), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
@@ -1627,6 +1631,16 @@ class CreatorProfile(Base):
     brand_style: Mapped[str] = mapped_column(String(300), default="")
     daily: Mapped[bool] = mapped_column(Boolean, default=True)
     last_report_day: Mapped[str] = mapped_column(String(10), default="")
+    # guided setup (creator/policy.py): the agency brief and the publishing policy
+    brand_name: Mapped[str] = mapped_column(String(120), default="")
+    platforms: Mapped[str] = mapped_column(Text, default="[]")  # JSON list: youtube, instagram, facebook, ...
+    content_types: Mapped[str] = mapped_column(Text, default="[]")  # JSON list: long, shorts, reels, ...
+    visual_style: Mapped[str] = mapped_column(String(20), default="both")  # generated | footage | both
+    cadence: Mapped[int] = mapped_column(Integer, default=3)  # pieces of content per week
+    budget: Mapped[str] = mapped_column(String(40), default="")
+    publish_mode: Mapped[str] = mapped_column(String(16), default="approve_each")  # approve_each | policy
+    policy: Mapped[str] = mapped_column(Text, default="{}")  # JSON limits, set and confirmed by the owner
+    setup_done: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 

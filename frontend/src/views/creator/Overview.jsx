@@ -18,9 +18,10 @@ import {
 import { useEffect, useState } from 'react'
 import { timeAgo } from '../../lib/agents'
 import { api } from '../../lib/api'
+import { CommandCenter } from './CommandCenter'
 import { LABELS } from './shared'
 
-export function Overview({ status, refreshKey, onTab, onStart, starting }) {
+export function Overview({ status, refreshKey, onTab, onStart, starting, go }) {
   const [o, setO] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -149,6 +150,8 @@ export function Overview({ status, refreshKey, onTab, onStart, starting }) {
         <h3>Content workflow · live counts</h3>
         <Workflow o={o} onTab={onTab} />
       </section>
+
+      <CommandCenter refreshKey={refreshKey} onTab={onTab} go={go} />
 
       <div className="cs-ov-grid">
         <section className="cs-card" aria-label="Drafts in Social">

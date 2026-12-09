@@ -51,11 +51,14 @@ def profile_dict(p: CreatorProfile | None) -> dict:
     if p is None:
         return {"configured": False, "niche": "", "audience": "", "pillars": [], "channel_url": "", "language": "en",
                 "region": "IN", "tone": "", "address_as": "Sir", "voice": "professional", "daily": True,
-                "last_report_day": "", "instagram_niche": "", "brand_style": ""}
+                "last_report_day": "", "instagram_niche": "", "brand_style": "", "setup_done": False,
+                "brand_name": "", "platforms": [], "cadence": 3, "publish_mode": "approve_each"}
     return {"configured": bool(p.niche), "niche": p.niche, "audience": p.audience, "pillars": loads(p.pillars, []),
             "channel_url": p.channel_url, "language": p.language, "region": p.region, "tone": p.tone,
             "address_as": p.address_as, "voice": p.voice, "daily": p.daily, "last_report_day": p.last_report_day,
-            "instagram_niche": p.instagram_niche, "brand_style": p.brand_style}
+            "instagram_niche": p.instagram_niche, "brand_style": p.brand_style, "setup_done": p.setup_done,
+            "brand_name": p.brand_name, "platforms": loads(p.platforms, []), "cadence": p.cadence,
+            "publish_mode": p.publish_mode}
 
 
 def update_profile(db: Session, user_id: str, data: dict) -> CreatorProfile:
@@ -581,7 +584,10 @@ def package_dict(db: Session, pkg: CreatorPackage, full: bool = True) -> dict:
             from ..social import service as social
 
             thumb = social.media_dict(m)
+    from .policy import package_sensitive
+
     return {**d, "content": c, "sources": loads(pkg.sources, []), "checks": loads(pkg.checks, {}),
+            "sensitive": package_sensitive(pkg),
             "opportunity": loads(pkg.opportunity, {}), "model": pkg.model, "subtitles": pkg.subtitles,
             "voice_seconds": pkg.voice_seconds, "thumbnail": thumb, "post_ids": post_ids,
             "posts": [{"id": p.id, "platform": p.platform, "status": p.status, "url": p.post_url} for p in posts],

@@ -319,8 +319,10 @@ async def _run(pkg_id: str, step: str) -> None:
                     i = STEPS.index(nxt) if nxt else i + 1
                 pkg.resume_from = ""
                 db.commit()
+                if pkg.stage == "waiting_for_approval":
+                    _apply_policy(db, pkg)
                 notify(db, pkg.user_id, "creator.package",
-                       f"{'Ready for approval' if pkg.stage == 'waiting_for_approval' else 'Needs revision'}: "
+                       f"{_READY.get(pkg.stage, 'Needs revision')}: "
                        f"{loads(pkg.content, {}).get('title') or pkg.topic}",
                        (loads(pkg.stage_log, []) or [{}])[-1].get("detail", ""), "/app/creator")
             except asyncio.CancelledError:
@@ -340,6 +342,31 @@ async def _run(pkg_id: str, step: str) -> None:
                 pkg = db.get(CreatorPackage, pkg_id)
                 pkg.error = f"Unexpected error: {exc.__class__.__name__}: {exc}"
                 _log(db, pkg, "failed", pkg.error, "error")
+
+
+_READY = {"waiting_for_approval": "Ready for approval", "approved": "Approved under your policy"}
+
+
+def _apply_policy(db: Session, pkg: CreatorPackage) -> None:
+    """A confirmed publishing policy may approve a clean package; anything else keeps waiting for the creator."""
+    from . import policy
+
+    try:
+        note = policy.auto_approve(db, pkg)
+    except Exception as exc:  # noqa: BLE001 - the package stays waiting for a person
+        log.exception("publishing policy failed")
+        db.rollback()
+        db.refresh(pkg)
+        _log(db, pkg, "waiting_for_approval", f"The publishing policy could not apply ({exc}); waiting for you.",
+             "warn")
+        return
+    if note:
+        _log(db, pkg, "approved", note)
+    else:
+        why = policy.evaluate(db, pkg)
+        if why["sensitive"]:
+            _log(db, pkg, "waiting_for_approval", "Needs your fresh approval: "
+                 + ", ".join(f["label"].lower() for f in why["sensitive"]) + ".", "warn")
 
 
 # ===================================================================== approvals (versioned)

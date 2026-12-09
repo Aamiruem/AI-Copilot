@@ -1,6 +1,6 @@
 // Channel identity: what the scans search for and how the agents write and sound. The niche and pillars are fed to
 // YouTube's search suggestions, so they work best as short search phrases.
-import { Save, UserRound } from 'lucide-react'
+import { Save, UserRound, Wand2 } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
@@ -27,7 +27,7 @@ export const AI_TECH_PRESET = {
   voice: 'deep',
 }
 
-export function Settings({ profile, status, onSaved }) {
+export function Settings({ profile, status, onSaved, onSetup }) {
   const [f, setF] = useState({ ...profile, pillars: profile.pillars.join(', ') })
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
@@ -78,9 +78,16 @@ export function Settings({ profile, status, onSaved }) {
               ? 'Your creator identity. Scans search your niche and first two pillars; the agents write in your tone and language.'
               : "Tell me what your channel is about. I'll find topics people search for, score them, and prepare complete packages for the ones you pick."}
           </p>
-          <button type="button" className="btn ghost sm" onClick={() => setF({ ...f, ...AI_TECH_PRESET })}>
-            <UserRound size={14} aria-hidden="true" /> Use the AI & technology identity
-          </button>
+          <div className="cs-row">
+            {onSetup && (
+              <button type="button" className="btn sm" onClick={onSetup}>
+                <Wand2 size={14} aria-hidden="true" /> Guided setup
+              </button>
+            )}
+            <button type="button" className="btn ghost sm" onClick={() => setF({ ...f, ...AI_TECH_PRESET })}>
+              <UserRound size={14} aria-hidden="true" /> Use the AI & technology identity
+            </button>
+          </div>
         </div>
         <div className="cs-grid">
           <label className="cs-field">

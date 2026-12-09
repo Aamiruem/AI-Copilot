@@ -130,6 +130,20 @@ def put_settings(body: SettingsIn, user: User = Depends(current_user), db: Sessi
         raise _err(exc) from exc
 
 
+class PublishingIn(BaseModel):
+    paused: bool
+
+
+@router.post("/publishing")
+def set_publishing(body: PublishingIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Stop (or resume) all publishing for this workspace: scheduled posts, retries and Publish now."""
+    from ..services.audit import record
+
+    result = service.set_publishing_paused(db, user.id, body.paused, _actor(user))
+    record(db, "social.publishing_stopped" if body.paused else "social.publishing_resumed", "", user.email, user.id)
+    return result
+
+
 # ------------------------------------------------------------------ accounts
 class AccountIn(BaseModel):
     platform: str

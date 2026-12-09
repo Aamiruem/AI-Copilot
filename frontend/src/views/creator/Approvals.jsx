@@ -10,6 +10,7 @@ import {
   Loader2,
   PenLine,
   Send,
+  ShieldAlert,
   ThumbsDown,
   Wand2,
 } from 'lucide-react'
@@ -162,6 +163,16 @@ function Review({ id, reload, onTab, go }) {
       </div>
 
       <section className="cs-card cs-decide" aria-label="Decision">
+        {p.sensitive?.length > 0 && (
+          <p className="cs-sensitive" role="note">
+            <ShieldAlert size={15} aria-hidden="true" />
+            <span>
+              <b>Sensitive: needs your fresh approval.</b>{' '}
+              {p.sensitive.map((s) => `${s.label} (“${s.match}”)`).join(', ')}. A publishing policy never approves this
+              on its own.
+            </span>
+          </p>
+        )}
         {p.stage === 'approved' || p.stage === 'published' ? (
           <>
             <p>

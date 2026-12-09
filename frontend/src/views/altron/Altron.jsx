@@ -34,7 +34,7 @@ import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { Markdown } from '../../components/Markdown'
 import { DEFAULT_VOICE } from '../jarvis/VoiceCenter'
-import { queueCreatorStart } from '../../lib/jarvisCommands'
+import { queueCreatorStart, stopAllPublishing } from '../../lib/jarvisCommands'
 import { probeBridge } from '../../lib/pcSource'
 import { AltronMail } from './AltronMail'
 import {
@@ -404,6 +404,10 @@ export function Altron({ go }) {
         return w
           ? { ok: true, text: `Opened ${a.url}` }
           : { ok: false, text: 'The browser blocked the new tab — allow pop-ups.' }
+      }
+      if (a.type === 'publishing_stop') {
+        await stopAllPublishing()
+        return { ok: true, text: 'All publishing stopped. Resume it in Creator Studio, Publishing.' }
       }
       if (a.type === 'creator_start') {
         queueCreatorStart(a)

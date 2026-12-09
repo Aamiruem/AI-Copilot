@@ -82,6 +82,7 @@ import {
   Rocket,
   FolderKanban,
   Route,
+  Contact,
 } from 'lucide-react'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { ConsentBanner } from './components/ConsentBanner'
@@ -164,6 +165,7 @@ import { UltronCore } from './views/ultron/UltronCore'
 import { Altron } from './views/altron/Altron'
 import { MyProfile } from './views/myprofile/MyProfile'
 import { CreatorStudio } from './views/creator/CreatorStudio'
+import { CrmStudio } from './views/crm/CrmStudio'
 import { AutopilotHome } from './views/autopilot/AutopilotHome'
 import { ModelRouter } from './views/autopilot/ModelRouter'
 import { ProjectView } from './views/autopilot/ProjectView'
@@ -330,6 +332,17 @@ const NAV_GROUPS = [
       { id: 'cyber-academy', label: 'Academy & intel', icon: BookOpenCheck, hint: 'Lessons, CTF, MITRE ATT&CK' },
       { id: 'cyber-reports', label: 'Security reports', icon: FileWarning, hint: 'Findings, evidence and exports' },
       { id: 'cyber-control', label: 'Cyber control', icon: Radar, hint: 'Agents, jobs, policy, emergency stop' },
+    ],
+  },
+  {
+    label: 'CRM',
+    items: [
+      {
+        id: 'crm',
+        label: 'UltraCRM',
+        icon: Contact,
+        hint: 'WhatsApp AI inbox, leads, deals pipeline, tickets with SLAs, tasks and voice commands',
+      },
     ],
   },
   {
@@ -1013,6 +1026,7 @@ function Shell({ user, setUser }) {
           {view === 'travel-settings' && <TravelSettings />}
           {view === 'social' && <SocialOverview go={go} />}
           {view === 'creator' && <CreatorStudio go={go} />}
+          {view === 'crm' && <CrmStudio />}
           {view === 'social-create' && <SocialCreate go={go} />}
           {view === 'social-posts' && <SocialPosts initialStatus={socialTarget} />}
           {view === 'social-calendar' && <SocialCalendar />}

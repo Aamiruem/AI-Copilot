@@ -529,6 +529,9 @@ class SupportIssue(Base):
     csat: Mapped[int | None] = mapped_column(Integer, nullable=True)
     follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
     handover: Mapped[str] = mapped_column(Text, default="")  # JSON package for the human representative
+    sla_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    first_response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sla_breached: Mapped[bool] = mapped_column(Boolean, default=False)
     investigation_job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -707,6 +710,8 @@ class CallLead(Base):
     details_sent: Mapped[str] = mapped_column(String(60), default="")  # "sms,email" once shared
     crm_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     crm_error: Mapped[str] = mapped_column(String(300), default="")
+    source: Mapped[str] = mapped_column(String(20), default="call")  # call | whatsapp | manual | web | import
+    owner: Mapped[str] = mapped_column(String(160), default="")  # assigned salesperson
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
@@ -1714,3 +1719,130 @@ class CreatorApproval(Base):
     post_ids: Mapped[str] = mapped_column(Text, default="[]")
     actor: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+# ----------------------------------------------------------------- CRM (WhatsApp inbox, deals, tasks, recommendations)
+class CrmSettings(Base):
+    """Per-workspace CRM automation rules: how the AI may answer WhatsApp, business hours, SLAs, follow-ups."""
+
+    __tablename__ = "crm_settings"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    auto_reply: Mapped[str] = mapped_column(String(10), default="draft")  # off | draft | auto
+    min_confidence: Mapped[float] = mapped_column(Float, default=0.75)
+    greeting: Mapped[str] = mapped_column(Text, default="")
+    away_message: Mapped[str] = mapped_column(Text, default="")
+    business_hours: Mapped[str] = mapped_column(Text, default="{}")  # {"days": [0..6], "start": "09:30", "end": ...}
+    utc_offset_minutes: Mapped[int] = mapped_column(Integer, default=330)
+    sla_hours: Mapped[str] = mapped_column(Text, default="{}")  # {"critical": 1, "high": 4, ...}
+    follow_up_hours: Mapped[int] = mapped_column(Integer, default=24)  # no reply from a lead -> follow-up task
+    wa_phone_number_id: Mapped[str] = mapped_column(String(40), default="", index=True)  # inbound routing claim
+    last_summary_day: Mapped[str] = mapped_column(String(10), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CrmConversation(Base):
+    """One customer thread on one channel. `mode` says whether the AI or a person is handling it."""
+
+    __tablename__ = "crm_conversations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    customer_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("support_customers.id",
+                                                                           ondelete="SET NULL"), index=True,
+                                                    nullable=True)
+    channel: Mapped[str] = mapped_column(String(12), default="whatsapp")  # whatsapp | sandbox
+    contact: Mapped[str] = mapped_column(String(32), default="", index=True)  # E.164 phone
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open | pending | closed
+    mode: Mapped[str] = mapped_column(String(8), default="ai")  # ai | human
+    assignee: Mapped[str] = mapped_column(String(160), default="")
+    intent: Mapped[str] = mapped_column(String(30), default="")
+    sentiment: Mapped[str] = mapped_column(String(12), default="neutral")
+    priority: Mapped[str] = mapped_column(String(10), default="medium")
+    unread: Mapped[int] = mapped_column(Integer, default=0)
+    last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    away_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CrmMessage(Base):
+    """A message in a conversation. AI suggestions wait as drafts until approved (or auto-sent under the rules)."""
+
+    __tablename__ = "crm_messages"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    conversation_id: Mapped[str] = mapped_column(String(36), ForeignKey("crm_conversations.id", ondelete="CASCADE"),
+                                                 index=True)
+    user_id: Mapped[str | None] = _owner()
+    direction: Mapped[str] = mapped_column(String(4), default="in")  # in | out | note
+    kind: Mapped[str] = mapped_column(String(12), default="text")  # text | image | document | audio | template
+    body: Mapped[str] = mapped_column(Text, default="")
+    media: Mapped[str] = mapped_column(Text, default="{}")
+    # received | draft | sending | sent | delivered | read | failed | sandbox | discarded
+    status: Mapped[str] = mapped_column(String(12), default="received", index=True)
+    provider_message_id: Mapped[str] = mapped_column(String(160), default="", index=True)
+    author: Mapped[str] = mapped_column(String(160), default="customer")  # customer | ai | person's name
+    ai: Mapped[str] = mapped_column(Text, default="{}")  # {"intent", "confidence", "sources", "reasons"}
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CrmDeal(Base):
+    """A sales opportunity on the Kanban pipeline. Forecasts use only the values entered here."""
+
+    __tablename__ = "crm_deals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    customer_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    lead_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    value: Mapped[float] = mapped_column(Float, default=0.0)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    stage: Mapped[str] = mapped_column(String(14), default="new", index=True)
+    probability: Mapped[int | None] = mapped_column(Integer, nullable=True)  # override of the stage default
+    expected_close: Mapped[str] = mapped_column(String(10), default="")  # YYYY-MM-DD
+    owner: Mapped[str] = mapped_column(String(160), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    lost_reason: Mapped[str] = mapped_column(String(300), default="")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CrmTask(Base):
+    """A follow-up, callback or to-do linked to a customer, lead, deal or ticket."""
+
+    __tablename__ = "crm_tasks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    title: Mapped[str] = mapped_column(String(300), default="")
+    kind: Mapped[str] = mapped_column(String(12), default="task")  # task | follow_up | callback | meeting
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open | done | cancelled
+    priority: Mapped[str] = mapped_column(String(10), default="medium")
+    customer_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    lead_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    deal_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    issue_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    assignee: Mapped[str] = mapped_column(String(160), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    origin: Mapped[str] = mapped_column(String(20), default="manual")  # manual | automation | voice | ai
+    dedupe_key: Mapped[str] = mapped_column(String(120), default="", index=True)
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CrmRecommendation(Base):
+    """A recommendation shown to the team, with its reason and the person's verdict (used to measure precision)."""
+
+    __tablename__ = "crm_recommendations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    customer_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    kind: Mapped[str] = mapped_column(String(14), default="product")  # product | action | timing
+    item: Mapped[str] = mapped_column(String(200), default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    strength: Mapped[float] = mapped_column(Float, default=0.0)  # match strength 0..1, not a probability
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open | accepted | dismissed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

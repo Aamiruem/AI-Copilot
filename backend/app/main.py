@@ -39,6 +39,7 @@ from .api.webhooks import router as webhooks_router
 from .api.sales_calls import router as sales_calls_router
 from .api.study import router as study_router
 from .api.support import router as support_router
+from .api.crm import router as crm_router
 from .api.call_assistant import router as call_assistant_router
 from .api.travel import router as travel_router
 from .api.voice import router as voice_router
@@ -52,6 +53,7 @@ from .services.jobs import manager as job_manager
 from .services.workflows import scheduler as workflow_scheduler
 from .social.service import worker as social_worker
 from .support.service import worker as support_worker
+from .crm.tasks import worker as crm_worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("copilot")
@@ -90,6 +92,9 @@ async def lifespan(_app: FastAPI):
     if settings.social_worker_seconds > 0:
         social_worker.interval = settings.social_worker_seconds
         await social_worker.start()
+    if settings.crm_worker_seconds > 0:
+        crm_worker.interval = settings.crm_worker_seconds
+        await crm_worker.start()
     from .jarvis.agents import worker as jarvis_worker
 
     if settings.jarvis_worker_seconds > 0:
@@ -104,6 +109,7 @@ async def lifespan(_app: FastAPI):
     finally:
         await jarvis_worker.stop()
         await pc_sampler.stop()
+        await crm_worker.stop()
         await social_worker.stop()
         await support_worker.stop()
         await workflow_scheduler.stop()
@@ -162,6 +168,7 @@ app.include_router(social_router)
 app.include_router(webhooks_router)
 app.include_router(workflows_router)
 app.include_router(support_router)
+app.include_router(crm_router)
 app.include_router(call_assistant_router)
 app.include_router(sales_calls_router)
 app.include_router(study_router)

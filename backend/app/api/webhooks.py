@@ -82,11 +82,26 @@ async def whatsapp_events(request: Request, db: Session = Depends(get_db)):
         data = json.loads(body)
     except ValueError as exc:
         raise HTTPException(400, "Invalid JSON") from exc
-    updated = 0
-    for entry in data.get("entry", []):
-        for change in entry.get("changes", []):
-            for st in change.get("value", {}).get("statuses", []):
-                errors = st.get("errors") or []
-                err = f"WhatsApp error {errors[0].get('code')}: {errors[0].get('title', '')}" if errors else ""
-                updated += _apply_status(db, st.get("id", ""), st.get("status", ""), err)
-    return {"updated": updated}
+    from ..crm import inbox, whatsapp
+    from ..crm.core import CrmError
+
+    incoming, statuses = whatsapp.parse(data)
+    updated = received = 0
+    for st in statuses:  # OTP delivery receipts first, then CRM messages
+        if _apply_status(db, st["id"], st["status"], st["error"]) or inbox.apply_status(db, st["id"], st["status"],
+                                                                                         st["error"]):
+            updated += 1
+    for m in incoming:
+        owner = inbox.route_user(db, m["phone_number_id"])
+        if owner is None:
+            log.info("WhatsApp message for an unclaimed number %s ignored", m["phone_number_id"])
+            continue
+        try:
+            await inbox.receive(db, owner, phone=m["from"], name=m["name"], text=m["text"], kind=m["kind"],
+                                media=m["media"], provider_id=m["id"])
+            received += 1
+        except CrmError as exc:
+            log.warning("WhatsApp message not stored: %s", exc)
+        except Exception:  # noqa: BLE001 - always 200 to Meta, or it retries the whole batch for hours
+            log.exception("WhatsApp message handling failed")
+    return {"updated": updated, "received": received}

@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     app_name: str = "Autopilot"
-    app_version: str = "2.2.6"
+    app_version: str = "2.2.7"
     environment: str = "development"  # development | production
 
     # --- Security -----------------------------------------------------------
@@ -147,6 +147,7 @@ class Settings(BaseSettings):
     # --- Social media studio ----------------------------------------------------
     # Accounts are connected with tokens from each platform's developer portal (stored encrypted).
     social_worker_seconds: int = 60  # scheduled publishing, verification retries, metrics refresh (0 = off)
+    crm_worker_seconds: int = 60  # CRM SLA breaches, no-reply follow-ups, task reminders, daily summary (0 = off)
 
     # --- Cyber Command (authorized security testing) ---------------------------
     # Loopback targets (this machine) are auto-authorized only when this is on. Turn it OFF on a shared/hosted

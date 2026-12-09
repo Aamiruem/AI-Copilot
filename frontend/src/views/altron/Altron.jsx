@@ -420,6 +420,7 @@ export function Altron({ go }) {
       }
       if (a.type === 'navigate') {
         if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
+        if (a.command) sessionStorage.setItem(`${a.view}.command`, a.command)
         if (a.view === 'altron') {
           if (a.tab === 'mail') setTab('mail')
           return { ok: true, text: 'Opened the inbox tab.' }

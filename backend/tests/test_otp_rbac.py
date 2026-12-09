@@ -308,7 +308,7 @@ def test_whatsapp_cloud_api_contract_and_webhooks(client, db, sent, whatsapp, mo
                        ).status_code == 403
     r = client.post("/api/webhooks/whatsapp", content=event, headers={"X-Hub-Signature-256": sig,
                                                                       "Content-Type": "application/json"})
-    assert r.status_code == 200 and r.json() == {"updated": 1}
+    assert r.status_code == 200 and r.json() == {"updated": 1, "received": 0}
     row = db.query(OtpChallenge).filter(OtpChallenge.provider_message_id == "wamid.ABC123").one()
     db.refresh(row)
     assert row.delivery_status == "read"

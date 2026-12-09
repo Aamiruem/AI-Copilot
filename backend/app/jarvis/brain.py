@@ -395,6 +395,10 @@ async def ask(
         from ..creator.policy import status_command
 
         q = status_command(db, user.id, text)
+    if not q:  # "show today's leads", "sales report" ... answered from CRM records, actions open the CRM assistant
+        from ..crm.commands import jarvis_answer
+
+        q = await jarvis_answer(db, user, text)
     key = pcinfo.match(text) if not q and pc is not None and not mode else None  # ALTRON diagnoses with the model
     if key and pc["enabled"]:  # measured on this machine (blocking OS calls, so off the event loop)
         q = await asyncio.to_thread(pcinfo.answer, text, db)

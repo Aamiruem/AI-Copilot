@@ -581,6 +581,7 @@ function Console({
           onSpecial(a.tab) // already here: just switch the tab
         else {
           if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
+          if (a.command) sessionStorage.setItem(`${a.view}.command`, a.command)
           go(a.view)
         }
       } else if (a.type === 'timer') {

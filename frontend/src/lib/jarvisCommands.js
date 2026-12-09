@@ -159,6 +159,7 @@ export function runJarvisActions(actions, { go, speak, toast, onTimer }) {
       if (!w) blocked.push(a.url)
     } else if (a.type === 'navigate') {
       if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
+      if (a.command) sessionStorage.setItem(`${a.view}.command`, a.command)
       if (a.view === 'creator') window.dispatchEvent(new Event('creator-queue'))
       go(a.view)
     } else if (a.type === 'creator_start') {

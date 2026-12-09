@@ -81,6 +81,7 @@ import {
   History,
   UsersRound,
   Clapperboard,
+  Contact,
 } from 'lucide-react'
 
 // navy / violet / blue / cyan family, plus a few warm accents for variety
@@ -1164,6 +1165,14 @@ export const PAGES = {
         action: go('Open settings', 'settings'),
       },
     ],
+  },
+  crm: {
+    icon: Contact,
+    hue: HUES.emerald,
+    eyebrow: 'Customers & sales',
+    title: 'UltraCRM',
+    sub: 'WhatsApp AI inbox grounded in your catalog and knowledge base, leads and deals, tickets with SLAs, follow-ups and voice commands. Nothing is sent without WhatsApp connected and your rules allowing it.',
+    cards: [],
   },
   creator: {
     icon: Clapperboard,

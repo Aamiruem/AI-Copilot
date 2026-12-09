@@ -94,6 +94,7 @@ import { Altron } from './views/altron/Altron'
 import { MyProfile } from './views/myprofile/MyProfile'
 import { CreatorStudio } from './views/creator/CreatorStudio'
 import { CrmStudio } from './views/crm/CrmStudio'
+import { LifeOS } from './views/life/LifeOS'
 import { AutopilotHome } from './views/autopilot/AutopilotHome'
 import { ModelRouter } from './views/autopilot/ModelRouter'
 import { ProjectView } from './views/autopilot/ProjectView'
@@ -127,7 +128,7 @@ import { Tasks } from './views/Tasks'
 import { Workspace } from './views/Workspace'
 
 // sidebar categories open on a first visit; the rest start folded
-const NAV_OPEN_BY_DEFAULT = ['assistants', 'overview']
+const NAV_OPEN_BY_DEFAULT = ['assistants', 'life', 'overview']
 const NAV_COLLAPSED_KEY = 'copilot.nav.collapsed'
 const LEGACY = { home: 'Home', usage: 'Analytics', project: 'Project' }
 const isDesktop = typeof window !== 'undefined' && 'copilotDesktop' in window
@@ -714,6 +715,7 @@ function Shell({ user, setUser }) {
           {view === 'social' && <SocialOverview go={go} />}
           {view === 'creator' && <CreatorStudio go={go} />}
           {view === 'crm' && <CrmStudio />}
+          {(view === 'life' || view.startsWith('life-')) && <LifeOS page={view} />}
           {view === 'social-create' && <SocialCreate go={go} />}
           {view === 'social-posts' && <SocialPosts initialStatus={socialTarget} />}
           {view === 'social-calendar' && <SocialCalendar />}
@@ -744,7 +746,12 @@ function Shell({ user, setUser }) {
         openConversation={openConversation}
         askAI={askAI}
       />
-      <JarvisDock go={go} hidden={view === 'jarvis' || view === 'workspace' || view === 'project'} />
+      <JarvisDock
+        go={go}
+        hidden={
+          view === 'jarvis' || view === 'workspace' || view === 'project' || view === 'life' || view.startsWith('life-')
+        }
+      />
       <BottomNav view={view} go={go} openMenu={() => setMenuOpen(true)} />
       <Toaster />
     </div>

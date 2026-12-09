@@ -22,6 +22,7 @@ os.environ.update({
     "WORKFLOW_SCHEDULER_SECONDS": "0",  # tests call run_due() directly
     "SUPPORT_WORKER_SECONDS": "0",
     "CRM_WORKER_SECONDS": "0",
+    "LIFE_WORKER_SECONDS": "0",
     "SOCIAL_WORKER_SECONDS": "0",  # tests call run_due_once() directly
     "JARVIS_WORKER_SECONDS": "0",
     "JARVIS_PC_SAMPLE_SECONDS": "0",  # tests call record_sample() directly

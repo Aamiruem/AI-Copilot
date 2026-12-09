@@ -399,6 +399,10 @@ async def ask(
         from ..crm.commands import jarvis_answer
 
         q = await jarvis_answer(db, user, text)
+    if not q and not mode:  # My Life: "start my day", "I spent 250 on lunch", "prepare my tomorrow", ...
+        from ..life.commands import jarvis_answer as life_answer
+
+        q = await life_answer(db, user, text)
     key = pcinfo.match(text) if not q and pc is not None and not mode else None  # ALTRON diagnoses with the model
     if key and pc["enabled"]:  # measured on this machine (blocking OS calls, so off the event loop)
         q = await asyncio.to_thread(pcinfo.answer, text, db)

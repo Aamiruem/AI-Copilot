@@ -180,9 +180,26 @@ const ORBIT = ['analyst', 'architect', 'designer', 'frontend', 'backend', 'testi
 export function HeroArt({ working = [] }) {
   return (
     <div className="ap-orbit" aria-hidden="true">
+      <div className="ap-orbit-halo" />
       <div className="ap-orbit-ring r1" />
+      <div className="ap-orbit-glow" />
       <div className="ap-orbit-ring r2" />
       <div className="ap-orbit-spin">
+        <svg className="ap-orbit-spokes" viewBox="-158 -158 316 316">
+          {ORBIT.map((id, i) => {
+            const a = ((360 / ORBIT.length) * i * Math.PI) / 180
+            return (
+              <line
+                key={id}
+                x1={Math.sin(a) * 74}
+                y1={-Math.cos(a) * 74}
+                x2={Math.sin(a) * 108}
+                y2={-Math.cos(a) * 108}
+                className={working.includes(id) ? 'live' : ''}
+              />
+            )
+          })}
+        </svg>
         {ORBIT.map((id, i) => (
           <span key={id} className="ap-orbit-node" style={{ '--a': `${(360 / ORBIT.length) * i}deg` }}>
             <span className="ap-orbit-face">
@@ -192,7 +209,9 @@ export function HeroArt({ working = [] }) {
         ))}
       </div>
       <div className="ap-orbit-core">
-        <Rocket size={34} />
+        <span className="ap-orbit-pulse" />
+        <span className="ap-orbit-pulse p2" />
+        <Rocket size={36} />
       </div>
     </div>
   )

@@ -1,0 +1,480 @@
+{
+  "today": {
+    "now": "2026-12-09T17:00",
+    "day": "2026-12-09",
+    "greeting": "Good evening, Sir",
+    "counts": {
+      "due_today": 1,
+      "overdue": 0,
+      "anytime": 1,
+      "done_today": 0,
+      "done_week": 0,
+      "created_week": 2
+    },
+    "next": {
+      "task": {
+        "id": "2c6410e1-0f67-447b-835c-ab4d36b1f718",
+        "title": "Finish report",
+        "notes": "",
+        "due": "2026-12-09",
+        "priority": "high",
+        "status": "open",
+        "created_by": "user",
+        "created_at": "2026-12-09T11:30:16.346495+00:00",
+        "category": "personal",
+        "estimate_min": 0,
+        "done_at": null,
+        "goal_id": null,
+        "due_day": "2026-12-09",
+        "due_time": "",
+        "overdue": false
+      },
+      "reasons": ["high priority", "due today"],
+      "score": 60,
+      "reply": "I recommend you start with: Finish report (high priority, due today)."
+    },
+    "plan": {
+      "day": "2026-12-09",
+      "blocks": [
+        {
+          "start": "17:00",
+          "end": "17:30",
+          "title": "Finish report",
+          "kind": "task",
+          "ref": "2c6410e1-0f67-447b-835c-ab4d36b1f718",
+          "why": ["high priority", "due today"]
+        },
+        {
+          "start": "17:30",
+          "end": "18:00",
+          "title": "Call the bank",
+          "kind": "task",
+          "ref": "9da73ce5-ed8d-4531-85bf-896e5b1bfeae",
+          "why": []
+        },
+        {
+          "start": "18:00",
+          "end": "18:45",
+          "title": "Study: SQL",
+          "kind": "study",
+          "ref": "0f093aa1-24ec-472f-b126-0dd1a1b7275d",
+          "why": ["learning plan"]
+        }
+      ],
+      "all_day": [],
+      "unscheduled": [],
+      "conflicts": [],
+      "habits": [
+        {
+          "id": "8365a65d-0358-40d3-972b-3fbbb95db56b",
+          "title": "Read 20 pages",
+          "area": "personal",
+          "cadence": "daily",
+          "done": false,
+          "streak": 0
+        }
+      ],
+      "note": "No calendar is connected: events come from timed tasks, CRM appointments and interview dates."
+    },
+    "tasks": {
+      "due": [
+        {
+          "id": "2c6410e1-0f67-447b-835c-ab4d36b1f718",
+          "title": "Finish report",
+          "notes": "",
+          "due": "2026-12-09",
+          "priority": "high",
+          "status": "open",
+          "created_by": "user",
+          "created_at": "2026-12-09T11:30:16.346495+00:00",
+          "category": "personal",
+          "estimate_min": 0,
+          "done_at": null,
+          "goal_id": null,
+          "due_day": "2026-12-09",
+          "due_time": "",
+          "overdue": false
+        }
+      ],
+      "overdue": [],
+      "anytime": [
+        {
+          "id": "9da73ce5-ed8d-4531-85bf-896e5b1bfeae",
+          "title": "Call the bank",
+          "notes": "",
+          "due": "",
+          "priority": "normal",
+          "status": "open",
+          "created_by": "user",
+          "created_at": "2026-12-09T11:30:16.359363+00:00",
+          "category": "personal",
+          "estimate_min": 0,
+          "done_at": null,
+          "goal_id": null,
+          "due_day": "",
+          "due_time": "",
+          "overdue": false
+        }
+      ],
+      "done": []
+    },
+    "health": [
+      {
+        "kind": "water",
+        "value": 0.0,
+        "target": 8,
+        "unit": "glasses",
+        "pct": 0
+      },
+      {
+        "kind": "exercise",
+        "value": 0.0,
+        "target": 30,
+        "unit": "min",
+        "pct": 0
+      },
+      {
+        "kind": "walk",
+        "value": 0.0,
+        "target": 30,
+        "unit": "min",
+        "pct": 0
+      },
+      {
+        "kind": "sleep",
+        "value": 0.0,
+        "target": 7,
+        "unit": "hours",
+        "pct": 0
+      },
+      {
+        "kind": "steps",
+        "value": 0.0,
+        "target": 6000,
+        "unit": "steps",
+        "pct": 0
+      }
+    ],
+    "money": {
+      "month": "2026-12",
+      "income": 0,
+      "expense": 250.0,
+      "net": -250.0,
+      "budgets": [
+        {
+          "id": "428a2b1e-14f7-4fd1-8678-9c9e0ca830d3",
+          "category": "food",
+          "limit": 0.0,
+          "spent": 250.0,
+          "pct": 0,
+          "left": -250.0,
+          "state": "ok"
+        }
+      ],
+      "bills": [],
+      "series": [
+        {
+          "day": "2026-12-01",
+          "spent": 0
+        },
+        {
+          "day": "2026-12-02",
+          "spent": 0
+        },
+        {
+          "day": "2026-12-03",
+          "spent": 0
+        },
+        {
+          "day": "2026-12-04",
+          "spent": 0
+        },
+        {
+          "day": "2026-12-05",
+          "spent": 0
+        },
+        {
+          "day": "2026-12-06",
+          "spent": 0
+        },
+        {
+          "day": "2026-12-07",
+          "spent": 0
+        },
+        {
+          "day": "2026-12-08",
+          "spent": 0
+        },
+        {
+          "day": "2026-12-09",
+          "spent": 250.0
+        }
+      ],
+      "subscriptions_monthly": 0,
+      "savings_rate": null
+    },
+    "career": {
+      "pipeline": {
+        "wishlist": 0,
+        "applied": 1,
+        "interview": 0,
+        "offer": 0,
+        "rejected": 0,
+        "withdrawn": 0
+      },
+      "follow_ups": [],
+      "study_plan": [
+        {
+          "id": "0f093aa1-24ec-472f-b126-0dd1a1b7275d",
+          "topic": "SQL",
+          "week_target_min": 300,
+          "week_done_min": 0,
+          "today_min": 45,
+          "pct": 0
+        }
+      ]
+    },
+    "deadlines": [],
+    "suggestions": ["Only 0 of 8 glasses of water so far today."],
+    "goals": [],
+    "shopping": [],
+    "today_spent": 250.0,
+    "txn_count": 1
+  },
+  "health": {
+    "day": "2026-12-09",
+    "today": [
+      {
+        "kind": "water",
+        "value": 0.0,
+        "target": 8,
+        "unit": "glasses",
+        "pct": 0
+      },
+      {
+        "kind": "exercise",
+        "value": 0.0,
+        "target": 30,
+        "unit": "min",
+        "pct": 0
+      },
+      {
+        "kind": "walk",
+        "value": 0.0,
+        "target": 30,
+        "unit": "min",
+        "pct": 0
+      },
+      {
+        "kind": "sleep",
+        "value": 0.0,
+        "target": 7,
+        "unit": "hours",
+        "pct": 0
+      },
+      {
+        "kind": "steps",
+        "value": 0.0,
+        "target": 6000,
+        "unit": "steps",
+        "pct": 0
+      }
+    ],
+    "week": [
+      {
+        "day": "2026-12-03",
+        "water": 0.0,
+        "exercise": 0.0,
+        "sleep": 0.0
+      },
+      {
+        "day": "2026-12-04",
+        "water": 0.0,
+        "exercise": 0.0,
+        "sleep": 0.0
+      },
+      {
+        "day": "2026-12-05",
+        "water": 0.0,
+        "exercise": 0.0,
+        "sleep": 0.0
+      },
+      {
+        "day": "2026-12-06",
+        "water": 0.0,
+        "exercise": 0.0,
+        "sleep": 0.0
+      },
+      {
+        "day": "2026-12-07",
+        "water": 0.0,
+        "exercise": 0.0,
+        "sleep": 0.0
+      },
+      {
+        "day": "2026-12-08",
+        "water": 0.0,
+        "exercise": 0.0,
+        "sleep": 0.0
+      },
+      {
+        "day": "2026-12-09",
+        "water": 0.0,
+        "exercise": 0.0,
+        "sleep": 0.0
+      }
+    ],
+    "routines": [],
+    "disclaimer": "General wellbeing reminders, not medical advice. For health concerns, please consult a doctor."
+  },
+  "finance": {
+    "month": "2026-12",
+    "income": 0,
+    "expense": 250.0,
+    "net": -250.0,
+    "savings_rate": null,
+    "last_month_expense": 0,
+    "change_pct": null,
+    "by_category": [
+      {
+        "category": "food",
+        "spent": 250.0
+      }
+    ],
+    "budgets": [
+      {
+        "id": "428a2b1e-14f7-4fd1-8678-9c9e0ca830d3",
+        "category": "food",
+        "limit": 0.0,
+        "spent": 250.0,
+        "pct": 0,
+        "left": -250.0,
+        "state": "ok"
+      }
+    ],
+    "series": [
+      {
+        "day": "2026-12-01",
+        "spent": 0
+      },
+      {
+        "day": "2026-12-02",
+        "spent": 0
+      },
+      {
+        "day": "2026-12-03",
+        "spent": 0
+      },
+      {
+        "day": "2026-12-04",
+        "spent": 0
+      },
+      {
+        "day": "2026-12-05",
+        "spent": 0
+      },
+      {
+        "day": "2026-12-06",
+        "spent": 0
+      },
+      {
+        "day": "2026-12-07",
+        "spent": 0
+      },
+      {
+        "day": "2026-12-08",
+        "spent": 0
+      },
+      {
+        "day": "2026-12-09",
+        "spent": 250.0
+      }
+    ],
+    "bills": [],
+    "subscriptions_monthly": 0,
+    "savings": [],
+    "recent": [
+      {
+        "id": "6c22f933-2cd7-4f60-b929-b612cac702bc",
+        "kind": "expense",
+        "amount": 250.0,
+        "currency": "INR",
+        "category": "food",
+        "note": "lunch",
+        "day": "2026-12-09",
+        "source": "manual",
+        "created_at": "2026-12-09T11:30:16.394925+00:00"
+      }
+    ],
+    "note": "Tracking only: JARVIS never makes payments or transfers."
+  },
+  "career": {
+    "pipeline": {
+      "wishlist": 0,
+      "applied": 1,
+      "interview": 0,
+      "offer": 0,
+      "rejected": 0,
+      "withdrawn": 0
+    },
+    "jobs": [
+      {
+        "id": "b1a3683d-ebc0-4397-8223-e73c3843efda",
+        "company": "Acme",
+        "role": "Data analyst",
+        "location": "",
+        "link": "",
+        "status": "applied",
+        "applied_on": "",
+        "next_step": "",
+        "next_date": "",
+        "skills": "SQL, Python",
+        "salary": "",
+        "notes": "",
+        "created_at": "2026-12-09T11:30:16.407166+00:00",
+        "updated_at": "2026-12-09T11:30:16.407169+00:00"
+      }
+    ],
+    "follow_ups": [],
+    "gaps": [
+      {
+        "topic": "SQL",
+        "level": 1,
+        "target": 4,
+        "gap": 3,
+        "wanted_by": 1
+      }
+    ],
+    "missing_skills": [
+      {
+        "skill": "python",
+        "jobs": 1
+      }
+    ],
+    "learning": [
+      {
+        "id": "0f093aa1-24ec-472f-b126-0dd1a1b7275d",
+        "topic": "SQL",
+        "kind": "skill",
+        "level": 1,
+        "target_level": 4,
+        "weekly_hours": 5.0,
+        "status": "active",
+        "notes": "",
+        "created_at": "2026-12-09T11:30:16.418152+00:00"
+      }
+    ],
+    "study_plan": [
+      {
+        "id": "0f093aa1-24ec-472f-b126-0dd1a1b7275d",
+        "topic": "SQL",
+        "week_target_min": 300,
+        "week_done_min": 0,
+        "today_min": 45,
+        "pct": 0
+      }
+    ],
+    "study_week_min": 0,
+    "note": "A tracker: JARVIS doesn't apply, message recruiters or submit anything for you."
+  }
+}

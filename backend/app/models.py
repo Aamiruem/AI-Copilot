@@ -235,6 +235,11 @@ class Task(Base):
     status: Mapped[str] = mapped_column(String(20), default="open")  # open | done
     created_by: Mapped[str] = mapped_column(String(50), default="user")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    # Life OS (My Day): what kind of work, how long it takes, when it was finished, which goal it moves
+    category: Mapped[str] = mapped_column(String(20), default="personal")
+    estimate_min: Mapped[int] = mapped_column(Integer, default=0)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    goal_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
 
 class EmailDraft(Base):
@@ -1938,3 +1943,202 @@ class CrmCampaignRecipient(Base):
     message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     error: Mapped[str] = mapped_column(String(500), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+# ----------------------------------------------------------------- Life OS (My Life: day, goals, health, money, career)
+class LifeGoal(Base):
+    __tablename__ = "life_goals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    title: Mapped[str] = mapped_column(String(200), default="")
+    area: Mapped[str] = mapped_column(String(20), default="personal")  # personal|career|learning|health|finance
+    why: Mapped[str] = mapped_column(Text, default="")
+    target_date: Mapped[str] = mapped_column(String(10), default="")  # YYYY-MM-DD
+    progress: Mapped[int] = mapped_column(Integer, default=0)  # 0-100, set by you
+    status: Mapped[str] = mapped_column(String(10), default="active", index=True)  # active|done|paused
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeHabit(Base):
+    __tablename__ = "life_habits"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    title: Mapped[str] = mapped_column(String(160), default="")
+    area: Mapped[str] = mapped_column(String(20), default="personal")
+    cadence: Mapped[str] = mapped_column(String(10), default="daily")  # daily|weekdays|weekly
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeHabitLog(Base):
+    __tablename__ = "life_habit_logs"
+    __table_args__ = (UniqueConstraint("habit_id", "day", name="uq_habit_day"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    habit_id: Mapped[str] = mapped_column(String(36), ForeignKey("life_habits.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str | None] = _owner()
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeItem(Base):
+    """Personal notes, shopping-list entries and important dates (birthdays, renewals, exams)."""
+
+    __tablename__ = "life_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(10), default="note", index=True)  # note|shopping|date
+    title: Mapped[str] = mapped_column(String(300), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    date: Mapped[str] = mapped_column(String(10), default="")  # important dates
+    yearly: Mapped[bool] = mapped_column(Boolean, default=False)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeLog(Base):
+    """Health & lifestyle measurements you report: water (glasses), exercise/walk (minutes), sleep (hours), steps."""
+
+    __tablename__ = "life_logs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(12), index=True)  # water|exercise|walk|sleep|steps|meal
+    amount: Mapped[float] = mapped_column(Float, default=0)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeRoutine(Base):
+    """A recurring reminder (water, breaks, exercise, sleep, meals) sent as a notification inside active hours."""
+
+    __tablename__ = "life_routines"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(12), default="custom")
+    title: Mapped[str] = mapped_column(String(160), default="")
+    every_min: Mapped[int] = mapped_column(Integer, default=60)  # 0 = once a day at `start`
+    start: Mapped[str] = mapped_column(String(5), default="09:00")
+    end: Mapped[str] = mapped_column(String(5), default="21:00")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeTxn(Base):
+    """Income or expense you entered. Tracking only: nothing here moves money."""
+
+    __tablename__ = "life_txns"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(8), default="expense", index=True)  # expense|income
+    amount: Mapped[float] = mapped_column(Float, default=0)
+    currency: Mapped[str] = mapped_column(String(3), default="INR")
+    category: Mapped[str] = mapped_column(String(40), default="other", index=True)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    source: Mapped[str] = mapped_column(String(12), default="manual")  # manual|voice|bill
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeBudget(Base):
+    __tablename__ = "life_budgets"
+    __table_args__ = (UniqueConstraint("user_id", "category", name="uq_budget_category"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    category: Mapped[str] = mapped_column(String(40), default="other")
+    monthly_limit: Mapped[float] = mapped_column(Float, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeBill(Base):
+    """A bill or subscription to remember. Marking it paid records an expense; JARVIS never pays it."""
+
+    __tablename__ = "life_bills"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120), default="")
+    kind: Mapped[str] = mapped_column(String(12), default="bill")  # bill|subscription
+    amount: Mapped[float] = mapped_column(Float, default=0)
+    category: Mapped[str] = mapped_column(String(40), default="bills")
+    cycle: Mapped[str] = mapped_column(String(8), default="monthly")  # weekly|monthly|yearly
+    next_due: Mapped[str] = mapped_column(String(10), default="", index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_paid: Mapped[str] = mapped_column(String(10), default="")
+    reminded_for: Mapped[str] = mapped_column(String(10), default="")  # due date already reminded
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeSaving(Base):
+    __tablename__ = "life_savings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120), default="")
+    target: Mapped[float] = mapped_column(Float, default=0)
+    saved: Mapped[float] = mapped_column(Float, default=0)
+    target_date: Mapped[str] = mapped_column(String(10), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeJob(Base):
+    """A job application you are tracking (nothing is submitted for you)."""
+
+    __tablename__ = "life_jobs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    company: Mapped[str] = mapped_column(String(160), default="")
+    role: Mapped[str] = mapped_column(String(160), default="")
+    location: Mapped[str] = mapped_column(String(120), default="")
+    link: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(12), default="applied", index=True)
+    applied_on: Mapped[str] = mapped_column(String(10), default="")
+    next_step: Mapped[str] = mapped_column(String(200), default="")
+    next_date: Mapped[str] = mapped_column(String(10), default="", index=True)
+    skills: Mapped[str] = mapped_column(Text, default="")  # comma separated, from the job description
+    salary: Mapped[str] = mapped_column(String(60), default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeLearning(Base):
+    """A skill, course or practice project with your current and target level (0-5) and weekly study time."""
+
+    __tablename__ = "life_learning"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    topic: Mapped[str] = mapped_column(String(160), default="")
+    kind: Mapped[str] = mapped_column(String(10), default="skill")  # skill|course|project
+    level: Mapped[int] = mapped_column(Integer, default=0)
+    target_level: Mapped[int] = mapped_column(Integer, default=3)
+    weekly_hours: Mapped[float] = mapped_column(Float, default=3)
+    status: Mapped[str] = mapped_column(String(10), default="active")  # active|done|paused
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeStudy(Base):
+    __tablename__ = "life_study"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    learning_id: Mapped[str | None] = mapped_column(String(36), index=True, nullable=True)
+    topic: Mapped[str] = mapped_column(String(160), default="")
+    minutes: Mapped[int] = mapped_column(Integer, default=0)
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeReview(Base):
+    """A saved briefing or review (morning, night, tomorrow, weekly, monthly) so you can look back."""
+
+    __tablename__ = "life_reviews"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "period", name="uq_life_review"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(10))
+    period: Mapped[str] = mapped_column(String(10))  # day, week start or month (YYYY-MM)
+    text: Mapped[str] = mapped_column(Text, default="")
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+

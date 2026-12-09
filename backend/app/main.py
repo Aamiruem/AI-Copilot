@@ -40,6 +40,7 @@ from .api.sales_calls import router as sales_calls_router
 from .api.study import router as study_router
 from .api.support import router as support_router
 from .api.crm import router as crm_router
+from .api.life import router as life_router
 from .api.call_assistant import router as call_assistant_router
 from .api.travel import router as travel_router
 from .api.voice import router as voice_router
@@ -95,6 +96,11 @@ async def lifespan(_app: FastAPI):
     if settings.crm_worker_seconds > 0:
         crm_worker.interval = settings.crm_worker_seconds
         await crm_worker.start()
+    from .life.worker import worker as life_worker
+
+    if settings.life_worker_seconds > 0:
+        life_worker.interval = settings.life_worker_seconds
+        await life_worker.start()
     from .jarvis.agents import worker as jarvis_worker
 
     if settings.jarvis_worker_seconds > 0:
@@ -110,6 +116,7 @@ async def lifespan(_app: FastAPI):
         await jarvis_worker.stop()
         await pc_sampler.stop()
         await crm_worker.stop()
+        await life_worker.stop()
         await social_worker.stop()
         await support_worker.stop()
         await workflow_scheduler.stop()
@@ -169,6 +176,7 @@ app.include_router(webhooks_router)
 app.include_router(workflows_router)
 app.include_router(support_router)
 app.include_router(crm_router)
+app.include_router(life_router)
 app.include_router(call_assistant_router)
 app.include_router(sales_calls_router)
 app.include_router(study_router)

@@ -361,18 +361,18 @@ export function AutopilotHome({ go }) {
         </div>
 
         <div className="ap-hero-art">
-          <HeroArt working={workingIds} />
           <ul className="ap-hero-badges">
-            <li>
+            <li className="b1">
               <Users size={14} /> 16 AI specialists
             </li>
-            <li>
+            <li className="b2">
               <ShieldCheck size={14} /> Tested & security reviewed
             </li>
-            <li>
+            <li className="b3">
               <History size={14} /> Versioned checkpoints
             </li>
           </ul>
+          <HeroArt working={workingIds} />
         </div>
       </section>
 

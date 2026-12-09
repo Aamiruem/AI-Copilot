@@ -3,11 +3,12 @@ tickets with SLAs, customer 360 + consent, recommendations and voice/text comman
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..crm import analytics, commands, core, inbox, recommend, sales, tasks
+from ..crm import (analytics, appointments, automation, campaigns, commands, core, exports, inbox, profile, recommend,
+                   reports, sales, tasks)
 from ..crm.core import CrmError, actor_name
 from ..db import get_db
 from ..models import User
@@ -60,6 +61,7 @@ class SettingsIn(BaseModel):
     sla_hours: dict[str, int] | None = None
     follow_up_hours: int | None = Field(default=None, ge=1, le=720)
     wa_phone_number_id: str | None = Field(default=None, max_length=40)
+    automation_paused: bool | None = None
 
 
 @router.get("/settings")
@@ -70,7 +72,7 @@ def get_settings(user: User = Depends(current_user), db: Session = Depends(get_d
 @router.put("/settings")
 def put_settings(body: SettingsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     data = body.model_dump(exclude_none=True)
-    out = _run(core.update_settings, db, user.id, data)
+    out = _run(core.update_settings, db, user.id, {**data, "_actor": actor_name(user)})
     record(db, "crm.settings", ", ".join(sorted(data)), actor=user.email, user_id=user.id)
     return out
 
@@ -187,7 +189,8 @@ class LeadIn(BaseModel):
 
 class LeadPatch(BaseModel):
     name: str | None = Field(default=None, max_length=160)
-    status: Literal["new", "qualified", "visit_booked", "follow_up", "won", "lost", "not_interested"] | None = None
+    status: Literal["new", "contacted", "qualified", "visit_booked", "follow_up", "won", "lost",
+                    "not_interested"] | None = None
     temperature: Literal["hot", "warm", "cold"] | None = None
     owner: str | None = Field(default=None, max_length=160)
     notes: str | None = Field(default=None, max_length=4000)
@@ -225,7 +228,7 @@ def convert_lead(lid: str, body: ConvertIn, user: User = Depends(current_user), 
 
 
 # ------------------------------------------------------------------ deals
-Stage = Literal["new", "qualified", "proposal", "negotiation", "won", "lost"]
+Stage = Literal["new", "contacted", "qualified", "requirements", "proposal", "negotiation", "won", "lost"]
 
 
 class DealIn(BaseModel):
@@ -371,8 +374,10 @@ def patch_ticket(iid: str, body: TicketPatch, user: User = Depends(current_user)
 
 # ------------------------------------------------------------------ customers + recommendations
 @router.get("/customers")
-def customers(q: str = Query("", max_length=80), user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return analytics.list_customers(db, user.id, q)
+def customers(q: str = Query("", max_length=80), lifecycle: str = Query("", max_length=12),
+              tag: str = Query("", max_length=40), owner: str = Query("", max_length=160),
+              user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return analytics.list_customers(db, user.id, q, lifecycle=lifecycle, tag=tag, owner=owner)
 
 
 @router.get("/customers/{cid}")
@@ -408,6 +413,7 @@ def decide(rid: str, body: DecideIn, user: User = Depends(current_user), db: Ses
 class CommandIn(BaseModel):
     text: str = Field(default="", max_length=500)
     confirm: str = Field(default="", max_length=64)
+    customer_id: str = Field(default="", max_length=36)  # "the customer" = the one open on screen
 
 
 @router.post("/command")
@@ -415,7 +421,281 @@ async def command(body: CommandIn, user: User = Depends(current_user), db: Sessi
     _limit(user)
     if not body.text.strip() and not body.confirm:
         raise HTTPException(422, "Say or type a command.")
-    out = await _arun(commands.run(db, user, body.text, body.confirm))
+    out = await _arun(commands.run(db, user, body.text, body.confirm, {"customer_id": body.customer_id}))
     if body.confirm and out.get("done"):
         record(db, "crm.command", f"{out['intent']}: {out['reply'][:120]}", actor=user.email, user_id=user.id)
     return out
+
+
+# ------------------------------------------------------------------ phase 2: profile, calls, appointments
+class CustomerPatch(BaseModel):
+    name: str | None = Field(default=None, max_length=160)
+    email: str | None = Field(default=None, max_length=320)
+    company: str | None = Field(default=None, max_length=160)
+    location: str | None = Field(default=None, max_length=160)
+    category: str | None = Field(default=None, max_length=60)
+    owner: str | None = Field(default=None, max_length=160)
+    notes: str | None = Field(default=None, max_length=4000)
+    language: str | None = Field(default=None, max_length=10)
+    lifecycle: Literal["lead", "prospect", "customer", "inactive"] | None = None
+    tags: list[str] | None = Field(default=None, max_length=30)
+
+
+@router.patch("/customers/{cid}")
+def patch_customer(cid: str, body: CustomerPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = _run(profile.get_customer, db, user.id, cid)
+    return _run(profile.update_customer, db, c, body.model_dump(exclude_unset=True))
+
+
+@router.get("/customers/{cid}/call")
+def call_check(cid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = _run(profile.get_customer, db, user.id, cid)
+    return {**profile.call_check(db, user.id, c), "recent": profile.recent_calls(db, user.id, c.id)}
+
+
+class CallIn(BaseModel):
+    purpose: Literal["sales", "follow_up", "booking", "reminder", "support", "survey"] = "sales"
+    when: datetime | None = None
+    confirm: bool = False
+
+
+@router.post("/customers/{cid}/call")
+def call_customer(cid: str, body: CallIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _limit(user)
+    c = _run(profile.get_customer, db, user.id, cid)
+    return _run(profile.call_customer, db, user.id, c, body.purpose, body.when, body.confirm, user.email)
+
+
+class AppointmentIn(BaseModel):
+    customer_id: str | None = None
+    lead_id: str | None = None
+    kind: str = Field(default="meeting", max_length=40)
+    item: str = Field(default="", max_length=160)
+    starts_at: datetime
+    notes: str = Field(default="", max_length=4000)
+    allow_overlap: bool = False
+
+
+class AppointmentPatch(BaseModel):
+    status: Literal["booked", "confirmed", "cancelled", "done", "no_show"] | None = None
+    starts_at: datetime | None = None
+    kind: str | None = Field(default=None, max_length=40)
+    item: str | None = Field(default=None, max_length=160)
+    notes: str | None = Field(default=None, max_length=4000)
+
+
+@router.get("/appointments")
+def list_appointments(scope: Literal["upcoming", "past", "all"] = "upcoming", user: User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    return appointments.list_appointments(db, user.id, scope)
+
+
+@router.post("/appointments")
+def create_appointment(body: AppointmentIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _run(appointments.create_appointment, db, user.id, body.model_dump(), actor_name(user))
+
+
+@router.patch("/appointments/{aid}")
+def patch_appointment(aid: str, body: AppointmentPatch, user: User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    a = _run(appointments.get_appointment, db, user.id, aid)
+    return _run(appointments.update_appointment, db, a, body.model_dump(exclude_unset=True))
+
+
+# ------------------------------------------------------------------ automations
+class ConditionIn(BaseModel):
+    field: str = Field(max_length=40)
+    op: str = Field(max_length=20)
+    value: str | float | list[str] | None = None
+
+
+class AutomationIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    trigger: str = Field(max_length=30)
+    conditions: list[ConditionIn] = Field(default_factory=list, max_length=10)
+    actions: list[dict] = Field(default_factory=list, max_length=10)
+
+
+class AutomationPatch(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    trigger: str | None = Field(default=None, max_length=30)
+    conditions: list[ConditionIn] | None = Field(default=None, max_length=10)
+    actions: list[dict] | None = Field(default=None, max_length=10)
+
+
+class EnableIn(BaseModel):
+    enabled: bool
+    confirm: bool = False
+
+
+class TestIn(BaseModel):
+    customer_id: str = Field(default="", max_length=36)
+    sample: dict = Field(default_factory=dict)
+
+
+class RestoreIn(BaseModel):
+    version: int = Field(ge=1)
+
+
+@router.get("/automations/catalog")
+def automation_catalog(user: User = Depends(current_user)):
+    return automation.catalog()
+
+
+@router.get("/automations")
+def list_automations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return automation.list_automations(db, user.id)
+
+
+@router.post("/automations")
+def create_automation(body: AutomationIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    out = _run(automation.create_automation, db, user.id, body.model_dump(), user.email)
+    record(db, "crm.automation_saved", f"created '{out['name']}' (disabled)", actor=user.email, user_id=user.id)
+    return out
+
+
+@router.put("/automations/{aid}")
+def update_automation(aid: str, body: AutomationPatch, user: User = Depends(current_user),
+                      db: Session = Depends(get_db)):
+    a = _run(automation.get_automation, db, user.id, aid)
+    out = _run(automation.update_automation, db, a, body.model_dump(exclude_none=True), user.email)
+    record(db, "crm.automation_saved", f"'{out['name']}' saved as v{out['version']}", actor=user.email,
+           user_id=user.id)
+    return out
+
+
+@router.post("/automations/{aid}/enable")
+def enable_automation(aid: str, body: EnableIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    a = _run(automation.get_automation, db, user.id, aid)
+    return _run(automation.set_enabled, db, a, body.enabled, body.confirm, user.email)
+
+
+@router.post("/automations/{aid}/test")
+def test_automation(aid: str, body: TestIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    a = _run(automation.get_automation, db, user.id, aid)
+    return _run(automation.test_run, db, a, body.customer_id, body.sample)
+
+
+@router.post("/automations/{aid}/restore")
+def restore_automation(aid: str, body: RestoreIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    a = _run(automation.get_automation, db, user.id, aid)
+    return _run(automation.restore_version, db, a, body.version, user.email)
+
+
+@router.delete("/automations/{aid}")
+def delete_automation(aid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    a = _run(automation.get_automation, db, user.id, aid)
+    record(db, "crm.automation_deleted", f"'{a.name}' v{a.version}", actor=user.email, user_id=user.id)
+    automation.delete_automation(db, a)
+    return {"deleted": True}
+
+
+@router.get("/automations/runs")
+def automation_runs(automation_id: str = Query("", max_length=36), user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    return automation.list_runs(db, user.id, automation_id)
+
+
+# ------------------------------------------------------------------ campaigns
+class Segment(BaseModel):
+    lifecycle: str = Field(default="", max_length=12)
+    tag: str = Field(default="", max_length=40)
+    owner: str = Field(default="", max_length=160)
+    location: str = Field(default="", max_length=80)
+    category: str = Field(default="", max_length=60)
+
+
+class CampaignIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    template: str = Field(min_length=1, max_length=120, pattern=r"^[a-z0-9_]+$")
+    language: str = Field(default="en", max_length=10)
+    params: list[str] = Field(default_factory=list, max_length=10)
+    segment: Segment = Field(default_factory=Segment)
+    per_minute: int = Field(default=20, ge=1, le=60)
+
+
+class CampaignPatch(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    template: str | None = Field(default=None, max_length=120, pattern=r"^[a-z0-9_]+$")
+    language: str | None = Field(default=None, max_length=10)
+    params: list[str] | None = Field(default=None, max_length=10)
+    segment: Segment | None = None
+    per_minute: int | None = Field(default=None, ge=1, le=60)
+
+
+class ConfirmIn(BaseModel):
+    confirm: bool = False
+
+
+@router.get("/campaigns")
+def list_campaigns(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return campaigns.list_campaigns(db, user.id)
+
+
+@router.post("/campaigns")
+def create_campaign(body: CampaignIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _run(campaigns.create_campaign, db, user.id, body.model_dump())
+
+
+@router.patch("/campaigns/{cid}")
+def patch_campaign(cid: str, body: CampaignPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = _run(campaigns.get_campaign, db, user.id, cid)
+    return _run(campaigns.update_campaign, db, c, body.model_dump(exclude_none=True))
+
+
+@router.get("/campaigns/{cid}/preview")
+def preview_campaign(cid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = _run(campaigns.get_campaign, db, user.id, cid)
+    return campaigns.preview(db, c)
+
+
+@router.post("/campaigns/{cid}/start")
+def start_campaign(cid: str, body: ConfirmIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = _run(campaigns.get_campaign, db, user.id, cid)
+    return _run(campaigns.start, db, c, body.confirm, user.email)
+
+
+@router.post("/campaigns/{cid}/stop")
+def stop_campaign(cid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    c = _run(campaigns.get_campaign, db, user.id, cid)
+    return _run(campaigns.stop, db, c, user.email)
+
+
+# ------------------------------------------------------------------ reports + exports
+@router.get("/reports")
+def get_report(since: datetime | None = None, until: datetime | None = None, user: User = Depends(current_user),
+               db: Session = Depends(get_db)):
+    if since and until and since >= until:
+        raise HTTPException(422, "The start date must be before the end date.")
+    data = reports.report(db, user.id, since, until)
+    return {**data, "summary": reports.summary_text(data, "Selected range")}
+
+
+@router.get("/export")
+def export(kind: Literal["leads", "customers", "deals", "tickets", "tasks", "appointments", "messages"],
+           format: Literal["csv", "xlsx"] = "csv", since: datetime | None = None, until: datetime | None = None,
+           full_phone: bool = False, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _limit(user)
+    if full_phone and user.role not in {"super_admin", "admin"}:
+        raise HTTPException(403, "Only admins can export full phone numbers.")
+    head, data = exports.rows(db, user.id, kind, core.aware(since), core.aware(until), full_phone)
+    stamp = core.now().strftime("%Y%m%d-%H%M")
+    record(db, "crm.export", f"{kind} ({format}, {len(data)} rows, phones {'full' if full_phone else 'masked'})",
+           actor=user.email, user_id=user.id)
+    if format == "xlsx":
+        return Response(exports.to_xlsx(head, data, kind), headers={
+            "Content-Disposition": f'attachment; filename="crm-{kind}-{stamp}.xlsx"'},
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return Response(exports.to_csv(head, data), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="crm-{kind}-{stamp}.csv"'})
+
+
+# ------------------------------------------------------------------ command history + undo
+@router.get("/commands/history")
+def command_history(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return commands.history(db, user.id)
+
+
+@router.post("/commands/{lid}/undo")
+def undo_command(lid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _run(commands.undo, db, user, lid)

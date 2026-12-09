@@ -88,6 +88,10 @@ async def receive(db: Session, user_id: str, *, phone: str, text: str, name: str
         phone = normalize_phone(phone)
     except SupportError as exc:
         raise CrmError(str(exc)) from exc
+    if kind == "audio" and not text.strip():  # a voice note: transcribe it when credentials allow
+        from .media import voice_text
+
+        text, media = await voice_text(kind, media or {}, channel)
     customer = upsert_customer(db, user_id, {"phone": phone, "name": name} if name else {"phone": phone})
     conv = conversation_for(db, user_id, customer, channel)
     msg = CrmMessage(conversation_id=conv.id, user_id=user_id, direction="in", kind=kind, body=text[:8000],
@@ -103,7 +107,15 @@ async def receive(db: Session, user_id: str, *, phone: str, text: str, name: str
 
     from . import agent
 
-    result = await agent.handle(db, conv, msg, customer)
+    from . import automation
+
+    try:
+        result = await agent.handle(db, conv, msg, customer)
+    finally:  # rules run even if the AI step failed; they never break receiving
+        payload = automation.message_payload(db, conv, msg, customer)
+        automation.fire_safe(db, user_id, "message_received", payload, msg.id)
+        if kind == "audio":
+            automation.fire_safe(db, user_id, "voice_note_received", payload, msg.id)
     return {"duplicate": False, "conversation_id": conv.id, "message_id": msg.id, **result}
 
 
@@ -298,7 +310,16 @@ def thread(db: Session, conv: CrmConversation) -> dict:
     return {**conversation_dict(conv, customer, msgs[-1] if msgs else None, drafts),
             "messages": [message_dict(m) for m in msgs],
             "send_block": send_block_reason(conv, customer),
-            "whatsapp": whatsapp.status()}
+            "whatsapp": whatsapp.status(),
+            "profile": _panel(db, conv, customer)}
+
+
+def _panel(db: Session, conv: CrmConversation, customer: SupportCustomer | None) -> dict | None:
+    if customer is None:
+        return None
+    from .profile import panel
+
+    return panel(db, conv.user_id, customer)
 
 
 def mark_read(db: Session, conv: CrmConversation) -> None:

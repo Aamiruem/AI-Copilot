@@ -28,17 +28,24 @@ def _tokens(text: str) -> set[str]:
     return {w for w in re.split(r"[^\w]+", (text or "").lower()) if len(w) >= 3 and w not in STOP}
 
 
+BUDGET_RX = re.compile(r"(?:budget|under|below|upto|up to|max(?:imum)?|within|around|about|approx(?:imately)?|"
+                       r"spend|afford)\D{0,14}?([\d][\d,.]*)\s*(lakhs?|lac|crore|cr|k|thousand)?(?:\s*(days?|weeks?|"
+                       r"months?|years?|hours?|minutes?|units?|people|pieces?|sq|bhk)\b)?")
+
+
 def budget_from(text: str) -> float | None:
-    """'under 60 lakh', 'budget 1.2 crore', 'max ₹50,000' → the number in rupees, else None."""
-    m = re.search(r"(?:budget|under|below|upto|up to|max(?:imum)?|within)\D{0,6}([\d][\d,.]*)\s*(lakhs?|lac|crore|"
-                  r"cr|k|thousand)?", (text or "").lower())
-    if not m:
-        return None
-    try:
-        value = float(m.group(1).replace(",", ""))
-    except ValueError:
-        return None
-    return value * UNITS.get(m.group(2) or "", 1)
+    """'under 60 lakh', 'budget is around 1.5 lakh', 'max ₹50,000' → rupees. 'within 2 weeks' is not a budget."""
+    for m in BUDGET_RX.finditer((text or "").lower()):
+        if m.group(3):  # a duration or a quantity, not money
+            continue
+        try:
+            value = float(m.group(1).replace(",", "").rstrip("."))
+        except ValueError:
+            continue
+        value *= UNITS.get(m.group(2) or "", 1)
+        if value >= 100:  # "under 5" without a unit is not a budget
+            return value
+    return None
 
 
 def _customer_text(db: Session, user_id: str, customer: SupportCustomer) -> tuple[str, list[CrmMessage]]:

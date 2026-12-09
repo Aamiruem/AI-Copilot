@@ -1,10 +1,12 @@
 // WhatsApp inbox: conversations, the thread, AI drafts (approve / edit / discard), human takeover, internal notes,
-// approved templates outside the 24-hour window. The server enforces opt-out, the window and consent; the reason it
-// gives is shown instead of the composer.
-import { Bot, Check, Lock, NotebookPen, Send, UserRound, X } from 'lucide-react'
+// approved templates outside the 24-hour window, voice notes (transcribed when speech-to-text is configured) and the
+// customer's CRM profile beside the chat. The server enforces opt-out, the window and consent; the reason it gives
+// is shown instead of the composer.
+import { Bot, Check, Lock, Mic, NotebookPen, Send, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
+import { ProfilePanel } from './ProfilePanel'
 import { Chip, Empty, MSG_STATUS, PRIORITY_TONE, when } from './shared'
 
 const FILTERS = [
@@ -72,7 +74,25 @@ function Draft({ m, onDone }) {
   )
 }
 
-function Thread({ id, reloadList, openCustomer }) {
+function Bubble({ m }) {
+  if (m.kind === 'audio')
+    return (
+      <div className="crm-bubble">
+        <span className="crm-voice">
+          <Mic size={13} aria-hidden="true" /> Voice note{m.media?.transcribed ? ' (transcribed)' : ''}
+        </span>
+        {m.body ? <div>{m.body}</div> : <div className="crm-sub">{m.media?.stt || 'Not transcribed.'}</div>}
+      </div>
+    )
+  return (
+    <div className="crm-bubble">
+      {m.body}
+      {m.kind !== 'text' && m.kind !== 'template' && m.media?.mime_type && <span className="crm-sub"> [{m.kind}]</span>}
+    </div>
+  )
+}
+
+function Thread({ id, reloadList, openCustomer, setContext }) {
   const [t, setT] = useState(null)
   const [text, setText] = useState('')
   const [note, setNote] = useState(false)
@@ -82,9 +102,12 @@ function Thread({ id, reloadList, openCustomer }) {
   const load = useCallback(
     () =>
       api(`/api/crm/conversations/${id}`)
-        .then(setT)
+        .then((r) => {
+          setT(r)
+          setContext?.(r.customer_id)
+        })
         .catch((e) => toast.err(e.message)),
-    [id],
+    [id, setContext],
   )
   useEffect(() => {
     void load()
@@ -137,145 +160,145 @@ function Thread({ id, reloadList, openCustomer }) {
   if (!t) return <p className="crm-empty">Loading conversation…</p>
   const windowClosed = t.channel === 'whatsapp' && !t.window_open
   return (
-    <div className="crm-thread">
-      <header className="crm-thread-head">
-        <div>
-          <button className="crm-linkbtn" onClick={() => openCustomer(t.customer_id)}>
-            {t.name}
-          </button>
-          <span className="crm-sub">
-            {t.contact} · {t.channel === 'sandbox' ? 'sandbox' : 'WhatsApp'}
-          </span>
-        </div>
-        <div className="crm-row">
-          {t.intent && <Chip tone="violet">{t.intent.replace('_', ' ')}</Chip>}
-          <Chip tone={SENTIMENT_TONE[t.sentiment]}>{t.sentiment}</Chip>
-          <Chip tone={PRIORITY_TONE[t.priority]}>{t.priority}</Chip>
-          {t.mode === 'human' ? (
-            <button
-              className="btn sm"
-              disabled={busy}
-              onClick={() => void post('mode', { mode: 'ai' }, 'Handed back to the AI assistant.')}
-            >
-              <Bot size={14} aria-hidden="true" /> Hand back to AI
+    <div className="crm-thread-grid">
+      <div className="crm-thread">
+        <header className="crm-thread-head">
+          <div>
+            <button className="crm-linkbtn" onClick={() => openCustomer(t.customer_id)}>
+              {t.name}
             </button>
-          ) : (
-            <button
-              className="btn sm"
-              disabled={busy}
-              onClick={() => void post('mode', { mode: 'human' }, 'You are handling this conversation.')}
-            >
-              <UserRound size={14} aria-hidden="true" /> Take over
-            </button>
-          )}
-          <label className="sr-only" htmlFor="crm-conv-status">
-            Conversation status
-          </label>
-          <select
-            id="crm-conv-status"
-            value={t.status}
-            onChange={(e) => void post('status', { status: e.target.value })}
-            disabled={busy}
-          >
-            <option value="open">Open</option>
-            <option value="pending">Pending</option>
-            <option value="closed">Closed</option>
-          </select>
-        </div>
-      </header>
-      {t.channel === 'sandbox' && (
-        <p className="crm-note">Sandbox conversation: replies are stored here and never sent to anyone.</p>
-      )}
-      <ol className="crm-messages" aria-label="Messages">
-        {t.messages.map((m) =>
-          m.status === 'draft' ? (
-            <li key={m.id}>
-              <Draft m={m} onDone={refresh} />
-            </li>
-          ) : (
-            <li key={m.id} className={`crm-msg ${m.direction}`}>
-              <div className="crm-bubble">
-                {m.body}
-                {m.kind !== 'text' && m.kind !== 'template' && m.media?.mime_type && (
-                  <span className="crm-sub"> [{m.kind}]</span>
-                )}
-              </div>
-              <span className="crm-meta">
-                {m.direction === 'in' ? 'Customer' : m.author === 'ai' ? 'AI assistant' : m.author} ·{' '}
-                {when(m.created_at)}
-                {m.direction !== 'in' && ` · ${MSG_STATUS[m.status] || m.status}`}
-                {m.ai?.auto && m.direction === 'out' && ' · automatic'}
-                {m.error && ` · ${m.error}`}
-              </span>
-            </li>
-          ),
-        )}
-      </ol>
-      {t.send_block && !note ? (
-        <div className="crm-blocked" role="status">
-          <Lock size={14} aria-hidden="true" /> {t.send_block}
-          <button className="btn sm ghost" onClick={() => setNote(true)}>
-            <NotebookPen size={14} aria-hidden="true" /> Add an internal note
-          </button>
-        </div>
-      ) : (
-        <form className="crm-composer" onSubmit={(e) => void send(e)}>
-          <div className="crm-row">
-            <label className="crm-toggle">
-              <input type="checkbox" checked={note} onChange={(e) => setNote(e.target.checked)} /> Internal note
-            </label>
+            <span className="crm-sub">
+              {t.contact} · {t.channel === 'sandbox' ? 'sandbox' : 'WhatsApp'}
+            </span>
           </div>
-          <label className="sr-only" htmlFor="crm-compose">
-            {note ? 'Internal note' : 'Reply'}
-          </label>
-          <textarea
-            id="crm-compose"
-            rows={2}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={note ? 'Visible only to your team' : 'Write a reply'}
-          />
-          <button className="btn sm primary" disabled={busy || !text.trim()}>
-            {note ? <NotebookPen size={14} aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}{' '}
-            {note ? 'Add note' : 'Send'}
-          </button>
-        </form>
-      )}
-      {windowClosed && !t.opted_out && (
-        <form className="crm-template" onSubmit={(e) => void sendTemplate(e)}>
-          <strong>Approved template</strong>
-          <span className="crm-sub">
-            {t.consent ? 'Customer opted in.' : 'Needs the customer’s recorded WhatsApp opt-in (Customers tab).'}
-          </span>
-          <label className="sr-only" htmlFor="crm-tpl-name">
-            Template name
-          </label>
-          <input
-            id="crm-tpl-name"
-            placeholder="template_name (as approved in Meta)"
-            value={tpl.name}
-            onChange={(e) => setTpl({ ...tpl, name: e.target.value })}
-            pattern="[a-z0-9_]+"
-          />
-          <label className="sr-only" htmlFor="crm-tpl-params">
-            Template parameters
-          </label>
-          <input
-            id="crm-tpl-params"
-            placeholder="Parameters separated by |"
-            value={tpl.params}
-            onChange={(e) => setTpl({ ...tpl, params: e.target.value })}
-          />
-          <button className="btn sm" disabled={busy || !tpl.name.trim() || !t.consent}>
-            Send template
-          </button>
-        </form>
-      )}
+          <div className="crm-row">
+            {t.intent && <Chip tone="violet">{t.intent.replace('_', ' ')}</Chip>}
+            <Chip tone={SENTIMENT_TONE[t.sentiment]}>{t.sentiment}</Chip>
+            <Chip tone={PRIORITY_TONE[t.priority]}>{t.priority}</Chip>
+            {t.mode === 'human' ? (
+              <button
+                className="btn sm"
+                disabled={busy}
+                onClick={() => void post('mode', { mode: 'ai' }, 'Handed back to the AI assistant.')}
+              >
+                <Bot size={14} aria-hidden="true" /> Hand back to AI
+              </button>
+            ) : (
+              <button
+                className="btn sm"
+                disabled={busy}
+                onClick={() => void post('mode', { mode: 'human' }, 'You are handling this conversation.')}
+              >
+                <UserRound size={14} aria-hidden="true" /> Take over
+              </button>
+            )}
+            <label className="sr-only" htmlFor="crm-conv-status">
+              Conversation status
+            </label>
+            <select
+              id="crm-conv-status"
+              value={t.status}
+              onChange={(e) => void post('status', { status: e.target.value })}
+              disabled={busy}
+            >
+              <option value="open">Open</option>
+              <option value="pending">Pending</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+        </header>
+        {t.channel === 'sandbox' && (
+          <p className="crm-note">Sandbox conversation: replies are stored here and never sent to anyone.</p>
+        )}
+        <ol className="crm-messages" aria-label="Messages">
+          {t.messages.map((m) =>
+            m.status === 'draft' ? (
+              <li key={m.id}>
+                <Draft m={m} onDone={refresh} />
+              </li>
+            ) : (
+              <li key={m.id} className={`crm-msg ${m.direction}`}>
+                <Bubble m={m} />
+                <span className="crm-meta">
+                  {m.direction === 'in' ? 'Customer' : m.author === 'ai' ? 'AI assistant' : m.author} ·{' '}
+                  {when(m.created_at)}
+                  {m.direction !== 'in' && ` · ${MSG_STATUS[m.status] || m.status}`}
+                  {m.ai?.auto && m.direction === 'out' && ' · automatic'}
+                  {m.error && ` · ${m.error}`}
+                </span>
+              </li>
+            ),
+          )}
+        </ol>
+        {t.send_block && !note ? (
+          <div className="crm-blocked" role="status">
+            <Lock size={14} aria-hidden="true" /> {t.send_block}
+            <button className="btn sm ghost" onClick={() => setNote(true)}>
+              <NotebookPen size={14} aria-hidden="true" /> Add an internal note
+            </button>
+          </div>
+        ) : (
+          <form className="crm-composer" onSubmit={(e) => void send(e)}>
+            <div className="crm-row">
+              <label className="crm-toggle">
+                <input type="checkbox" checked={note} onChange={(e) => setNote(e.target.checked)} /> Internal note
+              </label>
+            </div>
+            <label className="sr-only" htmlFor="crm-compose">
+              {note ? 'Internal note' : 'Reply'}
+            </label>
+            <textarea
+              id="crm-compose"
+              rows={2}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={note ? 'Visible only to your team' : 'Write a reply'}
+            />
+            <button className="btn sm primary" disabled={busy || !text.trim()}>
+              {note ? <NotebookPen size={14} aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}{' '}
+              {note ? 'Add note' : 'Send'}
+            </button>
+          </form>
+        )}
+        {windowClosed && !t.opted_out && (
+          <form className="crm-template" onSubmit={(e) => void sendTemplate(e)}>
+            <strong>Approved template</strong>
+            <span className="crm-sub">
+              {t.consent ? 'Customer opted in.' : 'Needs the customer’s recorded WhatsApp opt-in (Customers tab).'}
+            </span>
+            <label className="sr-only" htmlFor="crm-tpl-name">
+              Template name
+            </label>
+            <input
+              id="crm-tpl-name"
+              placeholder="template_name (as approved in Meta)"
+              value={tpl.name}
+              onChange={(e) => setTpl({ ...tpl, name: e.target.value })}
+              pattern="[a-z0-9_]+"
+            />
+            <label className="sr-only" htmlFor="crm-tpl-params">
+              Template parameters
+            </label>
+            <input
+              id="crm-tpl-params"
+              placeholder="Parameters separated by |"
+              value={tpl.params}
+              onChange={(e) => setTpl({ ...tpl, params: e.target.value })}
+            />
+            <button className="btn sm" disabled={busy || !tpl.name.trim() || !t.consent}>
+              Send template
+            </button>
+          </form>
+        )}
+      </div>
+      <aside className="crm-pp-col" aria-label="Customer profile">
+        <ProfilePanel p={t.profile} onChange={() => void load()} />
+      </aside>
     </div>
   )
 }
 
-export function Inbox({ initial, openCustomer }) {
+export function Inbox({ initial, openCustomer, setContext }) {
   const [filter, setFilter] = useState('')
   const [q, setQ] = useState('')
   const [list, setList] = useState(null)
@@ -348,7 +371,13 @@ export function Inbox({ initial, openCustomer }) {
       </aside>
       <section className="crm-thread-wrap">
         {active ? (
-          <Thread key={active} id={active} reloadList={() => void load()} openCustomer={openCustomer} />
+          <Thread
+            key={active}
+            id={active}
+            reloadList={() => void load()}
+            openCustomer={openCustomer}
+            setContext={setContext}
+          />
         ) : (
           <Empty>Select a conversation.</Empty>
         )}

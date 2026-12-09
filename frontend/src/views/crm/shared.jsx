@@ -9,7 +9,9 @@ export function Chip({ tone = '', children, title }) {
 
 export const STAGE_TONE = {
   new: 'violet',
+  contacted: 'violet',
   qualified: 'blue',
+  requirements: 'blue',
   proposal: 'cyan',
   negotiation: 'amber',
   won: 'green',
@@ -34,6 +36,7 @@ export const MSG_STATUS = {
   read: 'Read',
   failed: 'Failed',
   sandbox: 'Sandbox (not sent)',
+  queued: 'Queued by an automation',
   discarded: 'Discarded',
   note: 'Internal note',
 }
@@ -70,6 +73,15 @@ export function Metric({ label, value, hint }) {
       <span className="crm-metric-label">{label}</span>
     </div>
   )
+}
+
+/** Labels for anything the server returns as snake_case. */
+export const label = (s) => (s ? s.replace(/_/g, ' ') : '')
+
+/** Local date-time input value (yyyy-mm-ddThh:mm) for a Date. */
+export function localInput(d) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 export function Empty({ children }) {

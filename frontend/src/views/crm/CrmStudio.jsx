@@ -1,25 +1,34 @@
-// UltraCRM (view `crm`): WhatsApp AI inbox, leads, deals pipeline, customers 360, tickets with SLAs, tasks and
-// follow-ups, the voice/text CRM assistant and automation settings. Built on the support module's customers,
+// UltraCRM (view `crm`): WhatsApp AI inbox with the customer profile beside each chat, leads, the 8-stage deals
+// pipeline, customers 360, tickets with SLAs, tasks and follow-ups, appointments, no-code automations, campaigns,
+// reports + exports, the voice/text CRM assistant and settings. Built on the support module's customers,
 // leads, tickets and catalog. Without WhatsApp credentials everything runs in a clearly labelled sandbox.
 import {
+  BarChart3,
   Bot,
+  CalendarDays,
   ClipboardList,
   Columns3,
   LayoutDashboard,
   ListTodo,
+  Megaphone,
   MessagesSquare,
   Settings2,
   Target,
   Users,
+  Workflow,
 } from 'lucide-react'
 import { useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
+import { Appointments } from './Appointments'
 import { Assistant } from './Assistant'
+import { Automations } from './Automations'
+import { Campaigns } from './Campaigns'
 import { Customers } from './Customers'
 import { Dashboard } from './Dashboard'
 import { Inbox } from './Inbox'
 import { Leads } from './Leads'
 import { Pipeline } from './Pipeline'
+import { Reports } from './Reports'
 import { Settings } from './Settings'
 import { Tasks } from './Tasks'
 import { Tickets } from './Tickets'
@@ -33,6 +42,10 @@ const TABS = [
   ['customers', 'Customers', Users],
   ['tickets', 'Tickets', ClipboardList],
   ['tasks', 'Tasks', ListTodo],
+  ['appointments', 'Appointments', CalendarDays],
+  ['automations', 'Automations', Workflow],
+  ['campaigns', 'Campaigns', Megaphone],
+  ['reports', 'Reports', BarChart3],
   ['assistant', 'Assistant', Bot],
   ['settings', 'Settings', Settings2],
 ]
@@ -55,6 +68,7 @@ export function CrmStudio() {
   })
   const [command] = useState(() => take('crm.command') || '')
   const [focus, setFocus] = useState({}) // {conversation, customer} handed between tabs
+  const [context, setContext] = useState('') // the customer last opened: "the customer" in commands
 
   const open = (t, f = {}) => {
     setFocus(f)
@@ -80,14 +94,22 @@ export function CrmStudio() {
       <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab)[1]}>
         {tab === 'dashboard' && <Dashboard open={open} />}
         {tab === 'inbox' && (
-          <Inbox initial={focus.conversation} openCustomer={(id) => open('customers', { customer: id })} />
+          <Inbox
+            initial={focus.conversation}
+            openCustomer={(id) => open('customers', { customer: id })}
+            setContext={setContext}
+          />
         )}
         {tab === 'leads' && <Leads open={open} />}
         {tab === 'pipeline' && <Pipeline />}
-        {tab === 'customers' && <Customers initial={focus.customer} open={open} />}
+        {tab === 'customers' && <Customers initial={focus.customer} open={open} setContext={setContext} />}
         {tab === 'tickets' && <Tickets />}
         {tab === 'tasks' && <Tasks />}
-        {tab === 'assistant' && <Assistant initial={command} />}
+        {tab === 'appointments' && <Appointments />}
+        {tab === 'automations' && <Automations />}
+        {tab === 'campaigns' && <Campaigns />}
+        {tab === 'reports' && <Reports />}
+        {tab === 'assistant' && <Assistant initial={command} context={context} />}
         {tab === 'settings' && <Settings openInbox={(id) => open('inbox', { conversation: id })} />}
       </div>
     </div>

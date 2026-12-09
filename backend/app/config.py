@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     app_name: str = "Autopilot"
-    app_version: str = "2.2.7"
+    app_version: str = "2.2.8"
     environment: str = "development"  # development | production
 
     # --- Security -----------------------------------------------------------
@@ -127,6 +127,11 @@ class Settings(BaseSettings):
     whatsapp_template_language: str = "en_US"
     whatsapp_otp_copy_button: bool = True  # authentication templates have a copy-code button
     whatsapp_api_version: str = "v21.0"
+    # speech-to-text for WhatsApp voice notes: any OpenAI-compatible /audio/transcriptions endpoint
+    # (OpenAI whisper-1, Groq whisper-large-v3 ...). Empty = voice notes are stored, marked "awaiting STT".
+    stt_api_url: str = ""  # e.g. https://api.openai.com/v1
+    stt_api_key: str = ""
+    stt_model: str = "whisper-1"
     whatsapp_app_secret: str = ""  # verifies webhook signatures
     whatsapp_verify_token: str = ""  # webhook subscription handshake
 

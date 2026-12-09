@@ -47,6 +47,11 @@
   flex-direction: column;
   gap: 12px;
 }
+ul.crm-stack {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .crm-card {
   padding: 14px 16px;
   border: 1px solid var(--line);
@@ -573,6 +578,211 @@
   padding: 8px 10px;
   border: 1px dashed #f59e0b;
   border-radius: 10px;
+}
+
+/* phase 2: chat + profile side by side (3 columns with the conversation list) */
+.crm-thread-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  gap: 14px;
+}
+.crm-pp-col {
+  min-width: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  max-height: 75vh;
+  overflow: auto;
+}
+.crm-pp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.crm-pp.compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  align-items: start;
+}
+.crm-pp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.crm-pp-form label,
+.crm-rule label,
+.crm-rule-action label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.crm-pp-dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.crm-pp-dl > div {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  gap: 6px;
+}
+.crm-pp-dl dt {
+  color: var(--muted);
+}
+.crm-pp-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.crm-missing {
+  color: var(--muted);
+  font-style: italic;
+}
+.crm-pp-reasons {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.crm-blocked-list {
+  color: #f59e0b;
+}
+.crm-pp-grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crm-score {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.crm-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+.crm-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.crm-overdue {
+  color: #ef4444;
+}
+.crm-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.crm-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.crm-stop.paused {
+  border-color: #ef4444;
+}
+.crm-list > .crm-integration {
+  justify-content: flex-start;
+}
+.crm-integration > .chip {
+  flex: none;
+  white-space: nowrap;
+}
+.crm-integration > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.crm-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.crm-rule fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.crm-rule legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+.crm-rule-action {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.crm-rule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.crm-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.crm-runs ul {
+  margin: 2px 0 0;
+  padding-left: 16px;
+  color: var(--muted);
+}
+.crm-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 80px;
+  margin-bottom: 8px;
+}
+.crm-bars-col {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  height: 100%;
+}
+.crm-bars-col > span {
+  width: 100%;
+  min-height: 1px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+@media (max-width: 1180px) {
+  .crm-thread-grid {
+    grid-template-columns: 1fr;
+  }
+  .crm-pp-col {
+    padding-left: 0;
+    padding-top: 12px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    max-height: none;
+  }
 }
 
 @media (max-width: 820px) {

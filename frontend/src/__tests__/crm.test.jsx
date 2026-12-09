@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/api', () => ({ api: vi.fn(), apiBlob: vi.fn(), getApiBase: () => '' }))
+vi.mock('../lib/api', () => ({ api: vi.fn(), apiBlob: vi.fn(), download: vi.fn(), getApiBase: () => '' }))
 vi.mock('../lib/toast', () => ({ toast: { ok: vi.fn(), err: vi.fn() } }))
 vi.mock('../lib/useSpeech', () => ({
   useSpeech: () => ({
@@ -137,7 +137,7 @@ describe('CRM assistant', () => {
     await waitFor(() =>
       expect(api).toHaveBeenLastCalledWith('/api/crm/command', {
         method: 'POST',
-        json: { text: '', confirm: 'tok-1' },
+        json: { text: '', confirm: 'tok-1', customer_id: '' },
       }),
     )
     expect(await screen.findByText('Follow-up sent.')).toBeTruthy()
@@ -150,7 +150,7 @@ describe('CRM assistant', () => {
     expect(await screen.findByText('2 new lead(s) today.')).toBeTruthy()
     expect(api).toHaveBeenCalledWith('/api/crm/command', {
       method: 'POST',
-      json: { text: "show today's leads", confirm: '' },
+      json: { text: "show today's leads", confirm: '', customer_id: '' },
     })
   })
 })
@@ -217,6 +217,9 @@ describe('CRM pipeline and dashboard', () => {
       tickets: { open: 0, breached: 0, at_risk: 0, sla_met_rate: null },
       tasks: { open: 0, overdue: 0, due_24h: 0 },
       recommendations: { accepted: 0, dismissed: 0, precision: null, note: '' },
+      calls_7d: { total: 0, answered: 0, missed: 0, answer_rate: null },
+      conversion_30d: { leads: 0, converted: 0, rate: null },
+      automation: { enabled_rules: 0, runs_7d: 0, failed_7d: 0, success_rate_7d: null, paused: false, queued: 0 },
     })
     render(<Dashboard open={vi.fn()} />)
     expect(await screen.findByText('WhatsApp: sandbox')).toBeTruthy()

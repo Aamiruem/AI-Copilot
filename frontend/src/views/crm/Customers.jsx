@@ -1,9 +1,11 @@
-// Customer 360: profile, WhatsApp consent, the unified timeline (messages, calls, tickets, leads, deals, tasks,
+// Customer 360: editable profile (company, location, tags, owner, lifecycle), lead score, AI call, WhatsApp consent,
+// the unified timeline (messages, calls, tickets, leads, deals, tasks,
 // appointments) and explainable recommendations with accept / dismiss (which measures their precision).
 import { Check, RefreshCw, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
+import { ProfilePanel } from './ProfilePanel'
 import { Chip, Empty, money, when } from './shared'
 
 const TYPE_TONE = {
@@ -16,15 +18,18 @@ const TYPE_TONE = {
   appointment: 'cyan',
 }
 
-function Profile({ id, open }) {
+function Profile({ id, open, setContext }) {
   const [p, setP] = useState(null)
   const [source, setSource] = useState('')
   const load = useCallback(
     () =>
       api(`/api/crm/customers/${id}`)
-        .then(setP)
+        .then((r) => {
+          setP(r)
+          setContext?.(id)
+        })
         .catch((e) => toast.err(e.message)),
-    [id],
+    [id, setContext],
   )
   useEffect(() => {
     void load()
@@ -103,6 +108,10 @@ function Profile({ id, open }) {
         )}
       </section>
 
+      <section className="crm-card" aria-label="Profile and lead">
+        <ProfilePanel p={p.panel} onChange={() => void load()} compact />
+      </section>
+
       <section className="crm-card" aria-labelledby="crm-recs">
         <div className="crm-row crm-between">
           <h3 id="crm-recs">Recommendations</h3>
@@ -166,16 +175,21 @@ function Profile({ id, open }) {
   )
 }
 
-export function Customers({ initial, open }) {
+export function Customers({ initial, open, setContext }) {
   const [q, setQ] = useState('')
+  const [lifecycle, setLifecycle] = useState('')
+  const [tag, setTag] = useState('')
   const [rows, setRows] = useState(null)
   const [active, setActive] = useState(initial || null)
   useEffect(() => {
-    const p = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''
-    api(`/api/crm/customers${p}`)
+    const p = new URLSearchParams()
+    if (q.trim()) p.set('q', q.trim())
+    if (lifecycle) p.set('lifecycle', lifecycle)
+    if (tag.trim()) p.set('tag', tag.trim())
+    api(`/api/crm/customers?${p}`)
       .then(setRows)
       .catch((e) => toast.err(e.message))
-  }, [q])
+  }, [q, lifecycle, tag])
 
   return (
     <div className="crm-inbox">
@@ -184,20 +198,42 @@ export function Customers({ initial, open }) {
           Search customers
         </label>
         <input id="crm-cust-q" placeholder="Search customers" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="crm-row">
+          <label className="sr-only" htmlFor="crm-cust-life">
+            Lifecycle
+          </label>
+          <select id="crm-cust-life" value={lifecycle} onChange={(e) => setLifecycle(e.target.value)}>
+            <option value="">All stages</option>
+            {['lead', 'prospect', 'customer', 'inactive'].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <label className="sr-only" htmlFor="crm-cust-tag">
+            Tag
+          </label>
+          <input id="crm-cust-tag" placeholder="Tag" value={tag} onChange={(e) => setTag(e.target.value)} />
+        </div>
         {rows?.length === 0 && <Empty>No customers yet.</Empty>}
         <ul>
           {rows?.map((c) => (
             <li key={c.id}>
               <button className={`crm-conv${active === c.id ? ' active' : ''}`} onClick={() => setActive(c.id)}>
                 <strong>{c.name || c.phone_masked}</strong>
-                <span className="crm-sub">{c.phone_masked}</span>
+                <span className="crm-sub">
+                  {c.phone_masked}
+                  {c.company && ` · ${c.company}`} · {c.lifecycle}
+                </span>
               </button>
             </li>
           ))}
         </ul>
       </aside>
       <section className="crm-thread-wrap">
-        {active ? <Profile key={active} id={active} open={open} /> : <Empty>Select a customer.</Empty>}
+        {active ? (
+          <Profile key={active} id={active} open={open} setContext={setContext} />
+        ) : (
+          <Empty>Select a customer.</Empty>
+        )}
       </section>
     </div>
   )

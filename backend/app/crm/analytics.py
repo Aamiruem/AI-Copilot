@@ -9,8 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (CallAppointment, CallLead, CrmConversation, CrmDeal, CrmMessage, CrmTask, SupportCall,
                       SupportCustomer, SupportIssue, dumps, iso, loads)
-from ..support.service import customer_dict
-from . import recommend, sales, whatsapp
+from . import profile, recommend, sales, whatsapp
 from .core import CrmError, aware, now
 from .tasks import CLOSED, sla_state
 
@@ -89,20 +88,55 @@ def overview(db: Session, user_id: str) -> dict:
                   "due_24h": sum(1 for t in tasks_open if t.due_at and t_now <= aware(t.due_at) < t_now
                                  + timedelta(hours=24))},
         "recommendations": recommend.precision(db, user_id),
+        "calls_7d": _calls(db, user_id, week),
+        "conversion_30d": _conversion(db, user_id, t_now - timedelta(days=30)),
+        "automation": _automation(db, user_id, week),
         "generated_at": iso(t_now),
     }
 
 
+def _calls(db: Session, user_id: str, since) -> dict:
+    calls = db.query(SupportCall).filter(SupportCall.user_id == user_id, SupportCall.mode == "phone",
+                                         SupportCall.created_at >= since).all()
+    answered = sum(1 for c in calls if c.answered_at)
+    return {"total": len(calls), "answered": answered,
+            "missed": sum(1 for c in calls if c.outcome in {"no_answer", "busy", "failed"}),
+            "answer_rate": round(answered / len(calls), 2) if calls else None}
+
+
+def _conversion(db: Session, user_id: str, since) -> dict:
+    leads = db.query(CallLead).filter(CallLead.user_id == user_id, CallLead.created_at >= since).all()
+    won_leads = {d.lead_id for d in db.query(CrmDeal).filter(CrmDeal.user_id == user_id, CrmDeal.stage == "won",
+                                                              CrmDeal.lead_id.is_not(None))}
+    won = sum(1 for x in leads if x.status == "won" or x.id in won_leads)
+    return {"leads": len(leads), "converted": won, "rate": round(won / len(leads), 2) if leads else None}
+
+
+def _automation(db: Session, user_id: str, since) -> dict:
+    from ..models import CrmAutomation, CrmAutomationRun, CrmSettings
+
+    runs = (db.query(CrmAutomationRun).filter(CrmAutomationRun.user_id == user_id,
+                                              CrmAutomationRun.created_at >= since,
+                                              CrmAutomationRun.status.in_(["ok", "partial", "failed"])).all())
+    s = db.get(CrmSettings, user_id)
+    return {"enabled_rules": db.query(CrmAutomation).filter(CrmAutomation.user_id == user_id,
+                                                            CrmAutomation.enabled.is_(True)).count(),
+            "runs_7d": len(runs), "failed_7d": sum(1 for r in runs if r.status == "failed"),
+            "success_rate_7d": round(sum(1 for r in runs if r.status == "ok") / len(runs), 2) if runs else None,
+            "paused": bool(s and s.automation_paused),
+            "queued": db.query(CrmMessage).filter(CrmMessage.user_id == user_id, CrmMessage.status == "queued").count()}
+
+
 # ------------------------------------------------------------------ customers
-def list_customers(db: Session, user_id: str, q: str = "", limit: int = 200) -> list[dict]:
+def list_customers(db: Session, user_id: str, q: str = "", limit: int = 200, lifecycle: str = "", tag: str = "",
+                   owner: str = "") -> list[dict]:
     rows = (db.query(SupportCustomer).filter(SupportCustomer.user_id == user_id)
-            .order_by(SupportCustomer.updated_at.desc()).limit(2000).all())
-    needle = q.strip().lower()
+            .order_by(SupportCustomer.updated_at.desc()).limit(5000).all())
     out = []
     for c in rows:
-        if needle and needle not in f"{c.name} {c.email} {c.phone} {c.notes}".lower():
+        if not profile.matches_filters(c, q.strip(), lifecycle, tag, owner):
             continue
-        out.append(customer_dict(c))
+        out.append(profile.crm_customer_dict(c))
         if len(out) >= limit:
             break
     return out
@@ -150,7 +184,7 @@ def customer_360(db: Session, user_id: str, customer_id: str) -> dict:
             events.append({"at": iso(a.starts_at), "type": "appointment", "title": f"{a.kind.title()}: {a.item}",
                            "detail": a.notes[:200], "status": a.status, "ref": a.id})
     events.sort(key=lambda e: e["at"] or "", reverse=True)
-    return {"customer": customer_dict(c), "timeline": events[:300],
+    return {"customer": profile.crm_customer_dict(c), "timeline": events[:300], "panel": profile.panel(db, user_id, c),
             "leads": [sales.crm_lead_dict(x) for x in leads], "deals": [sales.deal_dict(d, c) for d in deals],
             "open_tickets": sum(1 for i in issues if i.status not in CLOSED),
             "lifetime_won": round(sum(d.value for d in deals if d.stage == "won"), 2),
@@ -176,4 +210,4 @@ def set_consent(db: Session, user_id: str, customer_id: str, whatsapp_optin: boo
     db.commit()
     record(db, "crm.consent", f"customer={c.id}; whatsapp={'yes' if whatsapp_optin else 'no'}", actor=actor,
            user_id=user_id)
-    return customer_dict(c)
+    return profile.crm_customer_dict(c)

@@ -11,11 +11,13 @@ from ..support.leads import lead_dict
 from ..support.service import SupportError, mask_phone, normalize_phone, upsert_customer
 from .core import CrmError, now
 
-STAGES = [("new", "New"), ("qualified", "Qualified"), ("proposal", "Proposal"), ("negotiation", "Negotiation"),
+STAGES = [("new", "New lead"), ("contacted", "Contacted"), ("qualified", "Qualified"),
+          ("requirements", "Requirement collected"), ("proposal", "Proposal sent"), ("negotiation", "Negotiation"),
           ("won", "Won"), ("lost", "Lost")]
 STAGE_IDS = [s for s, _ in STAGES]
-PROBABILITY = {"new": 10, "qualified": 25, "proposal": 50, "negotiation": 75, "won": 100, "lost": 0}
-LEAD_STATUSES = {"new", "qualified", "visit_booked", "follow_up", "won", "lost", "not_interested"}
+PROBABILITY = {"new": 10, "contacted": 15, "qualified": 25, "requirements": 40, "proposal": 50, "negotiation": 75,
+               "won": 100, "lost": 0}
+LEAD_STATUSES = {"new", "contacted", "qualified", "visit_booked", "follow_up", "won", "lost", "not_interested"}
 TEMPERATURES = {"hot", "warm", "cold"}
 SOURCES = {"call", "whatsapp", "manual", "web", "import"}
 
@@ -83,6 +85,9 @@ def create_lead(db: Session, user_id: str, data: dict, actor: str) -> dict:
                     score=int(data.get("score") or 40), status="new")
     db.add(lead)
     db.commit()
+    from .automation import fire_safe, lead_payload
+
+    fire_safe(db, user_id, "lead_created", lead_payload(lead, customer), f"lead:{lead.id}")
     return crm_lead_dict(lead)
 
 
@@ -147,6 +152,24 @@ def _apply_stage(d: CrmDeal, stage: str, lost_reason: str = "") -> None:
     d.closed_at = now() if stage in {"won", "lost"} else None
 
 
+def deal_payload(d: CrmDeal, customer: SupportCustomer | None) -> dict:
+    from .automation import _customer_fields
+
+    return {**_customer_fields(customer), "deal_id": d.id, "lead_id": d.lead_id, "title": d.title, "value": d.value,
+            "currency": d.currency, "owner": d.owner, "lost_reason": d.lost_reason}
+
+
+def _closed_hook(db: Session, d: CrmDeal, before: str) -> None:
+    if d.stage in {"won", "lost"} and d.stage != before:
+        from .automation import fire_safe
+
+        customer = db.get(SupportCustomer, d.customer_id) if d.customer_id else None
+        if d.stage == "won" and customer is not None and customer.lifecycle in {"lead", "prospect"}:
+            customer.lifecycle = "customer"
+            db.commit()
+        fire_safe(db, d.user_id, f"deal_{d.stage}", deal_payload(d, customer), f"{d.id}:{iso(d.closed_at)}")
+
+
 def create_deal(db: Session, user_id: str, data: dict, actor: str) -> dict:
     title = str(data.get("title") or "").strip()
     if not title:
@@ -175,6 +198,7 @@ def create_deal(db: Session, user_id: str, data: dict, actor: str) -> dict:
         d.probability = max(0, min(int(data["probability"]), 100))
     db.add(d)
     db.commit()
+    _closed_hook(db, d, "")
     return deal_dict(d, db.get(SupportCustomer, customer_id) if customer_id else None)
 
 
@@ -194,15 +218,18 @@ def update_deal(db: Session, d: CrmDeal, data: dict) -> dict:
             setattr(d, k, str(data[k])[:n])
     if data.get("expected_close") is not None:
         d.expected_close = _check_date(data["expected_close"])
+    before = d.stage
     if data.get("stage") is not None and data["stage"] != d.stage:
         _apply_stage(d, data["stage"], data.get("lost_reason") or "")
     d.updated_at = now()
     db.commit()
+    _closed_hook(db, d, before)
     return deal_dict(d, db.get(SupportCustomer, d.customer_id) if d.customer_id else None)
 
 
 def move_deal(db: Session, d: CrmDeal, stage: str, position: int, lost_reason: str = "") -> dict:
     """Drag-and-drop: put the deal at `position` in `stage` and renumber that column."""
+    before = d.stage
     if stage != d.stage:
         _apply_stage(d, stage, lost_reason)
     column = (db.query(CrmDeal).filter(CrmDeal.user_id == d.user_id, CrmDeal.stage == stage, CrmDeal.id != d.id)
@@ -213,6 +240,7 @@ def move_deal(db: Session, d: CrmDeal, stage: str, position: int, lost_reason: s
         deal.position = i
     d.updated_at = now()
     db.commit()
+    _closed_hook(db, d, before)
     return deal_dict(d)
 
 

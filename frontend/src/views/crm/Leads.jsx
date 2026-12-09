@@ -5,7 +5,7 @@ import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { Chip, Empty, TEMP_TONE, when } from './shared'
 
-const STATUSES = ['new', 'qualified', 'visit_booked', 'follow_up', 'won', 'lost', 'not_interested']
+const STATUSES = ['new', 'contacted', 'qualified', 'visit_booked', 'follow_up', 'won', 'lost', 'not_interested']
 const BLANK = { name: '', phone: '', email: '', interests: '', temperature: 'warm', notes: '' }
 
 export function Leads({ open }) {

@@ -1,7 +1,8 @@
 // CRM settings: WhatsApp connection status, how the AI may reply (off / drafts / automatic + confidence),
 // greeting and away messages, business hours, SLA targets, follow-up timing, and the sandbox simulator that plays a
-// customer message through the real pipeline without sending anything.
-import { FlaskConical, Save } from 'lucide-react'
+// customer message through the real pipeline without sending anything. Also: the emergency stop for every automatic
+// action, and which integrations are connected or awaiting credentials (WhatsApp, speech-to-text, phone calls).
+import { FlaskConical, OctagonPause, Play, Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
@@ -84,6 +85,66 @@ function Simulator({ openInbox }) {
   )
 }
 
+function Stop({ s, setS }) {
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const set = async (paused) => {
+    setBusy(true)
+    try {
+      setS(await api('/api/crm/settings', { method: 'PUT', json: { automation_paused: paused } }))
+      toast.ok(paused ? 'All automatic actions paused.' : 'Automatic actions resumed.')
+      setConfirming(false)
+    } catch (e) {
+      toast.err(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className={`crm-card crm-stop${s.automation_paused ? ' paused' : ''}`} aria-labelledby="crm-stop">
+      <div>
+        <h3 id="crm-stop">{s.automation_paused ? 'Automatic actions are paused' : 'Emergency stop'}</h3>
+        <p className="crm-sub">
+          {s.automation_paused
+            ? `Paused${s.paused_by ? ` by ${s.paused_by}` : ''}. The AI does not reply on its own, automation rules and campaigns do not run, and queued messages are held. Opt-outs are still honoured.`
+            : 'Pause every automatic reply, automation rule and campaign at once. Incoming messages still arrive.'}
+        </p>
+      </div>
+      {!s.automation_paused ? (
+        <button className="btn danger" disabled={busy} onClick={() => void set(true)}>
+          <OctagonPause size={14} aria-hidden="true" /> Pause everything
+        </button>
+      ) : confirming ? (
+        <div className="crm-row" role="group" aria-label="Confirm resume">
+          <button className="btn primary" disabled={busy} onClick={() => void set(false)}>
+            Confirm resume ({s.auto_reply} mode)
+          </button>
+          <button className="btn ghost" onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button className="btn" onClick={() => setConfirming(true)}>
+          <Play size={14} aria-hidden="true" /> Resume
+        </button>
+      )}
+    </section>
+  )
+}
+
+function Integration({ name, ok, detail, missing }) {
+  return (
+    <li className="crm-integration">
+      <Chip tone={ok ? 'green' : 'amber'}>{ok ? 'connected' : 'awaiting credentials'}</Chip>
+      <div>
+        <strong>{name}</strong>
+        <span className="crm-sub">{detail}</span>
+        {!ok && missing?.length > 0 && <span className="crm-sub">Set on the server: {missing.join(', ')}</span>}
+      </div>
+    </li>
+  )
+}
+
 export function Settings({ openInbox }) {
   const [s, setS] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -130,6 +191,30 @@ export function Settings({ openInbox }) {
     })
   return (
     <div className="crm-stack">
+      <Stop s={s} setS={setS} />
+      <section className="crm-card" aria-labelledby="crm-integrations">
+        <h3 id="crm-integrations">Integrations</h3>
+        <ul className="crm-list">
+          <Integration name="WhatsApp Cloud API" ok={wa.mode === 'live'} detail={wa.detail} />
+          <Integration
+            name="Voice-note transcription"
+            ok={s.voice_notes.configured}
+            detail={s.voice_notes.detail}
+            missing={s.voice_notes.missing}
+          />
+          <Integration
+            name="AI phone calls (Twilio)"
+            ok={s.calls.configured}
+            detail={
+              s.calls.configured
+                ? `Calls go out from ${s.calls.number}, only to customers with recorded voice consent.`
+                : 'Calls stay blocked: nothing is dialled until the phone provider is configured.'
+            }
+            missing={s.calls.missing}
+          />
+        </ul>
+        <p className="crm-note">Keys live only on the server (environment variables), never in the browser.</p>
+      </section>
       <section className={`crm-banner ${wa.mode}`} aria-label="WhatsApp connection">
         <div>
           <strong>WhatsApp Cloud API: {wa.mode === 'live' ? 'connected' : 'sandbox mode'}</strong>

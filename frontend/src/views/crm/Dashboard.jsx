@@ -28,9 +28,19 @@ export function Dashboard({ open }) {
 
   if (error) return <div className="alert">{error}</div>
   if (!data) return <p className="crm-empty">Loading CRM dashboard…</p>
-  const { inbox, ai, leads, pipeline, tickets, tasks, recommendations, whatsapp } = data
+  const { inbox, ai, leads, pipeline, tickets, tasks, recommendations, whatsapp, automation } = data
+  const calls = data.calls_7d
+  const conv = data.conversion_30d
   return (
     <div className="crm-stack">
+      {automation.paused && (
+        <div className="alert" role="status">
+          Automatic replies, automation rules and campaigns are paused.{' '}
+          <button className="crm-linkbtn" onClick={() => open('settings')}>
+            Resume in Settings
+          </button>
+        </div>
+      )}
       <div className={`crm-banner ${whatsapp.mode}`}>
         <div>
           <strong>WhatsApp: {whatsapp.mode === 'live' ? 'connected' : 'sandbox'}</strong>
@@ -101,6 +111,33 @@ export function Dashboard({ open }) {
             </div>
           ))}
           <p className="crm-note">{pipeline.method}</p>
+        </section>
+      </div>
+
+      <div className="crm-grid2">
+        <section className="crm-card" aria-labelledby="crm-d-conv">
+          <h3 id="crm-d-conv">Conversion and calls</h3>
+          <div className="crm-metrics">
+            <Metric label="Leads (30 d)" value={conv.leads} />
+            <Metric label="Converted" value={conv.converted} />
+            <Metric label="Conversion rate" value={pct(conv.rate)} hint="Won leads ÷ leads created in 30 days" />
+            <Metric label="Calls (7 d)" value={calls.total} />
+            <Metric label="Missed calls" value={calls.missed} />
+            <Metric label="Answer rate" value={pct(calls.answer_rate)} />
+          </div>
+        </section>
+        <section className="crm-card" aria-labelledby="crm-d-auto">
+          <h3 id="crm-d-auto">Automations (7 days)</h3>
+          <div className="crm-metrics">
+            <Metric label="Active rules" value={automation.enabled_rules} />
+            <Metric label="Runs" value={automation.runs_7d} />
+            <Metric label="Failed" value={automation.failed_7d} />
+            <Metric label="Success rate" value={pct(automation.success_rate_7d)} />
+            <Metric label="Messages queued" value={automation.queued} />
+          </div>
+          <button className="btn sm ghost" onClick={() => open('automations')}>
+            Open automations
+          </button>
         </section>
       </div>
 

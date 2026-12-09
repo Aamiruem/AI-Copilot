@@ -164,6 +164,9 @@ def create_ticket(db: Session, user_id: str, data: dict, actor: str) -> dict:
     issue.sla_due_at = sla_due(get_settings(db, user_id), priority)
     issue.assignee = str(data.get("assignee") or actor)[:160]
     db.commit()
+    from .automation import fire_safe, ticket_payload
+
+    fire_safe(db, user_id, "ticket_created", ticket_payload(issue, customer), f"ticket:{issue.id}")
     return ticket_dict(issue, customer)
 
 
@@ -288,11 +291,60 @@ def _summaries(db: Session, t_now: datetime) -> int:
     return sent
 
 
+def _rule_users(db: Session, trigger: str) -> set[str]:
+    from ..models import CrmAutomation
+
+    return {u for (u,) in db.query(CrmAutomation.user_id).filter(CrmAutomation.trigger == trigger,
+                                                                 CrmAutomation.enabled.is_(True)).distinct()}
+
+
+def _overdue_triggers(db: Session, t_now: datetime) -> int:
+    from .automation import _customer_fields, fire_safe
+
+    users = _rule_users(db, "task_overdue")
+    fired = 0
+    for uid in users:
+        rows = (db.query(CrmTask).filter(CrmTask.user_id == uid, CrmTask.status == "open",
+                                         CrmTask.due_at.is_not(None), CrmTask.due_at < t_now,
+                                         CrmTask.due_at > t_now - timedelta(days=7)).limit(200).all())
+        for t in rows:
+            customer = db.get(SupportCustomer, t.customer_id) if t.customer_id else None
+            payload = {**_customer_fields(customer), "task_id": t.id, "lead_id": t.lead_id, "deal_id": t.deal_id,
+                       "issue_id": t.issue_id, "title": t.title, "kind": t.kind, "priority": t.priority,
+                       "assignee": t.assignee,
+                       "hours_overdue": round((t_now - aware(t.due_at)).total_seconds() / 3600, 1)}
+            fired += len(fire_safe(db, uid, "task_overdue", payload, f"{t.id}:{aware(t.due_at).isoformat()[:16]}"))
+    return fired
+
+
+def _missed_calls(db: Session, t_now: datetime) -> int:
+    from ..models import SupportCall
+    from .automation import _customer_fields, fire_safe
+
+    fired = 0
+    for uid in _rule_users(db, "call_missed"):
+        rows = (db.query(SupportCall).filter(SupportCall.user_id == uid, SupportCall.mode == "phone",
+                                             SupportCall.outcome.in_(["no_answer", "busy", "failed"]),
+                                             SupportCall.created_at > t_now - timedelta(days=2)).limit(200).all())
+        for c in rows:
+            customer = db.get(SupportCustomer, c.customer_id) if c.customer_id else None
+            payload = {**_customer_fields(customer), "call_id": c.id, "lead_id": c.lead_id, "outcome": c.outcome,
+                       "purpose": c.purpose, "attempt": c.attempt, "title": customer.name if customer else ""}
+            fired += len(fire_safe(db, uid, "call_missed", payload, c.id))
+    return fired
+
+
 async def run_due_once(session_factory=SessionLocal, t_now: datetime | None = None) -> dict:
+    from . import automation, campaigns
+
     t_now = t_now or now()
     with session_factory() as db:
-        return {"sla_breached": _sla_sweep(db, t_now), "follow_ups": _no_reply_followups(db, t_now),
-                "reminders": _reminders(db, t_now), "summaries": _summaries(db, t_now)}
+        out = {"sla_breached": _sla_sweep(db, t_now), "follow_ups": _no_reply_followups(db, t_now),
+               "reminders": _reminders(db, t_now), "summaries": _summaries(db, t_now),
+               "overdue_rules": _overdue_triggers(db, t_now), "missed_call_rules": _missed_calls(db, t_now)}
+        out["queued_sent"] = await automation.deliver_queued(db)
+        out["campaign_sent"] = await campaigns.process(db)
+        return out
 
 
 class Worker:

@@ -496,6 +496,13 @@ class SupportCustomer(Base):
     dnd: Mapped[bool] = mapped_column(Boolean, default=False)  # number registered on DND / NCPR
     opted_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     opt_out_reason: Mapped[str] = mapped_column(String(300), default="")
+    # CRM profile
+    company: Mapped[str] = mapped_column(String(160), default="")
+    location: Mapped[str] = mapped_column(String(160), default="")
+    category: Mapped[str] = mapped_column(String(60), default="")
+    tags: Mapped[str] = mapped_column(Text, default="[]")  # JSON list
+    owner: Mapped[str] = mapped_column(String(160), default="")  # assigned sales representative
+    lifecycle: Mapped[str] = mapped_column(String(12), default="lead")  # lead | prospect | customer | inactive
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
@@ -1737,6 +1744,8 @@ class CrmSettings(Base):
     follow_up_hours: Mapped[int] = mapped_column(Integer, default=24)  # no reply from a lead -> follow-up task
     wa_phone_number_id: Mapped[str] = mapped_column(String(40), default="", index=True)  # inbound routing claim
     last_summary_day: Mapped[str] = mapped_column(String(10), default="")
+    automation_paused: Mapped[bool] = mapped_column(Boolean, default=False)  # "stop automatic replies"
+    paused_by: Mapped[str] = mapped_column(String(160), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
 
@@ -1846,3 +1855,86 @@ class CrmRecommendation(Base):
     status: Mapped[str] = mapped_column(String(10), default="open", index=True)  # open | accepted | dismissed
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CrmCommandLog(Base):
+    """Every voice / text CRM command: what was asked, what happened, and how to undo it (when possible)."""
+
+    __tablename__ = "crm_command_logs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    text: Mapped[str] = mapped_column(String(500), default="")
+    intent: Mapped[str] = mapped_column(String(40), default="")
+    reply: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="done")  # done | preview | failed | undone | info
+    undo: Mapped[str] = mapped_column(Text, default="{}")  # {"kind": ..., "id": ...} when reversible
+    context: Mapped[str] = mapped_column(Text, default="{}")  # {"customer_id": ...} for "the customer"
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CrmAutomation(Base):
+    """A no-code rule: when <trigger> and every <condition> holds, run <actions>. Versioned."""
+
+    __tablename__ = "crm_automations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120), default="")
+    trigger: Mapped[str] = mapped_column(String(30), default="message_received", index=True)
+    conditions: Mapped[str] = mapped_column(Text, default="[]")  # [{"field", "op", "value"}]
+    actions: Mapped[str] = mapped_column(Text, default="[]")  # [{"type", ...params}]
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    history: Mapped[str] = mapped_column(Text, default="[]")  # earlier versions
+    runs: Mapped[int] = mapped_column(Integer, default=0)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CrmAutomationRun(Base):
+    """One execution (or test) of an automation, with the outcome of every action."""
+
+    __tablename__ = "crm_automation_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    automation_id: Mapped[str] = mapped_column(String(36), ForeignKey("crm_automations.id", ondelete="CASCADE"),
+                                               index=True)
+    user_id: Mapped[str | None] = _owner()
+    trigger: Mapped[str] = mapped_column(String(30), default="")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(10), default="ok")  # ok | partial | failed | skipped | test
+    event_key: Mapped[str] = mapped_column(String(120), default="", index=True)  # idempotency per event
+    detail: Mapped[str] = mapped_column(Text, default="[]")  # [{"action", "ok", "detail"}]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class CrmCampaign(Base):
+    """An approved-template WhatsApp broadcast to opted-in customers in a segment. Sent gradually by the worker."""
+
+    __tablename__ = "crm_campaigns"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(120), default="")
+    template: Mapped[str] = mapped_column(String(120), default="")
+    language: Mapped[str] = mapped_column(String(10), default="en")
+    params: Mapped[str] = mapped_column(Text, default="[]")  # may use {name}
+    segment: Mapped[str] = mapped_column(Text, default="{}")  # {"tag", "category", "lifecycle", "temperature"}
+    status: Mapped[str] = mapped_column(String(10), default="draft", index=True)  # draft|sending|done|stopped
+    per_minute: Mapped[int] = mapped_column(Integer, default=20)
+    approved_by: Mapped[str] = mapped_column(String(160), default="")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class CrmCampaignRecipient(Base):
+    __tablename__ = "crm_campaign_recipients"
+    __table_args__ = (UniqueConstraint("campaign_id", "customer_id", name="uq_campaign_customer"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    campaign_id: Mapped[str] = mapped_column(String(36), ForeignKey("crm_campaigns.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str | None] = _owner()
+    customer_id: Mapped[str] = mapped_column(String(36), index=True)
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)  # pending|sent|sandbox|failed|skipped
+    message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    error: Mapped[str] = mapped_column(String(500), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

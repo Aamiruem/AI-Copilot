@@ -37,13 +37,16 @@ def get_settings(db: Session, user_id: str) -> CrmSettings:
 
 
 def settings_dict(s: CrmSettings) -> dict:
-    from . import whatsapp
+    from ..support import telephony
+    from . import media, whatsapp
 
     return {"auto_reply": s.auto_reply, "min_confidence": s.min_confidence, "greeting": s.greeting,
             "away_message": s.away_message, "business_hours": {**HOURS_DEFAULT, **loads(s.business_hours, {})},
             "utc_offset_minutes": s.utc_offset_minutes, "sla_hours": {**SLA_DEFAULT, **loads(s.sla_hours, {})},
             "follow_up_hours": s.follow_up_hours, "wa_phone_number_id": s.wa_phone_number_id,
-            "whatsapp": whatsapp.status(), "updated_at": iso(s.updated_at)}
+            "whatsapp": whatsapp.status(), "automation_paused": s.automation_paused, "paused_by": s.paused_by,
+            "voice_notes": media.stt_status(), "calls": telephony.status_detail(),
+            "updated_at": iso(s.updated_at)}
 
 
 def _hhmm(v: str) -> int:
@@ -59,6 +62,9 @@ def update_settings(db: Session, user_id: str, data: dict) -> dict:
         if data["auto_reply"] not in AUTO_MODES:
             raise CrmError("auto_reply must be off, draft or auto.")
         s.auto_reply = data["auto_reply"]
+    if data.get("automation_paused") is not None:
+        s.automation_paused = bool(data["automation_paused"])
+        s.paused_by = str(data.get("_actor") or "")[:160] if s.automation_paused else ""
     if data.get("min_confidence") is not None:
         s.min_confidence = max(0.5, min(float(data["min_confidence"]), 0.99))
     for k in ("greeting", "away_message"):

@@ -145,6 +145,8 @@ Without a model, the app runs in **demo mode**. The full pipeline (routing, jobs
 | **Anthropic** | `LLM_PROVIDER=anthropic` · `LLM_API_KEY=sk-ant-…` · `LLM_MODEL=claude-sonnet-5-5` |
 | **OpenAI / OpenRouter / Groq / LM Studio** | `LLM_PROVIDER=openai` · `LLM_BASE_URL=…/v1` · `LLM_API_KEY=…` · `LLM_MODEL=…` |
 
+**Live server (Render):** the model key is a dashboard secret, never in git. After putting `LLM_API_KEY` in `backend/.env`, run `powershell -ExecutionPolicy Bypass -File .\connect-ai-model.ps1` once: it copies the key to the `aamir-ai-api` service, redeploys and waits until `/health` reports `model_available: true`.
+
 Tool calling needs a model that supports function calling. For example, `llama3.1` and `qwen2.5` on Ollama support it.
 
 To let people pick a model in the AI Chat, list extra ones in `LLM_MODEL_CHOICES` (comma-separated, same provider), for example `LLM_MODEL_CHOICES=gpt-4o-mini,gpt-4o`. With Ollama, every installed model is offered automatically. A chat request can only name a model from that list; anything else falls back to the default.

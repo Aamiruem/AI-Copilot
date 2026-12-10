@@ -1746,7 +1746,8 @@ function SettingsTab() {
         <label className="f">
           Engine policy
           <select value={s.policy} onChange={set('policy')}>
-            <option value="local_first">Local first — cloud only when needed (OpenJarvis default)</option>
+            <option value="cloud_first">Cloud first — fastest, best answers; local engine as backup (default)</option>
+            <option value="local_first">Local first — private, slower on small PCs (OpenJarvis style)</option>
             <option value="local_only">Local only — never use the cloud</option>
             <option value="cloud_only">Cloud only</option>
           </select>

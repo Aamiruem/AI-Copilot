@@ -423,9 +423,32 @@ class FallbackProvider:
                 raise LLMError(f"Primary failed ({primary_error}); fallback failed ({fallback_error}).") from None
 
 
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"}
+
+
+def _is_local(base_url: str) -> bool:
+    from urllib.parse import urlparse
+
+    return (urlparse(base_url).hostname or "") in _LOCAL_HOSTS
+
+
+def setup_problem() -> str:
+    """Why no real model is configured, in one actionable sentence ("" when one is)."""
+    p = settings.llm_provider.lower().strip()
+    if p not in {"openai", "ollama", "openai-compatible", "anthropic"}:
+        return ("LLM_PROVIDER is 'demo'. Set LLM_PROVIDER=openai, LLM_BASE_URL, LLM_MODEL and LLM_API_KEY (for Gemini: "
+                "https://generativelanguage.googleapis.com/v1beta/openai/ and gemini-2.5-flash) and restart.")
+    if not settings.llm_api_key and (p == "anthropic" or not _is_local(settings.llm_base_url)):
+        return ("LLM_API_KEY is empty. Add your model key to backend/.env (or the hosting dashboard's environment "
+                "variables) and restart.")
+    return ""
+
+
 def _build(provider: str, base_url: str, api_key: str, model: str) -> LLMProvider:
     provider = provider.lower().strip()
     if provider in {"openai", "ollama", "openai-compatible"}:
+        if not api_key and not _is_local(base_url):
+            return DemoProvider()  # a cloud endpoint without a key would fail every call with HTTP 401
         return OpenAICompatibleProvider(base_url, api_key, model)
     if provider == "anthropic":
         base = base_url if "anthropic" in base_url else "https://api.anthropic.com/v1"

@@ -482,11 +482,17 @@ async def ask(
     msgs.append({"role": "user", "content": text[:8000]})
     ans = await engines.answer(msgs, s.policy, prefer_cloud, s.local_model, cloud_reason=cloud_reason)
     if ans.engine == "none":
-        reply = (
-            "I have no language model available. Start Ollama on this machine (ollama run llama3.2) or configure a "
-            "cloud model under AI Models. Instant skills — time, weather, news, Wikipedia, timers, opening apps — "
-            "still work."
-        )
+        from ..llm.providers import setup_problem
+
+        why = setup_problem()
+        if why:
+            why = f"No AI model is connected: {why}"
+        elif ans.errors:
+            why = f"The AI model didn't answer ({'; '.join(ans.errors)[:200]}). Please try again in a moment."
+        else:
+            why = ("I have no language model available. Configure a cloud model under AI Models or start Ollama "
+                   "(ollama run llama3.2).")
+        reply = f"{why} Instant skills — time, weather, news, Wikipedia, timers, opening apps — still work."
     else:
         reply = ans.text.strip() or "(empty reply)"
     trace = JarvisTrace(

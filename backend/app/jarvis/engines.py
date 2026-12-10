@@ -110,6 +110,8 @@ def plan(policy: str, prefer_cloud: bool, local_model: str, cloud_reason: str = 
     order: list[tuple[str, object, str]] = []
     if policy == "cloud_only":
         order = [("cloud", cld, "policy: cloud only")]
+    elif policy == "cloud_first":  # fast, strong cloud model; the local engine answers when the cloud is down
+        order = [("cloud", cld, "policy: cloud first"), ("local", loc, "fallback: cloud unavailable or failed")]
     elif policy == "local_only":
         order = [("local", loc, "policy: local only")]
     elif prefer_cloud and cld:

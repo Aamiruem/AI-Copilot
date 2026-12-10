@@ -124,7 +124,7 @@ async def make_outline(topic: str, n: int, s=None) -> dict:
         {"role": "system", "content": PROMPT.format(n=n)},
         {"role": "user", "content": f"Make a presentation about: {topic}"},
     ]
-    policy = getattr(s, "policy", "local_first")
+    policy = getattr(s, "policy", "cloud_first")
     ans = await engines.answer(msgs, policy, False, getattr(s, "local_model", ""))
     if ans.engine != "none":
         deck = parse_outline(ans.text)

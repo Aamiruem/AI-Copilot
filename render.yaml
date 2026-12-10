@@ -42,15 +42,27 @@ services:
         value: https://aamir-ai.onrender.com,https://ai-copilot-pi-orpin.vercel.app,https://ai-copilot-7jkj.vercel.app
       - key: PUBLIC_API_URL
         value: https://aamir-ai-api.onrender.com
-      # Language model (demo mode until set). Fill these in on Render, never in git.
+      # Language model: Google Gemini through its OpenAI-compatible endpoint (real AI, not demo).
+      # Only the key is secret: set LLM_API_KEY in the Render dashboard (Environment), never in git.
       - key: LLM_PROVIDER
-        value: demo
+        value: openai
       - key: LLM_BASE_URL
-        sync: false
+        value: https://generativelanguage.googleapis.com/v1beta/openai/
       - key: LLM_API_KEY
         sync: false
       - key: LLM_MODEL
-        sync: false
+        value: gemini-2.5-flash
+      - key: LLM_MODEL_CHOICES
+        value: gemini-2.5-flash,gemini-3.5-flash-lite,gemini-flash-lite-latest
+      # automatic fallback (same key) when the main model is busy, rate-limited or down
+      - key: LLM_FALLBACK_PROVIDER
+        value: openai
+      - key: LLM_FALLBACK_MODEL
+        value: gemini-3.5-flash-lite
+      - key: EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: SEARCH_PROVIDER
+        value: duckduckgo
       # Email: needed for email verification codes and email alerts in production.
       - key: SMTP_HOST
         sync: false

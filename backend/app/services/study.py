@@ -187,7 +187,7 @@ async def generate(kind: str, text: str, count: int, title: str) -> tuple[list[d
     msgs = [{"role": "system", "content": PROMPT[kind].format(n=count)},
             {"role": "user", "content": f"TITLE: {title}\nSOURCE:\n{text[:9000]}"}]
     try:  # a slow model must not keep the student waiting: the built-in generator answers instantly
-        ans = await asyncio.wait_for(engines.answer(msgs, "local_first", False, ""), MODEL_SECONDS)
+        ans = await asyncio.wait_for(engines.answer(msgs, "cloud_first", False, ""), MODEL_SECONDS)
     except TimeoutError:
         ans = engines.Answer(text="", engine="none")
     if ans.engine != "none":

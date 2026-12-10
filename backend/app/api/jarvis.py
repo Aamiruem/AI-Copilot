@@ -175,7 +175,7 @@ async def vision_describe(req: DescribeIn, user: User = Depends(current_user), d
 # ------------------------------------------------------------------ settings & engines
 class SettingsIn(BaseModel):
     persona: str | None = Field(default=None, min_length=1, max_length=40)
-    policy: Literal["local_first", "local_only", "cloud_only"] | None = None
+    policy: Literal["cloud_first", "local_first", "local_only", "cloud_only"] | None = None
     local_model: str | None = Field(default=None, max_length=120)
     learn_routing: bool | None = None
     location: str | None = Field(default=None, max_length=120)

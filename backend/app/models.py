@@ -1370,7 +1370,8 @@ class JarvisSettings(Base):
     __tablename__ = "jarvis_settings"
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     persona: Mapped[str] = mapped_column(String(40), default="JARVIS")
-    policy: Mapped[str] = mapped_column(String(16), default="local_first")  # local_first | local_only | cloud_only
+    # cloud_first (default: fastest, best answers; local engine as backup) | local_first | local_only | cloud_only
+    policy: Mapped[str] = mapped_column(String(16), default="cloud_first")
     local_model: Mapped[str] = mapped_column(String(120), default="")  # "" = first installed Ollama model
     learn_routing: Mapped[bool] = mapped_column(Boolean, default=True)
     location: Mapped[str] = mapped_column(String(120), default="")  # for weather in the briefing

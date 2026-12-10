@@ -358,7 +358,8 @@ def test_router_analytics_and_insights_come_from_recorded_calls(client, db):
     assert client.get("/api/autopilot/router?days=500", headers=h).status_code == 422
 
 
-def test_router_insights_flag_failing_pinned_and_slow_models():
+def test_router_insights_flag_failing_pinned_and_slow_models(monkeypatch):
+    monkeypatch.setattr(ap_router.settings, "llm_fallback_model", "")  # independent of the developer's backend/.env
     listing = {"models": [{"id": "m-a", "kind": "advanced", "source": "default"}]}
     data = {"per_model": [{"model": "m-a", "calls": 10, "errors": 4}],
             "by_task": [{"label": "Writing code", "calls": 4, "avg_latency_ms": 45_000}],

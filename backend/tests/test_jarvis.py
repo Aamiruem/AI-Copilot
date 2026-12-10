@@ -66,11 +66,35 @@ def test_calculator_is_arithmetic_only():
 def test_chat_without_any_engine_is_honest(client):
     u = make_user(client)
     r = ask(client, u, "explain how photosynthesis works")
-    assert r["trace"]["engine"] == "none" and "no language model" in r["reply"].lower()
+    assert r["trace"]["engine"] == "none" and "no ai model is connected" in r["reply"].lower() and "llm_provider" in r["reply"].lower()
+
+
+def test_cloud_first_is_the_default_with_local_backup(client, fake_engines):
+    u = make_user(client)
+    assert client.get("/api/jarvis/settings", headers=u["headers"]).json()["policy"] == "cloud_first"
+    fake_engines["cloud"] = FakeLLM("openai", "gemini-2.5-flash", "cloud answer")
+    t = ask(client, u, "explain recursion")["trace"]
+    assert t["engine"] == "cloud" and t["routed_by"] == "policy: cloud first"
+    fake_engines["cloud"].fail = True  # cloud down -> the local engine still answers
+    t = ask(client, u, "explain closures")["trace"]
+    assert t["engine"] == "local" and "fallback" in t["routed_by"]
+
+
+def test_keyless_cloud_endpoint_is_not_a_model(monkeypatch):
+    from app.llm import providers
+
+    assert not providers._build("openai", "https://generativelanguage.googleapis.com/v1beta/openai/", "", "m").available
+    assert providers._build("openai", "http://localhost:11434/v1", "", "llama3.2").available
+    assert providers._build("openai", "https://api.example.com/v1", "k", "m").available
+    monkeypatch.setattr(providers.settings, "llm_provider", "openai")
+    monkeypatch.setattr(providers.settings, "llm_base_url", "https://api.example.com/v1")
+    monkeypatch.setattr(providers.settings, "llm_api_key", "")
+    assert "LLM_API_KEY" in providers.setup_problem()
 
 
 def test_local_first_routing_and_telemetry(client, fake_engines):
     u = make_user(client)
+    client.put("/api/jarvis/settings", headers=u["headers"], json={"policy": "local_first"})
     r = ask(client, u, "explain recursion", [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}])
     t = r["trace"]
     assert r["reply"] == "local answer" and t["engine"] == "local" and t["model"] == "llama3.2"
@@ -89,6 +113,7 @@ def test_local_first_routing_and_telemetry(client, fake_engines):
 
 def test_learning_loop_routes_rejected_category_to_cloud(client, fake_engines):
     u = make_user(client)
+    client.put("/api/jarvis/settings", headers=u["headers"], json={"policy": "local_first"})
     fake_engines["cloud"] = FakeLLM("openai", "gpt-4o-mini", "cloud answer")
     for i in range(3):
         t = ask(client, u, f"fix this python function {i}")["trace"]
@@ -234,6 +259,7 @@ def test_smart_routing_sends_complex_tasks_to_the_cloud(client, fake_engines):
     assert brain.is_complex("Make a step by step plan to prepare for a system design interview", "general")
     assert not brain.is_complex("who wrote hamlet", "knowledge")
     u = make_user(client)
+    client.put("/api/jarvis/settings", headers=u["headers"], json={"policy": "local_first"})
     fake_engines["cloud"] = FakeLLM("openai", "gpt-4o-mini", "cloud answer")
     r = ask(client, u, "Make a step by step plan to prepare for a system design interview")
     assert r["trace"]["engine"] == "cloud" and r["trace"]["routed_by"].startswith("smart:") and r["complex"]

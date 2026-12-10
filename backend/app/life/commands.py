@@ -21,7 +21,11 @@ PAGES = {"life": "life", "life os": "life", "my day": "life", "today": "life", "
          "finance": "life-finance", "finances": "life-finance", "money": "life-finance", "budget": "life-finance",
          "budgets": "life-finance", "expenses": "life-finance", "bills": "life-finance", "career": "life-career",
          "jobs": "life-career", "job applications": "life-career", "learning": "life-career",
-         "reviews": "life-reviews", "review": "life-reviews"}
+         "reviews": "life-reviews", "review": "life-reviews", "calendar": "life-calendar",
+         "life calendar": "life-calendar", "agents": "life-agents", "life agents": "life-agents",
+         "projects": "life-projects", "automations": "life-automations", "life home": "life-home",
+         "life dashboard": "life-home", "life memory": "life-memory", "life voice": "life-voice",
+         "voice settings": "life-voice", "life control": "life-control", "approval levels": "life-control"}
 CATEGORY_WORDS = {
     "food": "food lunch dinner breakfast snack snacks restaurant cafe coffee tea swiggy zomato pizza khana nashta",
     "groceries": "grocery groceries vegetables vegetable fruits milk sabzi ration kirana bigbasket blinkit zepto",
@@ -90,7 +94,9 @@ R = {k: re.compile(v, re.I) for k, v in {
     "skill_gap": r"\b(skill gap|skills? gap|what should i learn(?: next)?|which skills? (?:should|do) i (?:learn|need))\b",
     "open": r"^(?:please )?(?:open|show|go to|take me to)\s+(?:my\s+|the\s+)?(?P<p>life os|life|my day|today|goals?|"
             r"habits?|notes|shopping list|health|wellness|routines|finances?|money|budgets?|expenses|bills|career|"
-            r"jobs|job applications|learning|reviews?)(?:\s+(?:page|dashboard|section|screen))?$",
+            r"jobs|job applications|learning|reviews?|calendar|life calendar|agents|life agents|projects|automations|"
+            r"life home|life dashboard|life memory|life voice|voice settings|life control|approval levels)"
+            r"(?:\s+(?:page|dashboard|section|screen))?$",
 }.items()}
 
 
@@ -218,7 +224,10 @@ def _dispatch(db: Session, user: User, uid: str, raw: str, day: str) -> dict | N
     if m:
         view = PAGES.get(m.group("p").lower(), "life")
         names = {"life": "My Day", "life-goals": "goals and habits", "life-health": "health", "life-finance":
-                 "money", "life-career": "career and learning", "life-reviews": "reviews"}
+                 "money", "life-career": "career and learning", "life-reviews": "reviews",
+                 "life-calendar": "your calendar", "life-agents": "the agents", "life-projects": "projects",
+                 "life-automations": "automations", "life-home": "your Life home", "life-memory": "memory",
+                 "life-voice": "voice settings", "life-control": "control and approvals"}
         return _ans("open", f"Opening {names[view]}, Sir.", view)
     if R["intro"].search(raw):
         r = briefing.intro(db, user)

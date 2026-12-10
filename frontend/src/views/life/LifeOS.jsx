@@ -1,8 +1,16 @@
 // My Life (Life OS): JARVIS's personal life-management layer. One shell for six pages; every page is also
 // reachable by voice ("open my finance") and every command goes through JARVIS, which speaks the answer.
 import {
+  Bot,
   CalendarCheck2,
+  CalendarDays,
+  Brain,
+  FolderGit2,
   Goal,
+  House,
+  Mic as MicIcon,
+  ShieldCheck,
+  Workflow,
   GraduationCap,
   HeartPulse,
   Loader2,
@@ -28,22 +36,51 @@ import { live } from '../../lib/live'
 import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { DEFAULT_VOICE } from '../jarvis/VoiceCenter'
+import { Agents } from './Agents'
+import { Automations } from './Automations'
+import { Calendar } from './Calendar'
 import { Career } from './Career'
+import { Control } from './Control'
 import { Goals } from './Goals'
 import { Health } from './Health'
+import { Home } from './Home'
+import { Banner } from './hub'
+import { MemoryPage } from './Memory'
 import { Money } from './Money'
 import { MyDay } from './MyDay'
+import { Projects } from './Projects'
 import { Reviews } from './Reviews'
+import { Voice } from './Voice'
 import './life.css'
+import './lifehub.css'
 
 const TABS = [
+  ['life-home', 'Home', House],
   ['life', 'My Day', Sun],
+  ['life-calendar', 'Calendar', CalendarDays],
+  ['life-agents', 'Agents', Bot],
   ['life-goals', 'Goals & habits', Goal],
   ['life-health', 'Health', HeartPulse],
   ['life-finance', 'Money', Wallet],
   ['life-career', 'Career & learning', GraduationCap],
+  ['life-projects', 'Projects', FolderGit2],
+  ['life-automations', 'Automations', Workflow],
+  ['life-memory', 'Memory', Brain],
+  ['life-voice', 'Voice', MicIcon],
+  ['life-control', 'Control', ShieldCheck],
   ['life-reviews', 'Reviews', NotebookPen],
 ]
+// Pages with their own header (picture banner or JARVIS stage) instead of the greeting hero + command bar.
+const HUB = {
+  'life-home': Home,
+  'life-agents': Agents,
+  'life-calendar': Calendar,
+  'life-projects': Projects,
+  'life-automations': Automations,
+  'life-memory': MemoryPage,
+  'life-voice': Voice,
+  'life-control': Control,
+}
 const EXAMPLES = [
   'Start my day',
   'What should I do now?',
@@ -70,12 +107,24 @@ function useLifeVoice() {
       .then((s) => s?.voice && setPrefs((p) => ({ ...p, ...s.voice })))
       .catch(() => {})
   }, [])
-  return useJarvisVoice(prefs)
+  const savePrefs = useCallback(
+    async (patch) => {
+      const next = { ...prefs, ...patch }
+      setPrefs(next)
+      try {
+        await api('/api/jarvis/settings', { method: 'PUT', json: { voice: next } })
+      } catch (e) {
+        toast.err(e.message)
+      }
+    },
+    [prefs],
+  )
+  return { jv: useJarvisVoice(prefs), prefs, savePrefs }
 }
 
 export function LifeOS({ page = 'life' }) {
   const now = useClock()
-  const jv = useLifeVoice()
+  const { jv, prefs, savePrefs } = useLifeVoice()
   const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('life.voice') !== 'off')
   const [text, setText] = useState('')
   const [busy, setBusy] = useState('')
@@ -87,8 +136,8 @@ export function LifeOS({ page = 'life' }) {
   const refresh = useCallback(() => setVersion((v) => v + 1), [])
 
   const speak = useCallback(
-    (reply) => {
-      if (voiceOn && reply) void jv.speak(reply)
+    (reply, force = false) => {
+      if ((voiceOn || force) && reply) void jv.speak(reply)
     },
     [voiceOn, jv],
   )
@@ -119,7 +168,11 @@ export function LifeOS({ page = 'life' }) {
     [jv, go, speak, refresh],
   )
 
-  const voice = useVoiceCommand({ onCommand: (c) => c && void ask(c), wakeWord: 'jarvis', lang: 'en-IN' })
+  const voice = useVoiceCommand({
+    onCommand: (c) => c && void ask(c),
+    wakeWord: 'jarvis',
+    lang: localStorage.getItem('life.sttLang') || 'en-IN',
+  })
 
   const dismissIntro = () => {
     localStorage.setItem('life.intro', 'seen')
@@ -152,6 +205,38 @@ export function LifeOS({ page = 'life' }) {
   const hour = now.getHours()
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   const Page = { life: MyDay, 'life-goals': Goals, 'life-health': Health, 'life-finance': Money }[page]
+  const Hub = HUB[page]
+  const tabs = (
+    <nav className="lf-tabs" aria-label="My Life pages">
+      {TABS.map(([id, l, Icon]) => (
+        <button
+          key={id}
+          className={`lf-tab${page === id ? ' on' : ''}`}
+          aria-current={page === id ? 'page' : undefined}
+          onClick={() => go(id)}
+        >
+          <Icon size={15} aria-hidden="true" /> {l}
+        </button>
+      ))}
+    </nav>
+  )
+  if (Hub)
+    return (
+      <div className="lf">
+        {tabs}
+        <Hub
+          version={version}
+          refresh={refresh}
+          go={go}
+          speak={speak}
+          jv={jv}
+          prefs={prefs}
+          savePrefs={savePrefs}
+          voiceOn={voiceOn}
+          toggleVoice={toggleVoice}
+        />
+      </div>
+    )
   return (
     <div className="lf">
       <section className="lf-hero">
@@ -291,19 +376,19 @@ export function LifeOS({ page = 'life' }) {
         </div>
       )}
 
-      <nav className="lf-tabs" aria-label="My Life pages">
-        {TABS.map(([id, l, Icon]) => (
-          <button
-            key={id}
-            className={`lf-tab${page === id ? ' on' : ''}`}
-            aria-current={page === id ? 'page' : undefined}
-            onClick={() => go(id)}
-          >
-            <Icon size={15} aria-hidden="true" /> {l}
-          </button>
-        ))}
-      </nav>
+      {tabs}
 
+      {page === 'life-finance' && (
+        <Banner
+          src="/images/life-finance"
+          alt="A dark finance dashboard with net worth, cash-flow chart, spending donut and savings goals"
+          eyebrow="Finance agent"
+          title="Your money at a glance"
+          position="center top"
+        >
+          <p>Spending, budgets, bills, subscriptions and savings goals. Tracking only: JARVIS never pays anything.</p>
+        </Banner>
+      )}
       {Page && <Page version={version} refresh={refresh} ask={ask} />}
       {page === 'life-career' && <Career version={version} refresh={refresh} />}
       {page === 'life-reviews' && <Reviews version={version} refresh={refresh} speak={(t) => void jv.speak(t)} />}

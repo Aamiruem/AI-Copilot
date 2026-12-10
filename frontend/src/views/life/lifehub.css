@@ -1,0 +1,1589 @@
+/* Life OS hub pages (life-home, life-agents, life-calendar, life-projects, life-automations, life-memory,
+   life-voice, life-control) and the finance banner. Prefix: lfx-. Built on the .lf tokens so it follows the theme. */
+
+.lfx-page {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.lfx-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.lfx-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+.lfx-stack {
+  display: grid;
+  gap: 10px;
+}
+.lfx-eyebrow {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lf-cyan);
+}
+.lfx-fine {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lfx-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--lf-cyan);
+  cursor: pointer;
+}
+.lfx-link:hover {
+  text-decoration: underline;
+}
+.lfx-h4 {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+/* ---------- picture banner ---------- */
+.lfx-banner {
+  position: relative;
+  min-height: 180px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--lf-edge);
+  background: #070b16;
+  isolation: isolate;
+}
+.lfx-banner.tall {
+  min-height: 240px;
+}
+.lfx-banner img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.lfx-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(5, 9, 20, 0.92) 0%, rgba(5, 9, 20, 0.72) 42%, rgba(5, 9, 20, 0.08) 100%);
+}
+.lfx-banner-text {
+  display: grid;
+  gap: 6px;
+  max-width: 560px;
+  padding: 24px 26px;
+  color: #e8eefc;
+}
+.lfx-banner-text h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(20px, 2.6vw, 28px);
+  line-height: 1.2;
+}
+.lfx-banner-text p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #b9c6e4;
+}
+.lfx-banner-text .btn {
+  justify-self: start;
+}
+
+/* ---------- badges ---------- */
+.lfx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+.lfx-badge.ok {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 40%, transparent);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+.lfx-badge.warn {
+  color: var(--lf-amber-text);
+  border-color: color-mix(in srgb, var(--lf-amber) 45%, transparent);
+  background: color-mix(in srgb, var(--lf-amber) 10%, transparent);
+}
+.lfx-badge.bad {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 40%, transparent);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+.lfx-badge.info {
+  color: var(--lf-cyan);
+  border-color: color-mix(in srgb, var(--lf-cyan) 40%, transparent);
+}
+.lfx-badge.muted {
+  color: var(--muted);
+}
+.lfx-level {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.lfx-level.l1 {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+.lfx-level.l2 {
+  color: var(--lf-amber-text);
+  background: color-mix(in srgb, var(--lf-amber) 14%, transparent);
+}
+.lfx-level.l3 {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+}
+.lfx-lang {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.lfx-agent-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--hue, var(--lf-cyan));
+  box-shadow: 0 0 10px var(--hue, var(--lf-cyan));
+}
+
+/* ---------- run card + lifecycle + approval ---------- */
+.lfx-run {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--lf-edge);
+  background: var(--lf-glass);
+}
+.lfx-run header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lfx-q {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lfx-reply {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.lfx-sources {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12.5px;
+}
+.lfx-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lfx-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lfx-steps .dot {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line);
+}
+.lfx-steps li.done {
+  color: var(--text);
+}
+.lfx-steps li.done .dot {
+  border-color: var(--lf-cyan);
+  background: var(--lf-cyan);
+  color: #04121a;
+}
+.lfx-steps li.end.bad {
+  color: var(--red);
+}
+.lfx-steps li.end.bad .dot {
+  border-color: var(--red);
+  background: var(--red);
+  color: #fff;
+}
+.lfx-approval {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--lf-amber) 45%, var(--line));
+  background: color-mix(in srgb, var(--lf-amber) 6%, transparent);
+}
+.lfx-approval-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lfx-approval-head .lfx-badge {
+  margin-left: auto;
+}
+.lfx-approval dl,
+.lfx-auto dl,
+.lfx-found {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.lfx-approval dt,
+.lfx-auto dt,
+.lfx-found dt {
+  color: var(--muted);
+}
+.lfx-approval dd,
+.lfx-auto dd,
+.lfx-found dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lfx-mail {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--code-bg, rgba(0, 0, 0, 0.25));
+  font: 13px/1.5 var(--font);
+  white-space: pre-wrap;
+  max-height: 260px;
+  overflow: auto;
+}
+.lfx-edit {
+  display: grid;
+  gap: 8px;
+}
+.lfx-edit label,
+.lfx-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lfx-edit input,
+.lfx-edit textarea {
+  width: 100%;
+}
+.lfx-preview {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  max-height: 140px;
+  overflow: auto;
+}
+
+/* ---------- Home (life-home) ---------- */
+.lfx-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 16px;
+  align-items: start;
+}
+.lfx-chat {
+  display: grid;
+  gap: 14px;
+  padding: 26px 28px;
+  border-radius: 22px;
+  border: 1px solid var(--lf-edge);
+  background: radial-gradient(520px 360px at 50% 52%, rgba(37, 99, 235, 0.32), transparent 70%),
+    linear-gradient(180deg, #0a1226, #060b18);
+  color: #eaf0ff;
+  min-width: 0;
+}
+.lfx-chat-head h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(24px, 3vw, 36px);
+  line-height: 1.25;
+}
+.lfx-chat-head h1 span:first-child {
+  color: #60a5fa;
+}
+.lfx-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 360px;
+}
+.lfx-robot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+  padding: 0;
+}
+.lfx-robot img {
+  width: min(240px, 46vw);
+  height: auto;
+  border-radius: 50% 50% 46% 46%;
+  -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 58%, transparent 72%);
+  mask-image: radial-gradient(circle at 50% 46%, #000 58%, transparent 72%);
+  filter: drop-shadow(0 0 30px rgba(59, 130, 246, 0.55));
+  transition: transform 0.4s ease;
+}
+.lfx-robot:hover img {
+  transform: translateY(-3px);
+}
+.lfx-robot-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(320px, 60vw);
+  aspect-ratio: 1;
+  translate: -50% -56%;
+  border-radius: 50%;
+  border: 1.5px solid rgba(96, 165, 250, 0.55);
+  box-shadow:
+    0 0 40px rgba(59, 130, 246, 0.35),
+    inset 0 0 40px rgba(59, 130, 246, 0.2);
+  pointer-events: none;
+}
+.lfx-robot.listening .lfx-robot-ring,
+.lfx-robot.speaking .lfx-robot-ring {
+  animation: lfx-pulse 1.3s ease-in-out infinite;
+}
+.lfx-robot.listening .lfx-robot-ring {
+  border-color: #f87171;
+}
+.lfx-robot-label {
+  font-size: 12.5px;
+  color: #9fb4e0;
+}
+.lfx-robot:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 6px;
+  border-radius: 16px;
+}
+@keyframes lfx-pulse {
+  50% {
+    scale: 1.06;
+    opacity: 0.6;
+  }
+}
+.lfx-bubble {
+  position: absolute;
+  max-width: 190px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(96, 165, 250, 0.22);
+  background: rgba(17, 29, 58, 0.78);
+  backdrop-filter: blur(6px);
+  color: #dfe8ff;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  z-index: 1;
+  transition:
+    border-color 0.2s,
+    transform 0.2s;
+}
+.lfx-bubble:hover {
+  border-color: rgba(96, 165, 250, 0.7);
+  transform: translateY(-2px);
+}
+.lfx-bubble.b0 {
+  left: 0;
+  top: 12%;
+}
+.lfx-bubble.b1 {
+  right: 0;
+  top: 6%;
+}
+.lfx-bubble.b2 {
+  left: 0;
+  bottom: 14%;
+}
+.lfx-bubble.b3 {
+  right: 0;
+  bottom: 12%;
+}
+.lfx-input {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.lfx-input input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  background: rgba(8, 15, 32, 0.9);
+  color: #eaf0ff;
+  font: inherit;
+  font-size: 15px;
+}
+.lfx-input input::placeholder {
+  color: #7f92bb;
+}
+.lfx-mic,
+.lfx-send {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid rgba(96, 165, 250, 0.25);
+  background: rgba(17, 29, 58, 0.9);
+  color: #dfe8ff;
+  cursor: pointer;
+}
+.lfx-mic.on {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+.lfx-send {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+  box-shadow: 0 0 22px rgba(37, 99, 235, 0.6);
+}
+.lfx-send:disabled,
+.lfx-mic:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.lfx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.lfx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(96, 165, 250, 0.2);
+  background: rgba(13, 23, 46, 0.85);
+  color: #dfe8ff;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.lfx-chip:hover {
+  border-color: rgba(96, 165, 250, 0.6);
+}
+.lfx-chat .lfx-run {
+  background: rgba(10, 18, 38, 0.9);
+  border-color: rgba(96, 165, 250, 0.3);
+  color: #eaf0ff;
+}
+.lfx-chat .lfx-q,
+.lfx-chat .lfx-lang {
+  color: #9fb4e0;
+}
+.lfx-side {
+  display: grid;
+  gap: 14px;
+}
+.lfx-panel {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--lf-edge);
+  background: var(--lf-glass);
+}
+.lfx-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lfx-panel h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.lfx-pill-note {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.lfx-int {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px 6px;
+}
+.lfx-int-tile {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  min-width: 0;
+}
+.lfx-int-tile:hover {
+  background: color-mix(in srgb, var(--lf-cyan) 8%, transparent);
+}
+.lfx-int-tile small {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lfx-int-tile.on small {
+  color: var(--green);
+}
+.lfx-int-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  color: #fff;
+  background: #334155;
+  opacity: 0.55;
+}
+.lfx-int-tile.on .lfx-int-icon {
+  opacity: 1;
+}
+.lfx-int-icon.gmail {
+  background: linear-gradient(135deg, #ea4335, #c5221f);
+}
+.lfx-int-icon.brain {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+}
+.lfx-int-icon.voice {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+}
+.lfx-int-icon.pc {
+  background: linear-gradient(135deg, #0891b2, #0e7490);
+}
+.lfx-int-icon.calendar {
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+}
+.lfx-int-icon.github {
+  background: linear-gradient(135deg, #374151, #111827);
+}
+.lfx-int-icon.whatsapp {
+  background: linear-gradient(135deg, #25d366, #128c7e);
+}
+.lfx-int-icon.notion {
+  background: #f8fafc;
+  color: #111;
+}
+.lfx-tasks {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lfx-tasks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.lfx-tasks li:last-child {
+  border-bottom: 0;
+}
+.lfx-tasks label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.lfx-tasks input {
+  width: 18px;
+  height: 18px;
+  accent-color: #3b82f6;
+}
+.lfx-tasks li.done span {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.lfx-tasks li.late time {
+  color: var(--red);
+}
+.lfx-tasks time {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lfx-prod {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.lfx-prod .lf-ring-val {
+  stroke: #3b82f6;
+}
+.lfx-prod b {
+  font-size: 24px;
+}
+.lfx-prod dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.lfx-prod dt {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lfx-prod dd {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.lfx-stats {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.lfx-stat {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--lf-edge);
+  background: var(--lf-glass);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lfx-stat svg {
+  grid-row: span 2;
+  color: var(--lf-cyan);
+}
+.lfx-stat b {
+  font-family: var(--mono);
+  font-size: 22px;
+}
+.lfx-stat span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---------- Agents ---------- */
+.lfx-orch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--lf-edge);
+  background: var(--lf-glass);
+}
+.lfx-orch input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.lfx-orch-core {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: #fde68a;
+  background: radial-gradient(circle, rgba(245, 158, 11, 0.35), rgba(245, 158, 11, 0.05));
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.45);
+}
+.lfx-agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+.lfx-agent {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--hue) 35%, var(--line));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--hue) 10%, transparent), transparent 60%), var(--lf-glass);
+}
+.lfx-agent header {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 10px;
+  align-items: start;
+}
+.lfx-agent h3 {
+  margin: 0;
+  font-size: 14.5px;
+}
+.lfx-agent header p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lfx-agent-n {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--hue);
+  padding-top: 8px;
+}
+.lfx-agent-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--hue);
+  background: color-mix(in srgb, var(--hue) 16%, transparent);
+}
+.lfx-agent-meta {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lfx-agent-ex {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lfx-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.lfx-lvl {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.lfx-lvl .lfx-level {
+  justify-self: start;
+}
+.lfx-lvl ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+}
+.lfx-lvl.l1 {
+  border-color: color-mix(in srgb, var(--green) 35%, var(--line));
+}
+.lfx-lvl.l2 {
+  border-color: color-mix(in srgb, var(--lf-amber) 40%, var(--line));
+}
+.lfx-lvl.l3 {
+  border-color: color-mix(in srgb, var(--red) 35%, var(--line));
+}
+.lfx-runs {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lfx-runs li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.lfx-runs-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.lfx-runs-text b {
+  font-weight: 600;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lfx-runs-text small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- Calendar ---------- */
+.lfx-cal-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.lfx-cal {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--lf-edge);
+  background: var(--lf-glass);
+}
+.lfx-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lfx-cal-head h3 {
+  margin: 0 auto 0 4px;
+  font-size: 16px;
+  order: -1;
+}
+.lfx-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.lfx-cal-wd {
+  padding: 8px 0;
+  border-radius: 10px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 13px;
+  color: #0b1530;
+  background: #a5d8ff;
+}
+.lfx-cal-day {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-height: 74px;
+  padding: 6px 7px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--lf-cyan) 18%, var(--line));
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.lfx-cal-day.empty {
+  border-color: transparent;
+  cursor: default;
+}
+.lfx-cal-day .n {
+  font-size: 15px;
+  font-weight: 600;
+}
+.lfx-cal-day.today .n {
+  color: var(--lf-cyan);
+}
+.lfx-cal-day.sel {
+  border-color: var(--lf-cyan);
+  background: color-mix(in srgb, var(--lf-cyan) 10%, transparent);
+}
+.lfx-cal-dots {
+  display: flex;
+  gap: 3px;
+}
+.lfx-cal-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.lfx-cal-first {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lfx-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lfx-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-right: 4px;
+}
+.lfx-events {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lfx-events li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border-left: 3px solid var(--c);
+  background: color-mix(in srgb, var(--c) 7%, transparent);
+}
+.lfx-events label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.lfx-events .done {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.lfx-events small {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lfx-ev-link {
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lfx-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lfx-add input:not([type='time']) {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+/* ---------- Projects ---------- */
+.lfx-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.lfx-kpis > div {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--lf-edge);
+  background: var(--lf-glass);
+}
+.lfx-kpis.small > div {
+  padding: 10px 12px;
+}
+.lfx-kpis b {
+  font-family: var(--mono);
+  font-size: 22px;
+}
+.lfx-kpis span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lfx-projects {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lfx-projects li {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.lfx-projects li.st-done {
+  opacity: 0.7;
+}
+.lfx-proj-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.lfx-proj-top strong {
+  margin-right: auto;
+}
+.lfx-proj-progress {
+  display: grid;
+  grid-template-columns: 1fr 140px auto;
+  gap: 10px;
+  align-items: center;
+}
+.lfx-proj-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.lfx-proj-meta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lfx-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.lfx-form .wide {
+  grid-column: span 2;
+}
+.lfx-form > .btn {
+  justify-self: start;
+}
+.lfx-check {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+  color: var(--text) !important;
+  font-size: 13.5px !important;
+}
+
+/* ---------- Automations ---------- */
+.lfx-autos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.lfx-auto {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--lf-glass);
+}
+.lfx-auto.on {
+  border-color: color-mix(in srgb, var(--hue) 50%, var(--line));
+  box-shadow: inset 3px 0 0 var(--hue);
+}
+.lfx-auto header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lfx-auto header svg {
+  color: var(--hue);
+}
+.lfx-auto h3 {
+  margin: 0 auto 0 0;
+  font-size: 14.5px;
+}
+.lfx-auto > p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lfx-auto .btn {
+  justify-self: start;
+}
+.lfx-switch {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  flex: none;
+}
+.lfx-switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.lfx-switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 0.2s;
+}
+.lfx-switch span::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.2s;
+}
+.lfx-switch input:checked + span {
+  background: #3b82f6;
+}
+.lfx-switch input:checked + span::after {
+  translate: 18px 0;
+}
+.lfx-switch input:focus-visible + span {
+  outline: 2px solid var(--lf-cyan);
+  outline-offset: 2px;
+}
+.lfx-audit-res {
+  font-size: 12.5px;
+  color: var(--muted);
+  max-width: 520px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Memory ---------- */
+.lfx-mem {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.lfx-convo {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 460px;
+  overflow: auto;
+}
+.lfx-convo li {
+  display: grid;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--lf-cyan) 5%, transparent);
+}
+.lfx-convo b {
+  font-size: 13px;
+}
+.lfx-convo span {
+  font-size: 13px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lfx-convo small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.lfx-memlist {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lfx-memlist li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.lfx-memlist input {
+  flex: 1;
+  min-width: 0;
+}
+.lfx-memtext {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+}
+.lfx-docs,
+.lfx-recs {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.lfx-docs small {
+  color: var(--muted);
+}
+.lfx-recs {
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+}
+
+/* ---------- Voice ---------- */
+.lfx-voice-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 26px;
+  min-height: 260px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--lf-edge);
+  background: #05070f;
+  color: #e8eefc;
+  isolation: isolate;
+}
+.lfx-voice-hero picture {
+  display: contents;
+}
+.lfx-voice-hero source {
+  display: none;
+}
+.lfx-voice-hero-text {
+  grid-column: 1;
+  grid-row: 1;
+}
+.lfx-bigmic {
+  grid-column: 2;
+  grid-row: 1;
+}
+.lfx-voice-hero picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.lfx-voice-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(3, 6, 14, 0.94) 0%, rgba(3, 6, 14, 0.6) 50%, rgba(3, 6, 14, 0.2) 100%);
+}
+.lfx-voice-hero-text {
+  display: grid;
+  gap: 6px;
+  max-width: 520px;
+}
+.lfx-voice-hero-text h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(22px, 3vw, 32px);
+}
+.lfx-voice-hero-text p {
+  margin: 0;
+  color: #b9c6e4;
+}
+.lfx-bigmic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  border: 2px solid rgba(147, 197, 253, 0.7);
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.55), rgba(15, 23, 42, 0.9));
+  color: #e0f2fe;
+  cursor: pointer;
+  box-shadow:
+    0 0 40px rgba(59, 130, 246, 0.55),
+    0 0 0 10px rgba(251, 146, 60, 0.12);
+}
+.lfx-bigmic.on {
+  border-color: #fb923c;
+  box-shadow:
+    0 0 50px rgba(251, 146, 60, 0.7),
+    0 0 0 14px rgba(251, 146, 60, 0.15);
+  animation: lfx-pulse 1.2s ease-in-out infinite;
+}
+.lfx-bigmic.speaking {
+  border-color: #22d3ee;
+}
+.lfx-bigmic:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lfx-eq {
+  position: absolute;
+  bottom: -34px;
+  display: flex;
+  gap: 3px;
+  height: 22px;
+  align-items: flex-end;
+}
+.lfx-eq i {
+  width: 3px;
+  height: 6px;
+  border-radius: 2px;
+  background: linear-gradient(#fdba74, #38bdf8);
+  opacity: 0.6;
+}
+.lfx-bigmic.on .lfx-eq i,
+.lfx-bigmic.speaking .lfx-eq i {
+  animation: lfx-eq 0.9s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 70ms);
+  opacity: 1;
+}
+@keyframes lfx-eq {
+  50% {
+    height: 22px;
+  }
+}
+.lfx-voice-live {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  min-height: 1.4em;
+  text-align: right;
+  color: #fdba74;
+  font-size: 13.5px;
+}
+.lfx-pipe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: pipe;
+}
+.lfx-pipe li {
+  counter-increment: pipe;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  border: 1px solid var(--lf-edge);
+  background: var(--lf-glass);
+}
+.lfx-pipe li::before {
+  content: counter(pipe) ' ';
+  color: var(--lf-cyan);
+  font-family: var(--mono);
+}
+.lfx-pipe li + li::after {
+  content: '';
+}
+.lfx-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lfx-hinglish {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--lf-edge);
+  background: var(--lf-glass);
+}
+.lfx-hinglish img {
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  object-fit: cover;
+  display: block;
+}
+.lfx-hinglish-body {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 18px;
+}
+.lfx-hinglish-body h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-size: 15px;
+}
+.lfx-hinglish-body textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+/* ---------- Control ---------- */
+.lfx-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--green) 40%, var(--line));
+  background: color-mix(in srgb, var(--green) 6%, var(--lf-glass));
+}
+.lfx-stop > svg {
+  color: var(--green);
+}
+.lfx-stop > div {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 260px;
+}
+.lfx-stop.on {
+  border-color: color-mix(in srgb, var(--red) 50%, var(--line));
+  background: color-mix(in srgb, var(--red) 8%, var(--lf-glass));
+}
+.lfx-stop.on > svg {
+  color: var(--red);
+}
+.lfx-stop input {
+  flex: 0 1 220px;
+  min-width: 0;
+}
+.lfx-check-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lfx-check-list li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.lfx-check-list li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.lfx-check-list li.done > svg {
+  color: var(--green);
+}
+.lfx-check-list span {
+  display: grid;
+}
+.lfx-check-list small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- small screens ---------- */
+@media (max-width: 1100px) {
+  .lfx-home {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lfx-cal-wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .lfx-stage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    min-height: 0;
+  }
+  .lfx-bubble {
+    position: static;
+    max-width: none;
+    flex: 1 1 42%;
+    font-size: 13px;
+  }
+  .lfx-robot {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .lfx-robot-ring {
+    display: none;
+  }
+  .lfx-chat {
+    padding: 18px;
+  }
+  .lfx-voice-hero,
+  .lfx-hinglish {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lfx-bigmic {
+    justify-self: center;
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .lfx-voice-live {
+    text-align: center;
+  }
+  .lfx-cal-day {
+    min-height: 52px;
+    padding: 4px;
+  }
+  .lfx-cal-first {
+    display: none;
+  }
+  .lfx-form .wide {
+    grid-column: auto;
+  }
+  .lfx-proj-progress {
+    grid-template-columns: 1fr auto;
+  }
+  .lfx-proj-progress input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .lfx-int {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lfx-robot-ring,
+  .lfx-bigmic.on,
+  .lfx-eq i {
+    animation: none !important;
+  }
+}

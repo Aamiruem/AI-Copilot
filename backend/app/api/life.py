@@ -16,7 +16,7 @@ from ..services.audit import record
 
 router = APIRouter(prefix="/api/life", tags=["life"])
 Kind = Literal["tasks", "goals", "habits", "items", "logs", "routines", "txns", "budgets", "bills", "savings", "jobs",
-               "learning", "study"]
+               "learning", "study", "projects"]
 
 
 def _err(e: LifeError) -> HTTPException:

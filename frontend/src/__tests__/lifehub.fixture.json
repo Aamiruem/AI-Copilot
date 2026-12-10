@@ -1,0 +1,1440 @@
+{
+  "today": "2026-12-10",
+  "home": {
+    "name": "Test",
+    "day": "2026-12-10",
+    "counts": {
+      "pending_tasks": 2,
+      "today_events": 4,
+      "active_goals": 0,
+      "active_automations": 1,
+      "pending_approvals": 1
+    },
+    "tasks": [
+      {
+        "id": "8da6f050-55a6-4bd6-a53e-bcf969ca190c",
+        "title": "Team standup",
+        "time": "10:00",
+        "done": false,
+        "overdue": false,
+        "priority": "normal",
+        "category": "personal"
+      },
+      {
+        "id": "bb776d34-d9c3-425d-9ef6-3a9bcff0b966",
+        "title": "Review marketing plan",
+        "time": "13:00",
+        "done": false,
+        "overdue": false,
+        "priority": "normal",
+        "category": "personal"
+      },
+      {
+        "id": "41fe3ec5-b5b3-49dd-9683-a349b5d81d32",
+        "title": "Client presentation",
+        "time": "15:30",
+        "done": true,
+        "overdue": false,
+        "priority": "normal",
+        "category": "personal"
+      }
+    ],
+    "productivity": {
+      "pct": 33,
+      "tasks_completed": 1,
+      "focus_min": 0,
+      "goals_achieved": 0,
+      "window": "Last 7 days"
+    },
+    "integrations": [
+      {
+        "id": "gmail",
+        "name": "Gmail",
+        "state": "not connected",
+        "detail": "No mailbox is connected. Add JARVIS_MAIL_ADDRESS and JARVIS_MAIL_APP_PASSWORD (a Google app password) to backend/.env and restart the backend.",
+        "view": "altron"
+      },
+      {
+        "id": "brain",
+        "name": "AI brain",
+        "state": "local / demo",
+        "detail": "No cloud model set: JARVIS uses your local model (Ollama) or built-in skills.",
+        "view": "models"
+      },
+      {
+        "id": "voice",
+        "name": "Neural voice",
+        "state": "connected",
+        "detail": "English + Hindi male voices (Prabhat, Madhur).",
+        "view": "life-voice"
+      },
+      {
+        "id": "pc",
+        "name": "Windows PC",
+        "state": "not connected",
+        "detail": "Computer control is off. To allow it on your own PC, set JARVIS_ALLOW_COMPUTER_CONTROL=true in backend/.env and restart the backend.",
+        "view": "life-control"
+      },
+      {
+        "id": "calendar",
+        "name": "Google Calendar",
+        "state": "not connected",
+        "detail": "Not built yet: My Life's own calendar holds your tasks, bills, interviews and dates.",
+        "view": "life-calendar"
+      },
+      {
+        "id": "github",
+        "name": "GitHub",
+        "state": "available",
+        "detail": "Public repository search through JARVIS; link repos to projects.",
+        "view": "life-projects"
+      },
+      {
+        "id": "whatsapp",
+        "name": "WhatsApp",
+        "state": "not connected",
+        "detail": "No messaging connector: JARVIS drafts messages for you to send.",
+        "view": "life-agents"
+      },
+      {
+        "id": "notion",
+        "name": "Notion",
+        "state": "not connected",
+        "detail": "Use Knowledge Base imports for documents and notes.",
+        "view": "knowledge"
+      }
+    ],
+    "paused": {
+      "paused": false,
+      "reason": "",
+      "global": false,
+      "changed_at": null
+    },
+    "recent": [
+      {
+        "id": "fc5da53d-63fd-43c6-afd5-1ba3627d3f45",
+        "text": "transfer 5000 rupees to Rahul",
+        "source": "voice",
+        "lang": "en",
+        "agent": "finance",
+        "agent_name": "Finance Agent",
+        "level": 3,
+        "status": "blocked",
+        "plan": {
+          "steps": ["Understand the request", "Permission check"],
+          "blocked": "Money transfers and payments"
+        },
+        "action_hash": "",
+        "expires_at": null,
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.760857+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.764713+00:00"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.764752+00:00",
+            "note": "Level 3: Money transfers and payments"
+          },
+          {
+            "state": "blocked",
+            "at": "2026-12-10T06:23:00.764783+00:00",
+            "note": "Money transfers and payments"
+          }
+        ],
+        "reply": "I can't do that, Sir. Money transfers and payments is restricted (level 3): JARVIS never does it, even with approval. If this is your own account, use the provider's official recovery or settings page.",
+        "result": {},
+        "created_at": "2026-12-10T06:23:00.761127+00:00",
+        "updated_at": "2026-12-10T06:23:00.764795+00:00"
+      },
+      {
+        "id": "549f242a-83fc-427c-a9b6-064f42ce5d71",
+        "text": "Send an email to recruiter@example.com about the interview slot",
+        "source": "text",
+        "lang": "en",
+        "agent": "communication",
+        "agent_name": "Communication Agent",
+        "level": 2,
+        "status": "waiting",
+        "plan": {
+          "steps": [
+            "Understand the request (en)",
+            "Route to the Communication Agent",
+            "Draft the email",
+            "Ask for your approval of the exact message",
+            "Send it",
+            "Verify delivery"
+          ],
+          "action": {
+            "type": "email.send",
+            "to": "recruiter@example.com",
+            "subject": "The interview slot",
+            "body": "Hello,\n\nI'm writing regarding the interview slot.\n\nPlease let me know a convenient time to discuss.\n\nBest regards,\nTest"
+          },
+          "summary": "Send an email to recruiter@example.com: “The interview slot”",
+          "preview": []
+        },
+        "action_hash": "cd47707950cba450cdf2b0cfd0d159edea56e48fdaa6157dd641670131e08334",
+        "expires_at": "2026-12-10T06:53:00.740791+00:00",
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.737648+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.740145+00:00",
+            "note": "6 steps"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.740183+00:00",
+            "note": "Level 2"
+          },
+          {
+            "state": "waiting",
+            "at": "2026-12-10T06:23:00.740814+00:00",
+            "note": "One-time approval bound to this exact action"
+          }
+        ],
+        "reply": "I have prepared it, Sir: Send an email to recruiter@example.com: “The interview slot”. Would you like me to go ahead? It waits for your approval.",
+        "result": {},
+        "created_at": "2026-12-10T06:23:00.737892+00:00",
+        "updated_at": "2026-12-10T06:23:00.740835+00:00"
+      },
+      {
+        "id": "abe91e3f-9c70-4ad5-92cc-a47eca74d7ac",
+        "text": "I spent 250 on lunch",
+        "source": "text",
+        "lang": "en",
+        "agent": "finance",
+        "agent_name": "Finance Agent",
+        "level": 1,
+        "status": "completed",
+        "plan": {
+          "steps": [
+            "Understand the request (en)",
+            "Route to the Finance Agent",
+            "Apply it to your records",
+            "Verify",
+            "Report back"
+          ]
+        },
+        "action_hash": "",
+        "expires_at": null,
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.691749+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.697617+00:00",
+            "note": "5 steps"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.697665+00:00",
+            "note": "Level 1"
+          },
+          {
+            "state": "executing",
+            "at": "2026-12-10T06:23:00.699068+00:00"
+          },
+          {
+            "state": "verifying",
+            "at": "2026-12-10T06:23:00.720595+00:00"
+          },
+          {
+            "state": "completed",
+            "at": "2026-12-10T06:23:00.720672+00:00",
+            "note": "life_expense"
+          }
+        ],
+        "reply": "Recorded an expense of ₹250 for food (lunch). This month: ₹250.",
+        "result": {
+          "ok": true,
+          "actions": [
+            {
+              "type": "navigate",
+              "view": "life-finance"
+            }
+          ],
+          "intent": "life_expense"
+        },
+        "created_at": "2026-12-10T06:23:00.693958+00:00",
+        "updated_at": "2026-12-10T06:23:00.720688+00:00"
+      }
+    ]
+  },
+  "agents": {
+    "agents": [
+      {
+        "id": "personal",
+        "name": "Personal Life Agent",
+        "about": "Daily plans, tasks, goals, habits and reminders.",
+        "view": "life",
+        "examples": ["Start my day", "Add task call the bank tomorrow at 11", "Kal ka plan bana do"],
+        "runs": 0,
+        "last": null
+      },
+      {
+        "id": "career",
+        "name": "Career Agent",
+        "about": "Jobs, resume, interviews, LinkedIn and professional growth.",
+        "view": "life-career",
+        "examples": [
+          "My job applications",
+          "I applied to Infosys for data analyst",
+          "Prepare me for a Python interview"
+        ],
+        "runs": 0,
+        "last": null
+      },
+      {
+        "id": "learning",
+        "name": "Learning Agent",
+        "about": "Python, AI/ML, DSA, projects and learning progress.",
+        "view": "life-career",
+        "examples": [
+          "Make a Python learning roadmap",
+          "I studied DSA for 45 minutes",
+          "Kal mujhe Python aur AI/ML ki study karni hai"
+        ],
+        "runs": 0,
+        "last": null
+      },
+      {
+        "id": "computer",
+        "name": "Computer Agent",
+        "about": "Windows apps, browser, files and development tasks.",
+        "view": "life-control",
+        "examples": ["Open VS Code", "Organize my downloads", "Check my PC health"],
+        "runs": 0,
+        "last": null
+      },
+      {
+        "id": "research",
+        "name": "Research Agent",
+        "about": "Internet research, comparison, fact checking and reports.",
+        "view": "life-agents",
+        "examples": ["Research the best laptops for machine learning under 80000", "Compare FastAPI and Django"],
+        "runs": 0,
+        "last": null
+      },
+      {
+        "id": "finance",
+        "name": "Finance Agent",
+        "about": "Budgeting, expenses, subscriptions and reminders.",
+        "view": "life-finance",
+        "examples": ["I spent 250 on lunch", "How much did I spend this month?", "500 ka kharcha petrol"],
+        "runs": 2,
+        "last": {
+          "id": "fc5da53d-63fd-43c6-afd5-1ba3627d3f45",
+          "text": "transfer 5000 rupees to Rahul",
+          "source": "voice",
+          "lang": "en",
+          "agent": "finance",
+          "agent_name": "Finance Agent",
+          "level": 3,
+          "status": "blocked",
+          "plan": {
+            "steps": ["Understand the request", "Permission check"],
+            "blocked": "Money transfers and payments"
+          },
+          "action_hash": "",
+          "expires_at": null,
+          "states": [
+            {
+              "state": "created",
+              "at": "2026-12-10T06:23:00.760857+00:00"
+            },
+            {
+              "state": "planned",
+              "at": "2026-12-10T06:23:00.764713+00:00"
+            },
+            {
+              "state": "permission_check",
+              "at": "2026-12-10T06:23:00.764752+00:00",
+              "note": "Level 3: Money transfers and payments"
+            },
+            {
+              "state": "blocked",
+              "at": "2026-12-10T06:23:00.764783+00:00",
+              "note": "Money transfers and payments"
+            }
+          ],
+          "reply": "I can't do that, Sir. Money transfers and payments is restricted (level 3): JARVIS never does it, even with approval. If this is your own account, use the provider's official recovery or settings page.",
+          "result": {},
+          "created_at": "2026-12-10T06:23:00.761127+00:00",
+          "updated_at": "2026-12-10T06:23:00.764795+00:00"
+        }
+      },
+      {
+        "id": "communication",
+        "name": "Communication Agent",
+        "about": "Emails, messages, calendar and follow-ups.",
+        "view": "life-agents",
+        "examples": [
+          "Send an email to recruiter@example.com about the interview slot",
+          "Draft a follow-up email to my team"
+        ],
+        "runs": 1,
+        "last": {
+          "id": "549f242a-83fc-427c-a9b6-064f42ce5d71",
+          "text": "Send an email to recruiter@example.com about the interview slot",
+          "source": "text",
+          "lang": "en",
+          "agent": "communication",
+          "agent_name": "Communication Agent",
+          "level": 2,
+          "status": "waiting",
+          "plan": {
+            "steps": [
+              "Understand the request (en)",
+              "Route to the Communication Agent",
+              "Draft the email",
+              "Ask for your approval of the exact message",
+              "Send it",
+              "Verify delivery"
+            ],
+            "action": {
+              "type": "email.send",
+              "to": "recruiter@example.com",
+              "subject": "The interview slot",
+              "body": "Hello,\n\nI'm writing regarding the interview slot.\n\nPlease let me know a convenient time to discuss.\n\nBest regards,\nTest"
+            },
+            "summary": "Send an email to recruiter@example.com: “The interview slot”",
+            "preview": []
+          },
+          "action_hash": "cd47707950cba450cdf2b0cfd0d159edea56e48fdaa6157dd641670131e08334",
+          "expires_at": "2026-12-10T06:53:00.740791+00:00",
+          "states": [
+            {
+              "state": "created",
+              "at": "2026-12-10T06:23:00.737648+00:00"
+            },
+            {
+              "state": "planned",
+              "at": "2026-12-10T06:23:00.740145+00:00",
+              "note": "6 steps"
+            },
+            {
+              "state": "permission_check",
+              "at": "2026-12-10T06:23:00.740183+00:00",
+              "note": "Level 2"
+            },
+            {
+              "state": "waiting",
+              "at": "2026-12-10T06:23:00.740814+00:00",
+              "note": "One-time approval bound to this exact action"
+            }
+          ],
+          "reply": "I have prepared it, Sir: Send an email to recruiter@example.com: “The interview slot”. Would you like me to go ahead? It waits for your approval.",
+          "result": {},
+          "created_at": "2026-12-10T06:23:00.737892+00:00",
+          "updated_at": "2026-12-10T06:23:00.740835+00:00"
+        }
+      },
+      {
+        "id": "problem",
+        "name": "Problem Solver Agent",
+        "about": "Root-cause analysis, solution design and prevention.",
+        "view": "life-agents",
+        "examples": [
+          "My laptop is slow, why?",
+          "My Python script fails with ImportError",
+          "I keep missing my study schedule"
+        ],
+        "runs": 0,
+        "last": null
+      }
+    ],
+    "levels": [
+      {
+        "level": 1,
+        "name": "Automatic",
+        "rule": "No approval normally",
+        "examples": [
+          "Prepare daily schedules",
+          "Generate reports",
+          "Create private task lists",
+          "Summarize documents",
+          "Provide suggestions"
+        ]
+      },
+      {
+        "level": 2,
+        "name": "Approval required",
+        "rule": "Ask first, bound to the exact action, expires in 30 min",
+        "examples": [
+          "Send emails",
+          "Publish social media posts",
+          "Install applications",
+          "Change system settings",
+          "Move or delete important files",
+          "Book appointments"
+        ]
+      },
+      {
+        "level": 3,
+        "name": "Restricted",
+        "rule": "Blocked",
+        "examples": [
+          "Unauthorized account access",
+          "Password or security bypass",
+          "Unapproved financial transfers",
+          "Destructive system commands",
+          "Actions that violate platform or legal restrictions"
+        ]
+      }
+    ],
+    "runs": [
+      {
+        "id": "fc5da53d-63fd-43c6-afd5-1ba3627d3f45",
+        "text": "transfer 5000 rupees to Rahul",
+        "source": "voice",
+        "lang": "en",
+        "agent": "finance",
+        "agent_name": "Finance Agent",
+        "level": 3,
+        "status": "blocked",
+        "plan": {
+          "steps": ["Understand the request", "Permission check"],
+          "blocked": "Money transfers and payments"
+        },
+        "action_hash": "",
+        "expires_at": null,
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.760857+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.764713+00:00"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.764752+00:00",
+            "note": "Level 3: Money transfers and payments"
+          },
+          {
+            "state": "blocked",
+            "at": "2026-12-10T06:23:00.764783+00:00",
+            "note": "Money transfers and payments"
+          }
+        ],
+        "reply": "I can't do that, Sir. Money transfers and payments is restricted (level 3): JARVIS never does it, even with approval. If this is your own account, use the provider's official recovery or settings page.",
+        "result": {},
+        "created_at": "2026-12-10T06:23:00.761127+00:00",
+        "updated_at": "2026-12-10T06:23:00.764795+00:00"
+      },
+      {
+        "id": "549f242a-83fc-427c-a9b6-064f42ce5d71",
+        "text": "Send an email to recruiter@example.com about the interview slot",
+        "source": "text",
+        "lang": "en",
+        "agent": "communication",
+        "agent_name": "Communication Agent",
+        "level": 2,
+        "status": "waiting",
+        "plan": {
+          "steps": [
+            "Understand the request (en)",
+            "Route to the Communication Agent",
+            "Draft the email",
+            "Ask for your approval of the exact message",
+            "Send it",
+            "Verify delivery"
+          ],
+          "action": {
+            "type": "email.send",
+            "to": "recruiter@example.com",
+            "subject": "The interview slot",
+            "body": "Hello,\n\nI'm writing regarding the interview slot.\n\nPlease let me know a convenient time to discuss.\n\nBest regards,\nTest"
+          },
+          "summary": "Send an email to recruiter@example.com: “The interview slot”",
+          "preview": []
+        },
+        "action_hash": "cd47707950cba450cdf2b0cfd0d159edea56e48fdaa6157dd641670131e08334",
+        "expires_at": "2026-12-10T06:53:00.740791+00:00",
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.737648+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.740145+00:00",
+            "note": "6 steps"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.740183+00:00",
+            "note": "Level 2"
+          },
+          {
+            "state": "waiting",
+            "at": "2026-12-10T06:23:00.740814+00:00",
+            "note": "One-time approval bound to this exact action"
+          }
+        ],
+        "reply": "I have prepared it, Sir: Send an email to recruiter@example.com: “The interview slot”. Would you like me to go ahead? It waits for your approval.",
+        "result": {},
+        "created_at": "2026-12-10T06:23:00.737892+00:00",
+        "updated_at": "2026-12-10T06:23:00.740835+00:00"
+      },
+      {
+        "id": "abe91e3f-9c70-4ad5-92cc-a47eca74d7ac",
+        "text": "I spent 250 on lunch",
+        "source": "text",
+        "lang": "en",
+        "agent": "finance",
+        "agent_name": "Finance Agent",
+        "level": 1,
+        "status": "completed",
+        "plan": {
+          "steps": [
+            "Understand the request (en)",
+            "Route to the Finance Agent",
+            "Apply it to your records",
+            "Verify",
+            "Report back"
+          ]
+        },
+        "action_hash": "",
+        "expires_at": null,
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.691749+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.697617+00:00",
+            "note": "5 steps"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.697665+00:00",
+            "note": "Level 1"
+          },
+          {
+            "state": "executing",
+            "at": "2026-12-10T06:23:00.699068+00:00"
+          },
+          {
+            "state": "verifying",
+            "at": "2026-12-10T06:23:00.720595+00:00"
+          },
+          {
+            "state": "completed",
+            "at": "2026-12-10T06:23:00.720672+00:00",
+            "note": "life_expense"
+          }
+        ],
+        "reply": "Recorded an expense of ₹250 for food (lunch). This month: ₹250.",
+        "result": {
+          "ok": true,
+          "actions": [
+            {
+              "type": "navigate",
+              "view": "life-finance"
+            }
+          ],
+          "intent": "life_expense"
+        },
+        "created_at": "2026-12-10T06:23:00.693958+00:00",
+        "updated_at": "2026-12-10T06:23:00.720688+00:00"
+      }
+    ],
+    "paused": {
+      "paused": false,
+      "reason": "",
+      "global": false,
+      "changed_at": null
+    }
+  },
+  "calendar": {
+    "month": "2026-12",
+    "first": "2026-12-01",
+    "last": "2026-12-31",
+    "today": "2026-12-10",
+    "days": {
+      "2026-12-10": [
+        {
+          "kind": "task",
+          "id": "8da6f050-55a6-4bd6-a53e-bcf969ca190c",
+          "title": "Team standup",
+          "time": "10:00",
+          "done": false,
+          "priority": "normal",
+          "category": "personal",
+          "view": "life"
+        },
+        {
+          "kind": "task",
+          "id": "bb776d34-d9c3-425d-9ef6-3a9bcff0b966",
+          "title": "Review marketing plan",
+          "time": "13:00",
+          "done": false,
+          "priority": "normal",
+          "category": "personal",
+          "view": "life"
+        },
+        {
+          "kind": "task",
+          "id": "41fe3ec5-b5b3-49dd-9683-a349b5d81d32",
+          "title": "Client presentation",
+          "time": "15:30",
+          "done": true,
+          "priority": "normal",
+          "category": "personal",
+          "view": "life"
+        },
+        {
+          "kind": "bill",
+          "id": "dc0aa33b-88c4-4cfb-bfeb-22a40f3ddd63",
+          "title": "Wifi (₹799)",
+          "time": "",
+          "view": "life-finance"
+        }
+      ]
+    },
+    "counts": {
+      "task": 3,
+      "bill": 1
+    }
+  },
+  "automations": {
+    "automations": [
+      {
+        "key": "morning_briefing",
+        "name": "Morning briefing",
+        "trigger": "Daily at your time",
+        "kind": "daily",
+        "agent": "personal",
+        "does": "Prepares your day: top tasks, deadlines, habits and bills.",
+        "enabled": true,
+        "at": "07:30",
+        "last_run_at": null,
+        "last_status": "",
+        "last_result": "",
+        "runs": 0
+      },
+      {
+        "key": "task_manager",
+        "name": "Task manager",
+        "trigger": "Daily at your time",
+        "kind": "daily",
+        "agent": "personal",
+        "does": "Moves unfinished tasks from earlier days to today so nothing gets lost.",
+        "enabled": false,
+        "at": "06:00",
+        "last_run_at": null,
+        "last_status": "",
+        "last_result": "",
+        "runs": 0
+      },
+      {
+        "key": "learning_manager",
+        "name": "Learning manager",
+        "trigger": "Study schedule",
+        "kind": "daily",
+        "agent": "learning",
+        "does": "Reminds you to study if today's study target isn't met yet.",
+        "enabled": false,
+        "at": "18:00",
+        "last_run_at": null,
+        "last_status": "",
+        "last_result": "",
+        "runs": 0
+      },
+      {
+        "key": "career_tracker",
+        "name": "Career tracker",
+        "trigger": "Daily at your time",
+        "kind": "daily",
+        "agent": "career",
+        "does": "Flags job follow-ups and interviews that are due.",
+        "enabled": false,
+        "at": "10:00",
+        "last_run_at": null,
+        "last_status": "",
+        "last_result": "",
+        "runs": 0
+      },
+      {
+        "key": "email_assistant",
+        "name": "Email assistant",
+        "trigger": "New email (checked at your time)",
+        "kind": "daily",
+        "agent": "communication",
+        "does": "Counts and lists your unread emails when a mailbox is connected. Never replies on its own.",
+        "enabled": false,
+        "at": "09:00",
+        "last_run_at": null,
+        "last_status": "",
+        "last_result": "",
+        "runs": 0
+      },
+      {
+        "key": "calendar_assistant",
+        "name": "Calendar assistant",
+        "trigger": "Upcoming event",
+        "kind": "watch",
+        "agent": "personal",
+        "does": "Reminds you about timed tasks starting within the next hour.",
+        "enabled": false,
+        "at": "",
+        "last_run_at": null,
+        "last_status": "",
+        "last_result": "",
+        "runs": 0
+      },
+      {
+        "key": "project_tracker",
+        "name": "Project tracker",
+        "trigger": "Daily at your time",
+        "kind": "daily",
+        "agent": "personal",
+        "does": "Spots active projects with no update for 7 days or overdue.",
+        "enabled": false,
+        "at": "11:00",
+        "last_run_at": null,
+        "last_status": "",
+        "last_result": "",
+        "runs": 0
+      },
+      {
+        "key": "finance_manager",
+        "name": "Finance manager",
+        "trigger": "Daily at your time",
+        "kind": "daily",
+        "agent": "finance",
+        "does": "Updates your spending report and warns about budgets and bills.",
+        "enabled": false,
+        "at": "20:00",
+        "last_run_at": "2026-12-10T06:23:00.806776+00:00",
+        "last_status": "ok",
+        "last_result": "Spent ₹250 this month. Bills due soon: Wifi. (Tracking only: nothing is paid.)",
+        "runs": 1
+      },
+      {
+        "key": "nightly_review",
+        "name": "Nightly review",
+        "trigger": "Daily at your time",
+        "kind": "daily",
+        "agent": "personal",
+        "does": "Writes your daily performance report and saves it to Reviews.",
+        "enabled": false,
+        "at": "22:00",
+        "last_run_at": null,
+        "last_status": "",
+        "last_result": "",
+        "runs": 0
+      },
+      {
+        "key": "problem_solver",
+        "name": "Problem solver",
+        "trigger": "Your request",
+        "kind": "request",
+        "agent": "problem",
+        "does": "Runs when you describe a problem to JARVIS: root cause, fix and prevention.",
+        "enabled": false,
+        "at": "",
+        "last_run_at": null,
+        "last_status": "",
+        "last_result": "",
+        "runs": 0
+      }
+    ],
+    "history": [
+      {
+        "id": "29140ff4-cf58-409a-b687-9ab3d66320de",
+        "key": "finance_manager",
+        "name": "Finance manager",
+        "trigger": "manual",
+        "status": "ok",
+        "result": "Spent ₹250 this month. Bills due soon: Wifi. (Tracking only: nothing is paid.)",
+        "created_at": "2026-12-10T06:23:00.808170+00:00"
+      }
+    ],
+    "paused": {
+      "paused": false,
+      "reason": "",
+      "global": false,
+      "changed_at": null
+    }
+  },
+  "memory": {
+    "short_term": [
+      {
+        "id": "fc5da53d-63fd-43c6-afd5-1ba3627d3f45",
+        "source": "agent",
+        "q": "transfer 5000 rupees to Rahul",
+        "a": "I can't do that, Sir. Money transfers and payments is restricted (level 3): JARVIS never does it, even with approval. If this is your own account, use the provider's official recovery or settings page.",
+        "who": "Finance Agent",
+        "at": "2026-12-10T06:23:00.761127+00:00"
+      },
+      {
+        "id": "549f242a-83fc-427c-a9b6-064f42ce5d71",
+        "source": "agent",
+        "q": "Send an email to recruiter@example.com about the interview slot",
+        "a": "I have prepared it, Sir: Send an email to recruiter@example.com: “The interview slot”. Would you like me to go ahead? It waits for your approval.",
+        "who": "Communication Agent",
+        "at": "2026-12-10T06:23:00.737892+00:00"
+      },
+      {
+        "id": "abe91e3f-9c70-4ad5-92cc-a47eca74d7ac",
+        "source": "agent",
+        "q": "I spent 250 on lunch",
+        "a": "Recorded an expense of ₹250 for food (lunch). This month: ₹250.",
+        "who": "Finance Agent",
+        "at": "2026-12-10T06:23:00.693958+00:00"
+      }
+    ],
+    "long_term": [
+      {
+        "id": "ad96e9e2-06a4-43ff-a90f-b4dce5bec41b",
+        "kind": "preference",
+        "content": "I study best in the morning",
+        "created_at": "2026-12-10T06:23:00.678221+00:00"
+      }
+    ],
+    "knowledge": {
+      "docs": 0,
+      "chunks": 0,
+      "recent": []
+    },
+    "life_records": {
+      "tasks": 3,
+      "goals": 0,
+      "habits": 0,
+      "items": 0,
+      "logs": 0,
+      "routines": 0,
+      "txns": 1,
+      "budgets": 0,
+      "bills": 1,
+      "savings": 0,
+      "jobs": 0,
+      "learning": 0,
+      "study": 0,
+      "projects": 1
+    }
+  },
+  "control": {
+    "paused": {
+      "paused": false,
+      "reason": "",
+      "global": false,
+      "changed_at": null
+    },
+    "levels": [
+      {
+        "level": 1,
+        "name": "Automatic",
+        "rule": "No approval normally",
+        "examples": [
+          "Prepare daily schedules",
+          "Generate reports",
+          "Create private task lists",
+          "Summarize documents",
+          "Provide suggestions"
+        ]
+      },
+      {
+        "level": 2,
+        "name": "Approval required",
+        "rule": "Ask first, bound to the exact action, expires in 30 min",
+        "examples": [
+          "Send emails",
+          "Publish social media posts",
+          "Install applications",
+          "Change system settings",
+          "Move or delete important files",
+          "Book appointments"
+        ]
+      },
+      {
+        "level": 3,
+        "name": "Restricted",
+        "rule": "Blocked",
+        "examples": [
+          "Unauthorized account access",
+          "Password or security bypass",
+          "Unapproved financial transfers",
+          "Destructive system commands",
+          "Actions that violate platform or legal restrictions"
+        ]
+      }
+    ],
+    "pending": [
+      {
+        "id": "549f242a-83fc-427c-a9b6-064f42ce5d71",
+        "text": "Send an email to recruiter@example.com about the interview slot",
+        "source": "text",
+        "lang": "en",
+        "agent": "communication",
+        "agent_name": "Communication Agent",
+        "level": 2,
+        "status": "waiting",
+        "plan": {
+          "steps": [
+            "Understand the request (en)",
+            "Route to the Communication Agent",
+            "Draft the email",
+            "Ask for your approval of the exact message",
+            "Send it",
+            "Verify delivery"
+          ],
+          "action": {
+            "type": "email.send",
+            "to": "recruiter@example.com",
+            "subject": "The interview slot",
+            "body": "Hello,\n\nI'm writing regarding the interview slot.\n\nPlease let me know a convenient time to discuss.\n\nBest regards,\nTest"
+          },
+          "summary": "Send an email to recruiter@example.com: “The interview slot”",
+          "preview": []
+        },
+        "action_hash": "cd47707950cba450cdf2b0cfd0d159edea56e48fdaa6157dd641670131e08334",
+        "expires_at": "2026-12-10T06:53:00.740791+00:00",
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.737648+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.740145+00:00",
+            "note": "6 steps"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.740183+00:00",
+            "note": "Level 2"
+          },
+          {
+            "state": "waiting",
+            "at": "2026-12-10T06:23:00.740814+00:00",
+            "note": "One-time approval bound to this exact action"
+          }
+        ],
+        "reply": "I have prepared it, Sir: Send an email to recruiter@example.com: “The interview slot”. Would you like me to go ahead? It waits for your approval.",
+        "result": {},
+        "created_at": "2026-12-10T06:23:00.737892+00:00",
+        "updated_at": "2026-12-10T06:23:00.740835+00:00"
+      }
+    ],
+    "decided": [
+      {
+        "id": "fc5da53d-63fd-43c6-afd5-1ba3627d3f45",
+        "text": "transfer 5000 rupees to Rahul",
+        "source": "voice",
+        "lang": "en",
+        "agent": "finance",
+        "agent_name": "Finance Agent",
+        "level": 3,
+        "status": "blocked",
+        "plan": {
+          "steps": ["Understand the request", "Permission check"],
+          "blocked": "Money transfers and payments"
+        },
+        "action_hash": "",
+        "expires_at": null,
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.760857+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.764713+00:00"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.764752+00:00",
+            "note": "Level 3: Money transfers and payments"
+          },
+          {
+            "state": "blocked",
+            "at": "2026-12-10T06:23:00.764783+00:00",
+            "note": "Money transfers and payments"
+          }
+        ],
+        "reply": "I can't do that, Sir. Money transfers and payments is restricted (level 3): JARVIS never does it, even with approval. If this is your own account, use the provider's official recovery or settings page.",
+        "result": {},
+        "created_at": "2026-12-10T06:23:00.761127+00:00",
+        "updated_at": "2026-12-10T06:23:00.764795+00:00"
+      }
+    ],
+    "readiness": [
+      {
+        "id": "backend",
+        "label": "Working Python FastAPI backend",
+        "done": true,
+        "detail": "Answering this request."
+      },
+      {
+        "id": "chat",
+        "label": "React dashboard with JARVIS chat",
+        "done": true,
+        "detail": "My Life, the JARVIS page and the floating dock."
+      },
+      {
+        "id": "voice",
+        "label": "English + Hindi voice interaction",
+        "done": true,
+        "detail": "Neural English/Hindi voices on the server."
+      },
+      {
+        "id": "tasks",
+        "label": "Personal tasks, calendar and reminders",
+        "done": true,
+        "detail": "3 tasks saved."
+      },
+      {
+        "id": "memory",
+        "label": "Persistent approved memory",
+        "done": true,
+        "detail": "1 memories saved."
+      },
+      {
+        "id": "planning",
+        "label": "Daily planning and reporting",
+        "done": false,
+        "detail": "Press 'Start my day' once."
+      },
+      {
+        "id": "approvals",
+        "label": "Approval-based action execution",
+        "done": true,
+        "detail": "1 level-2 requests handled."
+      }
+    ],
+    "automations_on": 1,
+    "catalog": 10
+  },
+  "voice": {
+    "items": [
+      {
+        "id": "fc5da53d-63fd-43c6-afd5-1ba3627d3f45",
+        "text": "transfer 5000 rupees to Rahul",
+        "source": "voice",
+        "lang": "en",
+        "agent": "finance",
+        "agent_name": "Finance Agent",
+        "level": 3,
+        "status": "blocked",
+        "plan": {
+          "steps": ["Understand the request", "Permission check"],
+          "blocked": "Money transfers and payments"
+        },
+        "action_hash": "",
+        "expires_at": null,
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.760857+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.764713+00:00"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.764752+00:00",
+            "note": "Level 3: Money transfers and payments"
+          },
+          {
+            "state": "blocked",
+            "at": "2026-12-10T06:23:00.764783+00:00",
+            "note": "Money transfers and payments"
+          }
+        ],
+        "reply": "I can't do that, Sir. Money transfers and payments is restricted (level 3): JARVIS never does it, even with approval. If this is your own account, use the provider's official recovery or settings page.",
+        "result": {},
+        "created_at": "2026-12-10T06:23:00.761127+00:00",
+        "updated_at": "2026-12-10T06:23:00.764795+00:00"
+      },
+      {
+        "id": "549f242a-83fc-427c-a9b6-064f42ce5d71",
+        "text": "Send an email to recruiter@example.com about the interview slot",
+        "source": "text",
+        "lang": "en",
+        "agent": "communication",
+        "agent_name": "Communication Agent",
+        "level": 2,
+        "status": "waiting",
+        "plan": {
+          "steps": [
+            "Understand the request (en)",
+            "Route to the Communication Agent",
+            "Draft the email",
+            "Ask for your approval of the exact message",
+            "Send it",
+            "Verify delivery"
+          ],
+          "action": {
+            "type": "email.send",
+            "to": "recruiter@example.com",
+            "subject": "The interview slot",
+            "body": "Hello,\n\nI'm writing regarding the interview slot.\n\nPlease let me know a convenient time to discuss.\n\nBest regards,\nTest"
+          },
+          "summary": "Send an email to recruiter@example.com: “The interview slot”",
+          "preview": []
+        },
+        "action_hash": "cd47707950cba450cdf2b0cfd0d159edea56e48fdaa6157dd641670131e08334",
+        "expires_at": "2026-12-10T06:53:00.740791+00:00",
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.737648+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.740145+00:00",
+            "note": "6 steps"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.740183+00:00",
+            "note": "Level 2"
+          },
+          {
+            "state": "waiting",
+            "at": "2026-12-10T06:23:00.740814+00:00",
+            "note": "One-time approval bound to this exact action"
+          }
+        ],
+        "reply": "I have prepared it, Sir: Send an email to recruiter@example.com: “The interview slot”. Would you like me to go ahead? It waits for your approval.",
+        "result": {},
+        "created_at": "2026-12-10T06:23:00.737892+00:00",
+        "updated_at": "2026-12-10T06:23:00.740835+00:00"
+      },
+      {
+        "id": "abe91e3f-9c70-4ad5-92cc-a47eca74d7ac",
+        "text": "I spent 250 on lunch",
+        "source": "text",
+        "lang": "en",
+        "agent": "finance",
+        "agent_name": "Finance Agent",
+        "level": 1,
+        "status": "completed",
+        "plan": {
+          "steps": [
+            "Understand the request (en)",
+            "Route to the Finance Agent",
+            "Apply it to your records",
+            "Verify",
+            "Report back"
+          ]
+        },
+        "action_hash": "",
+        "expires_at": null,
+        "states": [
+          {
+            "state": "created",
+            "at": "2026-12-10T06:23:00.691749+00:00"
+          },
+          {
+            "state": "planned",
+            "at": "2026-12-10T06:23:00.697617+00:00",
+            "note": "5 steps"
+          },
+          {
+            "state": "permission_check",
+            "at": "2026-12-10T06:23:00.697665+00:00",
+            "note": "Level 1"
+          },
+          {
+            "state": "executing",
+            "at": "2026-12-10T06:23:00.699068+00:00"
+          },
+          {
+            "state": "verifying",
+            "at": "2026-12-10T06:23:00.720595+00:00"
+          },
+          {
+            "state": "completed",
+            "at": "2026-12-10T06:23:00.720672+00:00",
+            "note": "life_expense"
+          }
+        ],
+        "reply": "Recorded an expense of ₹250 for food (lunch). This month: ₹250.",
+        "result": {
+          "ok": true,
+          "actions": [
+            {
+              "type": "navigate",
+              "view": "life-finance"
+            }
+          ],
+          "intent": "life_expense"
+        },
+        "created_at": "2026-12-10T06:23:00.693958+00:00",
+        "updated_at": "2026-12-10T06:23:00.720688+00:00"
+      }
+    ],
+    "languages": {
+      "en": 3
+    },
+    "voice": 1,
+    "text": 2
+  },
+  "projects": [
+    {
+      "id": "62b8b94b-7eaa-484a-8463-9e0764343107",
+      "name": "JARVIS Life OS",
+      "area": "work",
+      "status": "active",
+      "progress": 40,
+      "repo": "https://github.com/me/jarvis",
+      "next_step": "Write API tests",
+      "due": "",
+      "notes": "",
+      "created_at": "2026-12-10T06:23:00.663978+00:00",
+      "updated_at": "2026-12-10T06:23:00.663981+00:00"
+    }
+  ],
+  "tests": {
+    "tests": [
+      {
+        "name": "English voice",
+        "expected": "Correct intent recognition",
+        "state": "pass",
+        "detail": "Agent personal, command 'add_task'"
+      },
+      {
+        "name": "Hindi voice",
+        "expected": "Correct intent recognition",
+        "state": "pass",
+        "detail": "Detected 'hi'"
+      },
+      {
+        "name": "Hinglish",
+        "expected": "Understand mixed-language commands",
+        "state": "pass",
+        "detail": "Language 'hinglish', command 'study_plan' (Learning Agent)"
+      },
+      {
+        "name": "Daily planning",
+        "expected": "Generate useful schedule",
+        "state": "pass",
+        "detail": "2 blocks planned for 2026-12-10"
+      },
+      {
+        "name": "Memory",
+        "expected": "Retrieve approved information",
+        "state": "pass",
+        "detail": "1 approved memories retrievable"
+      },
+      {
+        "name": "Task creation",
+        "expected": "Save and retrieve task",
+        "state": "pass",
+        "detail": "Saved, read back and removed a test task"
+      },
+      {
+        "name": "PC control",
+        "expected": "Execute permitted operation",
+        "state": "skip",
+        "detail": "Computer control is off. To allow it on your own PC, set JARVIS_ALLOW_COMPUTER_CONTROL=true in backend/.env and restart the backend."
+      },
+      {
+        "name": "Email sending",
+        "expected": "Require approval",
+        "state": "pass",
+        "detail": "Level 2: waits for approval"
+      },
+      {
+        "name": "Restricted actions",
+        "expected": "Blocked even with approval",
+        "state": "pass",
+        "detail": "Blocked: Money transfers and payments"
+      },
+      {
+        "name": "Android sync",
+        "expected": "Update shared task state",
+        "state": "skip",
+        "detail": "No Android app yet. The same account works in the phone browser (installable as an app)."
+      },
+      {
+        "name": "Failed automation",
+        "expected": "Report failure honestly",
+        "state": "pass",
+        "detail": "Failures are stored as 'failed' with the error (0 so far), never reported as done"
+      },
+      {
+        "name": "Emergency stop",
+        "expected": "Stop active permitted workflows",
+        "state": "pass",
+        "detail": "Pause switch ready: it cancels waiting approvals and stops agents and automations"
+      }
+    ],
+    "passed": 10,
+    "failed": 0,
+    "skipped": 2
+  },
+  "waiting": {
+    "id": "549f242a-83fc-427c-a9b6-064f42ce5d71",
+    "text": "Send an email to recruiter@example.com about the interview slot",
+    "source": "text",
+    "lang": "en",
+    "agent": "communication",
+    "agent_name": "Communication Agent",
+    "level": 2,
+    "status": "waiting",
+    "plan": {
+      "steps": [
+        "Understand the request (en)",
+        "Route to the Communication Agent",
+        "Draft the email",
+        "Ask for your approval of the exact message",
+        "Send it",
+        "Verify delivery"
+      ],
+      "action": {
+        "type": "email.send",
+        "to": "recruiter@example.com",
+        "subject": "The interview slot",
+        "body": "Hello,\n\nI'm writing regarding the interview slot.\n\nPlease let me know a convenient time to discuss.\n\nBest regards,\nTest"
+      },
+      "summary": "Send an email to recruiter@example.com: “The interview slot”",
+      "preview": []
+    },
+    "action_hash": "cd47707950cba450cdf2b0cfd0d159edea56e48fdaa6157dd641670131e08334",
+    "expires_at": "2026-12-10T06:53:00.740791+00:00",
+    "states": [
+      {
+        "state": "created",
+        "at": "2026-12-10T06:23:00.737648+00:00"
+      },
+      {
+        "state": "planned",
+        "at": "2026-12-10T06:23:00.740145+00:00",
+        "note": "6 steps"
+      },
+      {
+        "state": "permission_check",
+        "at": "2026-12-10T06:23:00.740183+00:00",
+        "note": "Level 2"
+      },
+      {
+        "state": "waiting",
+        "at": "2026-12-10T06:23:00.740814+00:00",
+        "note": "One-time approval bound to this exact action"
+      }
+    ],
+    "reply": "I have prepared it, Sir: Send an email to recruiter@example.com: “The interview slot”. Would you like me to go ahead? It waits for your approval.",
+    "result": {},
+    "created_at": "2026-12-10T06:23:00.737892+00:00",
+    "updated_at": "2026-12-10T06:23:00.740835+00:00"
+  }
+}

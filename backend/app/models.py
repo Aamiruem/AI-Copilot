@@ -2142,3 +2142,85 @@ class LifeReview(Base):
     data: Mapped[str] = mapped_column(Text, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
 
+
+
+class LifeProject(Base):
+    """A software or personal project you are building, with progress and the next step."""
+
+    __tablename__ = "life_projects"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(160), default="")
+    area: Mapped[str] = mapped_column(String(20), default="work")
+    status: Mapped[str] = mapped_column(String(10), default="active")  # idea|active|paused|done
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    repo: Mapped[str] = mapped_column(String(300), default="")
+    next_step: Mapped[str] = mapped_column(String(200), default="")
+    due: Mapped[str] = mapped_column(String(10), default="", index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeAgentRun(Base):
+    """One request handled by the JARVIS orchestrator: which specialist took it, its permission level, every
+    lifecycle state it passed through, and (for level 2) the approval bound to the exact action."""
+
+    __tablename__ = "life_agent_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    text: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(10), default="text")  # text|voice
+    lang: Mapped[str] = mapped_column(String(10), default="en")  # en|hi|hinglish
+    agent: Mapped[str] = mapped_column(String(20), default="personal", index=True)
+    level: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(20), default="created", index=True)
+    plan: Mapped[str] = mapped_column(Text, default="{}")  # steps + action
+    action_hash: Mapped[str] = mapped_column(String(64), default="")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    states: Mapped[str] = mapped_column(Text, default="[]")
+    reply: Mapped[str] = mapped_column(Text, default="")
+    result: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class LifeAutomation(Base):
+    """A personal automation (morning briefing, nightly review ...): on/off, its time, and what it last did."""
+
+    __tablename__ = "life_automations"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_life_automation"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    key: Mapped[str] = mapped_column(String(30))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    at: Mapped[str] = mapped_column(String(5), default="")  # local HH:MM for daily ones
+    state: Mapped[str] = mapped_column(Text, default="{}")
+    last_day: Mapped[str] = mapped_column(String(10), default="")
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_status: Mapped[str] = mapped_column(String(10), default="")
+    last_result: Mapped[str] = mapped_column(Text, default="")
+    runs: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class LifeAutomationRun(Base):
+    """Audit trail: every time an automation ran (scheduled or a manual test) and what happened."""
+
+    __tablename__ = "life_automation_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    key: Mapped[str] = mapped_column(String(30), index=True)
+    trigger: Mapped[str] = mapped_column(String(10), default="schedule")  # schedule|manual
+    status: Mapped[str] = mapped_column(String(10), default="ok")  # ok|skipped|failed
+    result: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class LifeControl(Base):
+    """Your personal JARVIS pause switch: while paused, agents execute nothing and automations don't run."""
+
+    __tablename__ = "life_control"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

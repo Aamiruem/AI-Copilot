@@ -58,14 +58,22 @@ afterEach(() => {
 })
 
 describe('My Life', () => {
-  it('is its own sidebar category with six pages', () => {
+  it('is its own sidebar category with the Life OS pages', () => {
     const life = NAV_CATEGORIES.find((c) => c.id === 'life')
     expect(life.items.map((i) => i.id)).toEqual([
+      'life-home',
       'life',
+      'life-calendar',
+      'life-agents',
       'life-goals',
       'life-health',
       'life-finance',
       'life-career',
+      'life-projects',
+      'life-automations',
+      'life-memory',
+      'life-voice',
+      'life-control',
       'life-reviews',
     ])
     expect(CATEGORY_OF['life-finance'].label).toBe('My life')

@@ -10,7 +10,7 @@ from sqlalchemy import Boolean, Float, Integer, String, Text
 from sqlalchemy.orm import Session
 
 from ..models import (JarvisSettings, LifeBill, LifeBudget, LifeGoal, LifeHabit, LifeItem, LifeJob, LifeLearning,
-                      LifeLog, LifeRoutine, LifeSaving, LifeStudy, LifeTxn, Task, now_utc)
+                      LifeLog, LifeProject, LifeRoutine, LifeSaving, LifeStudy, LifeTxn, Task, now_utc)
 
 AREAS = ("personal", "career", "learning", "health", "finance", "work", "home")
 TASK_CATEGORIES = ("personal", "work", "learning", "career", "health", "finance", "home", "errand")
@@ -99,10 +99,12 @@ SPECS: dict[str, tuple[type, tuple[str, ...], dict[str, tuple]]] = {
     "learning": (LifeLearning, ("topic", "kind", "level", "target_level", "weekly_hours", "status", "notes"),
                  {"kind": ("skill", "course", "project"), "status": ("active", "done", "paused")}),
     "study": (LifeStudy, ("learning_id", "topic", "minutes", "day", "note"), {}),
+    "projects": (LifeProject, ("name", "area", "status", "progress", "repo", "next_step", "due", "notes"),
+                 {"area": AREAS, "status": ("idea", "active", "paused", "done")}),
 }
 REQUIRED = {"tasks": "title", "goals": "title", "habits": "title", "items": "title", "logs": "kind",
             "routines": "title", "txns": "amount", "budgets": "category", "bills": "name", "savings": "name",
-            "jobs": "company", "learning": "topic", "study": "minutes"}
+            "jobs": "company", "learning": "topic", "study": "minutes", "projects": "name"}
 DAY_FIELDS = {"target_date", "date", "day", "next_due", "applied_on", "next_date"}
 NUMBER_LIMITS = {"progress": (0, 100), "level": (0, 5), "target_level": (0, 5), "estimate_min": (0, 24 * 60),
                  "every_min": (0, 24 * 60), "minutes": (1, 24 * 60), "weekly_hours": (0, 80)}
@@ -146,8 +148,10 @@ def _clean(kind: str, field: str, value, model: type):
             raise LifeError(f"{field.replace('_', ' ')} is not a real date.") from None
     if field in ("start", "end") and not TIME_RX.match(text):
         raise LifeError(f"{field} must be a time like 09:00.")
-    if field == "link" and text and not text.startswith(("https://", "http://")):
+    if field in ("link", "repo") and text and not text.startswith(("https://", "http://")):
         raise LifeError("The link must start with https://")
+    if field == "due" and text and kind == "projects" and not DAY_RX.match(text):
+        raise LifeError("Due must be a date (YYYY-MM-DD).")
     if field == "due" and text and not task_due_ok(text):
         raise LifeError("Due must be a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDTHH:MM).")
     return text

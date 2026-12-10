@@ -309,3 +309,31 @@ def send_reply(uid: str, body: str, owner_name: str = "") -> dict:
     except MailError:
         pass
     return {"ok": True, "to": m["reply_to"], "subject": out["Subject"]}
+
+
+EMAIL_RX = re.compile(r"^[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}$")
+
+
+def send_new(to: str, subject: str, body: str, owner_name: str = "") -> dict:
+    """A new message to one recipient. Callers must have the user's approval for this exact message first."""
+    to, subject, body = to.strip(), " ".join(subject.split())[:200], body.strip()
+    if not EMAIL_RX.match(to):
+        raise MailError("That isn't a valid email address.", 422)
+    if not body:
+        raise MailError("The email is empty.", 422)
+    out = EmailMessage()
+    out["From"] = f"{owner_name} <{settings.jarvis_mail_address}>" if owner_name else settings.jarvis_mail_address
+    out["To"] = to
+    out["Subject"] = subject or "(no subject)"
+    out["Message-ID"] = make_msgid(domain=settings.jarvis_mail_address.split("@")[-1] or None)
+    out.set_content(body)
+    try:
+        with smtplib.SMTP_SSL(settings.jarvis_mail_smtp_host, 465, timeout=TIMEOUT,
+                              context=ssl.create_default_context()) as smtp:
+            smtp.login(settings.jarvis_mail_address, settings.jarvis_mail_app_password)
+            smtp.send_message(out)
+    except smtplib.SMTPAuthenticationError as exc:
+        raise MailError("The mail server refused the login. Check the app password.", 502) from exc
+    except (smtplib.SMTPException, OSError) as exc:
+        raise MailError(f"The email was not sent: {exc}", 502) from exc
+    return {"ok": True, "to": to, "subject": out["Subject"]}

@@ -31,8 +31,12 @@ def _dates(db, at: datetime) -> int:
 def run_due_once(at: datetime | None = None) -> dict:
     at = at or now_utc()
     with SessionLocal() as db:
-        return {"routines": health.due_routines(db, at), "bills": finance.remind_bills(db, at),
-                "dates": _dates(db, at)}
+        out = {"routines": health.due_routines(db, at), "bills": finance.remind_bills(db, at),
+               "dates": _dates(db, at)}
+        from .automations import due_all
+
+        out["automations"] = due_all(db, at)
+        return out
 
 
 class Worker:

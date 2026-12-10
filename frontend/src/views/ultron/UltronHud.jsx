@@ -52,7 +52,7 @@ export function UltronHud({ mode = 'COGNITION', analyser, active = false }) {
       const R = Math.min(W, H) * 0.36
       const speed = s.active ? 1.8 : 1
       // trail fade
-      g.fillStyle = s.mode === 'MATRIX' || s.mode === 'CODE' ? 'rgba(4,6,8,0.22)' : 'rgba(5,5,7,0.35)'
+      g.fillStyle = s.mode === 'MATRIX' || s.mode === 'CODE' ? 'rgba(5,9,20,0.22)' : 'rgba(6,10,22,0.35)'
       g.fillRect(0, 0, W, H)
       g.lineWidth = 1.5 * dpr
       g.strokeStyle = c

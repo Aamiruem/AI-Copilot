@@ -1,20 +1,29 @@
 /* ULTRON Core (.uc-*): black metal panels, crimson neon, dark in every theme. */
 .uc {
-  --uc-bg: #050506;
-  --uc-panel: rgba(18, 18, 22, 0.82);
-  --uc-line: rgba(255, 60, 50, 0.22);
-  --uc-line-2: rgba(255, 255, 255, 0.08);
-  --uc-text: #f3f3f5;
-  --uc-dim: #a3a3ad;
-  --uc-red: #ff2d2d;
-  --uc-red-2: #ff6b5e;
-  --uc-amber: #ffb020;
+  /* professional midnight palette: navy glass panels, indigo accent; rose only for real alerts */
+  --uc-bg: #070b16;
+  --uc-panel: rgba(15, 23, 42, 0.78);
+  --uc-line: rgba(99, 102, 241, 0.26);
+  --uc-line-2: rgba(148, 163, 184, 0.14);
+  --uc-text: #e2e8f0;
+  --uc-dim: #94a3b8;
+  --uc-accent: #6366f1;
+  --uc-accent-rgb: 99 102 241;
+  --uc-accent-2: #a5b4fc;
+  --uc-alert: #f43f5e;
+  --uc-alert-2: #fb7185;
+  --uc-brand: #f43f5e; /* the ULTRON mark */
+  --uc-red: var(--uc-alert);
+  --uc-red-2: var(--uc-alert-2);
+  --uc-amber: #fbbf24;
   position: relative;
   overflow: hidden;
   color: var(--uc-text);
-  background: radial-gradient(circle at 50% 42%, rgba(255, 40, 30, 0.16), transparent 42%),
-    linear-gradient(180deg, #0b0b0e, var(--uc-bg));
-  border: 1px solid var(--uc-line);
+  background: radial-gradient(1100px 520px at 0% 0%, rgba(99, 102, 241, 0.16), transparent 60%),
+    radial-gradient(900px 480px at 100% 100%, rgba(20, 184, 166, 0.1), transparent 60%),
+    radial-gradient(700px 360px at 100% 0%, rgba(139, 92, 246, 0.1), transparent 60%),
+    linear-gradient(180deg, #0b1224, var(--uc-bg));
+  border: 1px solid var(--uc-line-2);
   border-radius: 18px;
   padding: 18px;
   font-family: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
@@ -25,8 +34,8 @@
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, var(--uc-red) 0 60px, transparent 60px) top left / 100% 2px no-repeat,
-    linear-gradient(270deg, var(--uc-red) 0 60px, transparent 60px) bottom right / 100% 2px no-repeat;
+    linear-gradient(90deg, var(--uc-accent), #14b8a6 30%, transparent 55%) top left / 100% 2px no-repeat,
+    linear-gradient(270deg, #8b5cf6, transparent 40%) bottom right / 100% 1px no-repeat;
   opacity: 0.8;
 }
 .uc-top {
@@ -69,7 +78,7 @@
 }
 .uc-mark circle {
   fill: none;
-  stroke: var(--uc-red);
+  stroke: var(--uc-brand);
   stroke-width: 3;
 }
 .uc-mark path {
@@ -78,9 +87,9 @@
   stroke-width: 4;
 }
 .uc-mark .core {
-  fill: var(--uc-red);
+  fill: var(--uc-brand);
   stroke: none;
-  filter: drop-shadow(0 0 6px var(--uc-red));
+  filter: drop-shadow(0 0 6px var(--uc-brand));
 }
 .uc-dots {
   display: flex;
@@ -93,8 +102,8 @@
   background: #333;
 }
 .uc-dots i.on {
-  background: var(--uc-red);
-  box-shadow: 0 0 10px var(--uc-red);
+  background: var(--uc-accent);
+  box-shadow: 0 0 10px var(--uc-accent);
 }
 .uc-dots i.warn {
   background: var(--uc-amber);
@@ -107,12 +116,12 @@
   border: 1px solid var(--uc-line);
   border-radius: 6px;
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-  background: rgba(255, 45, 45, 0.06);
+  background: rgb(var(--uc-accent-rgb) / 0.06);
 }
 .uc-state b {
   display: block;
   letter-spacing: 0.2em;
-  color: var(--uc-red-2);
+  color: var(--uc-accent-2);
 }
 .uc-state small {
   color: var(--uc-dim);
@@ -154,7 +163,7 @@
   background: var(--uc-panel);
   border: 1px solid var(--uc-line-2);
   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
-  box-shadow: inset 0 0 0 1px rgba(255, 45, 45, 0.08);
+  box-shadow: inset 0 0 0 1px rgb(var(--uc-accent-rgb) / 0.08);
 }
 .uc-panel.accent {
   border-color: var(--uc-line);
@@ -170,13 +179,13 @@
   font-weight: 700;
 }
 .uc-panel h2 svg {
-  color: var(--uc-red);
+  color: var(--uc-accent);
 }
 .uc-tick {
   width: 8px;
   height: 14px;
-  background: var(--uc-red);
-  box-shadow: 0 0 8px var(--uc-red);
+  background: var(--uc-accent);
+  box-shadow: 0 0 8px var(--uc-accent);
 }
 .uc-status {
   display: flex;
@@ -205,7 +214,7 @@
   white-space: nowrap;
 }
 .uc .bad {
-  color: var(--uc-red-2);
+  color: var(--uc-alert-2);
 }
 .uc-radar {
   width: 84px;
@@ -215,11 +224,11 @@
 .uc-radar circle,
 .uc-radar path {
   fill: none;
-  stroke: rgba(255, 45, 45, 0.55);
+  stroke: rgb(var(--uc-accent-rgb) / 0.55);
   stroke-width: 1;
 }
 .uc-radar .sweep path {
-  fill: rgba(255, 45, 45, 0.25);
+  fill: rgb(var(--uc-accent-rgb) / 0.25);
   stroke: none;
 }
 .uc-radar .sweep {
@@ -230,7 +239,7 @@
   animation-duration: 1.4s;
 }
 .uc-radar .dot {
-  fill: var(--uc-red);
+  fill: var(--uc-accent);
   stroke: none;
 }
 .uc-bar {
@@ -253,8 +262,8 @@
 .uc-track i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #7a0b0b, var(--uc-red));
-  box-shadow: 0 0 8px rgba(255, 45, 45, 0.7);
+  background: linear-gradient(90deg, #3730a3, var(--uc-accent));
+  box-shadow: 0 0 8px rgb(var(--uc-accent-rgb) / 0.7);
   transition: width 0.6s ease;
 }
 .uc-log {
@@ -269,7 +278,7 @@
   padding: 3px 0;
 }
 .uc-logrow time {
-  color: var(--uc-red-2);
+  color: var(--uc-accent-2);
   flex: none;
 }
 .uc-logrow span {
@@ -299,7 +308,7 @@
   border-radius: 50%;
 }
 .uc-reactor:focus-visible {
-  outline: 2px solid var(--uc-red);
+  outline: 2px solid var(--uc-accent);
   outline-offset: 4px;
 }
 .uc-core {
@@ -309,7 +318,7 @@
 }
 .uc-core .ring {
   fill: none;
-  stroke: rgba(255, 45, 45, 0.45);
+  stroke: rgb(var(--uc-accent-rgb) / 0.45);
   stroke-width: 1.5;
 }
 .uc-core .ring.dash {
@@ -324,10 +333,10 @@
 }
 .uc-core .arc {
   fill: none;
-  stroke: var(--uc-red);
+  stroke: var(--uc-accent);
   stroke-width: 9;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 8px var(--uc-red));
+  filter: drop-shadow(0 0 8px var(--uc-accent));
 }
 .uc-core .arc.thin {
   stroke-width: 4;
@@ -394,12 +403,12 @@
   max-width: 560px;
   padding: 12px 14px;
   border: 1px solid var(--uc-line);
-  background: rgba(255, 45, 45, 0.05);
+  background: rgb(var(--uc-accent-rgb) / 0.05);
   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
 }
 .uc-objective label {
   display: block;
-  color: var(--uc-red-2);
+  color: var(--uc-accent-2);
   font-size: 12px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -414,20 +423,20 @@
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--uc-line-2);
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(2, 6, 23, 0.5);
   color: var(--uc-text);
   font: inherit;
   font-size: 15px;
 }
 .uc-objective input:focus {
   outline: none;
-  border-color: var(--uc-red);
-  box-shadow: 0 0 0 3px rgba(255, 45, 45, 0.2);
+  border-color: var(--uc-accent);
+  box-shadow: 0 0 0 3px rgb(var(--uc-accent-rgb) / 0.2);
 }
 .uc-objective button {
   padding: 0 14px;
   border: 0;
-  background: var(--uc-red);
+  background: var(--uc-accent);
   color: #fff;
   cursor: pointer;
 }
@@ -472,8 +481,8 @@
   flex: none;
 }
 .uc-net i.on {
-  background: var(--uc-red);
-  box-shadow: 0 0 8px var(--uc-red);
+  background: var(--uc-accent);
+  box-shadow: 0 0 8px var(--uc-accent);
 }
 .uc-task {
   display: flex;
@@ -501,8 +510,8 @@
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  border: 1px solid var(--uc-red);
-  color: var(--uc-red-2);
+  border: 1px solid var(--uc-accent);
+  color: var(--uc-accent-2);
 }
 .uc-pill.queued,
 .uc-pill.paused {
@@ -526,7 +535,7 @@
 }
 .uc-protocol li::before {
   content: '→';
-  color: var(--uc-red);
+  color: var(--uc-accent);
 }
 .uc-protocol li.on {
   color: var(--uc-text);
@@ -557,14 +566,14 @@
 }
 .uc-ring .bg {
   fill: none;
-  stroke: rgba(255, 45, 45, 0.15);
+  stroke: rgb(var(--uc-accent-rgb) / 0.15);
   stroke-width: 10;
 }
 .uc-ring .fg {
   fill: none;
-  stroke: var(--uc-red);
+  stroke: var(--uc-accent);
   stroke-width: 10;
-  filter: drop-shadow(0 0 6px var(--uc-red));
+  filter: drop-shadow(0 0 6px var(--uc-accent));
   transition: stroke-dasharray 0.8s ease;
 }
 .uc-ring text {
@@ -588,7 +597,7 @@
   gap: 8px;
   padding: 10px 16px;
   border: 1px solid var(--uc-line);
-  background: rgba(255, 45, 45, 0.06);
+  background: rgb(var(--uc-accent-rgb) / 0.06);
   color: var(--uc-text);
   cursor: pointer;
   font: inherit;
@@ -597,11 +606,11 @@
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
 }
 .uc-dock button svg {
-  color: var(--uc-red);
+  color: var(--uc-accent);
 }
 .uc-dock button:hover,
 .uc-dock button:focus-visible {
-  background: rgba(255, 45, 45, 0.18);
+  background: rgb(var(--uc-accent-rgb) / 0.18);
   outline: none;
 }
 @keyframes uc-spin {
@@ -623,6 +632,6 @@
 }
 /* the core is dark in every theme: beat the global light-theme input colours */
 :root[data-theme='light'] .uc-objective input {
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(2, 6, 23, 0.5);
   border-color: var(--uc-line-2);
 }

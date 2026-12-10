@@ -557,25 +557,30 @@ async def doctor(db: Session, user) -> list[dict]:
             {"check": name, "status": "ok" if ok else ("warn" if ok is None else "fail"), "detail": detail, "fix": "" if ok else fix}
         )
 
+    from ..llm.providers import setup_problem
+
     models, err = engines.local_models(force=True)
+    cloud = engines.cloud_provider()
+    why = setup_problem()  # e.g. "LLM_API_KEY is empty. Add your model key to …"
     add(
         "Local engine (Ollama)",
-        bool(models),
-        f"{len(models)} model(s): {', '.join(m['name'] for m in models[:5])}" if models else err,
-        "Install Ollama from ollama.com, then run: ollama pull llama3.2",
+        True if models else (None if cloud else False),  # optional once a cloud model answers
+        f"{len(models)} model(s): {', '.join(m['name'] for m in models[:5])}" if models
+        else ("not installed: optional, the cloud model answers" if cloud else err),
+        "Optional, for private offline answers on your own PC: install Ollama from ollama.com, then run: "
+        "ollama pull llama3.2",
     )
-    cloud = engines.cloud_provider()
     add(
         "Cloud engine",
-        True if cloud else None,
-        f"{cloud.name} · {cloud.model}" if cloud else "not configured (optional)",
-        "Add a provider under AI Models if you want a fallback for hard questions.",
+        True if cloud else (None if models else False),
+        f"{cloud.name} · {cloud.model}" if cloud else (why or "not configured"),
+        why or "Add a provider under AI Models.",
     )
     add(
         "At least one engine",
         bool(models or cloud),
         "chat answers available" if models or cloud else "no model: only instant skills work",
-        "Start Ollama or configure a cloud model.",
+        (why + " " if why else "") + "On your own PC you can also start Ollama instead.",
     )
     add(
         "Web search",

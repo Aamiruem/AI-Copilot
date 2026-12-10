@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     app_name: str = "Autopilot"
-    app_version: str = "2.3.3"
+    app_version: str = "2.3.4"
     environment: str = "development"  # development | production
 
     # --- Security -----------------------------------------------------------

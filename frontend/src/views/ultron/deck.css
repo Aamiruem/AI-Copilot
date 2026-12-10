@@ -5,7 +5,7 @@
   padding: 3px;
   border: 1px solid var(--uc-line);
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(2, 6, 23, 0.4);
   margin-left: auto;
 }
 .uc-switch button {
@@ -22,9 +22,9 @@
   cursor: pointer;
 }
 .uc-switch button.on {
-  background: var(--uc-red);
+  background: var(--uc-accent);
   color: #fff;
-  box-shadow: 0 0 16px rgba(255, 45, 45, 0.45);
+  box-shadow: 0 0 16px rgb(var(--uc-accent-rgb) / 0.45);
 }
 .uc-switch button:focus-visible,
 .ud button:focus-visible,
@@ -72,9 +72,9 @@
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  color: var(--h, var(--uc-red));
-  background: color-mix(in srgb, var(--h, var(--uc-red)) 20%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h, var(--uc-red)) 35%, transparent);
+  color: var(--h, var(--uc-accent));
+  background: color-mix(in srgb, var(--h, var(--uc-accent)) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h, var(--uc-accent)) 35%, transparent);
 }
 .ud-tabs button {
   display: inline-flex;
@@ -83,7 +83,7 @@
   white-space: nowrap;
   border: 1px solid var(--uc-line-2);
   background: rgba(255, 255, 255, 0.03);
-  color: #c9c9d2;
+  color: #cbd5e1;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -115,7 +115,7 @@
   top: 26px;
   right: 250px;
   z-index: 2;
-  background: rgba(10, 10, 14, 0.8);
+  background: rgba(8, 13, 28, 0.8);
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -153,17 +153,17 @@
 }
 .ud-badge.b-work {
   color: var(--uc-amber);
-  border-color: rgba(255, 176, 32, 0.4);
+  border-color: rgba(251, 191, 36, 0.4);
 }
 .ud-badge.b-work i {
   background: var(--uc-amber);
 }
 .ud-badge.b-bad {
-  color: var(--uc-red-2);
+  color: var(--uc-alert-2);
   border-color: rgba(255, 107, 94, 0.4);
 }
 .ud-badge.b-bad i {
-  background: var(--uc-red-2);
+  background: var(--uc-alert-2);
 }
 @keyframes ud-ping {
   70% {
@@ -184,7 +184,7 @@
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--h) 40%, transparent);
   background: radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--h) 30%, transparent), transparent 55%),
-    linear-gradient(120deg, rgba(20, 20, 26, 0.95), rgba(10, 10, 14, 0.9));
+    linear-gradient(120deg, rgba(17, 25, 48, 0.95), rgba(8, 13, 28, 0.9));
 }
 .ud-hero h2 {
   margin: 0 0 4px;
@@ -208,7 +208,7 @@
 .ud-hero p {
   margin: 0;
   max-width: 78ch;
-  color: #cfd0d8;
+  color: #cbd5e1;
   font-size: 14px;
 }
 .ud-hero img,
@@ -218,13 +218,13 @@
   object-fit: cover;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--h) 45%, transparent);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 6px 24px rgba(2, 6, 23, 0.45);
 }
 .ud-hero-art {
   background: radial-gradient(circle at 22% 50%, #dc1428 0 14px, transparent 30px),
     radial-gradient(circle at 42% 50%, #00dcff 0 14px, transparent 30px),
     radial-gradient(circle at 62% 50%, #ff9628 0 14px, transparent 30px),
-    radial-gradient(circle at 82% 50%, #f4f1e6 0 14px, transparent 30px), #0b0b10;
+    radial-gradient(circle at 82% 50%, #f4f1e6 0 14px, transparent 30px), #0b1224;
 }
 .ud-lead {
   margin: 0 0 12px;
@@ -233,7 +233,7 @@
   max-width: 80ch;
 }
 .ud-panel {
-  background: linear-gradient(180deg, rgba(26, 26, 32, 0.9), rgba(16, 16, 20, 0.88));
+  background: linear-gradient(180deg, rgba(22, 32, 56, 0.9), rgba(12, 18, 36, 0.88));
   border: 1px solid var(--uc-line-2);
   border-radius: 14px;
   padding: 14px;
@@ -244,7 +244,7 @@
   font-size: 13px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--uc-red-2);
+  color: var(--uc-accent-2);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -268,7 +268,7 @@
   color: var(--uc-dim);
 }
 .ud-note.warn {
-  border-color: rgba(255, 176, 32, 0.4);
+  border-color: rgba(251, 191, 36, 0.4);
   color: var(--uc-amber);
 }
 .ud-row {
@@ -304,7 +304,7 @@
   border-radius: 6px;
 }
 .ud-icon:hover {
-  color: var(--uc-red-2);
+  color: var(--uc-accent-2);
 }
 
 /* command: the stage and input on the left, voice control, quick actions and activity on the right */
@@ -323,9 +323,9 @@
   min-width: 0;
 }
 .ud-card {
-  background: linear-gradient(180deg, rgba(26, 26, 32, 0.92), rgba(14, 14, 18, 0.9));
+  background: linear-gradient(180deg, rgba(22, 32, 56, 0.92), rgba(12, 18, 36, 0.9));
   border: 1px solid var(--uc-line-2);
-  border-top: 2px solid var(--h, var(--uc-red));
+  border-top: 2px solid var(--h, var(--uc-accent));
   border-radius: 14px;
   padding: 12px 14px;
   display: grid;
@@ -356,7 +356,7 @@
   gap: 4px;
   padding: 3px;
   border-radius: 11px;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(2, 6, 23, 0.45);
   border: 1px solid var(--uc-line-2);
 }
 .ud-seg button {
@@ -399,7 +399,7 @@
   width: 36px;
   height: 20px;
   border-radius: 999px;
-  background: #3a3a44;
+  background: #334155;
   transition: background 0.15s ease;
 }
 .ud-toggle span::after {
@@ -437,7 +437,7 @@
   border-radius: 11px;
   border: 1px solid color-mix(in srgb, var(--h) 35%, transparent);
   background: linear-gradient(135deg, color-mix(in srgb, var(--h) 16%, transparent), rgba(255, 255, 255, 0.02));
-  color: #f1f1f4;
+  color: #f1f5f9;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -474,10 +474,10 @@
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--uc-line);
-  background: #050507;
+  background: #060a16;
   box-shadow:
-    0 0 0 1px rgba(255, 45, 45, 0.06),
-    0 18px 40px rgba(0, 0, 0, 0.45);
+    0 0 0 1px rgb(var(--uc-accent-rgb) / 0.06),
+    0 18px 40px rgba(2, 6, 23, 0.45);
 }
 /* colour wash and a faint grid over the HUD canvas */
 .ud-stage::after {
@@ -521,7 +521,7 @@
   padding: 2px 10px;
   border-radius: 6px;
   border: 1px solid currentColor;
-  color: var(--uc-red);
+  color: var(--uc-accent);
   width: max-content;
 }
 .m-code {
@@ -550,7 +550,7 @@
 }
 .ud-mode[class*='m-'],
 [class*='m-'] > header > .ud-mode {
-  color: var(--m, var(--uc-red));
+  color: var(--m, var(--uc-accent));
 }
 .ud-mic {
   position: absolute;
@@ -560,16 +560,16 @@
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  border: 2px solid var(--uc-red);
-  background: rgba(10, 10, 12, 0.8);
+  border: 2px solid var(--uc-accent);
+  background: rgba(8, 13, 28, 0.8);
   color: #fff;
   display: grid;
   place-items: center;
   cursor: pointer;
-  box-shadow: 0 0 22px rgba(255, 45, 45, 0.35);
+  box-shadow: 0 0 22px rgb(var(--uc-accent-rgb) / 0.35);
 }
 .ud-mic.on {
-  background: var(--uc-red);
+  background: var(--uc-accent);
   animation: ud-pulse 1.2s ease-in-out infinite;
 }
 .ud-mic.speaking {
@@ -587,7 +587,7 @@
 }
 @keyframes ud-pulse {
   50% {
-    box-shadow: 0 0 0 12px rgba(255, 45, 45, 0.12);
+    box-shadow: 0 0 0 12px rgb(var(--uc-accent-rgb) / 0.12);
   }
 }
 .ud-live {
@@ -610,7 +610,7 @@
 .ud-input input {
   flex: 1;
   min-width: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(2, 6, 23, 0.5);
   border: 1px solid var(--uc-line);
   color: var(--uc-text);
   border-radius: 12px;
@@ -619,12 +619,12 @@
   font-size: 15px;
 }
 .ud-input input::placeholder {
-  color: #8b8b96;
+  color: #64748b;
 }
 .ud-input .btn.primary {
   border-radius: 12px;
   padding-inline: 16px;
-  background: linear-gradient(135deg, #ff2d2d, #f97316);
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
   border-color: transparent;
   color: #fff;
 }
@@ -651,7 +651,7 @@
   gap: 6px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.04);
-  color: #c9c9d2;
+  color: #cbd5e1;
   border-radius: 999px;
   padding: 5px 11px;
   font: inherit;
@@ -681,7 +681,7 @@
   border-left-color: var(--uc-amber);
 }
 .ud-result.s-bad {
-  border-left-color: var(--uc-red);
+  border-left-color: var(--uc-alert);
 }
 .ud-x {
   position: absolute;
@@ -762,7 +762,7 @@
   color: var(--uc-amber);
 }
 .ud-steps li.bad b {
-  color: var(--uc-red-2);
+  color: var(--uc-alert-2);
 }
 .ud-steps li small {
   margin-left: 68px;
@@ -777,7 +777,7 @@
   margin: 0;
 }
 .ud-recall li b {
-  color: var(--uc-red-2);
+  color: var(--uc-accent-2);
   margin-right: 6px;
 }
 .ud-recall li em,
@@ -817,7 +817,7 @@
   background: var(--uc-amber);
 }
 .ud-dot.bad {
-  background: var(--uc-red);
+  background: var(--uc-alert);
 }
 
 /* matrix */
@@ -829,7 +829,7 @@
 .ud-modecard {
   background: var(--uc-panel);
   border: 1px solid var(--uc-line-2);
-  border-top: 3px solid var(--m, var(--uc-red));
+  border-top: 3px solid var(--m, var(--uc-accent));
   border-radius: 14px;
   padding: 14px;
   display: grid;
@@ -852,7 +852,7 @@
 }
 .ud-say li {
   font-size: 13px;
-  color: #e5e5ea;
+  color: #e2e8f0;
   font-style: italic;
 }
 .ud-modecard > small {
@@ -874,7 +874,7 @@
   letter-spacing: 0.08em;
   line-height: 1;
   color: #fff;
-  text-shadow: 0 0 18px rgba(255, 45, 45, 0.5);
+  text-shadow: 0 0 18px rgb(var(--uc-accent-rgb) / 0.5);
 }
 .ud-chronos p {
   margin: 0;
@@ -888,7 +888,7 @@
   margin: 12px 0;
 }
 .ud-stat {
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(2, 6, 23, 0.35);
   border: 1px solid var(--uc-line-2);
   border-radius: 12px;
   padding: 10px 12px;
@@ -906,7 +906,7 @@
 }
 .ud-stat b.bad,
 .ud-stat.fat-high b {
-  color: var(--uc-red-2);
+  color: var(--uc-alert-2);
 }
 .ud-stat.fat-medium b {
   color: var(--uc-amber);
@@ -930,7 +930,7 @@
   text-decoration: line-through;
 }
 .ud-tasks li.late {
-  color: var(--uc-red-2);
+  color: var(--uc-alert-2);
 }
 
 /* cerebro */
@@ -944,12 +944,12 @@
   stroke-width: 1;
 }
 .ud-graph line.lit {
-  stroke: var(--uc-red);
+  stroke: var(--uc-accent);
   stroke-width: 2;
 }
 .ud-graph circle.topic {
-  fill: rgba(255, 45, 45, 0.2);
-  stroke: var(--uc-red);
+  fill: rgb(var(--uc-accent-rgb) / 0.2);
+  stroke: var(--uc-accent);
 }
 .ud-graph circle.mem {
   fill: #22d3ee;
@@ -973,7 +973,7 @@
   border-radius: 8px;
 }
 .ud-memlist li.lit {
-  background: rgba(255, 45, 45, 0.1);
+  background: rgb(var(--uc-accent-rgb) / 0.1);
 }
 .ud-memlist li .ud-icon {
   margin-left: auto;
@@ -994,7 +994,7 @@
 }
 .ud-form input:not([type='range']),
 .ud-form select {
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(2, 6, 23, 0.45);
   border: 1px solid var(--uc-line);
   color: var(--uc-text);
   border-radius: 8px;
@@ -1096,7 +1096,7 @@
   color: var(--uc-dim);
 }
 .ud-gmap li.lit {
-  background: rgba(255, 45, 45, 0.15);
+  background: rgb(var(--uc-accent-rgb) / 0.15);
 }
 
 @media (min-width: 721px) {
@@ -1156,9 +1156,9 @@
 /* start-up greeting, system check, multi-task and email results */
 .ud-greet {
   position: relative;
-  border: 1px solid rgba(255, 45, 45, 0.35);
-  background: radial-gradient(circle at 0% 50%, rgba(255, 45, 45, 0.22), transparent 50%),
-    linear-gradient(90deg, rgba(40, 10, 14, 0.9), rgba(18, 18, 22, 0.9));
+  border: 1px solid rgb(var(--uc-accent-rgb) / 0.35);
+  background: radial-gradient(circle at 0% 50%, rgb(var(--uc-accent-rgb) / 0.22), transparent 50%),
+    linear-gradient(90deg, rgba(30, 27, 75, 0.9), rgba(15, 23, 42, 0.9));
   border-radius: 14px;
   padding: 10px 40px 10px 10px;
   display: grid;
@@ -1171,7 +1171,7 @@
   height: 84px;
   object-fit: cover;
   border-radius: 10px;
-  border: 1px solid rgba(255, 45, 45, 0.4);
+  border: 1px solid rgb(var(--uc-accent-rgb) / 0.4);
 }
 .ud-greet small {
   display: inline-flex;
@@ -1212,7 +1212,7 @@
   color: var(--uc-amber);
 }
 .ud-risk.r-high {
-  color: var(--uc-red-2);
+  color: var(--uc-alert-2);
 }
 .ud-parts {
   margin: 12px 0 0;
@@ -1229,7 +1229,7 @@
   color: var(--uc-dim);
 }
 .ud-parts li.bad b {
-  color: var(--uc-red-2);
+  color: var(--uc-alert-2);
 }
 .ud-parts li.warn b {
   color: var(--uc-amber);
@@ -1265,7 +1265,7 @@
   background: rgba(255, 255, 255, 0.08);
 }
 .ud-tag.t-urgent {
-  background: rgba(255, 45, 45, 0.25);
+  background: rgb(244 63 94 / 0.25);
   color: #fff;
 }
 .ud-tag.t-interview {
@@ -1318,7 +1318,7 @@
 }
 .ud-checks li.c-fail i,
 .ud-checks li.c-fail b {
-  color: var(--uc-red-2);
+  color: var(--uc-alert-2);
 }
 .ud-actions {
   margin: 0;

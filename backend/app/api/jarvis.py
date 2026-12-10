@@ -124,6 +124,11 @@ class VoicePrefs(BaseModel):
     pitch: int = Field(default=0, ge=-20, le=20)
     wake_word: str = Field(default="jarvis", min_length=2, max_length=60, pattern=r"^[A-Za-z][A-Za-z ,]*$")  # "jarvis, altron"
     muted: bool = False
+    style: Literal["normal", "professional", "friendly", "detailed", "quick"] = "normal"
+    reply_lang: Literal["auto", "en", "hi", "hinglish"] = "auto"
+    personalize: bool = True
+    autonomy: int = Field(default=2, ge=1, le=3)
+    greet: bool = True
 
 
 @router.get("/voices")
@@ -514,6 +519,23 @@ async def doctor(user: User = Depends(current_user), db: Session = Depends(get_d
 
 # ------------------------------------------------------------------ command center (HUD)
 MONITOR_ALERT = re.compile(r"unreachable|HTTP [45]\d\d|\bDOWN\b|; changed|keyword found")
+
+
+@router.get("/greeting")
+async def greeting(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """JARVIS's start-up greeting. It is built only from checks that ran just now, so it never claims a system works
+    without having checked it. Read-only."""
+    from ..life import hub
+    from ..ultron import boot
+
+    host = request.client.host if request.client else None
+    s = brain.get_settings(db, user.id)
+    report = await boot.diagnostics(db, user, host)
+    try:
+        nxt = next((t for t in hub.home(db, user, host)["tasks"] if not t["done"]), None)
+    except Exception:  # noqa: BLE001 - the greeting must not fail because My Life could not load
+        nxt = None
+    return {"text": brain.greeting(s.tz_offset_min, report, nxt), "report": report}
 
 
 @router.get("/hud")

@@ -658,3 +658,80 @@ def test_instant_skills_stream_as_a_single_done(client):
     u = make_user(client)
     events = _stream(client, u, "what is 12 * 7 + 1")
     assert [e["type"] for e in events] == ["done"] and events[0]["result"]["reply"].endswith("= 85")
+
+
+# ------------------------------------------------------------------ conversation modes, personalization, greeting
+def test_style_and_language_modes_by_voice_and_in_the_prompt(client, fake_engines):
+    u = make_user(client)
+    r = ask(client, u, "Jarvis, switch to quick mode")
+    assert r["intent"] == "settings" and r["actions"] == [{"type": "prefs", "patch": {"style": "quick"}}]
+    r = ask(client, u, "speak in Hindi")
+    assert r["actions"][0]["patch"] == {"reply_lang": "hi"} and r["trace"]["engine"] == "builtin"
+    voice = client.get("/api/jarvis/settings", headers=u["headers"]).json()["voice"]
+    assert voice["style"] == "quick" and voice["reply_lang"] == "hi"
+    ask(client, u, "explain black holes")
+    prompt = fake_engines["local"].calls[-1][0]["content"]
+    assert "quick responses" in prompt and "Always reply in Hindi" in prompt
+    assert ask(client, u, "hinglish mode")["actions"][0]["patch"] == {"reply_lang": "hinglish"}
+    assert ask(client, u, "detailed mode")["actions"][0]["patch"] == {"style": "detailed"}
+    ask(client, u, "explain black holes")
+    prompt = fake_engines["local"].calls[-1][0]["content"]
+    assert "detailed explanations" in prompt and "Always reply in Hinglish" in prompt
+    # ordinary sentences that mention a mode are still questions for the model
+    assert ask(client, u, "what is airplane mode on a phone")["intent"] != "settings"
+
+
+def test_personalization_off_stops_saving_and_using_memories(client, db, fake_engines):
+    from app.models import Memory
+
+    u = make_user(client)
+    ask(client, u, "remember that my favourite colour is green")
+    voice = client.get("/api/jarvis/settings", headers=u["headers"]).json()["voice"]
+    r = client.put("/api/jarvis/settings", headers=u["headers"], json={"voice": {**voice, "personalize": False}})
+    assert r.json()["voice"]["personalize"] is False
+    r = ask(client, u, "remember that my car is red")
+    assert r["intent"] == "memory_off" and "Personalization is off" in r["reply"]
+    assert db.query(Memory).filter(Memory.user_id == u["user"]["id"]).count() == 1
+    ask(client, u, "what should I wear today")
+    assert "favourite colour" not in fake_engines["local"].calls[-1][0]["content"]
+    # what is already saved stays visible and can still be deleted
+    assert "green" in ask(client, u, "what do you remember about me")["reply"]
+    assert ask(client, u, "forget colour")["intent"] == "memory_forget"
+
+
+def test_autonomy_and_greeting_settings_are_validated(client):
+    u = make_user(client)
+    voice = client.get("/api/jarvis/settings", headers=u["headers"]).json()["voice"]
+    assert voice["autonomy"] == 2 and voice["greet"] is True and voice["style"] == "normal"
+    ok = client.put("/api/jarvis/settings", headers=u["headers"], json={"voice": {**voice, "autonomy": 1, "greet": False}})
+    assert ok.json()["voice"]["autonomy"] == 1 and ok.json()["voice"]["greet"] is False
+    for bad in ({"autonomy": 4}, {"style": "sarcastic"}, {"reply_lang": "fr"}):
+        assert client.put("/api/jarvis/settings", headers=u["headers"], json={"voice": {**voice, **bad}}).status_code == 422
+
+
+def _report(fails=(), warns=0, total=12):
+    checks = [{"check": n, "status": "fail", "detail": "", "fix": "x"} for n in fails]
+    checks += [{"check": f"opt{i}", "status": "warn", "detail": "", "fix": ""} for i in range(warns)]
+    return {"sections": [{"title": "All", "checks": checks}], "total": total, "fail": len(fails), "warn": warns}
+
+
+def test_greeting_reports_only_what_was_checked(client, monkeypatch):
+    from app.jarvis import brain
+    from app.ultron import boot
+
+    text = brain.greeting(330, _report())
+    assert ", Sir. JARVIS is online." in text and "all 12 systems" in text and text.endswith("do today?")
+    text = brain.greeting(330, _report(warns=3))
+    assert "core systems are working, and 3 optional items" in text
+    text = brain.greeting(330, _report(fails=["Cloud engine", "Internet", "Database"]), {"title": "Gym", "time": "18:00"})
+    assert "Cloud engine and Internet and 1 more need attention" in text and "Your next task is Gym at 18:00." in text
+    assert "they are working" not in text and "core systems are working" not in text
+
+    async def fake(db, user, host):
+        return _report(fails=["Cloud engine"])
+
+    monkeypatch.setattr(boot, "diagnostics", fake)
+    u = make_user(client)
+    r = client.get("/api/jarvis/greeting", headers=u["headers"])
+    assert r.status_code == 200 and "Cloud engine needs attention" in r.json()["text"]
+    assert r.json()["report"]["fail"] == 1

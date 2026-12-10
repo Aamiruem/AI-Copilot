@@ -80,7 +80,7 @@ async def run(db: Session, user, parts: list[str], ctx=None) -> dict:
 
     # 1) memory commands are instant and touch the database: do them first, in order
     for t in tasks:
-        if q := brain.memory_command(db, user.id, t["text"]):
+        if q := brain.memory_command(db, user.id, t["text"], brain.voice_prefs(brain.get_settings(db, user.id))["personalize"]):
             t.update(q, status="done", engine="builtin", ms=0)
 
     # 2) instant skills, concurrently

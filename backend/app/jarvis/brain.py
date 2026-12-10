@@ -32,7 +32,27 @@ VOICE_DEFAULTS = {
     "pitch": 0,  # Hz on top of the persona
     "wake_word": "jarvis",
     "muted": False,
+    "style": "normal",  # normal | professional | friendly | detailed | quick: how JARVIS answers
+    "reply_lang": "auto",  # auto (match the user) | en | hi | hinglish
+    "personalize": True,  # False: saved memories are not used and "remember ..." saves nothing
+    "autonomy": 2,  # 1 assisted (ask before every action) | 2 controlled | 3 advanced (see the Settings tab)
+    "greet": True,  # greet the owner when JARVIS opens
 }
+STYLE_RULES = {
+    "professional": "Conversation style: professional and precise. Formal wording, no small talk, well structured.",
+    "friendly": "Conversation style: a friendly companion. Warm, relaxed and encouraging, light humour where it fits.",
+    "detailed": "Conversation style: detailed explanations. Teach step by step with a practical example; longer "
+    "answers are welcome.",
+    "quick": "Conversation style: quick responses. One or two short sentences unless the user asks for more.",
+}
+LANG_RULES = {
+    "en": "Always reply in English, even when the user writes Hindi or Hinglish.",
+    "hi": "Always reply in Hindi written in Devanagari script, even when the user writes English.",
+    "hinglish": "Always reply in Hinglish: conversational Hindi written in Latin script, mixed naturally with English.",
+}
+STYLE_NAMES = {"normal": "normal", "professional": "professional", "friendly": "friendly companion",
+               "detailed": "detailed explanation", "quick": "quick response"}
+LANG_NAMES = {"auto": "your language", "en": "English", "hi": "Hindi", "hinglish": "Hinglish"}
 GESTURES = [
     "open_palm", "fist", "thumbs_up", "thumbs_down", "point_up", "point_left", "point_right", "point_down",
     "victory", "three_fingers", "four_fingers", "i_love_you", "pinch", "spread", "wave", "swipe_left",
@@ -191,11 +211,15 @@ def _second_person(fact: str) -> str:
     )
 
 
-def memory_command(db: Session, user_id: str, text: str) -> dict | None:
-    """'remember that ...', 'what do you remember about me', 'forget ...' - explicit, so the user decides."""
+def memory_command(db: Session, user_id: str, text: str, personalize: bool = True) -> dict | None:
+    """'remember that ...', 'what do you remember about me', 'forget ...' - explicit, so the user decides.
+    With personalization off nothing new is saved; listing and forgetting still work."""
     low = re.sub(r"[?!.]+$", "", text.strip()).strip()
     lower = low.lower()
     if m := REMEMBER_RX.fullmatch(low):
+        if not personalize:
+            return {"intent": "memory_off", "category": "memory", "actions": [], "sources": [],
+                    "reply": "Personalization is off, so I haven't saved that. You can turn it on in JARVIS Settings."}
         fact = m.group(1).strip()
         dup = db.query(Memory).filter(Memory.user_id == user_id, Memory.content == fact).first()
         if not dup:
@@ -224,6 +248,43 @@ def memory_command(db: Session, user_id: str, text: str) -> dict | None:
                  else f"I had nothing saved about \"{needle}\".")
         return {"intent": "memory_forget", "category": "memory", "reply": reply, "actions": [], "sources": []}
     return None
+
+
+STYLE_RX = re.compile(
+    r"(?:(?:hey |ok |okay )?jarvis,? )?(?:please )?(?:switch to |change to |use |turn on |enable |go to |set )?"
+    r"(?:the )?(normal|professional|friendly|companion|detailed|detail|quick|fast|short) (?:mode|style|replies|answers)"
+)
+LANG_RX = re.compile(
+    r"(?:(?:hey |ok |okay )?jarvis,? )?(?:please )?(?:(?:speak|talk|reply|answer|baat karo|bolo)(?: to me| with me)?"
+    r" (?:only )?in (hindi|english|hinglish)|(?:switch to |use |turn on )?(hindi|english|hinglish|auto language) mode"
+    r"|(hindi|english|hinglish) (?:mein|me) (?:baat karo|bolo))"
+)
+_STYLE_WORDS = {"companion": "friendly", "detail": "detailed", "fast": "quick", "short": "quick"}
+_LANG_WORDS = {"hindi": "hi", "english": "en", "hinglish": "hinglish", "auto language": "auto"}
+
+
+def mode_command(db: Session, s: JarvisSettings, text: str) -> dict | None:
+    """'quick mode', 'detailed mode', 'speak in Hindi', 'Hinglish mode' ... saved to the voice settings at once.
+    The `prefs` action lets an open JARVIS page update its own copy."""
+    low = re.sub(r"[?!.]+$", "", text.strip().lower()).strip()
+    patch: dict = {}
+    if m := STYLE_RX.fullmatch(low):
+        patch["style"] = _STYLE_WORDS.get(m.group(1), m.group(1))
+        reply = f"Done. I'm in {STYLE_NAMES[patch['style']]} mode now."
+    elif m := LANG_RX.fullmatch(low):
+        patch["reply_lang"] = _LANG_WORDS[next(g for g in m.groups() if g)]
+        reply = {
+            "hi": "ठीक है, अब से मैं हिंदी में जवाब दूँगा।",
+            "hinglish": "Theek hai, ab se main Hinglish mein reply karunga.",
+            "en": "Certainly. I'll reply in English from now on.",
+            "auto": "Okay. I'll reply in whichever language you use.",
+        }[patch["reply_lang"]]
+    else:
+        return None
+    s.voice_prefs = json.dumps({**voice_prefs(s), **patch})
+    db.commit()
+    return {"intent": "settings", "category": "settings", "reply": reply, "sources": [],
+            "actions": [{"type": "prefs", "patch": patch}]}
 
 
 def _knowledge(db: Session, user_id: str, text: str) -> tuple[str, list[dict]]:
@@ -337,6 +398,7 @@ def _system_prompt(
     vision: str = "", mode: str = "", context: str = "", topic: str = "",
 ) -> str:
     now = datetime.now(UTC) + timedelta(minutes=s.tz_offset_min)
+    vp = voice_prefs(s)
     base = (
         f"You are {s.persona}, a highly intelligent personal AI assistant in the spirit of Tony Stark's JARVIS, "
         f"inside the Autopilot platform, speaking with {user_name}. Local time: {now:%A %d %B %Y %H:%M}.\n"
@@ -351,9 +413,13 @@ def _system_prompt(
         "How you speak:\n"
         "- Replies are usually read aloud: lead with the answer, short natural sentences, a warm and confident "
         "tone, no tables, no emoji, minimal markdown.\n"
-        "- Reply in the user's language: Hindi (Devanagari) if they write Hindi, Hinglish if they mix Hindi and "
-        "English in Latin script, otherwise English.\n"
-        "- Sound like a friendly, trusted human assistant, not a command line: one to three sentences for simple "
+        + (
+            "- " + LANG_RULES[vp["reply_lang"]] + "\n"
+            if vp["reply_lang"] in LANG_RULES
+            else "- Reply in the user's language: Hindi (Devanagari) if they write Hindi, Hinglish if they mix Hindi "
+            "and English in Latin script, otherwise English.\n"
+        )
+        + "- Sound like a friendly, trusted human assistant, not a command line: one to three sentences for simple "
         "questions, more only when the request needs it; don't repeat yourself; offer a next step only when it "
         "genuinely helps.\n"
         "- Be honest about actions: never say something was sent, saved, installed, connected or tested unless it "
@@ -361,6 +427,8 @@ def _system_prompt(
         "Limits: you cannot see the screen or files unless pasted; you only act through the app's own skills. "
         "Refuse to help with harming people, malware, or accessing systems without authorization."
     )
+    if vp["style"] in STYLE_RULES:
+        base += "\n" + STYLE_RULES[vp["style"]]
     if mode in ALTRON_MODES:
         base += ALTRON_MODES[mode] + ALTRON_TOPICS.get(topic, "")
     if context:
@@ -383,6 +451,30 @@ def _system_prompt(
     for sk in picked:
         base += f"\n\n[Skill: {sk.name}] {sk.body[:4000]}"
     return base
+
+
+def greeting(tz_offset_min: int, report: dict, next_task: dict | None = None) -> str:
+    """'Good evening, Sir. JARVIS is online. ...': every status sentence comes from `report` (checks just run)."""
+    local = datetime.now(UTC) + timedelta(minutes=tz_offset_min)
+    part = ("Hello" if local.hour < 5 else "Good morning" if local.hour < 12 else "Good afternoon" if local.hour < 17
+            else "Good evening")
+    lines = [f"{part}, Sir. JARVIS is online."]
+    flat = [c for sec in report["sections"] for c in sec["checks"]]
+    failed = [c["check"] for c in flat if c["status"] == "fail"]
+    if failed:
+        names = " and ".join(failed[:2]) + (f" and {len(failed) - 2} more" if len(failed) > 2 else "")
+        lines.append(f"I checked {report['total']} systems; {names} need{'s' if len(failed) == 1 else ''} attention. "
+                     "The fixes are in the Doctor tab.")
+    elif report["warn"]:
+        lines.append(f"I checked {report['total']} systems: the core systems are working, and {report['warn']} "
+                     "optional items are not connected yet.")
+    else:
+        lines.append(f"I checked all {report['total']} systems and they are working.")
+    if next_task:
+        lines.append(f"Your next task is {next_task['title']}"
+                     + (f" at {next_task['time']}." if next_task.get("time") else "."))
+    lines.append("What would you like me to do today?")
+    return " ".join(lines)
 
 
 def apply_remind(db: Session, user, q: dict) -> None:
@@ -410,7 +502,8 @@ async def ask(
         return await multitask.run(db, user, parts, ctx)
     s = get_settings(db, user.id)
     started = datetime.now(UTC)
-    q = memory_command(db, user.id, text)
+    vp = voice_prefs(s)
+    q = mode_command(db, s, text) or memory_command(db, user.id, text, vp["personalize"])
     if not q:  # "what is the status of my content?" is answered from real package data
         from ..creator.policy import status_command
 
@@ -463,7 +556,7 @@ async def ask(
     picked = skills.match(user_skills, text)
     for sk in picked:
         sk.uses += 1
-    memories = [m.content for m in _memories(db, user.id)]
+    memories = [m.content for m in _memories(db, user.id)] if vp["personalize"] else []
     kb, kb_sources = _knowledge(db, user.id, text)
     prompt = _system_prompt(
         s, picked, user.name or user.email.split("@")[0], memories, kb, complex_task, vision, mode, context,

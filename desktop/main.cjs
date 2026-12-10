@@ -1,7 +1,7 @@
 // Autopilot — desktop shell (Electron).
 // Serves the built web UI over a private app:// scheme, auto-starts the local backend if needed,
 // and keeps the renderer sandboxed (no Node access, no new windows, no navigation away).
-const { app, BrowserWindow, ipcMain, Menu, net, protocol, shell } = require('electron')
+const { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, shell, Tray } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
@@ -16,6 +16,12 @@ const DEV_URL = process.env.COPILOT_WEB_URL // e.g. http://127.0.0.1:5173 while 
 const API_URL = process.env.COPILOT_API_URL || 'http://127.0.0.1:8000'
 const BACKEND_DIR = path.join(__dirname, '..', 'backend')
 let backend = null
+let mainWin = null
+let tray = null
+let quitting = false
+// started by Windows at sign-in: stay in the tray until summoned
+const START_HIDDEN = process.argv.includes('--hidden')
+const SUMMON_KEY = 'CommandOrControl+Shift+U'
 
 async function healthy() {
   try {
@@ -54,7 +60,7 @@ function serveDist() {
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1480, height: 940, minWidth: 960, minHeight: 640,
+    width: 1480, height: 940, minWidth: 960, minHeight: 640, show: !START_HIDDEN,
     backgroundColor: '#060a14', title: 'Autopilot', autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -73,6 +79,60 @@ function createWindow() {
   win.webContents.on('will-navigate', (event, target) => {
     if (!target.startsWith('app://copilot') && !(DEV_URL && target.startsWith(DEV_URL))) event.preventDefault()
   })
+  // Always on: closing the window hides it to the tray; the backend and ULTRON keep running until "Quit".
+  win.on('close', (event) => {
+    if (!quitting && tray) {
+      event.preventDefault()
+      win.hide()
+    }
+  })
+  mainWin = win
+  return win
+}
+
+// ---------------------------------------------------------------- always-on ULTRON (tray, hotkey, start with Windows)
+function summonUltron() {
+  if (!mainWin || mainWin.isDestroyed()) createWindow()
+  const base = DEV_URL || 'app://copilot'
+  const current = mainWin.webContents.getURL()
+  if (!current.includes('/app/ultron')) mainWin.loadURL(`${base.replace(/\/$/, '')}/app/ultron`)
+  if (mainWin.isMinimized()) mainWin.restore()
+  mainWin.show()
+  mainWin.focus()
+}
+
+function trayIcon() {
+  const file = path.join(DIST, 'icon-192.png')
+  const img = fs.existsSync(file) ? nativeImage.createFromPath(file) : nativeImage.createEmpty()
+  return img.isEmpty() ? img : img.resize({ width: 16, height: 16 })
+}
+
+function startsWithWindows() {
+  return app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin
+}
+
+function buildTray() {
+  tray = new Tray(trayIcon())
+  tray.setToolTip('Autopilot · ULTRON is running (Ctrl+Shift+U)')
+  const menu = () =>
+    Menu.buildFromTemplate([
+      { label: 'Open ULTRON  (Ctrl+Shift+U)', click: summonUltron },
+      { label: 'Open Autopilot', click: () => { if (!mainWin || mainWin.isDestroyed()) createWindow(); mainWin.show(); mainWin.focus() } },
+      { type: 'separator' },
+      {
+        label: 'Start with Windows',
+        type: 'checkbox',
+        checked: startsWithWindows(),
+        click: (item) => {
+          app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] })
+          tray.setContextMenu(menu())
+        },
+      },
+      { type: 'separator' },
+      { label: 'Quit (stops ULTRON)', click: () => { quitting = true; app.quit() } },
+    ])
+  tray.setContextMenu(menu())
+  tray.on('click', summonUltron)
 }
 
 // JARVIS "open <app>": a fixed allowlist of app ids -> fixed OS commands. The renderer can only pass an id;
@@ -116,13 +176,24 @@ ipcMain.handle('jarvis:launch', async (_event, id) => {
   }
 })
 
+// one instance only: a second launch brings the running one forward instead of starting another backend
+if (!app.requestSingleInstanceLock()) app.quit()
+app.on('second-instance', () => summonUltron())
+
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
   serveDist()
   await ensureBackend()
   createWindow()
+  try {
+    buildTray()
+  } catch {
+    tray = null // no tray (some Linux desktops): closing the window quits as before
+  }
+  if (!globalShortcut.register(SUMMON_KEY, summonUltron)) console.warn(`${SUMMON_KEY} is taken by another app`)
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 })
 
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
-app.on('before-quit', () => { if (backend) backend.kill() })
+app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !tray) app.quit() })
+app.on('before-quit', () => { quitting = true; if (backend) backend.kill() })
+app.on('will-quit', () => globalShortcut.unregisterAll())

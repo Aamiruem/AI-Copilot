@@ -209,6 +209,7 @@ describe('ULTRON core', () => {
       ],
     ])
     const go = vi.fn()
+    sessionStorage.setItem('ultron.view', 'core') // the Command deck is the default view
     render(<UltronCore go={go} />)
     expect(await screen.findByText('EXECUTING')).toBeInTheDocument()
     expect(screen.getByText('Write report')).toBeInTheDocument()

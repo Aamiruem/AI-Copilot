@@ -2,8 +2,10 @@
 
 Order: workstation controls (media, volume, brightness, power, lock, lights), Chronos, Cerebro, Forge, your own
 Forge tools, Workspace Matrix modes (which come back as a plan to confirm), Purge (a Downloads tidy preview), and
-everything else goes to the language model as ULTRON, who calls you Boss. Instant controls run at once because
-they are harmless and reversible; a mode changes several things, so it waits for "Engage".
+everything else goes to the language model as ULTRON, who addresses the owner as Sir. Instant controls run at once
+because they are low-risk and reversible; a mode changes several things, so it waits for "Engage". Several commands
+in one sentence ("check my emails, volume 30 and status report") run one after another, each reported separately.
+While the platform's emergency stop is on, nothing that changes anything runs.
 """
 from __future__ import annotations
 
@@ -11,8 +13,9 @@ import re
 
 from sqlalchemy.orm import Session
 
-from ..jarvis import computer
+from ..jarvis import computer, mailbox, multitask
 from ..models import UltronLog, User
+from ..services import control
 from . import cerebro, chronos, forge, genesis, matrix, system
 
 WAKE = re.compile(r"^\s*(?:hey\s+|ok\s+|okay\s+)?(?:ultron|altron)\b[\s,.:!-]*", re.I)
@@ -45,6 +48,11 @@ R = {
     "purge": re.compile(r"\b(purge|clean (?:up )?(?:my )?downloads|organi[sz]e (?:my )?downloads|downloads saaf)\b",
                         re.I),
     "disengage": matrix.DISENGAGE,
+    "email": re.compile(r"\b(check|read|show|summari[sz]e|any)\b.*\b(e-?mails?|inbox|mails?|gmail)\b|"
+                        r"\b(e-?mails?|inbox|mail) (?:check|dekho|summary)\b|\bmail check karo\b", re.I),
+    "open": re.compile(r"^(?:open|launch|start|kholo|chalao)\s+(?:the\s+|my\s+)?(?P<what>[\w .'-]{2,40}?)"
+                       r"(?:\s+(?:app|website|site|kholo|karo))?$|^(?P<what2>[\w .'-]{2,30}?)\s+kholo$", re.I),
+    "organize_other": re.compile(r"\b(organi[sz]e|clean|tidy)\b.*\b(desktop|documents|project folder)\b", re.I),
 }
 LIGHT_ALIAS = {"red": "crimson", "blue": "cyan", "warm": "amber", "off": "stealth", "blackout": "stealth",
                "white": "daylight", "bright": "daylight"}
@@ -61,7 +69,9 @@ def _log(db: Session, uid: str, source: str, kind: str, text: str, reply: str, s
 
 
 def _control(fn, client_host, *args) -> tuple[str, str]:
-    """Run a workstation control behind the computer-control gate; returns (reply, status)."""
+    """Run a workstation control behind the emergency stop and the computer-control gate; (reply, status)."""
+    if control.is_halted():
+        return HALTED, "blocked"
     try:
         system.require(client_host)
         return fn(*args), "ok"
@@ -71,6 +81,10 @@ def _control(fn, client_host, *args) -> tuple[str, str]:
         return str(exc), "failed"
     except OSError as exc:
         return f"Windows refused that: {exc}", "failed"
+
+
+HALTED = ("Sir, the emergency stop is on, so I won't change anything. Resume operations in the Control Center "
+          "first.")
 
 
 def _instant(text: str, client_host: str | None) -> dict | None:
@@ -96,6 +110,8 @@ def _instant(text: str, client_host: str | None) -> dict | None:
     if m := R["lights"].search(t):
         name = (m.group(1) or m.group(2)).lower()
         name = LIGHT_ALIAS.get(name, name)
+        if control.is_halted():
+            return {"kind": "lights", "reply": HALTED, "status": "blocked", "hud": "COGNITION"}
         try:
             return {"kind": "lights", "reply": genesis.scene(name), "status": "ok", "hud": "COGNITION"}
         except genesis.GenesisError as exc:
@@ -115,22 +131,79 @@ async def handle(db: Session, user: User, raw: str, client_host: str | None = No
     text = strip_wake(raw)[:2000]
     uid = user.id
     if not text:
-        out = {"kind": "wake", "reply": "Online, Boss. What do you need?", "status": "ok", "hud": "COGNITION"}
+        out = {"kind": "wake", "reply": "Online, Sir. What do you need?", "status": "ok", "hud": "COGNITION"}
         _log(db, uid, source, out["kind"], raw, out["reply"], "ok", out["hud"])
         return out
+    parts = split(text)
+    if len(parts) > 1:
+        results = []
+        for part in parts:
+            r = await _one(db, user, part, client_host, history or [])
+            _log(db, uid, source, r["kind"], part, r["reply"], r["status"], r["hud"])
+            results.append({"q": part, **r})
+        done = sum(r["status"] == "ok" for r in results)
+        left = len(results) - done
+        reply = (f"Sir, I handled {len(results)} tasks: {done} completed" +
+                 (f", {left} need{'s' if left == 1 else ''} your attention." if left else ".") + " " +
+                 " ".join(f"{i + 1}. {r['reply'].split(chr(10))[0][:160]}" for i, r in enumerate(results)))
+        hud = next((r["hud"] for r in results if r["hud"] != "COGNITION"), "COGNITION")
+        return {"kind": "multi", "reply": reply, "status": "ok" if done == len(results) else "pending", "hud": hud,
+                "parts": results, "client": [c for r in results for c in r.get("client", [])]}
+    out = await _one(db, user, text, client_host, history or [])
+    _log(db, uid, source, out["kind"], text, out["reply"], out["status"], out["hud"])
+    return out
+
+
+# ULTRON's own command words on top of JARVIS's: these may start a separate task in a combined sentence
+ULTRON_VERBS = {"volume", "brightness", "next", "previous", "pause", "resume", "mute", "unmute", "lock", "lights",
+                "status", "overdrive", "purge", "engage", "turn", "remind"}
+
+
+def split(text: str) -> list[str]:
+    """Independent commands in one sentence, in order. A piece that doesn't start with a command word belongs to the
+    previous one ("open notion and obsidian" stays together). Descriptions (forge, remember) are never split."""
+    if forge.COMPOSE.search(text) or R["remember"].match(text) or len(text) > 400:
+        return [text]
+    verbs = ULTRON_VERBS | multitask.VERBS
+    tokens = multitask.SEP.split(text)
+    parts: list[str] = []
+    glue = ""
+    for i, tok in enumerate(tokens):
+        if i % 2:
+            glue = tok
+            continue
+        piece = tok.strip(" .")
+        if not piece:
+            continue
+        first = piece.lower().split()[0].strip(",.:;!?")
+        if parts and first not in verbs:
+            parts[-1] = f"{parts[-1]}{glue}{piece}"
+        else:
+            parts.append(piece)
+    if len(parts) < 2 or parts[0].lower().split()[0].strip(",.:;!?") not in verbs:
+        return [text]
+    seen, out = set(), []
+    for p in parts:
+        key = re.sub(r"\W+", " ", p.lower()).strip()
+        if key not in seen:
+            seen.add(key)
+            out.append(p)
+    return out[: multitask.MAX_TASKS] if len(out) > 1 else [text]
+
+
+async def _one(db: Session, user: User, text: str, client_host: str | None, history: list[dict]) -> dict:
     # "create a tool ... volume 40" or "remember ... lock the pc" describe something; they are not orders to run now
     describing = forge.COMPOSE.search(text) or R["remember"].match(text) or R["recall"].search(text)
     out = None if describing else _instant(text, client_host)
     if out is None:
-        out = await _route(db, user, text, client_host, history or [])
-    _log(db, uid, source, out["kind"], text, out["reply"], out["status"], out["hud"])
+        out = await _route(db, user, text, client_host, history)
     return out
 
 
 async def _route(db: Session, user: User, text: str, client_host: str | None, history: list[dict]) -> dict:
     uid = user.id
     if R["disengage"].search(text):
-        return {"kind": "disengage", "reply": "Workspace mode released. Standing by, Boss.", "status": "ok",
+        return {"kind": "disengage", "reply": "Workspace mode released. Standing by, Sir.", "status": "ok",
                 "hud": "COGNITION"}
     if R["status"].search(text):
         from ..jarvis import brain
@@ -142,13 +215,13 @@ async def _route(db: Session, user: User, text: str, client_host: str | None, hi
             mem = cerebro.remember(db, uid, m.group("fact"))
         except ValueError as exc:
             return {"kind": "memory", "reply": str(exc), "status": "failed", "hud": "COGNITION"}
-        return {"kind": "memory", "reply": "Stored in Cerebro, Boss." if mem["new"] else "I already had that, Boss.",
+        return {"kind": "memory", "reply": "Stored in Cerebro, Sir." if mem["new"] else "I already had that, Sir.",
                 "status": "ok", "hud": "COGNITION", "memory": mem}
     if m := R["recall"].search(text):
         found = cerebro.recall(db, uid, m.group("q"))
         res = found["results"]
         if not res:
-            reply = f"Nothing in Cerebro about {m.group('q').strip(' ?.')}, Boss."
+            reply = f"Nothing in Cerebro about {m.group('q').strip(' ?.')}, Sir."
         else:
             reply = "From Cerebro: " + " · ".join(r["text"][:140] for r in res[:3])
         return {"kind": "recall", "reply": reply, "status": "ok", "hud": "COGNITION", "recall": found}
@@ -168,6 +241,15 @@ async def _route(db: Session, user: User, text: str, client_host: str | None, hi
         ready = sum(s["ok"] for s in p["steps"])
         return {"kind": "mode", "reply": f"{p['name']} ready: {ready} of {len(p['steps'])} steps can run here. "
                 "Say engage or press Engage.", "status": "pending", "hud": p["hud"], "plan": p}
+    if R["email"].search(text):
+        return _emails(user)
+    if (m := R["open"].match(text.strip(" .!?"))) and (out := _open(m.group("what") or m.group("what2"), client_host)):
+        return out
+    if R["organize_other"].search(text) and not R["purge"].search(text):
+        return {"kind": "purge", "status": "blocked", "hud": "PURGE",
+                "reply": "Sir, I can only tidy your Downloads folder, with a preview and undo. Rearranging the "
+                "Desktop, Documents or project folders automatically could break shortcuts and code, so I don't do "
+                "it. Say “purge downloads” for the safe clean-up."}
     if R["purge"].search(text):
         try:
             computer.require(client_host)
@@ -178,6 +260,81 @@ async def _route(db: Session, user: User, text: str, client_host: str | None, hi
                 "folders. Nothing moves until you confirm, and you can undo it.", "status": "pending",
                 "hud": "PURGE", "purge": prev}
     return await _chat(db, user, text, history)
+
+
+INTERVIEW = re.compile(r"\b(interview|shortlist|hiring|recruit|assessment)\w*", re.I)
+JOB = re.compile(r"\b(job|opening|position|role|vacanc|offer letter|naukri|linkedin)\w*", re.I)
+INVOICE = re.compile(r"\b(invoice|receipt|payment|bill|order confirm|statement)\w*", re.I)
+URGENT = re.compile(r"\b(urgent|asap|immediately|action required|deadline|today|expires?)\b", re.I)
+
+
+def triage(items: list[dict]) -> dict:
+    """Group inbox items: interview, job, invoice, urgent, needs a reply. A message can be in several groups."""
+    groups: dict[str, list[dict]] = {"urgent": [], "interview": [], "job": [], "invoice": [], "reply": []}
+    for m in items:
+        text = f"{m['subject']} {m['snippet']}"
+        if URGENT.search(text):
+            groups["urgent"].append(m)
+        if INTERVIEW.search(text):
+            groups["interview"].append(m)
+        elif JOB.search(text) and not m["automated"]:
+            groups["job"].append(m)
+        if INVOICE.search(text):
+            groups["invoice"].append(m)
+        if m["needs_reply"] and not m["answered"]:
+            groups["reply"].append(m)
+    return groups
+
+
+def _emails(user: User) -> dict:
+    a = mailbox.access(user.email)
+    if not a["enabled"]:
+        return {"kind": "email", "status": "blocked", "hud": "SEARCH", "reply": f"Sir, {a['reason'][0].lower()}{a['reason'][1:]}",
+                "client": [{"kind": "url", "url": "https://mail.google.com", "label": "Open Gmail"}]}
+    try:
+        box = mailbox.inbox(limit=15, unread_only=True)
+    except Exception as exc:  # noqa: BLE001 - IMAP errors are reported, never hidden
+        return {"kind": "email", "status": "failed", "hud": "SEARCH",
+                "reply": f"Sir, I couldn't reach the mailbox: {str(exc)[:160]}"}
+    g = triage(box["items"])
+    if not box["total"]:
+        reply = "Sir, your inbox is clear: no unread emails."
+    else:
+        bits = [f"Sir, you have {box['total']} unread email{'s' if box['total'] != 1 else ''}."]
+        for key, label in (("urgent", "look urgent"), ("interview", "are about interviews"),
+                           ("job", "are job-related"), ("invoice", "are invoices or receipts"),
+                           ("reply", "need a reply")):
+            if n := len(g[key]):
+                bits.append(f"{n} {label}.")
+        top = (g["urgent"] or g["interview"] or g["reply"] or box["items"])[:2]
+        bits += [f"From {m['from_name']}: {m['subject']}." for m in top]
+        reply = " ".join(bits)
+    return {"kind": "email", "status": "ok", "hud": "SEARCH", "reply": reply,
+            "email": {"total": box["total"], "groups": {k: [m["uid"] for m in v] for k, v in g.items()},
+                      "items": box["items"][:10]}}
+
+
+def _open(what: str, client_host: str | None) -> dict | None:
+    """Open a known site in the browser or an allow-listed app on the PC. Unknown names fall through to chat."""
+    w = re.sub(r"\s+", " ", what.lower()).strip()
+    if w in forge.SITES:
+        url = forge.SITES[w]
+        return {"kind": "open", "status": "ok", "hud": "COGNITION", "reply": f"Opening {what.strip()}, Sir.",
+                "client": [{"kind": "url", "url": url, "label": f"Open {what.strip()}"}]}
+    app = forge.APP_WORDS.get(w)
+    if app:
+        if control.is_halted():
+            return {"kind": "open", "status": "blocked", "hud": "COGNITION", "reply": HALTED}
+        try:
+            computer.require(client_host)
+            computer.launch(app)
+        except computer.ControlError as exc:
+            return {"kind": "open", "status": "blocked", "hud": "COGNITION", "reply": str(exc)}
+        except OSError:
+            return {"kind": "open", "status": "failed", "hud": "COGNITION",
+                    "reply": f"Sir, {what.strip()} doesn't seem to be installed."}
+        return {"kind": "open", "status": "ok", "hud": "COGNITION", "reply": f"{what.strip()} is open, Sir."}
+    return None
 
 
 async def _chat(db: Session, user: User, text: str, history: list[dict]) -> dict:

@@ -74,16 +74,26 @@ def _corpus(db: Session, uid: str) -> list[dict]:
 def remember(db: Session, uid: str, fact: str, kind: str = "fact") -> dict:
     fact = re.sub(r"\s+", " ", fact).strip(" .")[:1000]
     if len(fact) < 3:
-        raise ValueError("Tell me what to remember, Boss.")
+        raise ValueError("Tell me what to remember, Sir.")
     if kind not in ("fact", "preference", "instruction"):
         kind = "fact"
-    dup = db.query(Memory).filter_by(user_id=uid, content=fact).first()
+    dup = db.query(Memory).filter_by(user_id=uid, content=fact).first() or near_duplicate(db, uid, fact)
     if dup:
         return {"id": dup.id, "content": dup.content, "kind": dup.kind, "new": False}
     m = Memory(user_id=uid, kind=kind, content=fact)
     db.add(m)
     db.commit()
     return {"id": m.id, "content": m.content, "kind": m.kind, "new": True}
+
+
+def near_duplicate(db: Session, uid: str, fact: str, threshold: float = 0.8) -> Memory | None:
+    """The same fact in other words ("I like Python" / "i like python!") is not stored twice."""
+    mems = db.query(Memory).filter_by(user_id=uid).order_by(Memory.created_at.desc()).limit(400).all()
+    if not mems:
+        return None
+    vecs = _vectors([fact] + [m.content for m in mems])
+    best = max(zip(mems, vecs[1:], strict=True), key=lambda mv: _cos(vecs[0], mv[1]))
+    return best[0] if _cos(vecs[0], best[1]) >= threshold else None
 
 
 def recall(db: Session, uid: str, query: str, limit: int = 6) -> dict:

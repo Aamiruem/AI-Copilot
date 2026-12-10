@@ -2,6 +2,7 @@
 // Chronos briefing, Cerebro memory graph, Genesis lighting, Forge tools, gesture control and the deep-vocal warp.
 // Inspired by github.com/AbuZar-Ansarii/Ultron (MIT); rebuilt on this platform's allow-listed, gated executors.
 import {
+  Activity,
   Brain,
   Clock3,
   Cpu,
@@ -13,6 +14,7 @@ import {
   MicOff,
   Play,
   Plus,
+  RefreshCw,
   Send,
   Sparkles,
   Trash2,
@@ -86,6 +88,7 @@ function openClient(steps, go) {
 
 const TABS = [
   ['command', 'Command', Sparkles],
+  ['system', 'System check', Activity],
   ['matrix', 'Workspace matrix', Cpu],
   ['chronos', 'Chronos', Clock3],
   ['cerebro', 'Cerebro', Brain],
@@ -104,6 +107,23 @@ export function UltronDeck({ go }) {
   const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ultron.speak') !== 'off')
   const history = useRef([])
   const { jv, prefs, setVoice } = useUltronVoice()
+  // the wake word lives here (not in a tab) so "Hey ULTRON" keeps working on every tab while the page is open
+  const [wake, setWake] = useState(() => localStorage.getItem('ultron.wake') === 'on')
+  const [boot, setBoot] = useState(null)
+  const runRef = useRef(null)
+  const voice = useVoiceCommand({
+    onCommand: (c) => c && void runRef.current?.(c, 'voice'),
+    wakeWord: 'ultron',
+    lang: localStorage.getItem('life.sttLang') || 'en-IN',
+    handsFree: wake,
+    onBargeIn: () => jv.stop(),
+  })
+  useEffect(() => localStorage.setItem('ultron.wake', wake ? 'on' : 'off'), [wake])
+  useEffect(() => {
+    api('/api/ultron/boot?check=false')
+      .then(setBoot)
+      .catch(() => {})
+  }, [])
 
   const loadStatus = useCallback(() => {
     api('/api/ultron/status')
@@ -139,6 +159,7 @@ export function UltronDeck({ go }) {
     },
     [go, jv, voiceOn, loadStatus],
   )
+  runRef.current = run
 
   return (
     <div className="ud">
@@ -155,9 +176,33 @@ export function UltronDeck({ go }) {
           </button>
         ))}
       </nav>
-      {tab === 'command' && (
-        <CommandTab {...{ run, busy, last, setLast, hud, setHud, status, jv, voiceOn, setVoiceOn, go, loadStatus }} />
+      {boot && !boot.dismissed && (
+        <section className="ud-greet" aria-live="polite">
+          <p>{boot.greeting}</p>
+          <div className="ud-row">
+            <button
+              className="btn primary"
+              onClick={() => {
+                jv.unlock()
+                if (voiceOn) void jv.speak(boot.greeting)
+                setBoot({ ...boot, dismissed: true })
+              }}
+            >
+              <Sparkles size={14} /> Activate ULTRON
+            </button>
+            <button className="btn ghost" onClick={() => setTab('system')}>
+              <Activity size={14} /> Run system check
+            </button>
+          </div>
+        </section>
       )}
+      {tab === 'command' && (
+        <CommandTab
+          {...{ run, busy, last, setLast, hud, setHud, status, jv, voiceOn, setVoiceOn, go, loadStatus }}
+          {...{ voice, wake, setWake }}
+        />
+      )}
+      {tab === 'system' && <SystemTab voice={voice} />}
       {tab === 'matrix' && <MatrixTab go={go} setHud={setHud} />}
       {tab === 'chronos' && <ChronosTab jv={jv} />}
       {tab === 'cerebro' && <CerebroTab />}
@@ -172,6 +217,8 @@ export function UltronDeck({ go }) {
 /* ------------------------------------------------------------------ command */
 const EXAMPLES = [
   'Ultron, aaj mere coding ka man hai',
+  'Ultron, check my emails, search AI/ML jobs and status report',
+  'Ultron, open Gmail',
   'Ultron, status report',
   'Ultron, gaming mode on karo',
   'Ultron, volume 40',
@@ -179,16 +226,24 @@ const EXAMPLES = [
   'Ultron, create a tool called launch sequence that opens VS Code, GitHub and Spotify with volume 40',
 ]
 
-function CommandTab({ run, busy, last, setLast, hud, setHud, status, jv, voiceOn, setVoiceOn, go, loadStatus }) {
+function CommandTab({
+  run,
+  busy,
+  last,
+  setLast,
+  hud,
+  setHud,
+  status,
+  jv,
+  voiceOn,
+  setVoiceOn,
+  go,
+  loadStatus,
+  voice,
+  wake,
+  setWake,
+}) {
   const [text, setText] = useState('')
-  const [wake, setWake] = useState(false)
-  const voice = useVoiceCommand({
-    onCommand: (c) => c && void run(c, 'voice'),
-    wakeWord: 'ultron',
-    lang: localStorage.getItem('life.sttLang') || 'en-IN',
-    handsFree: wake,
-    onBargeIn: () => jv.stop(),
-  })
   const submit = (e) => {
     e.preventDefault()
     jv.unlock()
@@ -241,8 +296,8 @@ function CommandTab({ run, busy, last, setLast, hud, setHud, status, jv, voiceOn
       </form>
       <div className="ud-opts">
         <label>
-          <input type="checkbox" checked={wake} onChange={(e) => setWake(e.target.checked)} /> Wake word “Ultron” (while
-          this page is open)
+          <input type="checkbox" checked={wake} onChange={(e) => setWake(e.target.checked)} /> Always listen for “Hey
+          ULTRON” (remembered; works while ULTRON is open)
         </label>
         <label>
           <input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} /> Speak replies
@@ -349,6 +404,7 @@ function Result({ r, go, onClose, setHud, onChange }) {
                   />
                   {s.label}
                   {s.where === 'browser' && <em> (new tab)</em>}
+                  {s.risk && <span className={`ud-risk r-${s.risk}`}>{s.risk} risk</span>}
                 </label>
                 {!s.ok && <small>{s.why}</small>}
               </li>
@@ -392,6 +448,29 @@ function Result({ r, go, onClose, setHud, onChange }) {
           )}
         </div>
       )}
+      {r.parts && (
+        <ol className="ud-parts">
+          {r.parts.map((p, i) => (
+            <li key={i} className={STATUS_TONE[p.status]}>
+              <b>{p.q}</b>
+              <span>{p.reply}</span>
+              {p.plan && <small>Open it from the Workspace matrix tab to engage.</small>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {!r.results && r.client?.some((c) => c.kind === 'url') && (
+        <p className="ud-links">
+          {r.client
+            .filter((c) => c.kind === 'url')
+            .map((c) => (
+              <a key={c.url} href={c.url} target="_blank" rel="noopener noreferrer">
+                {c.label || c.url}
+              </a>
+            ))}
+        </p>
+      )}
+      {r.email?.items?.length > 0 && <EmailList email={r.email} />}
       {r.briefing && <Briefing b={r.briefing} />}
       {r.recall?.results?.length > 0 && (
         <ul className="ud-recall">
@@ -424,6 +503,131 @@ function StepResults({ out }) {
       </ul>
       <p className="ud-sum">{out.summary}</p>
     </>
+  )
+}
+
+const EMAIL_TAGS = [
+  ['urgent', 'Urgent'],
+  ['interview', 'Interview'],
+  ['job', 'Job'],
+  ['invoice', 'Invoice'],
+  ['reply', 'Needs reply'],
+]
+
+function EmailList({ email }) {
+  const tags = (uid) => EMAIL_TAGS.filter(([k]) => email.groups[k]?.includes(uid))
+  return (
+    <ul className="ud-mail">
+      {email.items.map((m) => (
+        <li key={m.uid}>
+          <b>{m.from_name}</b> <span>{m.subject}</span>
+          {tags(m.uid).map(([k, l]) => (
+            <em key={k} className={`ud-tag t-${k}`}>
+              {l}
+            </em>
+          ))}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/* ------------------------------------------------------------------ system check */
+const TONE_ICON = { ok: '✓', warn: '!', fail: '✕' }
+
+/** Checks only the browser can do: microphone, speakers, speech recognition, notifications. */
+async function browserChecks(voice) {
+  const rows = []
+  const add = (check, ok, detail, fix = '') =>
+    rows.push({ check, status: ok ? 'ok' : ok === null ? 'warn' : 'fail', detail, fix: ok ? '' : fix })
+  let devices = []
+  try {
+    devices = (await navigator.mediaDevices?.enumerateDevices?.()) || []
+  } catch {
+    devices = []
+  }
+  const mics = devices.filter((d) => d.kind === 'audioinput').length
+  const outs = devices.filter((d) => d.kind === 'audiooutput').length
+  add('Microphone', mics > 0, mics ? `${mics} found` : 'none found', 'Plug in or enable a microphone.')
+  add('Speakers', outs > 0 ? true : null, outs ? `${outs} found` : 'not reported by this browser')
+  add(
+    'Speech recognition',
+    voice.sttSupported,
+    voice.sttSupported ? 'available' : 'not supported here',
+    'Use Chrome or Edge for voice input.',
+  )
+  const n = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+  add('Notifications', n === 'granted' ? true : null, n)
+  add('Internet (this device)', navigator.onLine, navigator.onLine ? 'online' : 'offline', 'Check your connection.')
+  return { title: 'This device · browser', checks: rows }
+}
+
+function SystemTab({ voice }) {
+  const [report, setReport] = useState(null)
+  const [local, setLocal] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const check = useCallback(async () => {
+    setBusy(true)
+    try {
+      const [b, l] = await Promise.all([api('/api/ultron/boot?check=true'), browserChecks(voice)])
+      setReport(b.report)
+      setLocal(l)
+    } catch (e) {
+      toast.err(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }, [voice])
+  useEffect(() => {
+    void check()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const sections = report ? [local, ...report.sections].filter(Boolean) : []
+  const all = sections.flatMap((s) => s.checks)
+  const count = (st) => all.filter((c) => c.status === st).length
+  return (
+    <div>
+      <p className="ud-lead">
+        A real readiness check, measured now. Nothing is installed or changed; each problem comes with its fix.
+      </p>
+      <div className="ud-row">
+        <button className="btn" onClick={check} disabled={busy}>
+          {busy ? <Loader2 size={14} className="ud-spin" /> : <RefreshCw size={14} />} Run check again
+        </button>
+        {report && (
+          <span className="ud-sum">
+            {count('ok')} ready · {count('warn')} optional or not connected · {count('fail')} need attention
+          </span>
+        )}
+      </div>
+      {!report && busy && <p className="ud-empty">Checking every system…</p>}
+      {report?.actions.length > 0 && (
+        <section className="ud-panel">
+          <h3>Recommended actions</h3>
+          <ol className="ud-actions">
+            {report.actions.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ol>
+        </section>
+      )}
+      <div className="ud-sysgrid">
+        {sections.map((s) => (
+          <section key={s.title} className="ud-panel">
+            <h3>{s.title}</h3>
+            <ul className="ud-checks">
+              {s.checks.map((c) => (
+                <li key={c.check} className={`c-${c.status}`}>
+                  <i aria-label={c.status}>{TONE_ICON[c.status]}</i>
+                  <b>{c.check}</b>
+                  <span>{c.detail}</span>
+                  {c.fix && <small>{c.fix}</small>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
   )
 }
 

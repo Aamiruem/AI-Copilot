@@ -759,3 +759,159 @@
     animation: none;
   }
 }
+
+/* start-up greeting, system check, multi-task and email results */
+.ud-greet {
+  border: 1px solid var(--uc-line);
+  background: linear-gradient(90deg, rgba(255, 45, 45, 0.12), rgba(18, 18, 22, 0.82));
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+}
+.ud-greet p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.ud-risk {
+  margin-left: 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+}
+.ud-risk.r-low {
+  color: #2bd47f;
+}
+.ud-risk.r-medium {
+  color: var(--uc-amber);
+}
+.ud-risk.r-high {
+  color: var(--uc-red-2);
+}
+.ud-parts {
+  margin: 12px 0 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+}
+.ud-parts li {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+.ud-parts li span {
+  color: var(--uc-dim);
+}
+.ud-parts li.bad b {
+  color: var(--uc-red-2);
+}
+.ud-parts li.warn b {
+  color: var(--uc-amber);
+}
+.ud-parts small {
+  color: var(--uc-dim);
+  font-size: 12px;
+}
+.ud-mail {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.ud-mail li {
+  font-size: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
+.ud-mail li span {
+  color: var(--uc-dim);
+}
+.ud-tag {
+  font-style: normal;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.ud-tag.t-urgent {
+  background: rgba(255, 45, 45, 0.25);
+  color: #fff;
+}
+.ud-tag.t-interview {
+  background: rgba(34, 211, 238, 0.2);
+}
+.ud-sysgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.ud-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.ud-checks li {
+  display: grid;
+  grid-template-columns: 22px 1fr; /* name, then detail and fix on their own lines */
+  gap: 1px 8px;
+  align-items: baseline;
+  font-size: 14px;
+}
+.ud-checks li i {
+  font-style: normal;
+  font-weight: 800;
+  text-align: center;
+}
+.ud-checks li b,
+.ud-checks li span {
+  grid-column: 2;
+}
+.ud-checks li span {
+  color: var(--uc-dim);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.ud-checks li small {
+  grid-column: 2;
+  color: var(--uc-amber);
+  font-size: 12px;
+}
+.ud-checks li.c-ok i {
+  color: #2bd47f;
+}
+.ud-checks li.c-warn i {
+  color: var(--uc-amber);
+}
+.ud-checks li.c-fail i,
+.ud-checks li.c-fail b {
+  color: var(--uc-red-2);
+}
+.ud-actions {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.ud-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 10px 0 0;
+}
+.ud-links a {
+  color: #22d3ee;
+}

@@ -86,7 +86,7 @@ def briefing(db: Session, user: User, client_host: str | None = None, tz_offset_
     sess = session_minutes(_activity(db, user.id, now), now)
     fat = fatigue(sess, local.hour, mach["cpu"])
     greet = "Good morning" if local.hour < 12 else "Good afternoon" if local.hour < 17 else "Good evening"
-    parts = [f"{greet}, Boss. It's {local:%H:%M}."]
+    parts = [f"{greet}, Sir. It's {local:%H:%M}."]
     if nxt:
         parts.append(f"Next up: {nxt['title']}" + (f" at {nxt['time']}." if nxt["time"] else "."))
     else:

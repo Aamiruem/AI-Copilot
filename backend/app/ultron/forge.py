@@ -80,7 +80,7 @@ def clean_step(raw: dict) -> dict:
         raise ForgeError(f"Mode must be one of: {', '.join(matrix.MODES)}.")
     elif kind == "view" and arg not in VIEWS:
         raise ForgeError("That page can't be opened from a macro.")
-    return {"kind": kind, "arg": arg, "label": _label(kind, arg)}
+    return {"kind": kind, "arg": arg, "label": _label(kind, arg), "risk": matrix.RISK.get(kind, "low")}
 
 
 def parse(text: str) -> list[dict]:
@@ -183,6 +183,11 @@ def find(db: Session, uid: str, text: str) -> UltronMacro | None:
 
 
 def run(db: Session, uid: str, macro: UltronMacro, client_host: str | None) -> dict:
+    from ..services import control
+
+    if control.is_halted():
+        return {"macro": as_dict(macro), "results": [], "client": [],
+                "summary": f"{macro.name}: emergency stop is on, nothing was run."}
     pc = computer.access(client_host)
     light = genesis.status()
     results, client = [], []

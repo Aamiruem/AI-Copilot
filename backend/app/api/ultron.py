@@ -12,7 +12,7 @@ from ..models import UltronLog, UltronMacro, User, iso
 from ..security.auth import current_user
 from ..security.rate_limit import chat_limiter
 from ..services.audit import record
-from ..ultron import cerebro, chronos, commands, forge, genesis, matrix, system
+from ..ultron import boot, cerebro, chronos, commands, forge, genesis, matrix, system
 
 router = APIRouter(prefix="/api/ultron", tags=["ultron"])
 
@@ -43,6 +43,19 @@ def status(request: Request, user: User = Depends(current_user), db: Session = D
         "memories": cerebro.graph(db, user.id, 0)["memories"],
         "log": [_log_dict(r) for r in logs],
     }
+
+
+@router.get("/boot")
+async def boot_view(request: Request, check: bool = True, user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    """The start-up greeting and (with check=true) the full system readiness report. Read-only."""
+    host = _host(request)
+    tz = brain.get_settings(db, user.id).tz_offset_min
+    report = await boot.diagnostics(db, user, host) if check else None
+    from ..life import hub
+
+    nxt = next((t for t in hub.home(db, user, host)["tasks"] if not t["done"]), None)
+    return {"owner": boot.first_name(user), "greeting": boot.greeting(user, tz, report, nxt), "report": report}
 
 
 class CommandIn(BaseModel):

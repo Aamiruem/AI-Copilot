@@ -40,7 +40,7 @@ export function coreChecks(hud, fleet, monitor) {
 
 /** ULTRON page: the live Core dashboard and the Command deck (voice, modes, Chronos, Cerebro, Forge, Genesis…). */
 export function UltronCore({ go }) {
-  const [view, setView] = useState(() => sessionStorage.getItem('ultron.view') || 'core')
+  const [view, setView] = useState(() => sessionStorage.getItem('ultron.view') || 'deck')
   useEffect(() => sessionStorage.setItem('ultron.view', view), [view])
   const switcher = (
     <div className="uc-switch" role="tablist" aria-label="ULTRON view">

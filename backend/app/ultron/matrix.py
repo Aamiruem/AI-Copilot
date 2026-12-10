@@ -66,6 +66,10 @@ MODES: dict[str, dict] = {
         "examples": ["Ultron, video editing setup", "Ultron, content creation mode"],
     },
 }
+# risk levels (owner's policy): low = read/open/adjust, medium = system settings; high (send, publish, delete,
+# install, purchase) never appears in a mode, it always goes through an explicit approval elsewhere
+RISK = {"app": "low", "url": "low", "view": "low", "volume": "low", "media": "low", "scene": "low",
+        "brightness": "low", "power": "medium"}
 _RX = {k: re.compile(m["triggers"], re.I) for k, m in MODES.items()}
 DISENGAGE = re.compile(r"\b(normal mode|disengage|exit (?:\w+ )?mode|mode off|band karo)\b", re.I)
 
@@ -105,13 +109,20 @@ def plan(key: str, client_host: str | None) -> dict:
     if m.get("view"):
         steps.append({"id": f"view:{m['view']}", "kind": "view", "label": f"Open the {m['view']} page", "ok": True,
                       "view": m["view"]})
+    for s in steps:
+        s["risk"] = RISK.get(s["kind"], "low")
     return {"mode": key, "name": m["name"], "hud": m["hud"], "about": m["about"], "steps": steps,
             "examples": m["examples"], "pc": pc_ok}
 
 
 def engage(key: str, step_ids: list[str], client_host: str | None) -> dict:
     """Run the confirmed steps of a mode's plan. Steps not in the plan are ignored."""
+    from ..services import control
+
     p = plan(key, client_host)
+    if control.is_halted():
+        return {"mode": key, "name": p["name"], "hud": p["hud"], "results": [], "client": [],
+                "summary": "Emergency stop is on: nothing was changed. Resume operations in the Control Center."}
     wanted = set(step_ids)
     results, client = [], []
     for s in p["steps"]:

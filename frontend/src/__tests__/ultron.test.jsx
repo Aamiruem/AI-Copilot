@@ -181,6 +181,71 @@ describe('ULTRON command deck', () => {
     expect(screen.getByText('→ lock the pc')).toBeInTheDocument()
   })
 
+  it('greets the owner, runs the system check and shows multi-task results', async () => {
+    const REPORT = {
+      where: 'Cloud server',
+      ok: 2,
+      warn: 1,
+      fail: 1,
+      total: 4,
+      actions: ['Internet: Check Wi-Fi or the network cable.'],
+      sections: [
+        {
+          title: 'Network & data',
+          checks: [
+            { check: 'Internet', status: 'fail', detail: 'offline', fix: 'Check Wi-Fi or the network cable.' },
+            { check: 'Database', status: 'ok', detail: 'sqlite', fix: '' },
+          ],
+        },
+        {
+          title: 'Connected services',
+          checks: [{ check: 'Gmail', status: 'warn', detail: 'No mailbox is connected.', fix: '' }],
+        },
+      ],
+    }
+    route([
+      ['/api/jarvis/settings', { voice: { muted: true } }],
+      ['/api/ultron/status', STATUS],
+      [
+        '/api/ultron/boot',
+        (p) => ({
+          owner: 'Aamir',
+          greeting: 'Good evening, Aamir. Welcome back. I am ULTRON, your personal AI assistant.',
+          report: p.includes('check=true') ? REPORT : null,
+        }),
+      ],
+      [
+        'POST /api/ultron/command',
+        () => ({
+          kind: 'multi',
+          status: 'pending',
+          hud: 'SEARCH',
+          reply: 'Sir, I handled 2 tasks: 1 completed, 1 need your attention.',
+          parts: [
+            { q: 'check my emails', kind: 'email', status: 'blocked', reply: 'Sir, no mailbox is connected.' },
+            { q: 'status report', kind: 'status', status: 'ok', reply: 'Good evening, Sir.' },
+          ],
+          client: [],
+        }),
+      ],
+    ])
+    render(<UltronDeck go={vi.fn()} />)
+    expect(await screen.findByText(/Good evening, Aamir\. Welcome back/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Activate ULTRON/ }))
+    expect(screen.queryByText(/Welcome back/)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Command for ULTRON'), {
+      target: { value: 'check my emails and status report' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send command' }))
+    expect(await screen.findByText('Sir, no mailbox is connected.')).toBeInTheDocument()
+    expect(within(document.querySelector('.ud-parts')).getByText('status report')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: /System check/ }))
+    expect(await screen.findByText('Recommended actions')).toBeInTheDocument()
+    expect(screen.getByText('Internet: Check Wi-Fi or the network cable.')).toBeInTheDocument()
+    expect(screen.getByText('This device · browser')).toBeInTheDocument()
+    expect(screen.getByText('Connected services')).toBeInTheDocument()
+  })
+
   it('warp curve is a symmetric soft clip', () => {
     const c = warpCurve(10, 101)
     expect(c[50]).toBeCloseTo(0)

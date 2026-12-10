@@ -1,12 +1,13 @@
 /* JARVIS Voice Interface (.vi-*): a dark teal HUD in every theme. */
 .vi {
-  --vi-bg: #04080c;
-  --vi-teal: #5fd0e6;
-  --vi-teal-2: #3a8fa3;
-  --vi-line: rgba(95, 208, 230, 0.22);
-  --vi-text: #e6f6fb;
-  --vi-dim: #7fa5b0;
-  --vi-red: #e0584f;
+  --vi-bg: #060b19;
+  --vi-teal: #22d3ee;
+  --vi-teal-2: #0891b2;
+  --vi-line: rgba(148, 163, 184, 0.16);
+  --vi-text: #e6edf7;
+  --vi-dim: #8fa3bf;
+  --vi-red: #fb7185;
+  --vi-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
   gap: 14px;
@@ -14,9 +15,10 @@
   padding: 16px;
   border-radius: 16px;
   color: var(--vi-text);
-  font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
-  background: radial-gradient(circle at 40% 50%, rgba(40, 120, 140, 0.25), transparent 55%), var(--vi-bg);
-  border: 1px solid rgba(95, 208, 230, 0.12);
+  background: radial-gradient(circle at 36% 50%, rgba(34, 211, 238, 0.16), transparent 55%),
+    radial-gradient(600px 400px at 100% 0%, rgba(99, 102, 241, 0.12), transparent 60%), var(--vi-bg);
+  border: 1px solid var(--vi-line);
+  box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
 }
 @media (max-width: 900px) {
   .vi {
@@ -40,9 +42,14 @@
 }
 .vi-title h2 {
   margin: 0;
-  font-size: clamp(26px, 3vw, 38px);
-  letter-spacing: 0.32em;
-  color: #dff7ff;
+  font-family: var(--jv-display, sans-serif);
+  font-weight: 700;
+  font-size: clamp(28px, 3vw, 40px);
+  letter-spacing: 0.2em;
+  background: linear-gradient(90deg, #f8fafc, #a5f3fc 60%, #93c5fd);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 .vi-title span {
   font-size: 12px;
@@ -267,14 +274,14 @@
 }
 .vi-gear {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  top: 7px;
+  right: 8px;
   z-index: 1;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   border: 1px solid var(--vi-line);
-  background: #071016;
+  background: rgba(15, 23, 42, 0.9);
   color: var(--vi-text);
   cursor: pointer;
   display: grid;
@@ -288,18 +295,16 @@
   padding: 16px;
   border-radius: 12px;
   border: 1px solid var(--vi-line);
-  background: rgba(8, 22, 30, 0.75);
+  background: rgba(13, 22, 42, 0.72);
 }
 .vi-log h3 {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0 0 12px;
-  font-size: 12px;
-  letter-spacing: 0.4em;
-  font-weight: 500;
-  color: var(--vi-teal);
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f1f5f9;
 }
 .vi-log h3 i {
   width: 6px;
@@ -318,7 +323,9 @@
   color: #ffb4ad;
 }
 .vi-turn b {
-  font-weight: 500;
+  font-family: var(--vi-mono);
+  font-size: 11px;
+  font-weight: 600;
   margin-right: 6px;
 }
 .vi-turn b.usr {
@@ -340,9 +347,9 @@
   flex: 1;
   min-width: 0;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--vi-line);
-  background: #061017;
+  background: rgba(5, 10, 23, 0.85);
   color: var(--vi-text);
   font: inherit;
 }
@@ -352,15 +359,18 @@
 }
 .vi-type button,
 .vi-actions button {
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--vi-line);
-  background: #0a1a22;
+  background: rgba(15, 23, 42, 0.85);
   color: var(--vi-text);
   font: inherit;
   cursor: pointer;
 }
 .vi-type button {
   padding: 0 14px;
+  border-color: transparent;
+  background: linear-gradient(135deg, #22d3ee, #3b82f6);
+  color: #04111f;
 }
 .vi-actions {
   display: grid;
@@ -368,19 +378,20 @@
   gap: 10px;
 }
 .vi-actions button {
-  padding: 14px;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  font-size: 13px;
+  padding: 12px;
+  font-size: 13.5px;
+  font-weight: 600;
 }
 .vi-actions button.on {
   border-color: var(--vi-teal);
-  background: #0e2a35;
+  background: rgba(34, 211, 238, 0.14);
   color: #fff;
 }
 .vi-actions button:disabled,
 .vi-type button:disabled {
   color: var(--vi-dim);
+  background: rgba(15, 23, 42, 0.85);
+  border-color: var(--vi-line);
   cursor: default;
 }
 @keyframes vi-spin {
@@ -403,8 +414,8 @@
 .vi-wave {
   padding: 12px 14px 8px;
   border-radius: 12px;
-  border: 1px solid rgba(63, 224, 240, 0.35);
-  background: linear-gradient(180deg, rgba(20, 10, 40, 0.6), rgba(6, 18, 26, 0.85));
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  background: linear-gradient(180deg, rgba(30, 20, 60, 0.55), rgba(10, 18, 38, 0.9));
   box-shadow: 0 0 24px -8px rgba(255, 92, 200, 0.45);
 }
 .vi-wave header {
@@ -412,6 +423,8 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
+  padding-right: 40px; /* room for the settings button */
+  font-family: var(--vi-mono);
   font-size: 12px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -445,6 +458,7 @@
   color: var(--vi-dim);
 }
 .vi-telemetry dd {
+  font-family: var(--vi-mono);
   margin: 2px 0 0;
   font-size: 13px;
   color: var(--vi-teal);
@@ -466,6 +480,12 @@
 }
 /* the HUD is dark in every theme: beat the global light-theme input colours */
 :root[data-theme='light'] .vi-type input {
-  background: #061017;
+  background: rgba(5, 10, 23, 0.85);
   border-color: var(--vi-line);
+}
+/* readouts keep the instrument font; everything else uses the page's sans font */
+.vi-gauge,
+.vi-state,
+.vi-title span {
+  font-family: var(--vi-mono);
 }

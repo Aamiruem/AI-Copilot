@@ -35,7 +35,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api } from '../../lib/api'
+import { api, apiStream } from '../../lib/api'
 import { useClapWake } from '../../lib/useClapWake'
 import { applyOrganize, describeFolder, launchOnPc, planOrganize, searchFiles, undoOrganize } from '../../lib/computer'
 import { toast } from '../../lib/toast'
@@ -520,6 +520,8 @@ function Console({
     lang: prefs.lang === 'auto' ? 'en-IN' : prefs.lang,
     handsFree: handsFree && visible,
     onBargeIn: jv.stop,
+    paused: jv.speaking || busy, // never act on JARVIS's own voice; reopen the follow-up window after it
+    followUpMs: 8000, // "Hey JARVIS" once, then keep talking: no wake word until 8 s of silence
   })
   // Clap to wake (from JARVIS-MARK5): a double clap starts one push-to-talk turn. Paused while JARVIS talks or works.
   const clap = useClapWake({
@@ -802,21 +804,47 @@ function Console({
     const t0 = performance.now()
     try {
       if (await handleLocal(q)) return
-      const r = await api('/api/jarvis/ask', { method: 'POST', json: { text: q, history, vision: eyes.contextText() } })
+      const body = { text: q, history, vision: eyes.contextText() }
+      // the answer streams in word by word and JARVIS starts speaking after its first sentence
+      let live = false
+      let said = null
+      let full = ''
+      const r = await apiStream('/api/jarvis/ask/stream', body, {
+        fallback: () => api('/api/jarvis/ask', { method: 'POST', json: body }),
+        onEvent: (ev) => {
+          if (ev.type === 'reset') {
+            said?.cancel()
+            said = null
+            full = ''
+            if (live) setMsgs((m) => m.slice(0, -1))
+            live = false
+            return
+          }
+          full += ev.text
+          if (!live) {
+            live = true
+            clearTimeout(phaseTimer.current)
+            setPhase('thinking')
+            setMsgs((m) => [...m, { role: 'bot', text: full, streaming: true }])
+          } else setMsgs((m) => [...m.slice(0, -1), { ...m[m.length - 1], text: full }])
+          if (voiceOut) {
+            said = said || jv.speakStream()
+            said.push(ev.text)
+          }
+        },
+      })
       const idx = msgs.length + 1 // after the user's message appended above
       const multi = Array.isArray(r.tasks)
-      setMsgs((m) => [
-        ...m,
-        {
-          role: 'bot',
-          text: multi ? firstLine(r.reply) : r.reply,
-          trace: r.trace,
-          sources: r.sources,
-          actions: r.actions,
-          skills: r.skills,
-          tasks: r.tasks,
-        },
-      ])
+      const final = {
+        role: 'bot',
+        text: multi ? firstLine(r.reply) : r.reply,
+        trace: r.trace,
+        sources: r.sources,
+        actions: r.actions,
+        skills: r.skills,
+        tasks: r.tasks,
+      }
+      setMsgs((m) => (live ? [...m.slice(0, -1), final] : [...m, final]))
       onExchange?.({ q, r, at: Date.now(), ms: Math.round(performance.now() - t0) })
       clearTimeout(phaseTimer.current)
       const acts = (r.actions || []).filter((a) => a.type !== 'link')
@@ -825,7 +853,9 @@ function Console({
         phaseTimer.current = setTimeout(() => showPhase('completed'), 900)
       } else showPhase('completed')
       runActions(r.actions, idx)
-      if (voiceOut) void jv.speak(multi ? spokenSummary(r) : r.reply, { lang: r.lang })
+      if (said)
+        said.end() // already speaking while it streamed
+      else if (voiceOut) void jv.speak(multi ? spokenSummary(r) : r.reply, { lang: r.lang })
     } catch (e) {
       onExchange?.({ q, error: e.message, at: Date.now() })
       clearTimeout(phaseTimer.current)

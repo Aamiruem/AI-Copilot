@@ -60,4 +60,29 @@ describe('open-mic voice commands', () => {
     hear('hey ultron status report')
     expect(onCommand).toHaveBeenCalledWith('status report', 'voice')
   })
+
+  it('after the wake word, follow-up phrases need no wake word until a quiet gap', () => {
+    vi.useFakeTimers()
+    window.SpeechRecognition = FakeRecognition
+    const onCommand = vi.fn()
+    const { rerender } = renderHook((p) => useVoiceCommand({ onCommand, wakeWord: 'jarvis', handsFree: true, ...p }), {
+      initialProps: { paused: false, followUpMs: 8000 },
+    })
+    hear('random chatter in the room')
+    expect(onCommand).not.toHaveBeenCalled()
+    hear('hey jarvis what is the weather')
+    expect(onCommand).toHaveBeenLastCalledWith('what is the weather', 'voice')
+    // JARVIS works and answers; then the user follows up without saying the name
+    rerender({ paused: true, followUpMs: 8000 })
+    rerender({ paused: false, followUpMs: 8000 })
+    act(() => vi.advanceTimersByTime(1000))
+    hear('and tomorrow')
+    expect(onCommand).toHaveBeenLastCalledWith('and tomorrow', 'voice')
+    // after a long silence the conversation is over: the wake word is needed again
+    rerender({ paused: true, followUpMs: 8000 })
+    rerender({ paused: false, followUpMs: 8000 })
+    act(() => vi.advanceTimersByTime(12000))
+    hear('this is someone else talking')
+    expect(onCommand).toHaveBeenCalledTimes(2)
+  })
 })

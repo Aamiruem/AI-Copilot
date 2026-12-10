@@ -2,7 +2,7 @@
 // command, or jump to the full JARVIS console — without leaving the page you are on.
 import { ExternalLink, Loader2, Maximize2, Mic, MicOff, Send, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../lib/api'
+import { api, apiStream } from '../lib/api'
 import { JARVIS_DOCK_BUTTONS, runJarvisActions } from '../lib/jarvisCommands'
 import { toast } from '../lib/toast'
 import { useVoiceCommand } from '../lib/useVoiceCommand'
@@ -78,17 +78,25 @@ export function JarvisDock({ go, hidden }) {
         { role: 'user', content: l.q },
         { role: 'assistant', content: l.reply },
       ])
-      const r = await api('/api/jarvis/ask', { method: 'POST', json: { text: q, history } })
+      const body = { text: q, history }
+      let partial = '' // the reply streams into the panel as it is written
+      const r = await apiStream('/api/jarvis/ask/stream', body, {
+        fallback: () => api('/api/jarvis/ask', { method: 'POST', json: body }),
+        onEvent: (ev) => {
+          partial = ev.type === 'reset' ? '' : partial + ev.text
+          setLog((l) => [...l.filter((x) => !x.live), { q, reply: partial, live: true }].slice(-6))
+        },
+      })
       const blocked = runJarvisActions(r.actions, { go, speak: voice.speak, toast })
       setLog((l) =>
         [
-          ...l,
+          ...l.filter((x) => !x.live),
           { q, reply: r.reply, trace: r.trace, blocked, links: r.actions?.filter((a) => a.type === 'link') },
         ].slice(-6),
       )
       if (voiceOut) voice.speak(r.reply)
     } catch (e) {
-      setLog((l) => [...l, { q, reply: `⚠ ${e.message}` }].slice(-6))
+      setLog((l) => [...l.filter((x) => !x.live), { q, reply: `⚠ ${e.message}` }].slice(-6))
     } finally {
       setBusy(false)
     }

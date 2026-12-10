@@ -106,33 +106,65 @@ def estimate_cost(model: str, usage: dict) -> float | None:
 
 def plan(policy: str, prefer_cloud: bool, local_model: str, cloud_reason: str = "") -> list[tuple[str, object, str]]:
     """Ordered list of (engine, provider, reason) to try."""
-    loc, cld = local_provider(local_model), cloud_provider()
-    order: list[tuple[str, object, str]] = []
+    return [(e, p(), why) for e, p, why in _order(policy, prefer_cloud, cloud_reason, local_model)
+            if p() is not None]
+
+
+def _order(policy: str, prefer_cloud: bool, cloud_reason: str, local_model: str):
+    """(engine, provider factory, reason). Factories are called only when that engine is tried, so a cloud-first
+    answer never waits for the local Ollama probe."""
+    cache: dict[str, object] = {}
+
+    def lazy(name, make):
+        def get():
+            if name not in cache:
+                cache[name] = make()
+            return cache[name]
+        return get
+
+    loc = lazy("local", lambda: local_provider(local_model))
+    cld = lazy("cloud", cloud_provider)
     if policy == "cloud_only":
-        order = [("cloud", cld, "policy: cloud only")]
-    elif policy == "cloud_first":  # fast, strong cloud model; the local engine answers when the cloud is down
-        order = [("cloud", cld, "policy: cloud first"), ("local", loc, "fallback: cloud unavailable or failed")]
-    elif policy == "local_only":
-        order = [("local", loc, "policy: local only")]
-    elif prefer_cloud and cld:
+        return [("cloud", cld, "policy: cloud only")]
+    if policy == "cloud_first":  # fast, strong cloud model; the local engine answers when the cloud is down
+        return [("cloud", cld, "policy: cloud first"), ("local", loc, "fallback: cloud unavailable or failed")]
+    if policy == "local_only":
+        return [("local", loc, "policy: local only")]
+    if prefer_cloud and cld():
         why = cloud_reason or "learned: local answers rejected for this category"
-        order = [("cloud", cld, why), ("local", loc, "fallback")]
-    else:
-        order = [("local", loc, "local-first"), ("cloud", cld, "fallback: local unavailable or failed")]
-    return [(e, p, why) for e, p, why in order if p is not None]
+        return [("cloud", cld, why), ("local", loc, "fallback")]
+    return [("local", loc, "local-first"), ("cloud", cld, "fallback: local unavailable or failed")]
 
 
 async def answer(
     messages: list[dict], policy: str = "local_first", prefer_cloud: bool = False, local_model: str = "",
-    cloud_reason: str = "",
+    cloud_reason: str = "", on_delta=None, on_reset=None,
 ) -> Answer:
+    """With `on_delta` the reply streams token by token (the first words reach the user in about a second). If an
+    engine fails after it started writing, `on_reset` tells the caller to clear the partial text, then the next
+    engine answers."""
     errors: list[str] = []
-    for engine, provider, why in plan(policy, prefer_cloud, local_model, cloud_reason):
+    for engine, make, why in _order(policy, prefer_cloud, cloud_reason, local_model):
+        provider = make()
+        if provider is None:
+            continue
         t0 = time.perf_counter()
+        wrote = False
+
+        async def delta(text: str) -> None:
+            nonlocal wrote
+            wrote = True
+            await on_delta(text)
+
         try:
-            res: LLMResult = await provider.complete(messages)
+            if on_delta is not None and hasattr(provider, "stream"):
+                res: LLMResult = await provider.stream(messages, None, delta, on_reset)
+            else:
+                res = await provider.complete(messages)
         except Exception as exc:  # noqa: BLE001 - try the next engine
             errors.append(f"{engine}: {exc}")
+            if wrote and on_reset is not None:
+                await on_reset()
             continue
         ms = int((time.perf_counter() - t0) * 1000)
         usage = res.usage or {}

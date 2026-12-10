@@ -5,16 +5,17 @@ from typing import Literal
 
 import asyncio
 import json
+import logging
 import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..config import settings as app_settings
-from ..db import get_db
+from ..db import SessionLocal, get_db
 from ..jarvis import agents, brain, computer, engines, mailbox, pcinfo, skills, slides, vision, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
@@ -26,6 +27,8 @@ router = APIRouter(prefix="/api/jarvis", tags=["jarvis"])
 ask_limiter = RateLimiter(40)
 heavy_limiter = RateLimiter(6)  # research / digest / skill installs per minute
 tts_limiter = RateLimiter(90)  # replies are spoken sentence by sentence
+
+log = logging.getLogger("copilot.jarvis")
 
 
 def _ctx(db: Session, user: User) -> ToolContext:
@@ -57,6 +60,53 @@ async def ask(req: AskIn, request: Request, user: User = Depends(current_user), 
                          context=req.context, topic=req.topic, pc=pc)
     record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", user.email, user.id)
     return out
+
+
+@router.post("/ask/stream")
+async def ask_stream(req: AskIn, request: Request, user: User = Depends(current_user)):
+    """The same answer as /ask, streamed as NDJSON lines: {"type": "delta", "text"} while the model writes,
+    {"type": "reset"} if an engine failed mid-answer (clear and wait for the fallback), then {"type": "done",
+    "result": <the /ask response>} or {"type": "error", "detail"}. Instant skills arrive as a single "done"."""
+    if not ask_limiter.allow(f"jarvis:{user.id}"):
+        raise HTTPException(429, "Too many requests — give me a moment.")
+    pc = pcinfo.access(request.client.host if request.client else None)
+    uid = user.id
+    queue: asyncio.Queue[dict] = asyncio.Queue()
+
+    async def on_delta(text: str) -> None:
+        await queue.put({"type": "delta", "text": text})
+
+    async def on_reset() -> None:
+        await queue.put({"type": "reset"})
+
+    async def work() -> None:
+        db = SessionLocal()  # its own session: the request's one closes before the stream finishes
+        try:
+            me = db.get(User, uid)
+            out = await brain.ask(db, me, req.text, req.history, _ctx(db, me), vision=req.vision, mode=req.mode,
+                                  context=req.context, topic=req.topic, pc=pc, on_delta=on_delta, on_reset=on_reset)
+            record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", me.email, me.id)
+            await queue.put({"type": "done", "result": out})
+        except Exception as exc:  # noqa: BLE001 - reported to the client instead of a broken stream
+            log.exception("jarvis stream failed")
+            await queue.put({"type": "error", "detail": f"JARVIS hit an error: {type(exc).__name__}"})
+        finally:
+            db.close()
+
+    async def lines():
+        task = asyncio.create_task(work())
+        try:
+            while True:
+                item = await queue.get()
+                yield json.dumps(item, default=str) + "\n"
+                if item["type"] in ("done", "error"):
+                    break
+        finally:
+            if not task.done():
+                task.cancel()  # the client went away: stop generating
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ------------------------------------------------------------------ voice

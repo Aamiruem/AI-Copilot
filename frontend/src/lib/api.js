@@ -327,6 +327,54 @@ export async function apiBlob(path, { json, signal, timeout = 30000 } = {}) {
   return go(true)
 }
 
+/**
+ * Authenticated POST to an NDJSON stream (JARVIS answers word by word). `onEvent` gets every line except the last;
+ * resolves with the final `done.result`. A server without the stream route (older deploy) falls back to `fallback`.
+ */
+export async function apiStream(path, json, { onEvent, signal, fallback } = {}) {
+  const go = async (retry) => {
+    const headers = { 'Content-Type': 'application/json' }
+    if (session.accessToken) headers.Authorization = `Bearer ${session.accessToken}`
+    const res = await fetchWithTimeout(`${getApiBase()}${path}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(json ?? {}),
+      signal,
+      timeout: 30000, // until the first byte; the stream itself may run longer
+    })
+    if (res.status === 401 && retry && (await refreshSession())) return go(false)
+    if ((res.status === 404 || res.status === 405) && fallback) return fallback()
+    if (!res.ok || !res.body) {
+      let detail = res.statusText
+      try {
+        detail = (await res.json()).detail || detail
+      } catch {
+        /* not JSON */
+      }
+      throw new ApiError(detail, res.status)
+    }
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    for (;;) {
+      const { value, done } = await reader.read()
+      buf += decoder.decode(value || new Uint8Array(), { stream: !done })
+      let nl
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim()
+        buf = buf.slice(nl + 1)
+        if (!line) continue
+        const ev = JSON.parse(line)
+        if (ev.type === 'done') return ev.result
+        if (ev.type === 'error') throw new ApiError(ev.detail || 'The answer stream failed.', 500)
+        onEvent?.(ev)
+      }
+      if (done) throw new ApiError('The connection closed before the answer finished.', 502)
+    }
+  }
+  return go(true)
+}
+
 /** Authenticated GET returning a Blob (e.g. a call recording to play in an <audio> element). */
 export async function getBlob(path) {
   const go = async (retry) => {

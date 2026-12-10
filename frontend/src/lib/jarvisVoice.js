@@ -342,6 +342,119 @@ export function useJarvisVoice(prefs) {
     [stop, graph, apply, speakBrowser],
   )
 
+  /**
+   * Speak a reply while it is still being written: `push(delta)` as tokens arrive, `end()` when done. Each finished
+   * sentence is voiced (and the next one synthesized) immediately, so JARVIS starts talking after the first
+   * sentence instead of after the whole answer. Code blocks are never read out.
+   */
+  const speakStream = useCallback(
+    ({ lang: hint } = {}) => {
+      stop()
+      const myGen = gen.current
+      const prefs = p.current
+      const none = { push: () => {}, end: () => {}, cancel: stop }
+      if (prefs.muted) return none
+      let neural = prefs.engine === 'neural' && Date.now() > neuralDownUntil.current ? graph() : null
+      const body = (t) => ({ text: t, persona: prefs.persona, lang: prefs.lang, rate: prefs.rate, pitch: prefs.pitch })
+      const items = []
+      let buf = ''
+      let ended = false
+      let started = false
+      let wake = null
+      let first = true
+      const synth = (t) => {
+        if (!neural) return null
+        const a = neural
+        const job = apiBlob('/api/jarvis/tts', { json: body(t) })
+          .then((b) => b.arrayBuffer())
+          .then((ab) => a.ctx.decodeAudioData(ab))
+        job.catch(() => {}) // handled when it is played
+        return job
+      }
+      const enqueue = (raw) => {
+        const t = speakable(raw)
+        if (!t) return
+        items.push({ text: t, audio: synth(t) })
+        wake?.()
+        if (!started) {
+          started = true
+          void run()
+        }
+      }
+      const run = async () => {
+        setSpeaking(true)
+        setNotice('')
+        try {
+          if (neural?.ctx.state === 'suspended') await neural.ctx.resume().catch(() => {})
+          apply()
+          while (myGen === gen.current) {
+            const item = items.shift()
+            if (!item) {
+              if (ended) break
+              await new Promise((r) => (wake = r))
+              wake = null
+              continue
+            }
+            if (item.audio) {
+              try {
+                const buffer = await item.audio
+                if (myGen !== gen.current) return
+                setEngineUsed('neural')
+                await playBuffer(neural, buffer, (src) => (current.current = src))
+                continue
+              } catch (e) {
+                if (myGen !== gen.current) return
+                neuralDownUntil.current = Date.now() + 60000
+                setNotice(`Neural voice unavailable (${e.message}). Using the browser voice for now.`)
+                neural = null
+                for (const it of items) it.audio = null
+              }
+            }
+            setEngineUsed('browser')
+            const lang = prefs.lang === 'auto' ? (hint === 'hi' || isHindi(item.text) ? 'hi-IN' : 'en-IN') : prefs.lang
+            await speakBrowser(item.text, lang, myGen)
+          }
+        } finally {
+          if (myGen === gen.current) setSpeaking(false)
+        }
+      }
+      // the longest prefix ending a sentence, never inside an unfinished ``` code block
+      const cut = (text, final) => {
+        const fences = text.split('```').length - 1
+        const safe = fences % 2 ? text.slice(0, text.lastIndexOf('```')) : text
+        if (final) return safe.length
+        let end = -1
+        const re = /[.!?।](?=\s)|\n/g
+        let m
+        while ((m = re.exec(safe))) end = m.index + 1
+        return end
+      }
+      return {
+        push(delta) {
+          if (myGen !== gen.current) return
+          buf += delta
+          const end = cut(buf, false)
+          // the first sentence goes alone so speech starts fast; later ones are batched for fewer requests
+          if (end > 0 && (first ? end >= 12 : end >= 120)) {
+            enqueue(buf.slice(0, end))
+            buf = buf.slice(end)
+            first = false
+          }
+        },
+        end() {
+          if (myGen !== gen.current) return
+          const end = cut(buf, true)
+          if (end > 0) enqueue(buf.slice(0, end))
+          buf = ''
+          ended = true
+          wake?.()
+        },
+        cancel: stop,
+      }
+    },
+    [stop, graph, apply, speakBrowser],
+  )
+
   useEffect(
     () => () => {
       gen.current += 1
@@ -360,6 +473,7 @@ export function useJarvisVoice(prefs) {
   return useMemo(
     () => ({
       speak,
+      speakStream,
       stop,
       unlock,
       speaking,
@@ -370,6 +484,6 @@ export function useJarvisVoice(prefs) {
       setSinkId,
       canPickSpeaker: typeof window !== 'undefined' && 'setSinkId' in (window.AudioContext?.prototype || {}),
     }),
-    [speak, stop, unlock, speaking, engineUsed, notice, analyser, sinkId, setSinkId],
+    [speak, speakStream, stop, unlock, speaking, engineUsed, notice, analyser, sinkId, setSinkId],
   )
 }

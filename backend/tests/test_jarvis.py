@@ -608,3 +608,53 @@ async def test_computer_intents():
     assert (await actions.quick("find resume on my computer"))["actions"] == [{"type": "search_files", "q": "resume"}]
     assert (await actions.quick("delete my files"))["intent"] == "unsupported"
     assert (await actions.quick("search for cats"))["intent"] == "search"
+
+
+class StreamLLM(FakeLLM):
+    """Streams its reply in pieces; `break_after` raises mid-answer to exercise the reset + fallback path."""
+
+    def __init__(self, *a, break_after=None, **kw):
+        super().__init__(*a, **kw)
+        self.break_after = break_after
+
+    async def stream(self, messages, tools, on_delta, on_reset=None):
+        self.calls.append(messages)
+        for i, piece in enumerate(self.reply.split(" ")):
+            if self.break_after is not None and i == self.break_after:
+                raise RuntimeError("connection dropped")
+            await on_delta(piece + " ")
+        return LLMResult(content=self.reply, usage={"prompt_tokens": 10, "completion_tokens": 5}, model=self.model)
+
+
+def _stream(client, u, text):
+    import json
+
+    r = client.post("/api/jarvis/ask/stream", headers=u["headers"], json={"text": text})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
+    return [json.loads(line) for line in r.text.splitlines() if line.strip()]
+
+
+def test_streamed_answer_arrives_token_by_token_and_matches_the_saved_reply(client, fake_engines):
+    u = make_user(client)
+    fake_engines["cloud"] = StreamLLM("openai", "gemini-2.5-flash", "Recursion is a function calling itself.")
+    events = _stream(client, u, "explain recursion")
+    deltas = [e["text"] for e in events if e["type"] == "delta"]
+    assert len(deltas) == 6 and "".join(deltas).strip() == "Recursion is a function calling itself."
+    done = events[-1]
+    assert done["type"] == "done" and done["result"]["reply"] == "Recursion is a function calling itself."
+    assert done["result"]["trace"]["engine"] == "cloud"
+
+
+def test_stream_resets_and_falls_back_when_the_engine_drops_mid_answer(client, fake_engines):
+    u = make_user(client)
+    fake_engines["cloud"] = StreamLLM("openai", "gemini-2.5-flash", "this answer will break", break_after=2)
+    events = _stream(client, u, "explain closures")
+    kinds = [e["type"] for e in events]
+    assert kinds[:3] == ["delta", "delta", "reset"]  # partial cloud text, then cleared
+    assert events[-1]["result"]["reply"] == "local answer" and events[-1]["result"]["trace"]["engine"] == "local"
+
+
+def test_instant_skills_stream_as_a_single_done(client):
+    u = make_user(client)
+    events = _stream(client, u, "what is 12 * 7 + 1")
+    assert [e["type"] for e in events] == ["done"] and events[0]["result"]["reply"].endswith("= 85")

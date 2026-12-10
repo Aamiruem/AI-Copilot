@@ -353,6 +353,11 @@ def _system_prompt(
         "tone, no tables, no emoji, minimal markdown.\n"
         "- Reply in the user's language: Hindi (Devanagari) if they write Hindi, Hinglish if they mix Hindi and "
         "English in Latin script, otherwise English.\n"
+        "- Sound like a friendly, trusted human assistant, not a command line: one to three sentences for simple "
+        "questions, more only when the request needs it; don't repeat yourself; offer a next step only when it "
+        "genuinely helps.\n"
+        "- Be honest about actions: never say something was sent, saved, installed, connected or tested unless it "
+        "really was; distinguish verified facts from assumptions.\n"
         "Limits: you cannot see the screen or files unless pasted; you only act through the app's own skills. "
         "Refuse to help with harming people, malware, or accessing systems without authorization."
     )
@@ -392,7 +397,7 @@ def apply_remind(db: Session, user, q: dict) -> None:
 
 async def ask(
     db: Session, user, text: str, history: list[dict], ctx=None, vision: str = "", mode: str = "",
-    context: str = "", topic: str = "", pc: dict | None = None,
+    context: str = "", topic: str = "", pc: dict | None = None, on_delta=None, on_reset=None,
 ) -> dict:
     """`pc` is pcinfo.access() for this request (None for callers that don't know: legacy behaviour). On this machine
     PC questions get measured answers; on a hosted server an honest "I can't see your PC"; from another device on
@@ -480,7 +485,8 @@ async def ask(
     for h in turns:
         msgs.append({"role": h["role"], "content": h["content"][:4000]})
     msgs.append({"role": "user", "content": text[:8000]})
-    ans = await engines.answer(msgs, s.policy, prefer_cloud, s.local_model, cloud_reason=cloud_reason)
+    ans = await engines.answer(msgs, s.policy, prefer_cloud, s.local_model, cloud_reason=cloud_reason,
+                               on_delta=on_delta, on_reset=on_reset)
     if ans.engine == "none":
         from ..llm.providers import setup_problem
 

@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  * - barge-in: as soon as you start speaking, any reply being read aloud stops
  * - open mic: hands-free with wakeWord '' sends every phrase; pass `paused` while the assistant talks so it never
  *   hears (and obeys) its own voice, and `minWords` to ignore stray one-word noise
+ * - follow-up: with `followUpMs`, once the wake word started a conversation the next phrases need no wake word
+ *   until the user stays quiet that long after the assistant finished (pass `paused` while it works and talks)
  * Speech is processed by the browser; nothing is recorded by this app.
  */
 // Speech engines often hear a rare name as something else; these spellings count as the same wake word.
@@ -49,6 +51,7 @@ export function useVoiceCommand({
   onBargeIn,
   paused = false,
   minWords = 1,
+  followUpMs = 0,
 }) {
   const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
   const sttSupported = Boolean(Recognition)
@@ -63,13 +66,21 @@ export function useVoiceCommand({
   cbRef.current = onCommand
   const bargeRef = useRef(onBargeIn) // e.g. stop JARVIS's neural voice when the user starts talking
   bargeRef.current = onBargeIn
-  const opts = useRef({ wakeWord, handsFree, minWords })
-  opts.current = { wakeWord, handsFree, minWords }
+  const opts = useRef({ wakeWord, handsFree, minWords, followUpMs })
+  opts.current = { wakeWord, handsFree, minWords, followUpMs }
+  const convoUntil = useRef(0) // follow-up window: phrases before this time need no wake word
+  const engaged = useRef(false) // the user spoke to the assistant; reopen the window when it finishes
   // while the assistant speaks (and a moment after, for the echo tail) finished phrases are its own voice: drop them
   const pausedRef = useRef(paused)
   const quietUntil = useRef(0)
   useEffect(() => {
-    if (pausedRef.current && !paused) quietUntil.current = Date.now() + 900
+    if (pausedRef.current && !paused) {
+      quietUntil.current = Date.now() + 900
+      if (engaged.current) {
+        engaged.current = false
+        convoUntil.current = Date.now() + 900 + opts.current.followUpMs
+      }
+    }
     pausedRef.current = paused
   }, [paused])
 
@@ -120,9 +131,14 @@ export function useVoiceCommand({
           setInterim('')
           if (opts.current.handsFree && continuous) {
             if (pausedRef.current || Date.now() < quietUntil.current) return // its own voice coming back
-            const cmd = stripWake(finalText)
+            let cmd = stripWake(finalText)
+            if (cmd === null && opts.current.followUpMs && Date.now() < convoUntil.current) cmd = finalText.trim()
             const words = cmd ? cmd.trim().split(/\s+/).filter(Boolean).length : 0
             if (cmd && cmd.trim() && words < opts.current.minWords) return // a cough, "hmm", one stray word
+            if (cmd && opts.current.followUpMs) {
+              engaged.current = true // the conversation continues after this reply
+              convoUntil.current = Date.now() + opts.current.followUpMs
+            }
             if (cmd && cmd.trim()) cbRef.current(cmd.trim(), 'voice')
             else if (cmd === ' ') cbRef.current('', 'voice') // wake word alone: "I'm listening"
           } else {

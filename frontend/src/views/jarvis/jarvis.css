@@ -219,7 +219,7 @@
   gap: 18px;
   margin-bottom: 16px;
   padding: 16px 20px;
-  min-height: 92px;
+  min-height: 130px;
   overflow: hidden;
   border-radius: 18px;
   border: 1px solid color-mix(in srgb, var(--h) 30%, transparent);
@@ -248,21 +248,98 @@
   font-size: 13.5px;
   line-height: 1.5;
 }
-.jv-hero > div {
+.jv-hero-text {
   position: relative;
   z-index: 1;
-  max-width: calc(100% - 200px);
+  min-width: 0;
+  flex: 1;
 }
-.jv-hero img {
+.jv-hero-art {
+  position: relative;
+  flex: 0 0 clamp(220px, 30%, 360px);
+  align-self: stretch;
+  min-height: 118px;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--h) 40%, transparent);
+  background: #0b1226;
+  cursor: zoom-in;
+  box-shadow: 0 12px 30px -16px var(--h);
+}
+.jv-hero-art img {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 320px;
+  inset: 0;
+  width: 100%;
   height: 100%;
   object-fit: cover;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%);
-  mask-image: linear-gradient(90deg, transparent, #000 45%);
-  opacity: 0.85;
+  transition: transform 0.35s ease;
+}
+.jv-hero-art:hover img,
+.jv-hero-art:focus-visible img {
+  transform: scale(1.05);
+}
+.jv-hero-art:focus-visible {
+  outline: 2px solid var(--h);
+  outline-offset: 2px;
+}
+.jv-hero-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(5, 10, 23, 0.72);
+  backdrop-filter: blur(6px);
+}
+.jv-hero ~ .pi .pi-head h2 {
+  display: none;
+}
+.jv-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(2, 6, 16, 0.86);
+  backdrop-filter: blur(8px);
+  cursor: zoom-out;
+}
+.jv-viewer figure {
+  margin: 0;
+  max-width: min(1200px, 94vw);
+  cursor: default;
+}
+.jv-viewer img {
+  display: block;
+  max-width: 100%;
+  max-height: 80vh;
+  margin: 0 auto;
+  border-radius: 14px;
+  border: 1px solid var(--jv-line2);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9);
+}
+.jv-viewer figcaption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--jv-text);
+  font-weight: 600;
+}
+.jv-viewer figcaption span {
+  flex: 1;
+}
+.jv-viewer figcaption a {
+  text-decoration: none;
 }
 .jv-credit {
   margin-top: 26px;
@@ -279,11 +356,14 @@
   .jv-tab {
     flex: none;
   }
-  .jv-hero img {
-    display: none;
+  .jv-hero {
+    flex-direction: column;
+    align-items: stretch;
   }
-  .jv-hero > div {
-    max-width: none;
+  .jv-hero-art {
+    flex-basis: auto;
+    min-height: 140px;
+    margin: 0;
   }
   .jv-head h1 {
     font-size: 24px;

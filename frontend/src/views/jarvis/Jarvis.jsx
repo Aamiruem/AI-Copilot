@@ -13,6 +13,7 @@ import {
   Gauge,
   Hand,
   Loader2,
+  Maximize2,
   Mic,
   MicOff,
   Orbit,
@@ -32,6 +33,7 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  X,
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -58,18 +60,48 @@ import { CommandCenter } from './CommandCenter'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
 
-// [id, label, icon, colour, banner artwork, banner text]; views with their own title (HUDs, console, PC) have no banner
+// artwork that has no 800px copy in /images
+const NO_SMALL = new Set(['life-robot'])
+// [id, label, icon, colour, artwork in /images (without -800), banner text]
 const TABS = [
-  ['hud', 'Command Center', Gauge, '#22d3ee'],
-  ['pc', 'PC Intelligence', Monitor, '#3b82f6'], // PC Intelligence draws its own title bar
-  ['interface', 'Voice HUD', Orbit, '#06b6d4'],
-  ['console', 'Console', Sparkles, '#38bdf8'],
+  [
+    'hud',
+    'Command Center',
+    Gauge,
+    '#22d3ee',
+    'workflow-command-center',
+    'Live system health, tasks, agent activity and alerts at a glance. Speak or type a command in the centre.',
+  ],
+  [
+    'pc',
+    'PC Intelligence',
+    Monitor,
+    '#3b82f6',
+    'life-computer',
+    'Live CPU, memory, disk and app insight from this computer, explained in plain language.',
+  ],
+  [
+    'interface',
+    'Voice HUD',
+    Orbit,
+    '#06b6d4',
+    'voice-assistant',
+    'Full-screen voice mode: tap the core and speak, and JARVIS answers out loud.',
+  ],
+  [
+    'console',
+    'Console',
+    Sparkles,
+    '#38bdf8',
+    'life-robot',
+    'Talk or type to JARVIS, with push-to-talk, the hands-free wake word, clap to wake and one-tap actions.',
+  ],
   [
     'eyes',
     'Eyes',
     ScanEye,
     '#a855f7',
-    'command-hub-800',
+    'command-hub',
     'On-device vision: objects, gestures and text. Everything is processed in this browser; frames never leave it.',
   ],
   [
@@ -77,7 +109,7 @@ const TABS = [
     'Voice center',
     AudioLines,
     '#ec4899',
-    'life-voice-800',
+    'life-voice',
     "JARVIS's voice, loudness and clarity, plus checks for your microphone and speakers.",
   ],
   [
@@ -85,7 +117,7 @@ const TABS = [
     'Briefing',
     Newspaper,
     '#f59e0b',
-    'life-calendar-800',
+    'life-calendar',
     'News, weather and your day in one briefing, read aloud on request.',
   ],
   [
@@ -93,7 +125,7 @@ const TABS = [
     'Deep research',
     Search,
     '#10b981',
-    'knowledge-rag-800',
+    'knowledge-rag',
     'Multi-source research with cited sources; verified facts are kept apart from assumptions.',
   ],
   [
@@ -101,7 +133,7 @@ const TABS = [
     'Monitors',
     Eye,
     '#f97316',
-    'agent-metrics-800',
+    'agent-metrics',
     'Watch pages and topics in the background and get an alert when something changes.',
   ],
   [
@@ -109,7 +141,7 @@ const TABS = [
     'Skills',
     BookOpen,
     '#8b5cf6',
-    'life-agents-800',
+    'life-agents',
     'Instructions JARVIS follows for particular kinds of requests. A skill is text, never code.',
   ],
   [
@@ -117,7 +149,7 @@ const TABS = [
     'Engines & learning',
     Cpu,
     '#6366f1',
-    'agent-control-panel-800',
+    'agent-control-panel',
     'Which AI model answered, how fast and at what cost, and what JARVIS learned from your feedback.',
   ],
   [
@@ -125,7 +157,7 @@ const TABS = [
     'Doctor',
     Stethoscope,
     '#22c55e',
-    'agentic-orchestration-800',
+    'agentic-orchestration',
     'A live check of every dependency JARVIS uses, each problem with its fix.',
   ],
   [
@@ -133,7 +165,7 @@ const TABS = [
     'Settings',
     Settings2,
     '#94a3b8',
-    'life-assistant-800',
+    'life-assistant',
     'Routing policy, wake word, location, privacy and memory preferences.',
   ],
 ]
@@ -151,6 +183,72 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const spokenSummary = (r) =>
   [firstLine(r.reply), ...r.tasks.map((t) => `${t.text}: ${String(t.reply || '').split(/(?<=[.!?])\s/)[0]}`)].join(' ')
 const firstLine = (text) => String(text || '').split('\n')[0]
+
+/** The coloured banner at the top of each tab; its artwork opens full size. */
+export function TabBanner({ tab }) {
+  const [open, setOpen] = useState(false)
+  const [, label, Icon, hue, img, blurb] = TABS.find(([id]) => id === tab) || []
+  useEffect(() => setOpen(false), [tab])
+  if (!blurb) return null
+  const small = `/images/${img}${NO_SMALL.has(img) ? '' : '-800'}.webp`
+  const full = `/images/${img}.webp`
+  return (
+    <header className="jv-hero" style={{ '--h': hue }}>
+      <div className="jv-hero-text">
+        <h2>
+          <span className="jv-ti" aria-hidden="true">
+            <Icon size={18} />
+          </span>
+          {label}
+        </h2>
+        <p>{blurb}</p>
+      </div>
+      <button
+        type="button"
+        className="jv-hero-art"
+        onClick={() => setOpen(true)}
+        aria-label={`View the ${label} picture full size`}
+      >
+        <img src={small} alt="" loading="lazy" />
+        <span className="jv-hero-zoom" aria-hidden="true">
+          <Maximize2 size={14} /> View
+        </span>
+      </button>
+      {open && <ImageViewer src={full} title={label} onClose={() => setOpen(false)} />}
+    </header>
+  )
+}
+
+/** Full-screen picture viewer: Escape, the close button or a click outside the picture closes it. */
+function ImageViewer({ src, title, onClose }) {
+  const closeRef = useRef(null)
+  useEffect(() => {
+    const back = document.activeElement
+    closeRef.current?.focus()
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      back?.focus?.()
+    }
+  }, [onClose])
+  return (
+    <div className="jv-viewer" role="dialog" aria-modal="true" aria-label={`${title} picture`} onClick={onClose}>
+      <figure onClick={(e) => e.stopPropagation()}>
+        <img src={src} alt={`${title} artwork`} />
+        <figcaption>
+          <span>{title}</span>
+          <a className="jv-btn sm ghost" href={src} target="_blank" rel="noreferrer">
+            <ExternalLink size={13} aria-hidden="true" /> Open original
+          </a>
+          <button ref={closeRef} type="button" className="jv-btn sm" onClick={onClose}>
+            <X size={13} aria-hidden="true" /> Close
+          </button>
+        </figcaption>
+      </figure>
+    </div>
+  )
+}
 
 function useLoad(path, deps = []) {
   const [data, setData] = useState(null)
@@ -397,24 +495,7 @@ export function Jarvis({ go }) {
           </button>
         ))}
       </nav>
-      {(() => {
-        const [, label, Icon, hue, img, blurb] = TABS.find(([id]) => id === tab) || []
-        if (!blurb) return null
-        return (
-          <header className="jv-hero" style={{ '--h': hue }}>
-            <div>
-              <h2>
-                <span className="jv-ti" aria-hidden="true">
-                  <Icon size={18} />
-                </span>
-                {label}
-              </h2>
-              <p>{blurb}</p>
-            </div>
-            <img src={`/images/${img}.webp`} alt="" loading="lazy" />
-          </header>
-        )
-      })()}
+      <TabBanner tab={tab} />
       <div hidden={tab !== 'console'}>
         <Console
           go={go}

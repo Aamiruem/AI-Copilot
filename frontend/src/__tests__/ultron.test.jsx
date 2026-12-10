@@ -231,7 +231,10 @@ describe('ULTRON command deck', () => {
     ])
     render(<UltronDeck go={vi.fn()} />)
     expect(await screen.findByText(/Good evening, Aamir\. Welcome back/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Activate ULTRON/ }))
+    expect(screen.getByRole('button', { name: /Replay greeting/ })).toBeInTheDocument()
+    // listening is automatic: "Always on" is the default, no button press needed
+    expect(screen.getByRole('radio', { name: 'Always on' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide greeting' }))
     expect(screen.queryByText(/Welcome back/)).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Command for ULTRON'), {
       target: { value: 'check my emails and status report' },

@@ -5,22 +5,29 @@ import {
   Activity,
   Brain,
   Clock3,
+  Code2,
   Cpu,
+  Gamepad2,
   Hammer,
   Hand,
   Lightbulb,
   Loader2,
+  Mail,
   Mic,
   MicOff,
   Play,
   Plus,
+  Radio,
   RefreshCw,
+  Search,
   Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Volume2,
   Wand2,
   X,
+  Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
@@ -45,6 +52,7 @@ const VOICE_DEFAULT = { engine: 'neural', persona: 'deep', lang: 'auto', volume:
 const ULTRON_VOICE_KEY = 'ultron.voice'
 const STATUS_TONE = { ok: 'ok', done: 'ok', pending: 'warn', skipped: 'warn', blocked: 'bad', failed: 'bad' }
 const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
+const IMG = (name) => `/images/${name}.webp`
 
 function loadUltronVoice() {
   try {
@@ -87,16 +95,84 @@ function openClient(steps, go) {
 }
 
 const TABS = [
-  ['command', 'Command', Sparkles],
-  ['system', 'System check', Activity],
-  ['matrix', 'Workspace matrix', Cpu],
-  ['chronos', 'Chronos', Clock3],
-  ['cerebro', 'Cerebro', Brain],
-  ['forge', 'Forge', Hammer],
-  ['genesis', 'Genesis', Lightbulb],
-  ['gestures', 'Gestures', Hand],
-  ['voice', 'Voice warp', Volume2],
+  { id: 'command', label: 'Command', Icon: Sparkles, hue: '#ff3b3b' },
+  {
+    id: 'system',
+    label: 'System check',
+    Icon: Activity,
+    hue: '#22c55e',
+    img: 'life-computer-800',
+    blurb: 'A real readiness check, measured now. Nothing is installed or changed; each problem comes with its fix.',
+  },
+  {
+    id: 'matrix',
+    label: 'Workspace matrix',
+    Icon: Cpu,
+    hue: '#a855f7',
+    img: 'agentic-orchestration-800',
+    blurb:
+      'Say the trigger in English or Hinglish, or pick a mode. ULTRON shows every step first and only runs the ones you keep ticked.',
+  },
+  {
+    id: 'chronos',
+    label: 'Chronos',
+    Icon: Clock3,
+    hue: '#f59e0b',
+    img: 'life-calendar-800',
+    blurb: 'Your day at a glance: next task, overdue work, session length, fatigue and this machine’s load.',
+  },
+  {
+    id: 'cerebro',
+    label: 'Cerebro',
+    Icon: Brain,
+    hue: '#ec4899',
+    img: 'life-memory-800',
+    blurb:
+      'One memory shared with JARVIS. Say “Ultron, remember …” or add it here; recall searches by meaning across what you saved and asked before.',
+  },
+  {
+    id: 'forge',
+    label: 'Forge',
+    Icon: Hammer,
+    hue: '#f97316',
+    img: 'automation-platform-800',
+    blurb:
+      'Forge voice tools from steps ULTRON already trusts: allow-listed apps, https pages, volume, media, brightness, power plans, lights, modes and app pages. A tool is a list, never code, and is checked again every time it runs.',
+  },
+  {
+    id: 'genesis',
+    label: 'Genesis',
+    Icon: Lightbulb,
+    hue: '#eab308',
+    blurb: 'Room lighting through Home Assistant: modes set the matching scene, or say “Ultron, lights crimson”.',
+  },
+  {
+    id: 'gestures',
+    label: 'Gestures',
+    Icon: Hand,
+    hue: '#06b6d4',
+    img: 'command-hub-800',
+    blurb:
+      'Your hand runs ULTRON commands. Everything is processed in this browser; frames never leave your device. Hold a pose briefly; there is a cool-down between gestures.',
+  },
+  {
+    id: 'voice',
+    label: 'Voice warp',
+    Icon: Volume2,
+    hue: '#3b82f6',
+    img: 'voice-assistant-800',
+    blurb:
+      'Deep-vocal DSP: the neural voice runs through a sub-bass shelf, soft saturation and two metallic resonators mixed under the clean voice. Needs the neural voice engine.',
+  },
 ]
+
+// how ULTRON hears you: open mic (default), wake word, or the mic button only
+const LISTEN = [
+  ['always', 'Always on', 'Just talk: every phrase is a command'],
+  ['wake', 'Wake word', 'Starts with “Hey ULTRON …”'],
+  ['push', 'Push to talk', 'Only when you tap the mic'],
+]
+const LISTEN_KEY = 'ultron.listen'
 
 export function UltronDeck({ go }) {
   const [tab, setTab] = useState(() => sessionStorage.getItem('ultron.deck') || 'command')
@@ -107,23 +183,55 @@ export function UltronDeck({ go }) {
   const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ultron.speak') !== 'off')
   const history = useRef([])
   const { jv, prefs, setVoice } = useUltronVoice()
-  // the wake word lives here (not in a tab) so "Hey ULTRON" keeps working on every tab while the page is open
-  const [wake, setWake] = useState(() => localStorage.getItem('ultron.wake') === 'on')
+  // listening lives here (not in a tab) so ULTRON keeps hearing you on every tab while the page is open
+  const [listen, setListen] = useState(() => localStorage.getItem(LISTEN_KEY) || 'always')
+  const [micOff, setMicOff] = useState(false) // mute the open mic for this visit only
   const [boot, setBoot] = useState(null)
   const runRef = useRef(null)
   const voice = useVoiceCommand({
-    onCommand: (c) => c && void runRef.current?.(c, 'voice'),
-    wakeWord: 'ultron',
+    onCommand: (c) => {
+      if (c) void runRef.current?.(c, 'voice')
+      else if (localStorage.getItem('ultron.speak') !== 'off') void jv.speak('Yes, Sir?') // the wake word alone
+    },
+    wakeWord: listen === 'wake' ? 'ultron' : '',
     lang: localStorage.getItem('life.sttLang') || 'en-IN',
-    handsFree: wake,
+    handsFree: listen !== 'push' && !micOff,
+    paused: jv.speaking, // never obey its own voice coming back through the microphone
+    minWords: listen === 'always' ? 2 : 1,
     onBargeIn: () => jv.stop(),
   })
-  useEffect(() => localStorage.setItem('ultron.wake', wake ? 'on' : 'off'), [wake])
+  useEffect(() => localStorage.setItem(LISTEN_KEY, listen), [listen])
   useEffect(() => {
     api('/api/ultron/boot?check=false')
       .then(setBoot)
       .catch(() => {})
   }, [])
+
+  // greet the owner by voice once per visit: right away if the page was opened by a click, otherwise on the
+  // first tap or key press (browsers only allow sound after the user has interacted with the page)
+  const greeted = useRef(sessionStorage.getItem('ultron.greeted') === '1')
+  const greeting = boot?.greeting
+  useEffect(() => {
+    if (!greeting || greeted.current) return undefined
+    const say = () => {
+      if (greeted.current) return
+      greeted.current = true
+      sessionStorage.setItem('ultron.greeted', '1')
+      jv.unlock()
+      if (localStorage.getItem('ultron.speak') !== 'off') void jv.speak(greeting)
+    }
+    if (navigator.userActivation?.hasBeenActive) {
+      say()
+      return undefined
+    }
+    const opts = { once: true, capture: true }
+    window.addEventListener('pointerdown', say, opts)
+    window.addEventListener('keydown', say, opts)
+    return () => {
+      window.removeEventListener('pointerdown', say, opts)
+      window.removeEventListener('keydown', say, opts)
+    }
+  }, [greeting, jv])
 
   const loadStatus = useCallback(() => {
     api('/api/ultron/status')
@@ -160,46 +268,33 @@ export function UltronDeck({ go }) {
     [go, jv, voiceOn, loadStatus],
   )
   runRef.current = run
+  const current = TABS.find((t) => t.id === tab) || TABS[0]
 
   return (
     <div className="ud">
       <nav className="ud-tabs" role="tablist" aria-label="ULTRON modules">
-        {TABS.map(([id, label, Icon]) => (
+        {TABS.map(({ id, label, Icon, hue }) => (
           <button
             key={id}
             role="tab"
             aria-selected={tab === id}
             className={tab === id ? 'on' : ''}
+            style={{ '--h': hue }}
             onClick={() => setTab(id)}
           >
-            <Icon size={15} aria-hidden="true" /> {label}
+            <span className="ud-ti" aria-hidden="true">
+              <Icon size={15} />
+            </span>
+            {label}
           </button>
         ))}
       </nav>
-      {boot && !boot.dismissed && (
-        <section className="ud-greet" aria-live="polite">
-          <p>{boot.greeting}</p>
-          <div className="ud-row">
-            <button
-              className="btn primary"
-              onClick={() => {
-                jv.unlock()
-                if (voiceOn) void jv.speak(boot.greeting)
-                setBoot({ ...boot, dismissed: true })
-              }}
-            >
-              <Sparkles size={14} /> Activate ULTRON
-            </button>
-            <button className="btn ghost" onClick={() => setTab('system')}>
-              <Activity size={14} /> Run system check
-            </button>
-          </div>
-        </section>
-      )}
+      <VoiceBadge voice={voice} jv={jv} busy={busy} listen={listen} micOff={micOff} />
+      {tab !== 'command' && <TabHero t={current} />}
       {tab === 'command' && (
         <CommandTab
           {...{ run, busy, last, setLast, hud, setHud, status, jv, voiceOn, setVoiceOn, go, loadStatus }}
-          {...{ voice, wake, setWake }}
+          {...{ voice, listen, setListen, micOff, setMicOff, boot, setBoot, setTab }}
         />
       )}
       {tab === 'system' && <SystemTab voice={voice} />}
@@ -214,16 +309,62 @@ export function UltronDeck({ go }) {
   )
 }
 
+/** Live state of the microphone, shown on every tab. */
+function VoiceBadge({ voice, jv, busy, listen, micOff }) {
+  const [tone, label] = busy
+    ? ['work', 'Working']
+    : jv.speaking
+      ? ['speak', 'Speaking']
+      : voice.error
+        ? ['bad', 'Mic blocked']
+        : voice.listening
+          ? ['live', listen === 'wake' ? 'Waiting for “Hey ULTRON”' : 'Listening']
+          : listen === 'push'
+            ? ['idle', 'Push to talk']
+            : micOff
+              ? ['idle', 'Mic muted']
+              : ['idle', voice.sttSupported ? 'Mic starting' : 'Typing only']
+  return (
+    <span className={`ud-badge b-${tone}`} role="status">
+      <i aria-hidden="true" /> {label}
+    </span>
+  )
+}
+
+function TabHero({ t }) {
+  const { Icon } = t
+  return (
+    <header className="ud-hero" style={{ '--h': t.hue }}>
+      <div className="ud-hero-text">
+        <h2>
+          <span className="ud-ti" aria-hidden="true">
+            <Icon size={18} />
+          </span>
+          {t.label}
+        </h2>
+        <p>{t.blurb}</p>
+      </div>
+      {t.img ? <img src={IMG(t.img)} alt="" loading="lazy" /> : <div className="ud-hero-art" aria-hidden="true" />}
+    </header>
+  )
+}
+
 /* ------------------------------------------------------------------ command */
 const EXAMPLES = [
   'Ultron, aaj mere coding ka man hai',
   'Ultron, check my emails, search AI/ML jobs and status report',
-  'Ultron, open Gmail',
-  'Ultron, status report',
-  'Ultron, gaming mode on karo',
   'Ultron, volume 40',
   'Ultron, remember that my demo is on Friday',
   'Ultron, create a tool called launch sequence that opens VS Code, GitHub and Spotify with volume 40',
+]
+// one tap runs these (modes only show their plan; nothing runs until you press Engage)
+const QUICK = [
+  ['Status report', 'Ultron, status report', Activity, '#22c55e'],
+  ['Check email', 'Ultron, check my emails', Mail, '#ef4444'],
+  ['Coding mode', 'Ultron, coding mode', Code2, '#06b6d4'],
+  ['Research mode', 'Ultron, research mode', Search, '#f59e0b'],
+  ['Gaming mode', 'Ultron, gaming mode on', Gamepad2, '#a855f7'],
+  ['Security watch', 'Ultron, security mode', ShieldCheck, '#ec4899'],
 ]
 
 function CommandTab({
@@ -240,8 +381,13 @@ function CommandTab({
   go,
   loadStatus,
   voice,
-  wake,
-  setWake,
+  listen,
+  setListen,
+  micOff,
+  setMicOff,
+  boot,
+  setBoot,
+  setTab,
 }) {
   const [text, setText] = useState('')
   const submit = (e) => {
@@ -253,93 +399,192 @@ function CommandTab({
     void run(t)
   }
   const log = status?.log || []
+  const push = listen === 'push'
+  const micClick = () => {
+    jv.unlock()
+    if (jv.speaking) jv.stop()
+    else if (!push) setMicOff(!micOff)
+    else if (voice.listening) voice.stopListening()
+    else voice.listenOnce()
+  }
+  const live = busy
+    ? 'Working on it…'
+    : jv.speaking
+      ? 'Speaking… say “stop” to interrupt'
+      : voice.listening
+        ? voice.interim || (listen === 'wake' ? 'Say “Hey ULTRON” and your command' : 'Listening… just talk')
+        : push
+          ? 'Tap the mic and talk'
+          : micOff
+            ? 'Microphone muted. Tap the mic to listen again'
+            : ' '
   return (
     <div className="ud-command">
-      <section className="ud-stage">
-        <UltronHud mode={hud} analyser={jv.analyser} active={busy || jv.speaking || voice.listening} />
-        <div className="ud-stage-meta">
-          <span className={`ud-mode m-${hud.toLowerCase()}`}>{hud}</span>
-          <small>{HUD_MODES[hud]}</small>
-        </div>
-        <button
-          className={`ud-mic${voice.listening ? ' on' : ''}${jv.speaking ? ' speaking' : ''}`}
-          onClick={() => {
-            jv.unlock()
-            if (jv.speaking) jv.stop()
-            else if (voice.listening) voice.stopListening()
-            else voice.listenOnce()
-          }}
-          disabled={!voice.sttSupported && !jv.speaking}
-          aria-label={jv.speaking ? 'Interrupt ULTRON' : voice.listening ? 'Stop listening' : 'Talk to ULTRON'}
-        >
-          {voice.listening ? <MicOff size={26} /> : jv.speaking ? <Volume2 size={26} /> : <Mic size={26} />}
-        </button>
-        <p className="ud-live" role="status" aria-live="polite">
-          {busy ? 'Processing…' : voice.listening ? voice.interim || 'Listening…' : jv.speaking ? 'Speaking…' : ' '}
-        </p>
-      </section>
-
-      <form className="ud-input" onSubmit={submit}>
-        <label className="sr-only" htmlFor="ud-text">
-          Command for ULTRON
-        </label>
-        <input
-          id="ud-text"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Ultron, … (English, हिन्दी or Hinglish)"
-          maxLength={2000}
-        />
-        <button className="btn primary" disabled={busy || !text.trim()} aria-label="Send command">
-          {busy ? <Loader2 size={16} className="ud-spin" /> : <Send size={16} />}
-        </button>
-      </form>
-      <div className="ud-opts">
-        <label>
-          <input type="checkbox" checked={wake} onChange={(e) => setWake(e.target.checked)} /> Always listen for “Hey
-          ULTRON” (remembered; works while ULTRON is open)
-        </label>
-        <label>
-          <input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} /> Speak replies
-        </label>
-      </div>
-      {!voice.sttSupported && <p className="ud-note">Voice input needs Chrome or Edge. Typing works everywhere.</p>}
-      {voice.error && <p className="ud-note warn">{voice.error}</p>}
-      {jv.notice && <p className="ud-note">{jv.notice}</p>}
-
-      {last && <Result r={last} go={go} onClose={() => setLast(null)} setHud={setHud} onChange={loadStatus} />}
-
-      <div className="ud-chips" aria-label="Try saying">
-        {EXAMPLES.map((x) => (
-          <button key={x} className="ud-chip" onClick={() => setText(x)}>
-            {x}
-          </button>
-        ))}
-      </div>
-
-      {status && !status.pc.enabled && (
-        <p className="ud-note">
-          <b>PC controls are off here.</b> {status.pc.reason} Web pages, memory, briefings and tools still work.
-        </p>
-      )}
-
-      <section className="ud-panel">
-        <h3>Activity</h3>
-        {!log.length ? (
-          <p className="ud-empty">Nothing yet. Say “Ultron, status report”.</p>
-        ) : (
-          <ul className="ud-log">
-            {log.map((r) => (
-              <li key={r.id}>
-                <time>{clock(r.created_at)}</time>
-                <span className={`ud-dot ${STATUS_TONE[r.status] || ''}`} title={r.status} />
-                <b>{r.text}</b>
-                <span>{r.reply}</span>
-              </li>
-            ))}
-          </ul>
+      <div className="ud-main">
+        {boot && !boot.dismissed && (
+          <section className="ud-greet" aria-live="polite">
+            <img src={IMG('altron-desk-480')} alt="" />
+            <div>
+              <small>ULTRON online</small>
+              <p>{boot.greeting}</p>
+              <div className="ud-row">
+                <button
+                  className="btn sm primary"
+                  onClick={() => {
+                    jv.unlock()
+                    void jv.speak(boot.greeting)
+                  }}
+                >
+                  <Volume2 size={14} /> Replay greeting
+                </button>
+                <button className="btn sm ghost" onClick={() => setTab('system')}>
+                  <Activity size={14} /> Run system check
+                </button>
+              </div>
+            </div>
+            <button className="ud-x" onClick={() => setBoot({ ...boot, dismissed: true })} aria-label="Hide greeting">
+              <X size={14} />
+            </button>
+          </section>
         )}
-      </section>
+        <section className="ud-stage">
+          <UltronHud mode={hud} analyser={jv.analyser} active={busy || jv.speaking || voice.listening} />
+          <div className="ud-stage-meta">
+            <span className={`ud-mode m-${hud.toLowerCase()}`}>{hud}</span>
+            <small>{HUD_MODES[hud]}</small>
+          </div>
+          <p className="ud-live" role="status" aria-live="polite">
+            {live}
+          </p>
+          <button
+            className={`ud-mic${voice.listening ? ' on' : ''}${jv.speaking ? ' speaking' : ''}${micOff && !push ? ' muted' : ''}`}
+            onClick={micClick}
+            disabled={!voice.sttSupported && !jv.speaking}
+            aria-label={
+              jv.speaking
+                ? 'Interrupt ULTRON'
+                : push
+                  ? voice.listening
+                    ? 'Stop listening'
+                    : 'Talk to ULTRON'
+                  : micOff
+                    ? 'Turn the microphone on'
+                    : 'Mute the microphone'
+            }
+          >
+            {jv.speaking ? <Volume2 size={26} /> : micOff && !push ? <MicOff size={26} /> : <Mic size={26} />}
+          </button>
+        </section>
+
+        <form className="ud-input" onSubmit={submit}>
+          <label className="sr-only" htmlFor="ud-text">
+            Command for ULTRON
+          </label>
+          <input
+            id="ud-text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Type or just talk: Ultron, … (English, हिन्दी or Hinglish)"
+            maxLength={2000}
+          />
+          <button className="btn primary" disabled={busy || !text.trim()} aria-label="Send command">
+            {busy ? <Loader2 size={16} className="ud-spin" /> : <Send size={16} />}
+          </button>
+        </form>
+        <div className="ud-chips" aria-label="Try saying">
+          {EXAMPLES.map((x) => (
+            <button key={x} className="ud-chip" onClick={() => setText(x)}>
+              <Sparkles size={12} aria-hidden="true" /> {x}
+            </button>
+          ))}
+        </div>
+
+        {last && <Result r={last} go={go} onClose={() => setLast(null)} setHud={setHud} onChange={loadStatus} />}
+      </div>
+
+      <aside className="ud-side">
+        <section className="ud-card c-voice">
+          <h3>
+            <Radio size={15} /> Voice control
+          </h3>
+          <div className="ud-seg" role="radiogroup" aria-label="How ULTRON listens">
+            {LISTEN.map(([id, label, hint]) => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={listen === id}
+                className={listen === id ? 'on' : ''}
+                onClick={() => {
+                  jv.unlock()
+                  setMicOff(false)
+                  setListen(id)
+                }}
+                title={hint}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <small className="ud-hint">{LISTEN.find(([id]) => id === listen)?.[2]}</small>
+          <label className="ud-toggle">
+            <input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} />
+            <span aria-hidden="true" /> Speak replies aloud
+          </label>
+          {!voice.sttSupported && <p className="ud-note">Voice input needs Chrome or Edge. Typing works everywhere.</p>}
+          {voice.error && <p className="ud-note warn">{voice.error}</p>}
+          {jv.notice && <p className="ud-note">{jv.notice}</p>}
+        </section>
+
+        <section className="ud-card c-quick">
+          <h3>
+            <Zap size={15} /> Quick actions
+          </h3>
+          <div className="ud-quick">
+            {QUICK.map(([label, cmd, Icon, hue]) => (
+              <button
+                key={label}
+                style={{ '--h': hue }}
+                disabled={busy}
+                onClick={() => {
+                  jv.unlock()
+                  void run(cmd)
+                }}
+              >
+                <span className="ud-ti" aria-hidden="true">
+                  <Icon size={16} />
+                </span>
+                {label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {status && !status.pc.enabled && (
+          <p className="ud-note">
+            <b>PC controls are off here.</b> {status.pc.reason} Web pages, memory, briefings and tools still work.
+          </p>
+        )}
+
+        <section className="ud-card c-log">
+          <h3>
+            <Activity size={15} /> Activity
+          </h3>
+          {!log.length ? (
+            <p className="ud-empty">Nothing yet. Say “Ultron, status report”.</p>
+          ) : (
+            <ul className="ud-log">
+              {log.map((r) => (
+                <li key={r.id}>
+                  <time>{clock(r.created_at)}</time>
+                  <span className={`ud-dot ${STATUS_TONE[r.status] || ''}`} title={r.status} />
+                  <b>{r.text}</b>
+                  <span>{r.reply}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </aside>
     </div>
   )
 }
@@ -586,9 +831,6 @@ function SystemTab({ voice }) {
   const count = (st) => all.filter((c) => c.status === st).length
   return (
     <div>
-      <p className="ud-lead">
-        A real readiness check, measured now. Nothing is installed or changed; each problem comes with its fix.
-      </p>
       <div className="ud-row">
         <button className="btn" onClick={check} disabled={busy}>
           {busy ? <Loader2 size={14} className="ud-spin" /> : <RefreshCw size={14} />} Run check again
@@ -643,10 +885,6 @@ function MatrixTab({ go, setHud }) {
   if (!modes) return <p className="ud-empty">Loading modes…</p>
   return (
     <div>
-      <p className="ud-lead">
-        Say the trigger in English or Hinglish, or pick a mode. ULTRON shows every step first and only runs the ones you
-        keep ticked.
-      </p>
       <div className="ud-modes">
         {modes.map((m) => (
           <article key={m.mode} className={`ud-modecard m-${m.hud.toLowerCase()}`}>
@@ -844,10 +1082,6 @@ function CerebroTab() {
   }
   return (
     <div>
-      <p className="ud-lead">
-        One memory shared with JARVIS. Say “Ultron, remember …” or add it here; recall searches by meaning across what
-        you saved and what you asked before.
-      </p>
       <div className="ud-two">
         <form className="ud-panel" onSubmit={search}>
           <h3>Recall</h3>
@@ -1027,11 +1261,6 @@ function ForgeTab({ go }) {
   }
   return (
     <div>
-      <p className="ud-lead">
-        Forge new voice tools from steps ULTRON already trusts: apps on the allow-list, https pages, volume, media,
-        brightness, power plans, lighting scenes, modes and app pages. A tool is a list, never code, and is checked
-        again every time it runs.
-      </p>
       <section className="ud-panel">
         <h3>
           <Wand2 size={15} /> Describe the tool
@@ -1132,9 +1361,6 @@ function GenesisTab({ status }) {
   const lights = status?.lights
   return (
     <div>
-      <p className="ud-lead">
-        Room lighting through Home Assistant: modes set the matching scene, or say “Ultron, lights crimson”.
-      </p>
       {lights && !lights.connected && (
         <section className="ud-panel ud-setup">
           <h3>Connect your lights</h3>
@@ -1224,10 +1450,6 @@ function GesturesTab({ run, status }) {
   const live = eyes.ui.status === 'live'
   return (
     <div>
-      <p className="ud-lead">
-        Minority-style control: your hand runs ULTRON commands. Everything is processed in this browser; frames never
-        leave your device. Hold a pose briefly; there is a cool-down between gestures.
-      </p>
       <div className="ud-two">
         <section className="ud-panel">
           <canvas ref={canvas} className="ud-cam" aria-label="Camera with hand tracking" />
@@ -1281,14 +1503,9 @@ const VOICES = [
 ]
 
 function VoiceTab({ jv, prefs, setVoice }) {
-  const sample = 'I am ULTRON. All systems are online, Boss. Workspace matrix standing by.'
+  const sample = 'I am ULTRON. All systems are online, Sir. Workspace matrix standing by.'
   return (
     <div>
-      <p className="ud-lead">
-        Deep-vocal DSP: the neural voice runs through a sub-bass shelf, soft saturation and two short metallic
-        resonators mixed under the clean voice. It needs the neural voice engine; the browser fallback voice can't be
-        processed.
-      </p>
       <section className="ud-panel ud-form">
         <label>
           Warp intensity {Math.round(prefs.warp * 100)}%

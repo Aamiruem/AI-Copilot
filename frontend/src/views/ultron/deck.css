@@ -34,41 +34,197 @@
   outline-offset: 2px;
 }
 .uc-deckwrap .uc-top {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
+}
+/* the deck fills the screen under the top bar: no empty band at the bottom */
+.uc.uc-deckwrap {
+  min-height: calc(100dvh - 76px);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 16px;
+}
+.uc-deckwrap > .ud {
+  flex: 1;
 }
 
 .ud {
-  position: relative;
-  display: grid;
-  gap: 14px;
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Inter', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
 }
 .ud-tabs {
   display: flex;
   flex-direction: row; /* the global `nav` rule stacks items for the sidebar */
+  align-items: center;
   gap: 6px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 2px;
   scrollbar-width: thin;
+}
+/* every module has its own colour (--h): icon tile, active border and glow */
+.ud-ti {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--h, var(--uc-red));
+  background: color-mix(in srgb, var(--h, var(--uc-red)) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--h, var(--uc-red)) 35%, transparent);
 }
 .ud-tabs button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   white-space: nowrap;
   border: 1px solid var(--uc-line-2);
-  background: var(--uc-panel);
-  color: var(--uc-dim);
+  background: rgba(255, 255, 255, 0.03);
+  color: #c9c9d2;
   font: inherit;
   font-size: 13px;
-  padding: 7px 12px;
-  border-radius: 10px;
+  font-weight: 600;
+  padding: 5px 12px 5px 6px;
+  border-radius: 11px;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.ud-tabs button:hover {
+  color: #fff;
+  border-color: color-mix(in srgb, var(--h) 55%, transparent);
 }
 .ud-tabs button.on {
   color: #fff;
-  border-color: var(--uc-red);
-  box-shadow: inset 0 -2px 0 var(--uc-red);
+  border-color: var(--h);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--h) 26%, transparent), rgba(255, 255, 255, 0.02));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--h) 30%, transparent);
+}
+.ud-tabs button.on .ud-ti {
+  color: #fff;
+  background: var(--h);
+}
+/* sits in the page header, left of the Core | Command deck switch, so it is visible on every tab */
+.ud-badge {
+  position: absolute;
+  top: 26px;
+  right: 250px;
+  z-index: 2;
+  background: rgba(10, 10, 14, 0.8);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--uc-line-2);
+  color: var(--uc-dim);
+}
+.ud-badge i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6b7280;
+}
+.ud-badge.b-live {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.4);
+}
+.ud-badge.b-live i {
+  background: #4ade80;
+  box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.6);
+  animation: ud-ping 1.6s ease-out infinite;
+}
+.ud-badge.b-speak {
+  color: #e879f9;
+  border-color: rgba(232, 121, 249, 0.4);
+}
+.ud-badge.b-speak i {
+  background: #e879f9;
+}
+.ud-badge.b-work {
+  color: var(--uc-amber);
+  border-color: rgba(255, 176, 32, 0.4);
+}
+.ud-badge.b-work i {
+  background: var(--uc-amber);
+}
+.ud-badge.b-bad {
+  color: var(--uc-red-2);
+  border-color: rgba(255, 107, 94, 0.4);
+}
+.ud-badge.b-bad i {
+  background: var(--uc-red-2);
+}
+@keyframes ud-ping {
+  70% {
+    box-shadow: 0 0 0 7px rgba(74, 222, 128, 0);
+  }
+}
+
+/* coloured header with artwork on every module tab */
+.ud-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 104px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--h) 40%, transparent);
+  background: radial-gradient(circle at 0% 0%, color-mix(in srgb, var(--h) 30%, transparent), transparent 55%),
+    linear-gradient(120deg, rgba(20, 20, 26, 0.95), rgba(10, 10, 14, 0.9));
+}
+.ud-hero h2 {
+  margin: 0 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: 'Rajdhani', 'Segoe UI', sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+.ud-hero h2 .ud-ti {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #fff;
+  background: var(--h);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--h) 55%, transparent);
+}
+.ud-hero p {
+  margin: 0;
+  max-width: 78ch;
+  color: #cfd0d8;
+  font-size: 14px;
+}
+.ud-hero img,
+.ud-hero-art {
+  width: 220px;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--h) 45%, transparent);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.ud-hero-art {
+  background: radial-gradient(circle at 22% 50%, #dc1428 0 14px, transparent 30px),
+    radial-gradient(circle at 42% 50%, #00dcff 0 14px, transparent 30px),
+    radial-gradient(circle at 62% 50%, #ff9628 0 14px, transparent 30px),
+    radial-gradient(circle at 82% 50%, #f4f1e6 0 14px, transparent 30px), #0b0b10;
 }
 .ud-lead {
   margin: 0 0 12px;
@@ -77,7 +233,7 @@
   max-width: 80ch;
 }
 .ud-panel {
-  background: var(--uc-panel);
+  background: linear-gradient(180deg, rgba(26, 26, 32, 0.9), rgba(16, 16, 20, 0.88));
   border: 1px solid var(--uc-line-2);
   border-radius: 14px;
   padding: 14px;
@@ -151,14 +307,193 @@
   color: var(--uc-red-2);
 }
 
-/* command stage */
+/* command: the stage and input on the left, voice control, quick actions and activity on the right */
+.ud-command {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: 14px;
+  align-items: start;
+}
+.ud-main,
+.ud-side {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.ud-card {
+  background: linear-gradient(180deg, rgba(26, 26, 32, 0.92), rgba(14, 14, 18, 0.9));
+  border: 1px solid var(--uc-line-2);
+  border-top: 2px solid var(--h, var(--uc-red));
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+}
+.ud-card.c-voice {
+  --h: #4ade80;
+}
+.ud-card.c-quick {
+  --h: #f59e0b;
+}
+.ud-card.c-log {
+  --h: #22d3ee;
+}
+.ud-card h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--h);
+}
+.ud-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--uc-line-2);
+}
+.ud-seg button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--uc-dim);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 7px 4px;
+  cursor: pointer;
+}
+.ud-seg button.on {
+  color: #04140a;
+  background: linear-gradient(135deg, #4ade80, #22d3ee);
+  box-shadow: 0 0 14px rgba(74, 222, 128, 0.35);
+}
+.ud-hint {
+  color: var(--uc-dim);
+  font-size: 12.5px;
+  margin-top: -4px;
+}
+.ud-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.ud-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.ud-toggle span {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #3a3a44;
+  transition: background 0.15s ease;
+}
+.ud-toggle span::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+.ud-toggle input:checked + span {
+  background: linear-gradient(135deg, #4ade80, #22d3ee);
+}
+.ud-toggle input:checked + span::after {
+  transform: translateX(16px);
+}
+.ud-toggle input:focus-visible + span {
+  outline: 2px solid var(--uc-amber);
+  outline-offset: 2px;
+}
+.ud-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ud-quick button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--h) 35%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--h) 16%, transparent), rgba(255, 255, 255, 0.02));
+  color: #f1f1f4;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+.ud-quick button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--h) 28%, transparent);
+}
+.ud-quick button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.ud-quick .ud-ti {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: #fff;
+  background: var(--h);
+}
+.ud-card .ud-log {
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+}
+
 .ud-stage {
   position: relative;
-  height: clamp(240px, 38vh, 380px);
+  height: clamp(300px, 46vh, 500px);
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid var(--uc-line);
   background: #050507;
+  box-shadow:
+    0 0 0 1px rgba(255, 45, 45, 0.06),
+    0 18px 40px rgba(0, 0, 0, 0.45);
+}
+/* colour wash and a faint grid over the HUD canvas */
+.ud-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle at 12% 88%, rgba(168, 85, 247, 0.22), transparent 38%),
+    radial-gradient(circle at 88% 12%, rgba(34, 211, 238, 0.18), transparent 36%),
+    radial-gradient(circle at 92% 92%, rgba(245, 158, 11, 0.14), transparent 30%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 36px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 36px);
+}
+.ud-stage > :not(.ud-hud) {
+  z-index: 1;
 }
 .ud-hud {
   position: absolute;
@@ -239,6 +574,12 @@
 }
 .ud-mic.speaking {
   border-color: #d946ef;
+  box-shadow: 0 0 26px rgba(217, 70, 239, 0.5);
+}
+.ud-mic.muted {
+  border-color: #6b7280;
+  box-shadow: none;
+  color: #9ca3af;
 }
 .ud-mic:disabled {
   opacity: 0.5;
@@ -251,14 +592,16 @@
 }
 .ud-live {
   position: absolute;
-  right: 14px;
-  top: 12px;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
   margin: 0;
-  max-width: 60%;
-  text-align: right;
+  max-width: min(80%, 640px);
+  text-align: center;
   color: #fff;
-  font-size: 14px;
-  text-shadow: 0 1px 6px #000;
+  font-size: 15px;
+  font-weight: 600;
+  text-shadow: 0 1px 8px #000;
 }
 .ud-input {
   display: flex;
@@ -267,12 +610,23 @@
 .ud-input input {
   flex: 1;
   min-width: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.5);
   border: 1px solid var(--uc-line);
   color: var(--uc-text);
-  border-radius: 10px;
-  padding: 10px 12px;
+  border-radius: 12px;
+  padding: 11px 14px;
   font: inherit;
+  font-size: 15px;
+}
+.ud-input input::placeholder {
+  color: #8b8b96;
+}
+.ud-input .btn.primary {
+  border-radius: 12px;
+  padding-inline: 16px;
+  background: linear-gradient(135deg, #ff2d2d, #f97316);
+  border-color: transparent;
+  color: #fff;
 }
 .ud-opts {
   display: flex;
@@ -292,19 +646,26 @@
   gap: 6px;
 }
 .ud-chip {
-  border: 1px dashed var(--uc-line);
-  background: transparent;
-  color: var(--uc-dim);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #c9c9d2;
   border-radius: 999px;
   padding: 5px 11px;
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   cursor: pointer;
   text-align: left;
 }
+.ud-chip svg {
+  color: #f59e0b;
+  flex: none;
+}
 .ud-chip:hover {
   color: #fff;
-  border-style: solid;
+  border-color: rgba(245, 158, 11, 0.5);
 }
 
 /* result card */
@@ -738,6 +1099,37 @@
   background: rgba(255, 45, 45, 0.15);
 }
 
+@media (min-width: 721px) {
+  .ud-tabs {
+    flex-wrap: wrap; /* every module stays visible on laptops; phones swipe the row */
+  }
+}
+@media (max-width: 1180px) {
+  .ud-command {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ud-side {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .ud-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ud-hero img,
+  .ud-hero-art {
+    display: none;
+  }
+  .ud-greet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ud-greet img {
+    display: none;
+  }
+  .ud-badge {
+    display: none;
+  }
+}
 @media (max-width: 640px) {
   .ud-live {
     max-width: 50%;
@@ -755,6 +1147,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ud-mic.on,
+  .ud-badge i,
   .ud-spin {
     animation: none;
   }
@@ -762,16 +1155,45 @@
 
 /* start-up greeting, system check, multi-task and email results */
 .ud-greet {
-  border: 1px solid var(--uc-line);
-  background: linear-gradient(90deg, rgba(255, 45, 45, 0.12), rgba(18, 18, 22, 0.82));
+  position: relative;
+  border: 1px solid rgba(255, 45, 45, 0.35);
+  background: radial-gradient(circle at 0% 50%, rgba(255, 45, 45, 0.22), transparent 50%),
+    linear-gradient(90deg, rgba(40, 10, 14, 0.9), rgba(18, 18, 22, 0.9));
   border-radius: 14px;
-  padding: 14px 16px;
+  padding: 10px 40px 10px 10px;
   display: grid;
-  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.ud-greet img {
+  width: 132px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 45, 45, 0.4);
+}
+.ud-greet small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #4ade80;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.ud-greet small::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px #4ade80;
 }
 .ud-greet p {
-  margin: 0;
-  font-size: 16px;
+  margin: 2px 0 8px;
+  font-size: 15px;
   line-height: 1.5;
 }
 .ud-risk {

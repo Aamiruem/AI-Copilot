@@ -5,7 +5,7 @@
 .search-pill {
   display: flex;
   align-items: center;
-  flex: 0 1 440px;
+  flex: 0 1 300px; /* compact, so the whole top bar (JARVIS, HACK, status, theme, alerts, account) fits */
   min-width: 0;
   border-radius: 999px;
   border: 1px solid var(--line-2);
@@ -24,7 +24,8 @@
   border: 0;
   background: transparent;
   border-radius: 999px;
-  padding: 9px 6px 9px 16px;
+  padding: 7px 6px 7px 14px;
+  font-size: 12.5px;
   box-shadow: none;
 }
 .search-pill .search-trigger:hover {
@@ -34,8 +35,8 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   margin-right: 3px;
   border: 0;
   border-radius: 50%;
@@ -246,7 +247,12 @@
   text-shadow: 0 0 24px rgb(0 217 255 / 0.18);
 }
 
-/* keep the status pill on one line next to the wider search pill */
+@media (max-width: 1600px) {
+  .search-pill .search-trigger kbd {
+    display: none; /* the shortcut hint only where there is room to spare */
+  }
+}
+/* keep the status pill on one line next to the search pill */
 .topbar .pill {
   white-space: nowrap;
   flex: none;

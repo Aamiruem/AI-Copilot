@@ -7,10 +7,10 @@
   border: 1px solid var(--jv-line);
   border-radius: 20px;
   padding: 14px 16px 18px;
-  background: radial-gradient(60% 55% at 50% 38%, rgba(63, 208, 255, 0.16), transparent 70%),
+  background: radial-gradient(60% 55% at 50% 38%, rgba(34, 211, 238, 0.16), transparent 70%),
     linear-gradient(180deg, rgba(4, 14, 28, 0.9), rgba(2, 7, 15, 0.96));
   box-shadow:
-    inset 0 0 80px rgba(63, 208, 255, 0.06),
+    inset 0 0 80px rgba(34, 211, 238, 0.06),
     0 20px 60px rgba(0, 0, 0, 0.45);
 }
 .jv-hud-scan {
@@ -26,7 +26,7 @@
   left: 0;
   right: 0;
   height: 120px;
-  background: linear-gradient(180deg, transparent, rgba(63, 208, 255, 0.07), transparent);
+  background: linear-gradient(180deg, transparent, rgba(34, 211, 238, 0.07), transparent);
   animation: jv-hud-sweep 7s linear infinite;
 }
 @keyframes jv-hud-sweep {
@@ -106,8 +106,8 @@
   padding: 10px 12px 12px;
   background: linear-gradient(160deg, rgba(14, 46, 78, 0.55), rgba(6, 18, 34, 0.72));
   box-shadow:
-    0 0 24px rgba(63, 208, 255, 0.1),
-    inset 0 0 30px rgba(63, 208, 255, 0.05);
+    0 0 24px rgba(34, 211, 238, 0.1),
+    inset 0 0 30px rgba(34, 211, 238, 0.05);
   backdrop-filter: blur(6px);
 }
 .jv-hud-panel::before,
@@ -179,7 +179,7 @@
   height: 6px;
   margin-top: 5px;
   border-radius: 99px;
-  background: rgba(63, 208, 255, 0.1);
+  background: rgba(34, 211, 238, 0.1);
   overflow: hidden;
 }
 .jv-hud-track i {
@@ -210,7 +210,7 @@
   vector-effect: non-scaling-stroke;
 }
 .jv-hud-spark .fill {
-  fill: rgba(63, 208, 255, 0.12);
+  fill: rgba(34, 211, 238, 0.12);
   stroke: none;
 }
 .jv-hud-cores {
@@ -244,12 +244,12 @@
   padding: 6px 8px;
   border: 1px solid var(--jv-line);
   border-radius: 8px;
-  background: rgba(63, 208, 255, 0.04);
+  background: rgba(34, 211, 238, 0.04);
 }
 .jv-hud-kpis b {
   font: 700 18px var(--jv-mono);
   color: var(--jv-text);
-  text-shadow: 0 0 12px rgba(63, 208, 255, 0.6);
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.6);
 }
 .jv-hud-kpis small {
   font-size: 10px;
@@ -311,7 +311,7 @@
   width: 100%;
   aspect-ratio: 1;
   overflow: visible;
-  filter: drop-shadow(0 0 14px rgba(63, 208, 255, 0.45));
+  filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.45));
 }
 .jv-hud-reactor .spin {
   transform-origin: 200px 200px;
@@ -349,7 +349,7 @@
 }
 .jv-hud-reactor .track {
   fill: none;
-  stroke: rgba(63, 208, 255, 0.12);
+  stroke: rgba(34, 211, 238, 0.12);
   stroke-width: 8;
 }
 .jv-hud-reactor .val {
@@ -428,7 +428,7 @@
   border: 1px solid var(--jv-line2);
   border-radius: 999px;
   background: rgba(4, 16, 32, 0.85);
-  box-shadow: 0 0 22px rgba(63, 208, 255, 0.15);
+  box-shadow: 0 0 22px rgba(34, 211, 238, 0.15);
 }
 .jv-hud-cmd input {
   flex: 1;
@@ -449,7 +449,7 @@
   flex: none;
   border-radius: 50%;
   border: 1px solid var(--jv-line2);
-  background: rgba(63, 208, 255, 0.12);
+  background: rgba(34, 211, 238, 0.12);
   color: var(--jv-cyan);
   cursor: pointer;
 }
@@ -472,14 +472,14 @@
   padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--jv-line);
-  background: rgba(63, 208, 255, 0.06);
+  background: rgba(34, 211, 238, 0.06);
   color: var(--jv-text);
   font-size: 12px;
   cursor: pointer;
 }
 .jv-hud-chips button:hover {
   border-color: var(--jv-cyan);
-  box-shadow: 0 0 12px rgba(63, 208, 255, 0.3);
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.3);
 }
 .jv-hud-xmit {
   width: 100%;
@@ -488,7 +488,7 @@
   padding: 10px 12px;
   border-left: 2px solid var(--jv-cyan);
   border-radius: 0 10px 10px 0;
-  background: rgba(63, 208, 255, 0.06);
+  background: rgba(34, 211, 238, 0.06);
   font-size: 13px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -643,7 +643,7 @@
   flex: none;
   border-radius: 7px;
   border: 1px solid var(--jv-line);
-  background: rgba(63, 208, 255, 0.06);
+  background: rgba(34, 211, 238, 0.06);
   color: var(--jv-cyan);
   cursor: pointer;
 }
@@ -762,7 +762,7 @@
   justify-content: space-between;
   padding: 3px 8px;
   border-radius: 6px;
-  background: rgba(63, 208, 255, 0.05);
+  background: rgba(34, 211, 238, 0.05);
   font-size: 12px;
 }
 .jv-files span {

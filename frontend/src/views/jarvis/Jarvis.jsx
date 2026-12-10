@@ -58,20 +58,84 @@ import { CommandCenter } from './CommandCenter'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
 
+// [id, label, icon, colour, banner artwork, banner text]; views with their own title (HUDs, console, PC) have no banner
 const TABS = [
-  ['hud', 'Command Center', Gauge],
-  ['pc', 'PC Intelligence', Monitor],
-  ['interface', 'Voice HUD', Orbit],
-  ['console', 'Console', Sparkles],
-  ['eyes', 'Eyes', ScanEye],
-  ['voice', 'Voice center', AudioLines],
-  ['briefing', 'Briefing', Newspaper],
-  ['research', 'Deep research', Search],
-  ['monitors', 'Monitors', Eye],
-  ['skills', 'Skills', BookOpen],
-  ['engines', 'Engines & learning', Cpu],
-  ['doctor', 'Doctor', Stethoscope],
-  ['settings', 'Settings', Settings2],
+  ['hud', 'Command Center', Gauge, '#22d3ee'],
+  ['pc', 'PC Intelligence', Monitor, '#3b82f6'], // PC Intelligence draws its own title bar
+  ['interface', 'Voice HUD', Orbit, '#06b6d4'],
+  ['console', 'Console', Sparkles, '#38bdf8'],
+  [
+    'eyes',
+    'Eyes',
+    ScanEye,
+    '#a855f7',
+    'command-hub-800',
+    'On-device vision: objects, gestures and text. Everything is processed in this browser; frames never leave it.',
+  ],
+  [
+    'voice',
+    'Voice center',
+    AudioLines,
+    '#ec4899',
+    'life-voice-800',
+    "JARVIS's voice, loudness and clarity, plus checks for your microphone and speakers.",
+  ],
+  [
+    'briefing',
+    'Briefing',
+    Newspaper,
+    '#f59e0b',
+    'life-calendar-800',
+    'News, weather and your day in one briefing, read aloud on request.',
+  ],
+  [
+    'research',
+    'Deep research',
+    Search,
+    '#10b981',
+    'knowledge-rag-800',
+    'Multi-source research with cited sources; verified facts are kept apart from assumptions.',
+  ],
+  [
+    'monitors',
+    'Monitors',
+    Eye,
+    '#f97316',
+    'agent-metrics-800',
+    'Watch pages and topics in the background and get an alert when something changes.',
+  ],
+  [
+    'skills',
+    'Skills',
+    BookOpen,
+    '#8b5cf6',
+    'life-agents-800',
+    'Instructions JARVIS follows for particular kinds of requests. A skill is text, never code.',
+  ],
+  [
+    'engines',
+    'Engines & learning',
+    Cpu,
+    '#6366f1',
+    'agent-control-panel-800',
+    'Which AI model answered, how fast and at what cost, and what JARVIS learned from your feedback.',
+  ],
+  [
+    'doctor',
+    'Doctor',
+    Stethoscope,
+    '#22c55e',
+    'agentic-orchestration-800',
+    'A live check of every dependency JARVIS uses, each problem with its fix.',
+  ],
+  [
+    'settings',
+    'Settings',
+    Settings2,
+    '#94a3b8',
+    'life-assistant-800',
+    'Routing policy, wake word, location, privacy and memory preferences.',
+  ],
 ]
 const isDesktop = typeof window !== 'undefined' && Boolean(window.copilotDesktop?.launchApp)
 const STATE_COLOR = {
@@ -122,6 +186,12 @@ export function Jarvis({ go }) {
   const saveTimer = useRef(null)
   const visionTimer = useRef(null)
   const jv = useJarvisVoice(prefs)
+  const [system, setSystem] = useState(null) // which AI model is connected, for the header chip
+  useEffect(() => {
+    api('/api/system')
+      .then(setSystem)
+      .catch(() => {})
+  }, [])
   const [vision, setVision] = useState(DEFAULT_VISION)
   const [pending, setPending] = useState(null) // {label, run, expires}: actions that wait for 👍 / "yes"
   const [flash, setFlash] = useState(null) // last gesture -> command, shown over the video
@@ -280,23 +350,71 @@ export function Jarvis({ go }) {
   }, [])
   return (
     <div className="jv" onPointerDown={jv.unlock}>
-      <div className="jv-head">
-        <h1>J.A.R.V.I.S</h1>
-        <small>Local-first assistant · inspired by OpenJarvis (Apache-2.0) and the open-source Jarvis community</small>
-      </div>
-      <div className="jv-tabs" role="tablist">
-        {TABS.map(([id, label, Icon]) => (
+      <header className="jv-head">
+        <div className="jv-brand">
+          <span className="jv-logo" aria-hidden="true">
+            <Orbit size={22} />
+          </span>
+          <div>
+            <h1>JARVIS</h1>
+            <small>Your intelligent assistant · voice, PC, research and memory</small>
+          </div>
+        </div>
+        <div className="jv-hchips">
+          <span
+            className={`jv-hchip ${system?.model_available ? 'ok' : 'warn'}`}
+            title={system?.model_available ? 'AI model connected' : 'No AI model: instant skills only'}
+          >
+            <Cpu size={13} aria-hidden="true" />
+            {system ? (system.model_available ? system.model : 'No AI model') : 'Checking model'}
+          </span>
+          <span className="jv-hchip">
+            <AudioLines size={13} aria-hidden="true" />
+            {prefs.engine === 'neural' ? 'Neural voice' : 'Browser voice'}
+          </span>
+          <span
+            className={`jv-hchip live s-${jv.speaking ? 'speak' : status.listening ? 'listen' : status.busy ? 'busy' : 'ready'}`}
+          >
+            <i aria-hidden="true" />
+            {jv.speaking ? 'Speaking' : status.listening ? 'Listening' : status.busy ? 'Thinking' : 'Ready'}
+          </span>
+        </div>
+      </header>
+      <nav className="jv-tabs" role="tablist" aria-label="JARVIS tools">
+        {TABS.map(([id, label, Icon, hue]) => (
           <button
             key={id}
             role="tab"
             aria-selected={tab === id}
             className={`jv-tab ${tab === id ? 'on' : ''}`}
+            style={{ '--h': hue }}
             onClick={() => setTab(id)}
           >
-            <Icon size={14} /> {label}
+            <span className="jv-ti" aria-hidden="true">
+              <Icon size={14} />
+            </span>
+            {label}
           </button>
         ))}
-      </div>
+      </nav>
+      {(() => {
+        const [, label, Icon, hue, img, blurb] = TABS.find(([id]) => id === tab) || []
+        if (!blurb) return null
+        return (
+          <header className="jv-hero" style={{ '--h': hue }}>
+            <div>
+              <h2>
+                <span className="jv-ti" aria-hidden="true">
+                  <Icon size={18} />
+                </span>
+                {label}
+              </h2>
+              <p>{blurb}</p>
+            </div>
+            <img src={`/images/${img}.webp`} alt="" loading="lazy" />
+          </header>
+        )
+      })()}
       <div hidden={tab !== 'console'}>
         <Console
           go={go}
@@ -360,6 +478,7 @@ export function Jarvis({ go }) {
       {tab === 'engines' && <Engines />}
       {tab === 'doctor' && <Doctor />}
       {tab === 'settings' && <SettingsTab />}
+      <footer className="jv-credit">Inspired by OpenJarvis (Apache-2.0) and the open-source Jarvis community</footer>
     </div>
   )
 }
@@ -1070,7 +1189,7 @@ function Console({
           {msgs.length === 0 && (
             <div className="jv-empty">
               Say “{wakeLabel(prefs.wake_word)}” (hands-free) or type a message. Instant skills answer offline;
-              everything else uses your local model first.
+              everything else goes to your AI model.
             </div>
           )}
           {msgs.map((m, i) => (

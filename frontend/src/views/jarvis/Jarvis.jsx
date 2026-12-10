@@ -12,10 +12,12 @@ import {
   Eye,
   Gauge,
   Hand,
+  ListChecks,
   Loader2,
   Maximize2,
   Mic,
   MicOff,
+  OctagonX,
   Orbit,
   Monitor,
   Newspaper,
@@ -59,6 +61,7 @@ import './commandCenter.css'
 import { CommandCenter } from './CommandCenter'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
+import { ASK_FIRST, Capabilities, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
 
 // artwork that has no 800px copy in /images
 const NO_SMALL = new Set(['life-robot'])
@@ -166,7 +169,15 @@ const TABS = [
     Settings2,
     '#94a3b8',
     'life-assistant',
-    'Routing policy, wake word, location, privacy and memory preferences.',
+    'Autonomy level, privacy and memory, the start-up greeting, the emergency stop, routing and the briefing.',
+  ],
+  [
+    'abilities',
+    'Capabilities',
+    ListChecks,
+    '#14b8a6',
+    'automation-platform',
+    'What JARVIS can do today, what needs setup and what is not built yet, with a link to each feature.',
   ],
 ]
 const isDesktop = typeof window !== 'undefined' && Boolean(window.copilotDesktop?.launchApp)
@@ -295,6 +306,7 @@ export function Jarvis({ go }) {
   const [flash, setFlash] = useState(null) // last gesture -> command, shown over the video
   const bridge = useRef({}) // Console registers listen() / send() here so gestures can use them
   const eyesRef = useRef(null)
+  const [prefsLoaded, setPrefsLoaded] = useState(false)
   useEffect(() => {
     api('/api/jarvis/settings')
       .then((s) => {
@@ -302,7 +314,44 @@ export function Jarvis({ go }) {
         if (s?.vision) setVision({ ...DEFAULT_VISION, ...s.vision })
       })
       .catch(() => {})
+      .finally(() => setPrefsLoaded(true))
   }, [])
+  // ---- start-up greeting: once per browser session, spoken as soon as the browser allows audio
+  const [greeting, setGreeting] = useState(null)
+  const greet = useCallback(
+    async (speakNow = false) => {
+      try {
+        const g = await api('/api/jarvis/greeting')
+        setGreeting(g)
+        const say = () => void jv.speak(g.text)
+        if (speakNow || navigator.userActivation?.hasBeenActive) say()
+        else {
+          const once = () => {
+            window.removeEventListener('pointerdown', once)
+            window.removeEventListener('keydown', once)
+            say()
+          }
+          window.addEventListener('pointerdown', once)
+          window.addEventListener('keydown', once)
+        }
+      } catch {
+        /* the greeting is optional */
+      }
+    },
+    [jv],
+  )
+  useEffect(() => {
+    if (!prefsLoaded || prefs.greet === false || sessionStorage.getItem('jarvis.greeted')) return
+    sessionStorage.setItem('jarvis.greeted', '1')
+    void greet()
+  }, [prefsLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  // ---- the red Stop button: speech, listening, the request in flight and anything waiting for a "yes"
+  const stopAll = useCallback(() => {
+    jv.stop()
+    bridge.current.stop?.()
+    setPending(null)
+    toast.ok('JARVIS stopped.')
+  }, [jv])
   const updateVision = useCallback((patch) => {
     setVision((cur) => {
       const next = { ...cur, ...patch }
@@ -470,12 +519,34 @@ export function Jarvis({ go }) {
             <AudioLines size={13} aria-hidden="true" />
             {prefs.engine === 'neural' ? 'Neural voice' : 'Browser voice'}
           </span>
+          <button
+            type="button"
+            className={`jv-hchip mic ${status.listening ? 'on' : status.handsFree ? 'armed' : ''}`}
+            onClick={() => bridge.current.setHandsFree?.(!status.handsFree)}
+            aria-pressed={status.handsFree}
+            title={
+              status.handsFree
+                ? 'Microphone on: listening for the wake word on the Command Center and Console. Click to mute.'
+                : 'Microphone off. Click to listen hands-free for the wake word.'
+            }
+          >
+            {status.handsFree ? <Mic size={13} aria-hidden="true" /> : <MicOff size={13} aria-hidden="true" />}
+            {status.listening ? 'Listening' : status.handsFree ? 'Mic on' : 'Mic off'}
+          </button>
           <span
             className={`jv-hchip live s-${jv.speaking ? 'speak' : status.listening ? 'listen' : status.busy ? 'busy' : 'ready'}`}
           >
             <i aria-hidden="true" />
             {jv.speaking ? 'Speaking' : status.listening ? 'Listening' : status.busy ? 'Thinking' : 'Ready'}
           </span>
+          <button
+            type="button"
+            className="jv-stop"
+            onClick={stopAll}
+            title="Stop speaking, listening and the current request"
+          >
+            <OctagonX size={14} aria-hidden="true" /> Stop
+          </button>
         </div>
       </header>
       <nav className="jv-tabs" role="tablist" aria-label="JARVIS tools">
@@ -495,6 +566,14 @@ export function Jarvis({ go }) {
           </button>
         ))}
       </nav>
+      {greeting && (
+        <GreetingCard
+          greeting={greeting}
+          onClose={() => setGreeting(null)}
+          onSpeak={() => void jv.speak(greeting.text)}
+          openDoctor={() => setTab('doctor')}
+        />
+      )}
       <TabBanner tab={tab} />
       <div hidden={tab !== 'console'}>
         <Console
@@ -551,14 +630,25 @@ export function Jarvis({ go }) {
         />
       )}
       {tab === 'pc' && <PcIntel jv={jv} />}
-      {tab === 'voice' && <VoiceCenter jv={jv} prefs={prefs} updatePrefs={updatePrefs} status={status} />}
+      {tab === 'voice' && (
+        <div className="jv-vc">
+          <VoiceCenter jv={jv} prefs={prefs} updatePrefs={updatePrefs} status={status} />
+          <ConversationPanel prefs={prefs} updatePrefs={updatePrefs} />
+        </div>
+      )}
       {tab === 'briefing' && <Briefing jv={jv} />}
       {tab === 'research' && <Research />}
       {tab === 'monitors' && <Monitors />}
       {tab === 'skills' && <Skills />}
       {tab === 'engines' && <Engines />}
       {tab === 'doctor' && <Doctor />}
-      {tab === 'settings' && <SettingsTab />}
+      {tab === 'settings' && (
+        <div className="jv-vc">
+          <SafetyPanel prefs={prefs} updatePrefs={updatePrefs} go={go} onGreet={() => void greet(true)} />
+          <SettingsTab />
+        </div>
+      )}
+      {tab === 'abilities' && <Capabilities go={go} openTab={setTab} />}
       <footer className="jv-credit">Inspired by OpenJarvis (Apache-2.0) and the open-source Jarvis community</footer>
     </div>
   )
@@ -762,70 +852,81 @@ function Console({
 
   const runActions = (acts, idx) => {
     for (const a of acts || []) {
-      if (a.type === 'open_url') {
-        const w = window.open(a.url, '_blank', 'noopener')
-        if (!w) setMsgs((m) => m.map((x, i) => (i === idx ? { ...x, blocked: [...(x.blocked || []), a.url] } : x)))
-      } else if (a.type === 'creator_start') {
-        queueCreatorStart(a)
-        go('creator')
-      } else if (a.type === 'emergency_stop') {
-        emergencyStop().then(
-          (r) => toast.ok(r.summary),
-          (e) => say(`The emergency stop failed: ${e.message}`),
-        )
-      } else if (a.type === 'publishing_stop') {
-        stopAllPublishing().then(
-          () => toast.ok('All publishing stopped.'),
-          (e) => say(`I couldn't stop publishing: ${e.message}`),
-        )
-      } else if (a.type === 'navigate') {
-        if (a.view === 'jarvis' && a.tab && onSpecial)
-          onSpecial(a.tab) // already here: just switch the tab
-        else {
-          if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
-          if (a.command) sessionStorage.setItem(`${a.view}.command`, a.command)
-          go(a.view)
-        }
-      } else if (a.type === 'timer') {
-        const id = `${Date.now()}`
-        const ends = Date.now() + a.seconds * 1000
-        setTimers((t) => [...t, { id, label: a.label, ends }])
-        setTimeout(() => {
-          setTimers((t) => t.filter((x) => x.id !== id))
-          const say = `${a.label === 'Timer' ? 'Your timer is done' : `Reminder: ${a.label}`}.`
-          toast.ok(say)
-          jv.speak(say)
-          try {
-            if ('Notification' in window && Notification.permission === 'granted')
-              new Notification('JARVIS', { body: say })
-          } catch {
-            /* ignore */
-          }
-        }, a.seconds * 1000)
+      if (a.type === 'prefs')
+        updatePrefs(a.patch) // "quick mode", "speak in Hindi": already saved on the server
+      else if (prefs.autonomy === 1 && ASK_FIRST[a.type]) {
+        // Level 1 (assisted): nothing that leaves this page runs until the owner says yes
+        askConfirm(ASK_FIRST[a.type](a), async () => {
+          runAction(a, idx)
+          return 'Done.'
+        })
+      } else runAction(a, idx)
+    }
+  }
+  const runAction = (a, idx) => {
+    if (a.type === 'open_url') {
+      const w = window.open(a.url, '_blank', 'noopener')
+      if (!w) setMsgs((m) => m.map((x, i) => (i === idx ? { ...x, blocked: [...(x.blocked || []), a.url] } : x)))
+    } else if (a.type === 'creator_start') {
+      queueCreatorStart(a)
+      go('creator')
+    } else if (a.type === 'emergency_stop') {
+      emergencyStop().then(
+        (r) => toast.ok(r.summary),
+        (e) => say(`The emergency stop failed: ${e.message}`),
+      )
+    } else if (a.type === 'publishing_stop') {
+      stopAllPublishing().then(
+        () => toast.ok('All publishing stopped.'),
+        (e) => say(`I couldn't stop publishing: ${e.message}`),
+      )
+    } else if (a.type === 'navigate') {
+      if (a.view === 'jarvis' && a.tab && onSpecial)
+        onSpecial(a.tab) // already here: just switch the tab
+      else {
+        if (a.tab) sessionStorage.setItem(`${a.view}.tab`, a.tab)
+        if (a.command) sessionStorage.setItem(`${a.view}.command`, a.command)
+        go(a.view)
+      }
+    } else if (a.type === 'timer') {
+      const id = `${Date.now()}`
+      const ends = Date.now() + a.seconds * 1000
+      setTimers((t) => [...t, { id, label: a.label, ends }])
+      setTimeout(() => {
+        setTimers((t) => t.filter((x) => x.id !== id))
+        const say = `${a.label === 'Timer' ? 'Your timer is done' : `Reminder: ${a.label}`}.`
+        toast.ok(say)
+        jv.speak(say)
         try {
-          if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
+          if ('Notification' in window && Notification.permission === 'granted')
+            new Notification('JARVIS', { body: say })
         } catch {
           /* ignore */
         }
-      } else if (a.type === 'presentation') {
-        void makePresentation(a.topic)
-      } else if (a.type === 'launch_app') {
-        if (isDesktop) {
-          window.copilotDesktop.launchApp(a.app).then((r) => !r?.ok && toast.err(r?.error || 'Could not open the app'))
-        } else {
-          // browsers cannot start programs; a backend running on this PC with computer control on can
-          launchOnPc(a.app).catch((e) =>
-            say(
-              e.status === 403
-                ? `I can't open ${a.label} from the browser: ${e.message} The Autopilot desktop app can open it too.`
-                : `I couldn't open ${a.label}: ${e.message}`,
-            ),
-          )
-        }
-      } else if (a.type === 'organize') void organize()
-      else if (a.type === 'list_files') void fileReport(() => describeFolder(a.folder))
-      else if (a.type === 'search_files') void fileReport(() => searchFiles(a.q))
-    }
+      }, a.seconds * 1000)
+      try {
+        if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
+      } catch {
+        /* ignore */
+      }
+    } else if (a.type === 'presentation') {
+      void makePresentation(a.topic)
+    } else if (a.type === 'launch_app') {
+      if (isDesktop) {
+        window.copilotDesktop.launchApp(a.app).then((r) => !r?.ok && toast.err(r?.error || 'Could not open the app'))
+      } else {
+        // browsers cannot start programs; a backend running on this PC with computer control on can
+        launchOnPc(a.app).catch((e) =>
+          say(
+            e.status === 403
+              ? `I can't open ${a.label} from the browser: ${e.message} The Autopilot desktop app can open it too.`
+              : `I couldn't open ${a.label}: ${e.message}`,
+          ),
+        )
+      }
+    } else if (a.type === 'organize') void organize()
+    else if (a.type === 'list_files') void fileReport(() => describeFolder(a.folder))
+    else if (a.type === 'search_files') void fileReport(() => searchFiles(a.q))
   }
 
   // ---- computer control (phase 5): list / search folders, organize Downloads with confirmation and undo
@@ -844,12 +945,18 @@ function Console({
       const { plan, text } = await planOrganize()
       say(text)
       if (!plan.count) return
-      askConfirm(`Move ${plan.count} files in Downloads into sub-folders`, async () => {
+      const apply = async () => {
         const msg = await applyOrganize(plan.id)
         lastRun.current = plan.id
         setMsgs((m) => [...m, { role: 'bot', text: msg, undo: plan.id }])
         return msg
-      })
+      }
+      if (prefs.autonomy === 3) {
+        // Level 3 (advanced): reversible tidy-ups run without the preview step; Undo stays available
+        jv.speak(await apply())
+        return
+      }
+      askConfirm(`Move ${plan.count} files in Downloads into sub-folders`, apply)
     } catch (e) {
       pcError(e)
     }
@@ -987,8 +1094,18 @@ function Console({
     }
     return false
   }
+  const abortRef = useRef(null)
   useEffect(() => {
-    bridge.current = { listen: () => voice.listenOnce(), send: (q) => sendRef.current?.(q) }
+    bridge.current = {
+      listen: () => voice.listenOnce(),
+      send: (q) => sendRef.current?.(q),
+      setHandsFree,
+      stop: () => {
+        abortRef.current?.abort()
+        voice.stopListening()
+        setHandsFree(false)
+      },
+    }
   })
 
   const send = async (value = text) => {
@@ -1009,7 +1126,10 @@ function Console({
       let live = false
       let said = null
       let full = ''
+      const ctl = new AbortController()
+      abortRef.current = ctl
       const r = await apiStream('/api/jarvis/ask/stream', body, {
+        signal: ctl.signal,
         fallback: () => api('/api/jarvis/ask', { method: 'POST', json: body }),
         onEvent: (ev) => {
           if (ev.type === 'reset') {
@@ -1057,11 +1177,17 @@ function Console({
         said.end() // already speaking while it streamed
       else if (voiceOut) void jv.speak(multi ? spokenSummary(r) : r.reply, { lang: r.lang })
     } catch (e) {
-      onExchange?.({ q, error: e.message, at: Date.now() })
       clearTimeout(phaseTimer.current)
+      if (abortRef.current?.signal.aborted) {
+        showPhase(null)
+        setMsgs((m) => [...m.filter((x) => !x.streaming), { role: 'bot', text: 'Stopped.' }])
+        return
+      }
+      onExchange?.({ q, error: e.message, at: Date.now() })
       showPhase('error', 3500)
       setMsgs((m) => [...m, { role: 'bot', text: `⚠ ${e.message}` }])
     } finally {
+      abortRef.current = null
       setBusy(false)
     }
   }

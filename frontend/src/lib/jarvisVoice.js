@@ -1,7 +1,8 @@
 // JARVIS voice output: natural neural speech made loud and clear.
 //
 // Neural engine: the server turns each sentence into MP3 (/api/jarvis/tts), and the browser plays it through
-//   high-pass (cuts rumble) -> presence + air EQ (clarity) -> per-sentence loudness normalization
+//   high-pass (cuts rumble) -> presence + air EQ (clarity) -> [ULTRON warp: dry + bass/saturation/comb wet mix]
+//   -> per-sentence loudness normalization
 //   -> master volume x boost -> compressor (evens out quiet syllables) -> brick-wall limiter (never clips)
 //   -> analyser (live waveform) -> the selected speaker.
 // Sentences are fetched ahead while the previous one plays, so JARVIS starts talking after the first sentence.
@@ -93,6 +94,16 @@ function pickBrowserVoice(lang) {
   return voices.slice().sort((a, b) => score(b) - score(a))[0] || null
 }
 
+/** Soft-clip transfer curve for the warp branch: k sets how hard it saturates. */
+export function warpCurve(k, n = 1024) {
+  const curve = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / (n - 1) - 1
+    curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x))
+  }
+  return curve
+}
+
 /** Play one decoded sentence with per-sentence loudness normalization (RMS of the voiced part). */
 function playBuffer(a, buffer, onSource) {
   return new Promise((resolve) => {
@@ -162,9 +173,32 @@ export function useJarvisVoice(prefs) {
     limiter.release.value = 0.08
     const analyser = ctx.createAnalyser()
     analyser.fftSize = 1024
-    hp.connect(presence).connect(air).connect(master).connect(comp).connect(limiter).connect(analyser)
+    // ULTRON deep-vocal warp (parallel wet branch, silent unless prefs.warp > 0):
+    // sub-bass shelf -> soft saturation -> two short feedback combs (metallic resonance) mixed under the dry voice
+    const dry = ctx.createGain()
+    const wet = ctx.createGain()
+    wet.gain.value = 0
+    const bass = Object.assign(ctx.createBiquadFilter(), { type: 'lowshelf' })
+    bass.frequency.value = 90
+    const shaper = ctx.createWaveShaper()
+    shaper.curve = warpCurve(10)
+    shaper.oversample = '2x'
+    hp.connect(presence).connect(air)
+    air.connect(dry).connect(master)
+    air.connect(bass).connect(shaper).connect(wet)
+    for (const ms of [8.5, 13.2]) {
+      const d = ctx.createDelay(0.05)
+      d.delayTime.value = ms / 1000
+      const fb = ctx.createGain()
+      fb.gain.value = 0.38
+      shaper.connect(d)
+      d.connect(fb).connect(d)
+      d.connect(wet)
+    }
+    wet.connect(master)
+    master.connect(comp).connect(limiter).connect(analyser)
     analyser.connect(ctx.destination)
-    audio.current = { ctx, hp, presence, air, master, comp, limiter, analyser }
+    audio.current = { ctx, hp, presence, air, dry, wet, bass, master, comp, limiter, analyser }
     return audio.current
   }, [])
 
@@ -173,13 +207,17 @@ export function useJarvisVoice(prefs) {
     const a = audio.current
     if (!a) return
     const { volume = 100, boost = 'loud', clarity = true, muted = false } = p.current
+    const warp = Math.min(1, Math.max(0, Number(p.current.warp) || 0))
     const t = a.ctx.currentTime
+    a.dry.gain.setTargetAtTime(1 - 0.35 * warp, t, 0.03)
+    a.wet.gain.setTargetAtTime(0.55 * warp, t, 0.03)
+    a.bass.gain.setTargetAtTime(9 * warp, t, 0.03)
     a.master.gain.setTargetAtTime(muted ? 0 : (volume / 100) * (BOOST[boost] || 1), t, 0.03)
     a.hp.frequency.setTargetAtTime(clarity ? 90 : 20, t, 0.03)
     a.presence.gain.setTargetAtTime(clarity ? 4.5 : 0, t, 0.03)
     a.air.gain.setTargetAtTime(clarity ? 2.5 : 0, t, 0.03)
   }, [])
-  useEffect(apply, [apply, prefs.volume, prefs.boost, prefs.clarity, prefs.muted])
+  useEffect(apply, [apply, prefs.volume, prefs.boost, prefs.clarity, prefs.muted, prefs.warp])
 
   /** Call from a click/tap: browsers only allow audio after a user gesture. */
   const unlock = useCallback(() => {

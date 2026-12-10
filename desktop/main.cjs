@@ -81,6 +81,9 @@ const LAUNCH = {
   win32: {
     calculator: ['calc.exe'], notepad: ['notepad.exe'], explorer: ['explorer.exe'], paint: ['mspaint.exe'],
     taskmgr: ['taskmgr.exe'], settings: 'ms-settings:', browser: 'https://www.google.com', vscode: 'vscode://',
+    // ULTRON workspace modes
+    terminal: ['wt.exe'], cmd: ['cmd.exe'], steam: 'steam://open/main', discord: 'discord://', notion: 'notion://',
+    obsidian: 'obsidian://', spotify: 'spotify:',
   },
   darwin: {
     calculator: ['open', '-a', 'Calculator'], notepad: ['open', '-a', 'TextEdit'], explorer: ['open', '-a', 'Finder'],
@@ -99,7 +102,14 @@ ipcMain.handle('jarvis:launch', async (_event, id) => {
   if (!entry) return { ok: false, error: `“${id}” is not available on this computer.` }
   try {
     if (typeof entry === 'string') await shell.openExternal(entry)
-    else spawn(entry[0], entry.slice(1), { detached: true, stdio: 'ignore', shell: false }).unref()
+    else {
+      // a missing program (e.g. no Windows Terminal) reports an error instead of crashing the app
+      await new Promise((resolve, reject) => {
+        const child = spawn(entry[0], entry.slice(1), { detached: true, stdio: 'ignore', shell: false })
+        child.once('error', reject)
+        child.once('spawn', () => { child.unref(); resolve() })
+      })
+    }
     return { ok: true }
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) }

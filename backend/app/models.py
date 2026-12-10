@@ -2224,3 +2224,33 @@ class LifeControl(Base):
     paused: Mapped[bool] = mapped_column(Boolean, default=False)
     reason: Mapped[str] = mapped_column(String(200), default="")
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class UltronMacro(Base):
+    """A Forge tool: a named list of allow-listed steps (apps, pages, volume, media, lighting, modes). Data only:
+    nothing in a macro is code, and every step runs through the same allow-listed executor as the Workspace Matrix."""
+
+    __tablename__ = "ultron_macros"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(60))
+    trigger: Mapped[str] = mapped_column(String(120), default="")  # phrase that runs it, e.g. "launch sequence"
+    steps: Mapped[str] = mapped_column(Text, default="[]")
+    runs: Mapped[int] = mapped_column(Integer, default=0)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class UltronLog(Base):
+    """What ULTRON was asked and what it did (commands, modes, macros, gestures): the HUD's activity feed."""
+
+    __tablename__ = "ultron_log"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    source: Mapped[str] = mapped_column(String(10), default="text")  # text|voice|gesture|button
+    kind: Mapped[str] = mapped_column(String(20), default="chat")
+    text: Mapped[str] = mapped_column(String(500), default="")
+    reply: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(10), default="ok")  # ok|failed|blocked|pending
+    hud: Mapped[str] = mapped_column(String(12), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)

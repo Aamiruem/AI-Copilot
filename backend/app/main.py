@@ -42,6 +42,7 @@ from .api.support import router as support_router
 from .api.crm import router as crm_router
 from .api.life import router as life_router
 from .api.life_hub import router as life_hub_router
+from .api.ultron import router as ultron_router
 from .api.call_assistant import router as call_assistant_router
 from .api.travel import router as travel_router
 from .api.voice import router as voice_router
@@ -179,6 +180,7 @@ app.include_router(support_router)
 app.include_router(crm_router)
 app.include_router(life_hub_router)  # before /api/life/{kind}
 app.include_router(life_router)
+app.include_router(ultron_router)
 app.include_router(call_assistant_router)
 app.include_router(sales_calls_router)
 app.include_router(study_router)

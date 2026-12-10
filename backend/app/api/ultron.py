@@ -1,0 +1,240 @@
+"""ULTRON API: commands (text, voice, gesture), Workspace Matrix plans and Engage, Chronos briefing, Cerebro memory
+graph, Genesis lighting, Forge tools, gestures and the activity log."""
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..jarvis import brain, computer
+from ..models import UltronLog, UltronMacro, User, iso
+from ..security.auth import current_user
+from ..security.rate_limit import chat_limiter
+from ..services.audit import record
+from ..ultron import cerebro, chronos, commands, forge, genesis, matrix, system
+
+router = APIRouter(prefix="/api/ultron", tags=["ultron"])
+
+
+def _host(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+def _limit(user: User) -> None:
+    if not chat_limiter.allow(f"user:{user.id}"):
+        raise HTTPException(429, "Too many requests. Please wait a moment.")
+
+
+def _log_dict(r: UltronLog) -> dict:
+    return {"id": r.id, "source": r.source, "kind": r.kind, "text": r.text, "reply": r.reply, "status": r.status,
+            "hud": r.hud, "created_at": iso(r.created_at)}
+
+
+@router.get("/status")
+def status(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    pc = computer.access(_host(request))
+    logs = db.query(UltronLog).filter_by(user_id=user.id).order_by(UltronLog.created_at.desc()).limit(20)
+    return {
+        "pc": pc, "lights": genesis.status(), "scenes": [{"key": k, "label": v["label"]}
+                                                          for k, v in genesis.SCENES.items()],
+        "modes": matrix.catalog(), "gestures": commands.GESTURES,
+        "macros": db.query(UltronMacro).filter_by(user_id=user.id).count(),
+        "memories": cerebro.graph(db, user.id, 0)["memories"],
+        "log": [_log_dict(r) for r in logs],
+    }
+
+
+class CommandIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    source: Literal["text", "voice", "gesture", "button"] = "text"
+    history: list[dict] = Field(default_factory=list, max_length=20)
+
+
+@router.post("/command")
+async def command(body: CommandIn, request: Request, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    _limit(user)
+    hist = [{"role": h.get("role"), "content": str(h.get("content", ""))[:2000]} for h in body.history
+            if h.get("role") in ("user", "assistant")]
+    return await commands.handle(db, user, body.text, _host(request), body.source, hist)
+
+
+# ---------------------------------------------------------------- Workspace Matrix
+@router.get("/modes")
+def modes(request: Request, user: User = Depends(current_user)):
+    return {"modes": [matrix.plan(k, _host(request)) for k in matrix.MODES]}
+
+
+class EngageIn(BaseModel):
+    steps: list[str] = Field(default_factory=list, max_length=20)
+
+
+@router.post("/modes/{key}/engage")
+def engage(key: str, body: EngageIn, request: Request, user: User = Depends(current_user),
+           db: Session = Depends(get_db)):
+    if key not in matrix.MODES:
+        raise HTTPException(404, "Unknown mode.")
+    out = matrix.engage(key, body.steps, _host(request))
+    db.add(UltronLog(user_id=user.id, source="button", kind="mode", text=f"Engage {out['name']}",
+                     reply=out["summary"], status="ok", hud=out["hud"]))
+    db.commit()
+    record(db, "ultron.mode", f"{key}: {out['summary']}", user.email, user.id)
+    return out
+
+
+# ---------------------------------------------------------------- Chronos
+@router.get("/chronos")
+def chronos_view(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return chronos.briefing(db, user, _host(request), brain.get_settings(db, user.id).tz_offset_min)
+
+
+class PowerIn(BaseModel):
+    plan: Literal["overdrive", "balanced", "saver"]
+
+
+@router.post("/power")
+def power(body: PowerIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        system.require(_host(request))
+        msg = system.power_plan(body.plan)
+    except computer.ControlError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    except system.SystemError_ as exc:
+        raise HTTPException(400, str(exc)) from exc
+    record(db, "ultron.power", body.plan, user.email, user.id)
+    return {"ok": True, "message": msg}
+
+
+# ---------------------------------------------------------------- Cerebro
+@router.get("/cerebro")
+def cerebro_view(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return cerebro.graph(db, user.id)
+
+
+@router.get("/cerebro/recall")
+def cerebro_recall(q: str = Query(min_length=2, max_length=300), user: User = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    return cerebro.recall(db, user.id, q, limit=10)
+
+
+class MemoryIn(BaseModel):
+    content: str = Field(min_length=3, max_length=1000)
+    kind: Literal["fact", "preference", "instruction"] = "fact"
+
+
+@router.post("/cerebro")
+def cerebro_add(body: MemoryIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return cerebro.remember(db, user.id, body.content, body.kind)
+
+
+@router.delete("/cerebro/{memory_id}")
+def cerebro_forget(memory_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not cerebro.forget(db, user.id, memory_id):
+        raise HTTPException(404, "Memory not found.")
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- Genesis
+class SceneIn(BaseModel):
+    scene: Literal["crimson", "cyan", "amber", "stealth", "daylight"]
+
+
+@router.post("/genesis/scene")
+def genesis_scene(body: SceneIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        msg = genesis.scene(body.scene)
+    except genesis.GenesisError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    record(db, "ultron.lights", body.scene, user.email, user.id)
+    return {"ok": True, "message": msg}
+
+
+# ---------------------------------------------------------------- Forge
+class StepIn(BaseModel):
+    kind: str = Field(max_length=12)
+    arg: str = Field(max_length=300)
+
+
+class MacroIn(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    trigger: str = Field("", max_length=120)
+    steps: list[StepIn] = Field(default_factory=list, max_length=forge.MAX_STEPS)
+
+
+class ParseIn(BaseModel):
+    text: str = Field(min_length=2, max_length=1000)
+
+
+def _forge_err(exc: forge.ForgeError) -> HTTPException:
+    return HTTPException(422, str(exc))
+
+
+@router.get("/forge")
+def forge_list(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.query(UltronMacro).filter_by(user_id=user.id).order_by(UltronMacro.created_at.desc())
+    return {"macros": [forge.as_dict(m) for m in rows], "kinds": forge.KINDS,
+            "apps": sorted(computer.APPS["win32"]), "sites": forge.SITES, "views": sorted(forge.VIEWS),
+            "scenes": list(genesis.SCENES), "modes": list(matrix.MODES)}
+
+
+@router.post("/forge/parse")
+def forge_parse(body: ParseIn, user: User = Depends(current_user)):
+    try:
+        return {"steps": forge.parse(body.text)}
+    except forge.ForgeError as exc:
+        raise _forge_err(exc) from exc
+
+
+@router.post("/forge")
+def forge_create(body: MacroIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        m = forge.save(db, user.id, body.name, body.trigger, [s.model_dump() for s in body.steps])
+    except forge.ForgeError as exc:
+        raise _forge_err(exc) from exc
+    record(db, "ultron.forge.create", m["name"], user.email, user.id)
+    return m
+
+
+@router.put("/forge/{macro_id}")
+def forge_update(macro_id: str, body: MacroIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        return forge.save(db, user.id, body.name, body.trigger, [s.model_dump() for s in body.steps], macro_id)
+    except forge.ForgeError as exc:
+        raise _forge_err(exc) from exc
+
+
+@router.post("/forge/{macro_id}/run")
+def forge_run(macro_id: str, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = db.get(UltronMacro, macro_id)
+    if not m or m.user_id != user.id:
+        raise HTTPException(404, "Tool not found.")
+    out = forge.run(db, user.id, m, _host(request))
+    db.add(UltronLog(user_id=user.id, source="button", kind="macro", text=f"Run {m.name}", reply=out["summary"],
+                     status="ok", hud="CODE"))
+    db.commit()
+    return out
+
+
+@router.delete("/forge/{macro_id}")
+def forge_delete(macro_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = db.get(UltronMacro, macro_id)
+    if not m or m.user_id != user.id:
+        raise HTTPException(404, "Tool not found.")
+    db.delete(m)
+    db.commit()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- log
+@router.get("/log")
+def log(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.query(UltronLog).filter_by(user_id=user.id).order_by(UltronLog.created_at.desc()).limit(60)
+    return {"items": [_log_dict(r) for r in rows]}
+
+
+@router.delete("/log")
+def log_clear(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    n = db.query(UltronLog).filter_by(user_id=user.id).delete()
+    db.commit()
+    return {"deleted": n}

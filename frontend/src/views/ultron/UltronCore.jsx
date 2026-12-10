@@ -2,10 +2,13 @@
 // /api/jarvis/hud, the agent fleet from /api/fleet/overview, threats from /api/cyber/monitor — and the objective box
 // hands real work to the Central Orchestrator (/api/fleet/tasks). When a check fails, the panel says so.
 import { Activity, AudioLines, BarChart3, Bot, Globe2, Network, Send, ShieldAlert, Siren, Target } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import './ultron.css'
+import './deck.css'
+
+const UltronDeck = lazy(() => import('./UltronDeck').then((m) => ({ default: m.UltronDeck })))
 
 const pct = (n) => `${Math.round(Number(n) || 0)}%`
 const gb = (b) => `${((Number(b) || 0) / 1024 ** 3).toFixed(1)} GB`
@@ -35,7 +38,49 @@ export function coreChecks(hud, fleet, monitor) {
   ]
 }
 
+/** ULTRON page: the live Core dashboard and the Command deck (voice, modes, Chronos, Cerebro, Forge, Genesis…). */
 export function UltronCore({ go }) {
+  const [view, setView] = useState(() => sessionStorage.getItem('ultron.view') || 'core')
+  useEffect(() => sessionStorage.setItem('ultron.view', view), [view])
+  const switcher = (
+    <div className="uc-switch" role="tablist" aria-label="ULTRON view">
+      {[
+        ['core', 'Core'],
+        ['deck', 'Command deck'],
+      ].map(([id, label]) => (
+        <button
+          key={id}
+          role="tab"
+          aria-selected={view === id}
+          className={view === id ? 'on' : ''}
+          onClick={() => setView(id)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+  if (view === 'core') return <CoreDashboard go={go} switcher={switcher} />
+  return (
+    <div className="uc uc-deckwrap">
+      <header className="uc-top">
+        <div className="uc-brand">
+          <ReactorMark />
+          <div>
+            <h1>ULTRON</h1>
+            <span>Command deck · say “Ultron, …”</span>
+          </div>
+        </div>
+        {switcher}
+      </header>
+      <Suspense fallback={<div className="uc-empty">Loading the command deck…</div>}>
+        <UltronDeck go={go} />
+      </Suspense>
+    </div>
+  )
+}
+
+function CoreDashboard({ go, switcher }) {
   const [hud, setHud] = useState(null)
   const [fleet, setFleet] = useState(null)
   const [monitor, setMonitor] = useState(null)
@@ -121,6 +166,7 @@ export function UltronCore({ go }) {
             <small>{version ? `Version ${version}` : 'Connecting…'}</small>
           </div>
         </div>
+        {switcher}
         <div className="uc-dots" aria-hidden>
           <i className="on" />
           <i className={running ? 'on' : ''} />

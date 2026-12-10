@@ -51,6 +51,9 @@ APPS = {  # same ids as the desktop app's allow-list (desktop/main.cjs LAUNCH)
         "calculator": ["calc.exe"], "notepad": ["notepad.exe"], "explorer": ["explorer.exe"],
         "paint": ["mspaint.exe"], "taskmgr": ["taskmgr.exe"], "settings": "ms-settings:",
         "browser": "https://www.google.com", "vscode": "vscode://",
+        # ULTRON workspace modes: terminals and apps that register a URL protocol when installed
+        "terminal": ["wt.exe"], "cmd": ["cmd.exe"], "steam": "steam://open/main", "discord": "discord://",
+        "notion": "notion://", "obsidian": "obsidian://", "spotify": "spotify:",
     },
     "darwin": {
         "calculator": ["open", "-a", "Calculator"], "notepad": ["open", "-a", "TextEdit"],

@@ -262,6 +262,41 @@ describe('ALTRON page', () => {
     await screen.findByText('Cancelled. Nothing else was done.')
     expect(screen.getByText('cancelled by you')).toBeTruthy()
   })
+
+  it('sends several commands to the task engine and shows the task board', async () => {
+    const paths = []
+    route([
+      ...BOOT,
+      [
+        'POST /api/jarvis/ask',
+        (path) => (
+          paths.push(path),
+          {
+            intent: 'multi',
+            reply: 'All 2 tasks done in order (1.2 s).\n1. research solar panels: …\n2. summarize it: …',
+            actions: [],
+            tasks: [
+              { id: 'T1', n: 1, text: 'research solar panels', status: 'done', depends_on: [], reply: 'Long notes.' },
+              { id: 'T2', n: 2, text: 'summarize it', status: 'done', depends_on: ['T1'], reply: 'Short summary.' },
+            ],
+            summary: { done: 2, failed: 0, blocked: 0, total: 2, parallel: 1, sequential: 1 },
+          }
+        ),
+      ],
+    ])
+    render(<Altron go={vi.fn()} />)
+    await screen.findByText(/Good (morning|afternoon|evening)/)
+    fireEvent.change(screen.getByPlaceholderText(/Describe a problem/), {
+      target: { value: 'research solar panels then summarize it' },
+    })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await screen.findByRole('region', { name: 'Task board' })
+    expect(paths).toEqual(['/api/jarvis/ask']) // not the single-question web research path
+    expect(screen.getByText('All 2 tasks done in order (1.2 s).')).toBeTruthy()
+    expect(screen.getByText('Short summary.')).toBeTruthy()
+    expect(screen.getByText(/After T1/)).toBeTruthy()
+    expect(screen.getAllByText('Completed')).toHaveLength(2)
+  })
 })
 
 describe('ALTRON data analysis', () => {

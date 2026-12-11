@@ -118,10 +118,13 @@ export function useVoiceCommand({
       rec.onresult = (e) => {
         let finalText = ''
         let interimText = ''
+        let conf = 1 // lowest recogniser confidence of the final pieces (0 = the browser did not say)
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i]
-          if (r.isFinal) finalText += r[0].transcript
-          else interimText += r[0].transcript
+          if (r.isFinal) {
+            finalText += r[0].transcript
+            if (r[0].confidence > 0) conf = Math.min(conf, r[0].confidence)
+          } else interimText += r[0].transcript
         }
         if (interimText) {
           if (interrupts(interimText)) silence()
@@ -139,10 +142,10 @@ export function useVoiceCommand({
               engaged.current = true // the conversation continues after this reply
               convoUntil.current = Date.now() + opts.current.followUpMs
             }
-            if (cmd && cmd.trim()) cbRef.current(cmd.trim(), 'voice')
+            if (cmd && cmd.trim()) cbRef.current(cmd.trim(), 'voice', conf)
             else if (cmd === ' ') cbRef.current('', 'voice') // wake word alone: "I'm listening"
           } else {
-            cbRef.current(finalText.trim(), 'voice')
+            cbRef.current(finalText.trim(), 'voice', conf)
           }
         }
       }

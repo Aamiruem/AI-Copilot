@@ -518,6 +518,40 @@ def test_multitask_runs_in_parallel_and_isolates_failures(client, db, fake_engin
     assert r["reply"].startswith("1 of 2 tasks done")
 
 
+def test_multitask_plan_keeps_the_order_and_finds_dependencies():
+    from app.jarvis.multitask import plan
+
+    p = plan("ALTRON, first research solar panels, then summarize it, open youtube and urgently check the weather")
+    assert [t["text"] for t in p] == ["research solar panels", "summarize it", "open youtube", "urgently check the weather"]
+    assert [t["id"] for t in p] == ["T1", "T2", "T3", "T4"]
+    assert p[1]["depends_on"] == ["T1"] and p[1]["uses_result"]
+    assert p[2]["depends_on"] == [] and p[3]["depends_on"] == []  # independent: they run at the same time
+    assert p[3]["priority"] == "high" and p[0]["priority"] == "normal"
+    q = plan("open notepad, after that flip a coin")
+    assert q[1]["depends_on"] == ["T1"] and not q[1]["uses_result"]  # sequence only, no result needed
+    assert len(plan("tell me about Tom and Jerry")) == 1
+
+
+def test_multitask_passes_results_along_and_blocks_after_a_failure(client, db, fake_engines):
+    u = make_user(client)
+    fake_engines["local"].reply = "Solar panels turn sunlight into electricity."
+    r = ask(client, u, "explain solar panels, then summarize it, flip a coin")
+    assert [t["status"] for t in r["tasks"]] == ["done", "done", "done"]
+    assert r["tasks"][1]["depends_on"] == ["T1"]
+    second = [m for m in fake_engines["local"].calls if "summarize it" in m[-1]["content"]]
+    assert second and second[0][-1]["content"].startswith("Result of task T1 (explain solar panels):\nSolar panels")
+    assert r["reply"].startswith("All 3 tasks done: 2 in parallel, 1 in sequence")
+    assert r["summary"] == {"done": 3, "failed": 0, "blocked": 0, "total": 3, "parallel": 2, "sequential": 1}
+    assert r["tasks"][2]["verify"] == "Done by a built-in skill."
+    assert r["tasks"][0]["verify"].startswith("AI answer")
+
+    fake_engines["local"].fail = True
+    r = ask(client, u, "explain solar panels then summarize it and flip a coin")
+    assert [t["status"] for t in r["tasks"]] == ["failed", "blocked", "done"]
+    assert "needs task T1" in r["tasks"][1]["reply"]
+    assert r["reply"].startswith("1 of 3 tasks done") and "1 failed, 1 blocked" in r["reply"].splitlines()[0]
+
+
 def test_hud(client, fake_engines):
     u = make_user(client)
     ask(client, u, "flip a coin")

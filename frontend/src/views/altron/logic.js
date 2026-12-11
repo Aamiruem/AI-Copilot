@@ -239,3 +239,34 @@ export function historyFor(log, topic) {
 
 // work that suits the multi-agent team (planner + specialists) rather than one answer
 export const AGENT_TOPICS = new Set(['build', 'research', 'docs', 'day', 'social'])
+
+// ---- voice: below this recogniser confidence ALTRON asks "did you say …?" instead of guessing (0 = not reported)
+export const LOW_CONFIDENCE = 0.6
+export const needsConfirm = (conf) => typeof conf === 'number' && conf > 0 && conf < LOW_CONFIDENCE
+
+// ---- multi-task replies (the backend task plan): plain-language state names and the one-line summary
+export const TASK_STATE = {
+  pending: 'Pending',
+  running: 'Running',
+  done: 'Completed',
+  failed: 'Failed',
+  blocked: 'Blocked',
+  waiting_approval: 'Waiting for approval',
+  paused: 'Paused',
+}
+export function taskSummary(s) {
+  if (!s) return ''
+  const bits = [`${s.done} of ${s.total} completed`]
+  if (s.failed) bits.push(`${s.failed} failed`)
+  if (s.blocked) bits.push(`${s.blocked} blocked`)
+  bits.push(
+    !s.sequential
+      ? 'all ran at the same time'
+      : s.parallel <= 1
+        ? 'ran one after another, in your order'
+        : `${s.parallel} ran at the same time, ${s.sequential} waited for an earlier task`,
+  )
+  return bits.join(' · ')
+}
+// several commands in one sentence go to the task engine, never to the single-question web research path
+export const looksMulti = (q) => /[,;]|\b(?:and then|then|after that|afterwards|phir)\b/i.test(q)

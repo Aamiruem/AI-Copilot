@@ -1006,3 +1006,174 @@
   gap: 6px;
   color: var(--al-ok);
 }
+
+/* ---- task board (multi-task replies) ---- */
+.al-tasks {
+  margin: 10px 0 4px;
+  border: 1px solid var(--al-line-2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  overflow: hidden;
+}
+.al-tasks > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--al-line-2);
+  background: rgba(255, 59, 48, 0.06);
+}
+.al-tasks > header b {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--al-red-2);
+}
+.al-tasks > header span {
+  font-size: 12px;
+  color: var(--al-dim);
+}
+.al-tasks ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.al-task {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 10px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--al-line-2);
+}
+.al-task:first-child {
+  border-top: 0;
+}
+.al-task-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--al-dim);
+}
+.al-task.s-done .al-task-icon {
+  background: rgba(61, 220, 151, 0.14);
+  color: var(--al-ok);
+}
+.al-task.s-failed .al-task-icon {
+  background: rgba(255, 59, 48, 0.16);
+  color: var(--al-red-2);
+}
+.al-task.s-blocked .al-task-icon {
+  background: rgba(255, 176, 32, 0.14);
+  color: var(--al-amber);
+}
+.al-task.s-running .al-task-icon svg {
+  animation: al-spin 1s linear infinite;
+}
+@keyframes al-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.al-task p {
+  margin: 0;
+}
+.al-task-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.al-task-head code {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--al-dim);
+}
+.al-task-head b {
+  font-weight: 600;
+}
+.al-task-state,
+.al-task-prio {
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--al-line-2);
+  color: var(--al-dim);
+}
+.al-task-state.s-done {
+  border-color: rgba(61, 220, 151, 0.45);
+  color: var(--al-ok);
+}
+.al-task-state.s-failed {
+  border-color: rgba(255, 59, 48, 0.5);
+  color: var(--al-red-2);
+}
+.al-task-state.s-blocked,
+.al-task-prio {
+  border-color: rgba(255, 176, 32, 0.5);
+  color: var(--al-amber);
+}
+.al-task-dep {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px !important;
+  font-size: 12px;
+  color: var(--al-amber);
+}
+.al-task-reply {
+  margin-top: 5px !important;
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+}
+.al-task-verify {
+  margin-top: 5px !important;
+  font-size: 12px;
+  color: var(--al-dim);
+  font-style: italic;
+}
+.al-task > small {
+  font-size: 11px;
+  color: var(--al-dim);
+  white-space: nowrap;
+}
+
+/* ---- "did you say …?" for unclear speech ---- */
+.al-heard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(90, 170, 255, 0.55);
+  background: rgba(90, 170, 255, 0.08);
+}
+.al-heard > svg {
+  color: #7cc0ff;
+}
+.al-heard > div:first-of-type {
+  flex: 1 1 240px;
+  display: grid;
+  gap: 2px;
+}
+.al-heard q {
+  font-size: 15px;
+  font-weight: 600;
+}
+.al-heard small {
+  font-size: 11px;
+  color: var(--al-dim);
+}
+.al-heard-btns {
+  display: flex;
+  gap: 8px;
+}

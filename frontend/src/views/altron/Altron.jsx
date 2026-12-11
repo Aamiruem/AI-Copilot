@@ -54,7 +54,11 @@ import {
   historyFor,
   nextStep,
   withoutNextStep,
+  looksMulti,
+  needsConfirm,
+  taskSummary,
 } from './logic'
+import { HeardCheck, TaskBoard } from './TaskBoard'
 import './altron.css'
 
 const store = {
@@ -199,6 +203,7 @@ export function Altron({ go }) {
   const [chip, setChip] = useState(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [heard, setHeard] = useState(null) // speech the recogniser was unsure about, waiting for "yes"
   const [steps, setSteps] = useState(blankSteps)
   const [log, setLog] = useState([]) // [{q, topic, reply, results, approval}]
   const [approval, setApproval] = useState(null) // {actions, resolve}
@@ -519,7 +524,7 @@ export function Altron({ go }) {
       step('suggest', 'active', mode === 'advisor' ? 'Advisor mode' : 'Commander mode')
       const history = historyFor(log, topic) // same area only, so an old topic can't leak into this answer
       let r = null
-      if (topic === 'research') {
+      if (topic === 'research' && !looksMulti(q)) {
         // real web research: search, read the pages, answer with numbered citations
         step('suggest', 'active', 'searching the web and reading sources')
         const res = await api('/api/jarvis/research', {
@@ -544,10 +549,14 @@ export function Altron({ go }) {
       }
       step(
         'suggest',
-        'done',
-        r.trace?.engine === 'builtin' ? 'instant skill' : `${r.trace?.model || r.trace?.engine || 'model'}`,
+        r.tasks?.length && r.summary?.done < r.summary?.total ? 'fail' : 'done',
+        r.tasks?.length
+          ? taskSummary(r.summary)
+          : r.trace?.engine === 'builtin'
+            ? 'instant skill'
+            : `${r.trace?.model || r.trace?.engine || 'model'}`,
       )
-      update({ reply: r.reply, sources: r.sources || [] })
+      update({ reply: r.reply, sources: r.sources || [], tasks: r.tasks || null, summary: r.summary || null })
       // 4 approve
       const acts = (r.actions || []).filter((a) => SUPPORTED.has(a.type))
       const other = (r.actions || []).filter((a) => !SUPPORTED.has(a.type) && a.type !== 'link')
@@ -655,7 +664,15 @@ export function Altron({ go }) {
     return w.includes('altron') ? prefs.wake_word : `${prefs.wake_word || 'jarvis'}, altron`
   }, [prefs.wake_word])
   const voice = useVoiceCommand({
-    onCommand: (cmd) => (cmd ? runRef.current(cmd) : jv.speak('Yes? I am listening.')),
+    onCommand: (cmd, _source, conf) => {
+      if (!cmd) return jv.speak('Yes? I am listening.')
+      if (needsConfirm(conf)) {
+        setHeard({ text: cmd, conf }) // never act on a guess: confirm unclear speech first
+        return jv.speak(`I may have misheard. Did you say: ${cmd}?`)
+      }
+      setHeard(null)
+      runRef.current(cmd)
+    },
     wakeWord: wake,
     lang: prefs.lang === 'auto' ? 'en-IN' : prefs.lang,
     handsFree,
@@ -945,6 +962,21 @@ export function Altron({ go }) {
                 ))}
               </ol>
 
+              <HeardCheck
+                heard={heard}
+                onYes={() => {
+                  const t = heard.text
+                  setHeard(null)
+                  void run(t)
+                }}
+                onEdit={() => {
+                  setText(heard.text)
+                  setHeard(null)
+                  setTimeout(() => inputRef.current?.focus(), 0)
+                }}
+                onCancel={() => setHeard(null)}
+              />
+
               {approval && (
                 <div className="al-approve" role="alertdialog" aria-label="Approve actions">
                   <b>ALTRON wants to:</b>
@@ -973,10 +1005,11 @@ export function Altron({ go }) {
                     </div>
                     <div className="al-reply">
                       {x.reply ? (
-                        <Markdown text={withoutNextStep(x.reply)} />
+                        <Markdown text={x.tasks?.length ? x.reply.split('\n')[0] : withoutNextStep(x.reply)} />
                       ) : (
                         <span className="al-dim">Working on it…</span>
                       )}
+                      <TaskBoard tasks={x.tasks} summary={x.summary} />
                       {x.sources?.length ? (
                         <ol className="al-sources">
                           {x.sources.map((src) => (

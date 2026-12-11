@@ -14,8 +14,8 @@ class FakeRecognition {
   }
   abort() {}
 }
-const hear = (transcript) =>
-  act(() => rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal: true })] }))
+const hear = (transcript, confidence) =>
+  act(() => rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript, confidence }], { isFinal: true })] }))
 
 afterEach(() => {
   delete window.SpeechRecognition
@@ -34,7 +34,7 @@ describe('open-mic voice commands', () => {
     hear('hmm')
     expect(onCommand).not.toHaveBeenCalled()
     hear('status report')
-    expect(onCommand).toHaveBeenLastCalledWith('status report', 'voice')
+    expect(onCommand).toHaveBeenLastCalledWith('status report', 'voice', 1)
 
     // while the assistant speaks, what the microphone hears is its own voice: dropped
     rerender({ paused: true, minWords: 2 })
@@ -48,7 +48,15 @@ describe('open-mic voice commands', () => {
     expect(onCommand).toHaveBeenCalledTimes(1)
     act(() => vi.advanceTimersByTime(1000))
     hear('volume forty please')
-    expect(onCommand).toHaveBeenLastCalledWith('volume forty please', 'voice')
+    expect(onCommand).toHaveBeenLastCalledWith('volume forty please', 'voice', 1)
+  })
+
+  it('passes the recogniser confidence along so the page can ask "did you say …?"', () => {
+    window.SpeechRecognition = FakeRecognition
+    const onCommand = vi.fn()
+    renderHook(() => useVoiceCommand({ onCommand, wakeWord: '', handsFree: true }))
+    hear('open you tube', 0.41)
+    expect(onCommand).toHaveBeenLastCalledWith('open you tube', 'voice', 0.41)
   })
 
   it('wake-word mode only acts on phrases that start with the name', () => {
@@ -58,7 +66,7 @@ describe('open-mic voice commands', () => {
     hear('what a nice day')
     expect(onCommand).not.toHaveBeenCalled()
     hear('hey ultron status report')
-    expect(onCommand).toHaveBeenCalledWith('status report', 'voice')
+    expect(onCommand).toHaveBeenCalledWith('status report', 'voice', 1)
   })
 
   it('after the wake word, follow-up phrases need no wake word until a quiet gap', () => {
@@ -71,13 +79,13 @@ describe('open-mic voice commands', () => {
     hear('random chatter in the room')
     expect(onCommand).not.toHaveBeenCalled()
     hear('hey jarvis what is the weather')
-    expect(onCommand).toHaveBeenLastCalledWith('what is the weather', 'voice')
+    expect(onCommand).toHaveBeenLastCalledWith('what is the weather', 'voice', 1)
     // JARVIS works and answers; then the user follows up without saying the name
     rerender({ paused: true, followUpMs: 8000 })
     rerender({ paused: false, followUpMs: 8000 })
     act(() => vi.advanceTimersByTime(1000))
     hear('and tomorrow')
-    expect(onCommand).toHaveBeenLastCalledWith('and tomorrow', 'voice')
+    expect(onCommand).toHaveBeenLastCalledWith('and tomorrow', 'voice', 1)
     // after a long silence the conversation is over: the wake word is needed again
     rerender({ paused: true, followUpMs: 8000 })
     rerender({ paused: false, followUpMs: 8000 })

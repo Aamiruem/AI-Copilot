@@ -5,7 +5,6 @@ import {
   Activity,
   AudioLines,
   BookOpen,
-  CheckCircle2,
   Brain,
   Cpu,
   ExternalLink,
@@ -36,9 +35,9 @@ import {
   Volume2,
   VolumeX,
   X,
-  XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { TaskList } from './TaskList'
 import { api, apiStream } from '../../lib/api'
 import { useClapWake } from '../../lib/useClapWake'
 import { applyOrganize, describeFolder, launchOnPc, planOrganize, searchFiles, undoOrganize } from '../../lib/computer'
@@ -62,6 +61,8 @@ import { CommandCenter } from './CommandCenter'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
 import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
+import { BOARD_TABS, LiveBoard } from './LiveBoards'
+import { unclear } from './listenSettings'
 
 // artwork that has no 800px copy in /images
 const NO_SMALL = new Set(['life-robot'])
@@ -226,13 +227,27 @@ export function TabBanner({ tab }) {
           <Maximize2 size={14} /> View
         </span>
       </button>
-      {open && <ImageViewer src={full} title={label} onClose={() => setOpen(false)} />}
+      {open && (
+        <ImageViewer
+          src={full}
+          title={label}
+          onClose={() => setOpen(false)}
+          onLive={
+            BOARD_TABS.has(tab)
+              ? () => {
+                  setOpen(false)
+                  setTimeout(() => document.getElementById('jv-live')?.scrollIntoView({ behavior: 'smooth' }), 0)
+                }
+              : null
+          }
+        />
+      )}
     </header>
   )
 }
 
 /** Full-screen picture viewer: Escape, the close button or a click outside the picture closes it. */
-function ImageViewer({ src, title, onClose }) {
+function ImageViewer({ src, title, onClose, onLive }) {
   const closeRef = useRef(null)
   useEffect(() => {
     const back = document.activeElement
@@ -250,6 +265,11 @@ function ImageViewer({ src, title, onClose }) {
         <img src={src} alt={`${title} artwork`} />
         <figcaption>
           <span>{title}</span>
+          {onLive && (
+            <button type="button" className="jv-btn sm" onClick={onLive}>
+              <Gauge size={13} aria-hidden="true" /> See it live
+            </button>
+          )}
           <a className="jv-btn sm ghost" href={src} target="_blank" rel="noreferrer">
             <ExternalLink size={13} aria-hidden="true" /> Open original
           </a>
@@ -587,6 +607,7 @@ export function Jarvis({ go }) {
         />
       )}
       <TabBanner tab={tab} />
+      <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />
       <div hidden={tab !== 'console'}>
         <Console
           go={go}
@@ -818,11 +839,23 @@ function Console({
   const sendRef = useRef(null)
   const voiceOut = !prefs.muted
   const voice = useVoiceCommand({
-    onCommand: (cmd) => (cmd ? sendRef.current?.(cmd) : jv.speak('Yes, sir?')),
+    onCommand: (cmd, _source, conf) => {
+      if (!cmd) return jv.speak('Yes, sir?')
+      if (unclear(conf, prefs)) {
+        // never act on a guess: unclear speech is confirmed first ("yes" or the Confirm button runs it)
+        askConfirm(`Did you say: “${cmd}”?`, async () => {
+          sendRef.current?.(cmd)
+          return 'Right away.'
+        })
+        return jv.speak(`Sorry, I may have misheard. Did you say: ${cmd}?`)
+      }
+      sendRef.current?.(cmd)
+    },
     wakeWord: prefs.wake_word || 'jarvis',
+    exactWake: prefs.wake_match === 'exact',
     lang: prefs.lang === 'auto' ? 'en-IN' : prefs.lang,
     handsFree: handsFree && visible,
-    onBargeIn: jv.stop,
+    onBargeIn: prefs.interrupt === false ? undefined : jv.stop,
     paused: jv.speaking || busy, // never act on JARVIS's own voice; reopen the follow-up window after it
     followUpMs: 8000, // "Hey JARVIS" once, then keep talking: no wake word until 8 s of silence
   })
@@ -1415,22 +1448,7 @@ function Console({
           {msgs.map((m, i) => (
             <div key={i} className={`jv-msg ${m.role}`}>
               {m.text}
-              {m.tasks && (
-                <ol className="jv-hud-tasks">
-                  {m.tasks.map((t) => (
-                    <li key={t.n} className={t.status}>
-                      {t.status === 'done' ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-                      <div>
-                        <b>{t.text}</b>
-                        <span>{t.reply}</span>
-                      </div>
-                      <small>
-                        {t.engine === 'builtin' ? 'instant' : t.engine} · {t.ms} ms
-                      </small>
-                    </li>
-                  ))}
-                </ol>
-              )}
+              {m.tasks && <TaskList tasks={m.tasks} />}
               {m.files?.length > 0 && (
                 <ul className="jv-files">
                   {m.files.map((f, k) => (

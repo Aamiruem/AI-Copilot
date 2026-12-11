@@ -27,6 +27,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { TaskList } from './TaskList'
 import { api, can, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
 
@@ -415,20 +416,7 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, onCo
               {r?.tasks ? (
                 <>
                   <div className="a">{r.reply.split('\n')[0]}</div>
-                  <ol className="jv-hud-tasks">
-                    {r.tasks.map((t) => (
-                      <li key={t.n} className={t.status}>
-                        {t.status === 'done' ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-                        <div>
-                          <b>{t.text}</b>
-                          <span>{t.reply}</span>
-                        </div>
-                        <small>
-                          {t.engine === 'builtin' ? 'instant' : t.engine} · {t.ms} ms
-                        </small>
-                      </li>
-                    ))}
-                  </ol>
+                  <TaskList tasks={r.tasks} />
                 </>
               ) : (
                 <div className="a">{lastExchange.error ? `⚠ ${lastExchange.error}` : r?.reply}</div>

@@ -32,6 +32,10 @@ VOICE_DEFAULTS = {
     "pitch": 0,  # Hz on top of the persona
     "wake_word": "jarvis",
     "muted": False,
+    "sensitivity": "normal",  # normal | high | ultra ("pin-drop"): how readily soft speech is accepted
+    "noise_cancel": True,  # browser noise suppression + echo cancellation on the microphone
+    "interrupt": True,  # speaking over JARVIS stops its reply
+    "wake_match": "similar",  # similar (also common mishearings of the name) | exact
     "style": "normal",  # normal | professional | friendly | detailed | quick: how JARVIS answers
     "reply_lang": "auto",  # auto (match the user) | en | hi | hinglish
     "personalize": True,  # False: saved memories are not used and "remember ..." saves nothing

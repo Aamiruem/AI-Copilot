@@ -1,9 +1,10 @@
 // JARVIS Voice Command Center: live status, waveform, volume / boost / clarity, five voice personalities,
 // language, speed, pitch, wake word, speaker selection, microphone check, test, interrupt and mute.
 // Every control changes the real audio chain in lib/jarvisVoice.js and is saved to the server.
-import { AlertTriangle, AudioLines, Mic, Play, Speaker, Square, Volume2, VolumeX } from 'lucide-react'
+import { AlertTriangle, AudioLines, Play, Speaker, Square, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
+import { ListeningPanel } from './Listening'
 
 export const DEFAULT_VOICE = {
   engine: 'neural',
@@ -99,68 +100,6 @@ function Stat({ label, on, text, warn }) {
         <small>{label}</small>
         <b>{text}</b>
       </div>
-    </div>
-  )
-}
-
-function MicCheck() {
-  const [level, setLevel] = useState(0)
-  const [state, setState] = useState('')
-  const stop = useRef(null)
-  useEffect(() => () => stop.current?.(), [])
-  const run = async () => {
-    stop.current?.()
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true },
-      })
-      const ctx = new (window.AudioContext || window.webkitAudioContext)()
-      const an = ctx.createAnalyser()
-      an.fftSize = 512
-      ctx.createMediaStreamSource(stream).connect(an)
-      const buf = new Uint8Array(an.fftSize)
-      const track = stream.getAudioTracks()[0]
-      setState(`Listening on “${track.label || 'microphone'}” with noise suppression — speak now…`)
-      let raf = 0
-      const tick = () => {
-        an.getByteTimeDomainData(buf)
-        let peak = 0
-        for (const v of buf) peak = Math.max(peak, Math.abs(v - 128))
-        setLevel(Math.min(100, Math.round((peak / 128) * 140)))
-        raf = requestAnimationFrame(tick)
-      }
-      tick()
-      const end = () => {
-        cancelAnimationFrame(raf)
-        stream.getTracks().forEach((x) => x.stop())
-        void ctx.close()
-        setLevel(0)
-        stop.current = null
-      }
-      stop.current = end
-      setTimeout(() => {
-        if (stop.current === end) {
-          end()
-          setState('Microphone check finished.')
-        }
-      }, 10000)
-    } catch (e) {
-      setState(
-        e?.name === 'NotAllowedError'
-          ? 'Microphone permission was denied — allow it in the browser’s site settings.'
-          : `No microphone available (${e?.name || e}).`,
-      )
-    }
-  }
-  return (
-    <div className="jv-miccheck">
-      <button className="jv-btn sm" onClick={run}>
-        <Mic size={14} /> Microphone check
-      </button>
-      <div className="jv-meter" aria-label={`Microphone level ${level}%`}>
-        <span style={{ width: `${level}%` }} />
-      </div>
-      {state && <div className="jv-small jv-dim">{state}</div>}
     </div>
   )
 }
@@ -333,11 +272,7 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
                 </select>
               </label>
             )}
-            <MicCheck />
-            <p className="jv-small jv-dim">
-              Speech recognition uses the browser’s built-in engine with its own noise suppression; its microphone
-              sensitivity cannot be changed from a web page — use the system microphone level.
-            </p>
+            <ListeningPanel prefs={prefs} updatePrefs={updatePrefs} />
           </div>
         </section>
 

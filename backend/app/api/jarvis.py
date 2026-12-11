@@ -125,6 +125,10 @@ class VoicePrefs(BaseModel):
     pitch: int = Field(default=0, ge=-20, le=20)
     wake_word: str = Field(default="jarvis", min_length=2, max_length=60, pattern=r"^[A-Za-z][A-Za-z ,]*$")  # "jarvis, altron"
     muted: bool = False
+    sensitivity: Literal["normal", "high", "ultra"] = "normal"
+    noise_cancel: bool = True
+    interrupt: bool = True
+    wake_match: Literal["similar", "exact"] = "similar"
     style: Literal["normal", "professional", "friendly", "detailed", "quick"] = "normal"
     reply_lang: Literal["auto", "en", "hi", "hinglish"] = "auto"
     personalize: bool = True
@@ -537,6 +541,14 @@ async def greeting(request: Request, user: User = Depends(current_user), db: Ses
     except Exception:  # noqa: BLE001 - the greeting must not fail because My Life could not load
         nxt = None
     return {"text": brain.greeting(s.tz_offset_min, report, nxt), "report": report}
+
+
+@router.get("/insights")
+def insights(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The live numbers behind the JARVIS boards: KPIs, routing, daily series, agents, approvals, alerts, memory."""
+    from ..jarvis import insights as live
+
+    return live.build(db, user, engines.cloud_provider() is not None or bool(engines.local_models()[0]))
 
 
 @router.get("/hud")

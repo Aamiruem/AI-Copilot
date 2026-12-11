@@ -847,3 +847,47 @@
     animation: none;
   }
 }
+.jv-hud-tasks code {
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+}
+.jv-hud-tasks em.st {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #94a3b8;
+}
+.jv-hud-tasks em.st.done {
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
+}
+.jv-hud-tasks em.st.failed {
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+}
+.jv-hud-tasks em.st.blocked,
+.jv-hud-tasks em.st.prio,
+.jv-hud-tasks em.st.waiting_approval {
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fcd34d;
+}
+.jv-hud-tasks li.blocked > svg {
+  color: #fbbf24;
+}
+.jv-hud-tasks .dep {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #fbbf24 !important;
+}
+.jv-hud-tasks .verify {
+  font-style: italic;
+  opacity: 0.8;
+}

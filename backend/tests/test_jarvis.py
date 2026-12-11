@@ -748,7 +748,13 @@ def test_autonomy_and_greeting_settings_are_validated(client):
     assert voice["autonomy"] == 2 and voice["greet"] is True and voice["style"] == "normal"
     ok = client.put("/api/jarvis/settings", headers=u["headers"], json={"voice": {**voice, "autonomy": 1, "greet": False}})
     assert ok.json()["voice"]["autonomy"] == 1 and ok.json()["voice"]["greet"] is False
-    for bad in ({"autonomy": 4}, {"style": "sarcastic"}, {"reply_lang": "fr"}):
+    assert voice["sensitivity"] == "normal" and voice["noise_cancel"] and voice["interrupt"]
+    assert voice["wake_match"] == "similar"
+    ok = client.put("/api/jarvis/settings", headers=u["headers"],
+                    json={"voice": {**voice, "sensitivity": "ultra", "interrupt": False, "wake_match": "exact"}})
+    assert ok.json()["voice"]["sensitivity"] == "ultra" and ok.json()["voice"]["wake_match"] == "exact"
+    for bad in ({"autonomy": 4}, {"style": "sarcastic"}, {"reply_lang": "fr"}, {"sensitivity": "max"},
+                {"wake_match": "any"}):
         assert client.put("/api/jarvis/settings", headers=u["headers"], json={"voice": {**voice, **bad}}).status_code == 422
 
 
@@ -778,3 +784,41 @@ def test_greeting_reports_only_what_was_checked(client, monkeypatch):
     r = client.get("/api/jarvis/greeting", headers=u["headers"])
     assert r.status_code == 200 and "Cloud engine needs attention" in r.json()["text"]
     assert r.json()["report"]["fail"] == 1
+
+
+def test_insights_are_computed_from_real_records(client, db, fake_engines):
+    from app.models import Approval, Notification
+
+    u = make_user(client)
+    h = u["headers"]
+    empty = client.get("/api/jarvis/insights", headers=h).json()
+    assert empty["kpis"]["health"] is None and empty["kpis"]["approval_rate"] is None  # no data: no made-up numbers
+    assert len(empty["daily"]) == 30 and all(d["requests"] == 0 for d in empty["daily"])
+
+    ask(client, u, "flip a coin")
+    ask(client, u, "remind me to stretch in 10 minutes")
+    fake_engines["local"].fail = True
+    ask(client, u, "write a poem about rain")  # fails: no working engine
+    uid = u["user"]["id"]
+    db.add_all([
+        Approval(user_id=uid, tool="send_email", agent="email", reason="Reply to Priya", status="pending"),
+        Approval(user_id=uid, tool="publish_post", agent="social", status="approved"),
+        Approval(user_id=uid, tool="delete_file", agent="files", status="rejected"),
+        Notification(user_id=uid, kind="job.failed", title="Backup job failed", body="disk full"),
+    ])
+    db.commit()
+
+    r = client.get("/api/jarvis/insights", headers=h).json()
+    k = r["kpis"]
+    assert k["requests_today"] == 3 and r["daily"][-1]["requests"] == 3 and r["daily"][-1]["errors"] == 1
+    assert k["health"] == 66.7 and k["approval_rate"] == 50.0 and k["approvals_decided"] == 2
+    paths = {p["id"]: p["count"] for p in r["routing"]["paths"]}
+    assert paths["builtin"] == 2 and paths["none"] == 1 and r["routing"]["total"] == 3
+    agents = {a["id"]: a for a in r["agents"]}
+    assert agents["tasks"]["requests"] == 1 and agents["core"]["requests"] == 3
+    assert agents["voice"]["requests"] is None and agents["voice"]["status"] == "browser"
+    assert agents["coding"]["status"] == "idle"
+    assert r["approvals"]["pending"] == 1 and r["approvals"]["items"][0]["tool"] == "send_email"
+    assert any(a["title"] == "Backup job failed" and a["level"] == "bad" for a in r["alerts"])
+    assert r["memory"]["open_tasks"] == 1  # the reminder
+    assert r["activity"][0]["query"] == "write a poem about rain" and r["activity"][0]["ok"] is False

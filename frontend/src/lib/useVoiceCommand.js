@@ -19,18 +19,18 @@ const HEARD_AS = {
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** "jarvis, altron" -> every spelling to listen for (one or more wake words, comma-separated). */
-export function wakeWords(setting = 'jarvis') {
+export function wakeWords(setting = 'jarvis', exact = false) {
   const words = String(setting || 'jarvis')
     .toLowerCase()
     .split(',')
     .map((w) => w.trim().replace(/\s+/g, ' '))
     .filter((w) => w.length >= 2)
-  const all = (words.length ? words : ['jarvis']).flatMap((w) => HEARD_AS[w] || [w])
+  const all = (words.length ? words : ['jarvis']).flatMap((w) => (exact ? [w] : HEARD_AS[w] || [w]))
   return [...new Set(all)].sort((a, b) => b.length - a.length)
 }
 
 /** Regex source matching any wake word as a whole word. */
-export const wakeAlternation = (setting) => wakeWords(setting).map(esc).join('|')
+export const wakeAlternation = (setting, exact = false) => wakeWords(setting, exact).map(esc).join('|')
 
 /** The phrase to show people: "Hey Jarvis" / "Hey Jarvis or Hey Altron". */
 export function wakeLabel(setting) {
@@ -52,6 +52,7 @@ export function useVoiceCommand({
   paused = false,
   minWords = 1,
   followUpMs = 0,
+  exactWake = false, // wake-word sensitivity: true = only the exact name, false = also its common mishearings
 }) {
   const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
   const sttSupported = Boolean(Recognition)
@@ -66,8 +67,8 @@ export function useVoiceCommand({
   cbRef.current = onCommand
   const bargeRef = useRef(onBargeIn) // e.g. stop JARVIS's neural voice when the user starts talking
   bargeRef.current = onBargeIn
-  const opts = useRef({ wakeWord, handsFree, minWords, followUpMs })
-  opts.current = { wakeWord, handsFree, minWords, followUpMs }
+  const opts = useRef({ wakeWord, handsFree, minWords, followUpMs, exactWake })
+  opts.current = { wakeWord, handsFree, minWords, followUpMs, exactWake }
   const convoUntil = useRef(0) // follow-up window: phrases before this time need no wake word
   const engaged = useRef(false) // the user spoke to the assistant; reopen the window when it finishes
   // while the assistant speaks (and a moment after, for the echo tail) finished phrases are its own voice: drop them
@@ -94,7 +95,7 @@ export function useVoiceCommand({
     const w = (opts.current.wakeWord || '').trim()
     const t = text.trim()
     if (!w) return t
-    const re = new RegExp(`^(hey|ok|okay|hi)?\\s*(${wakeAlternation(w)})\\b[\\s,.!]*`, 'i')
+    const re = new RegExp(`^(hey|ok|okay|hi)?\\s*(${wakeAlternation(w, opts.current.exactWake)})\\b[\\s,.!]*`, 'i')
     return re.test(t) ? t.replace(re, '') || ' ' : null
   }
 
@@ -113,7 +114,10 @@ export function useVoiceCommand({
       // barge-in: push-to-talk interrupts on any speech; hands-free only on the wake word or "stop", so the
       // assistant's own (loud) voice coming back through the microphone cannot cut itself off
       const interrupts = (t) =>
-        !continuous || new RegExp(`\\b(${wakeAlternation(opts.current.wakeWord)}|stop|ruko|bas)\\b`, 'i').test(t)
+        !continuous ||
+        new RegExp(`\\b(${wakeAlternation(opts.current.wakeWord, opts.current.exactWake)}|stop|ruko|bas)\\b`, 'i').test(
+          t,
+        )
       rec.onspeechstart = () => !continuous && silence()
       rec.onresult = (e) => {
         let finalText = ''

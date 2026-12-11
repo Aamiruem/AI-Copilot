@@ -74,12 +74,14 @@ export function useVoiceCommand({
   // while the assistant speaks (and a moment after, for the echo tail) finished phrases are its own voice: drop them
   const pausedRef = useRef(paused)
   const quietUntil = useRef(0)
+  const nextWindow = useRef(0) // a one-off longer follow-up window (e.g. after the start-up greeting)
   useEffect(() => {
     if (pausedRef.current && !paused) {
       quietUntil.current = Date.now() + 900
       if (engaged.current) {
         engaged.current = false
-        convoUntil.current = Date.now() + 900 + opts.current.followUpMs
+        convoUntil.current = Date.now() + 900 + (nextWindow.current || opts.current.followUpMs)
+        nextWindow.current = 0
       }
     }
     pausedRef.current = paused
@@ -233,5 +235,25 @@ export function useVoiceCommand({
     [ttsSupported, lang, rate],
   )
 
-  return { sttSupported, ttsSupported, listening, speaking, interim, error, listenOnce, stopListening, speak, silence }
+  // Start a conversation without the wake word: the user can simply answer for `ms` after the assistant finishes
+  // speaking (or from now, when nothing is being said). Used right after the start-up greeting.
+  const engage = useCallback((ms = 15000) => {
+    engaged.current = true
+    nextWindow.current = ms
+    convoUntil.current = Date.now() + ms
+  }, [])
+
+  return {
+    sttSupported,
+    ttsSupported,
+    listening,
+    speaking,
+    interim,
+    error,
+    listenOnce,
+    stopListening,
+    speak,
+    silence,
+    engage,
+  }
 }

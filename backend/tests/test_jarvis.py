@@ -885,3 +885,96 @@ def test_the_tier_model_reaches_the_cloud_engine(monkeypatch):
 
     asyncio.run(eng.answer([{"role": "user", "content": "x"}], "cloud_first", cloud_model="big-model"))
     assert seen and seen[0] == "big-model"
+
+
+# ------------------------------------------------------------------ start-up briefing + safe auto-recovery
+class _FakeWorker:
+    def __init__(self, starts=True):
+        self.starts, self._task, self.calls = starts, None, []
+
+    async def stop(self):
+        self.calls.append("stop")
+
+    async def start(self):
+        import asyncio
+
+        self.calls.append("start")
+        if self.starts:
+            self._task = asyncio.get_running_loop().create_future()  # pending = alive
+
+
+def _boot_fakes(monkeypatch, workers, objs, admin=True, halted=False):
+    from app.jarvis import engines as eng
+    from app.jarvis import startup
+    from app.services import control
+
+    monkeypatch.setattr(control, "workers", lambda: workers)
+    monkeypatch.setattr(control, "is_halted", lambda: halted)
+    monkeypatch.setattr(control, "breakers", lambda: [])
+    monkeypatch.setattr(startup, "_workers", lambda: objs)
+    monkeypatch.setattr(startup, "has", lambda user, perm: admin)
+    monkeypatch.setattr(eng, "local_models", lambda force=False: ([{"name": "qwen"}], ""))
+
+
+def test_startup_restarts_a_stalled_service_and_checks_it(client, db, monkeypatch):
+    import asyncio
+
+    from app.jarvis import startup
+    from app.models import User
+
+    u = make_user(client)
+    user = db.get(User, u["user"]["id"])
+    good, bad = _FakeWorker(), _FakeWorker(starts=False)
+    _boot_fakes(monkeypatch, [
+        {"name": "jobs", "label": "Background task queue", "state": "stalled"},
+        {"name": "social", "label": "Social media publisher", "state": "stalled"},
+        {"name": "jarvis", "label": "JARVIS monitors", "state": "running"},
+    ], {"jobs": good, "social": bad})
+
+    fixes = asyncio.run(startup.recover(db, user))
+    by = {f["issue"]: f for f in fixes}
+    assert by["Background task queue stopped responding"]["result"] == "fixed" and good.calls == ["stop", "start"]
+    assert by["Social media publisher stopped responding"]["result"] == "not_fixed"  # never claimed when it didn't hold
+
+    _boot_fakes(monkeypatch, [{"name": "jobs", "label": "Background task queue", "state": "stalled"}],
+                {"jobs": _FakeWorker()}, admin=False, halted=False)
+    assert asyncio.run(startup.recover(db, user))[0]["result"] == "needs_you"  # only admins restart shared services
+
+    _boot_fakes(monkeypatch, [], {}, halted=True)
+    stop = asyncio.run(startup.recover(db, user))[0]
+    assert stop["issue"] == "Emergency stop is on" and stop["result"] == "needs_you"  # never lifted automatically
+
+
+def test_startup_briefing_speaks_good_news_pc_health_fixes_and_needs(client, monkeypatch):
+    from app.jarvis import startup
+    from app.ultron import boot
+
+    async def fake_diag(db, user, host):
+        r = _report(fails=["Gmail"])
+        r["sections"][0]["checks"] += [{"check": "Internet", "status": "ok", "detail": "", "fix": ""},
+                                       {"check": "Cloud engine", "status": "ok", "detail": "", "fix": ""}]
+        return r
+
+    async def fake_pc(host):
+        return {"available": True, "reason": "", "good": ["memory 40% used"],
+                "issues": [{"level": "high", "title": "System drive almost full", "text": "C: is 95% full.",
+                            "kind": "fact"}]}
+
+    async def fake_recover(db, user):
+        return [{"issue": "Workflow scheduler stopped responding", "action": "Restarted it", "result": "fixed",
+                 "detail": "", "link": ""}]
+
+    monkeypatch.setattr(boot, "diagnostics", fake_diag)
+    monkeypatch.setattr(startup, "pc_health", fake_pc)
+    monkeypatch.setattr(startup, "recover", fake_recover)
+    u = make_user(client)
+    r = client.post("/api/jarvis/startup", headers=u["headers"])
+    assert r.status_code == 200
+    t = r.json()["text"]
+    assert t.startswith("Good") and ", Sir. JARVIS is online." in t
+    assert "Working well: the internet and the cloud AI model." in t
+    assert "On your PC I found 1 thing to look at; memory 40% used is fine." in t
+    assert "System drive almost full: C: is 95% full." in t
+    assert "I fixed workflow scheduler stopped responding (restarted it)." in t
+    assert "These need you: Gmail." in t and t.endswith("What would you like me to do?")
+    assert client.post("/api/jarvis/startup").status_code == 401

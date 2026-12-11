@@ -14,6 +14,7 @@ import {
   ConnectGuide,
   ConversationPanel,
   GreetingCard,
+  briefingGroups,
   SafetyPanel,
 } from '../views/jarvis/Behaviour'
 
@@ -103,6 +104,32 @@ describe('JARVIS behaviour panels', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss the greeting' }))
     expect(openDoctor).toHaveBeenCalled()
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('groups the start-up briefing into good, fixed, PC and needs-you', () => {
+    const go = vi.fn()
+    const openTab = vi.fn()
+    const g = {
+      text: 'Good evening, Sir.',
+      report: { fail: 0 },
+      good: [{ check: 'Internet' }],
+      pc: { good: ['memory 40% used'], issues: [{ title: 'System drive almost full', text: 'C: 95%', level: 'high' }] },
+      fixes: [
+        { issue: 'Workflow scheduler stopped responding', action: 'Restarted it', result: 'fixed', link: '' },
+        { issue: '2 background tasks failed today', action: 'Not retried', result: 'needs_you', link: 'jobs' },
+      ],
+      attention: [],
+    }
+    const groups = briefingGroups(g)
+    expect(groups.good).toEqual(['memory 40% used', 'Internet'])
+    expect(groups.fixed).toHaveLength(1)
+    render(<GreetingCard greeting={g} onClose={vi.fn()} onSpeak={vi.fn()} openTab={openTab} go={go} />)
+    expect(screen.getByText('Workflow scheduler stopped responding: restarted it')).toBeTruthy()
+    expect(screen.getByText('System drive almost full')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '2 background tasks failed today' }))
+    expect(go).toHaveBeenCalledWith('jobs')
+    fireEvent.click(screen.getByRole('button', { name: /PC details/ }))
+    expect(openTab).toHaveBeenCalledWith('pc')
   })
 
   it('maps capabilities honestly and opens each feature', () => {

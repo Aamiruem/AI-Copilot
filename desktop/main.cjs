@@ -8,6 +8,10 @@ const path = require('node:path')
 const { spawn } = require('node:child_process')
 const { pathToFileURL } = require('node:url')
 
+// JARVIS greets out loud the moment it opens: the desktop app may play its own voice without a click first
+// (a browser tab still needs one click or key press, which is the browser's rule)
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ])

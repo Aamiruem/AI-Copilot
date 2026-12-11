@@ -1461,7 +1461,7 @@ button.jv-hchip {
 /* ---- start-up greeting */
 .jv-greet {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 14px;
   margin-bottom: 16px;
   padding: 12px 14px 12px 16px;
@@ -1485,6 +1485,60 @@ button.jv-hchip {
   color: #e2e8f0;
   font-size: 14px;
   line-height: 1.5;
+}
+.jv-greet-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+.jv-greet.loading p {
+  color: #94a3b8;
+}
+.jv-greet-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+.jv-greet-groups .g {
+  --c: #34d399;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+  background: color-mix(in srgb, var(--c) 7%, rgba(15, 23, 42, 0.5));
+}
+.jv-greet-groups .g.fixed {
+  --c: #38bdf8;
+}
+.jv-greet-groups .g.pc {
+  --c: #a78bfa;
+}
+.jv-greet-groups .g.needs {
+  --c: #fbbf24;
+}
+.jv-greet-groups b {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--c);
+}
+.jv-greet-groups ul {
+  margin: 5px 0 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.55;
+}
+.jv-greet-groups li button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fde68a;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 /* ---- conversation style, autonomy levels, safety */

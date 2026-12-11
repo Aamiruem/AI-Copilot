@@ -9,7 +9,9 @@ import {
   Copy,
   ExternalLink,
   Hand,
+  Loader2,
   MessagesSquare,
+  Monitor,
   OctagonX,
   Play,
   RefreshCw,
@@ -275,15 +277,101 @@ export function SafetyPanel({ prefs, updatePrefs, go, onGreet }) {
 }
 
 /** The start-up greeting, built by the server only from checks it just ran. */
-export function GreetingCard({ greeting, onClose, onSpeak, openDoctor }) {
+/** What JARVIS found when it opened, grouped so it can be scanned: good, fixed by itself, and what needs you. */
+export function briefingGroups(g) {
+  const fixes = g?.fixes || []
+  const fixed = fixes.filter((f) => f.result === 'fixed')
+  const needs = [
+    ...fixes.filter((f) => f.result !== 'fixed').map((f) => ({ title: f.issue, text: f.detail, link: f.link })),
+    ...(g?.attention || []).map((c) => ({ title: c.check, text: c.fix || c.detail, link: 'doctor' })),
+  ]
+  const pc = (g?.pc?.issues || []).map((i) => ({ title: i.title, text: i.text, level: i.level }))
+  const good = [...(g?.pc?.good || []), ...(g?.good || []).map((c) => c.check)].slice(0, 8)
+  return { fixed, needs, pc, good }
+}
+
+export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, go }) {
   const fails = greeting.report?.fail || 0
+  const { fixed, needs, pc, good } = briefingGroups(greeting)
+  const open = (link) => (link === 'doctor' ? openDoctor?.() : link ? go?.(link) : null)
   return (
-    <section className="jv-greet" aria-live="polite">
+    <section className={`jv-greet ${greeting.loading ? 'loading' : ''}`} aria-live="polite">
       <span className="jv-greet-icon" aria-hidden="true">
-        <Sparkles size={18} />
+        {greeting.loading ? <Loader2 size={18} className="jv-spin" /> : <Sparkles size={18} />}
       </span>
-      <p>{greeting.text}</p>
+      <div className="jv-greet-body">
+        <p>{greeting.text}</p>
+        {!greeting.loading && (good.length > 0 || fixed.length > 0 || needs.length > 0 || pc.length > 0) && (
+          <div className="jv-greet-groups">
+            {good.length > 0 && (
+              <div className="g good">
+                <b>
+                  <CheckCircle2 size={13} aria-hidden="true" /> Working well
+                </b>
+                <ul>
+                  {good.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {fixed.length > 0 && (
+              <div className="g fixed">
+                <b>
+                  <Wrench size={13} aria-hidden="true" /> Fixed automatically
+                </b>
+                <ul>
+                  {fixed.map((f) => (
+                    <li key={f.issue}>
+                      {f.issue}: {f.action.toLowerCase()}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {pc.length > 0 && (
+              <div className="g pc">
+                <b>
+                  <Monitor size={13} aria-hidden="true" /> Your PC
+                </b>
+                <ul>
+                  {pc.map((i) => (
+                    <li key={i.title} title={i.text}>
+                      {i.title}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {needs.length > 0 && (
+              <div className="g needs">
+                <b>
+                  <AlertTriangle size={13} aria-hidden="true" /> Needs you
+                </b>
+                <ul>
+                  {needs.map((n) => (
+                    <li key={n.title} title={n.text}>
+                      {n.link ? (
+                        <button type="button" onClick={() => open(n.link)}>
+                          {n.title}
+                        </button>
+                      ) : (
+                        n.title
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
       <div className="jv-row">
+        {pc.length > 0 && (
+          <button type="button" className="jv-btn sm" onClick={() => openTab?.('pc')}>
+            <Monitor size={13} aria-hidden="true" /> PC details
+          </button>
+        )}
         {fails > 0 && (
           <button type="button" className="jv-btn sm" onClick={openDoctor}>
             <Wrench size={13} aria-hidden="true" /> See the fixes

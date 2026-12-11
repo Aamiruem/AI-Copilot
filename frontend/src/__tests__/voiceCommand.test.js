@@ -93,4 +93,22 @@ describe('open-mic voice commands', () => {
     hear('this is someone else talking')
     expect(onCommand).toHaveBeenCalledTimes(2)
   })
+
+  it('after the start-up greeting the user can simply answer, no wake word', () => {
+    vi.useFakeTimers()
+    window.SpeechRecognition = FakeRecognition
+    const onCommand = vi.fn()
+    const { result, rerender } = renderHook(
+      (p) => useVoiceCommand({ onCommand, wakeWord: 'jarvis', handsFree: true, followUpMs: 8000, ...p }),
+      { initialProps: { paused: false } },
+    )
+    act(() => result.current.engage(15000)) // JARVIS is about to speak its briefing
+    rerender({ paused: true }) // speaking: its own voice is ignored
+    hear('good evening sir jarvis is online')
+    expect(onCommand).not.toHaveBeenCalled()
+    rerender({ paused: false })
+    act(() => vi.advanceTimersByTime(12000)) // still inside the longer 15 s window
+    hear('open my calendar')
+    expect(onCommand).toHaveBeenLastCalledWith('open my calendar', 'voice', 1)
+  })
 })

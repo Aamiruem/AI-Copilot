@@ -527,6 +527,22 @@ async def doctor(user: User = Depends(current_user), db: Session = Depends(get_d
 MONITOR_ALERT = re.compile(r"unreachable|HTTP [45]\d\d|\bDOWN\b|; changed|keyword found")
 
 
+@router.post("/startup")
+async def startup(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Runs when JARVIS opens: checks every system and this PC, fixes what is safe to fix on its own (a stalled
+    background service, a tripped circuit breaker, a local engine that was down) and returns the spoken briefing with
+    what is good, what it fixed and what still needs the user. Nothing is sent, deleted, closed or installed."""
+    from ..jarvis import startup as boot_jarvis
+    from ..services.audit import record
+
+    host = request.client.host if request.client else None
+    out = await boot_jarvis.briefing(db, user, host)
+    fixed = [f["issue"] for f in out["fixes"] if f["result"] == "fixed"]
+    if fixed:
+        record(db, "jarvis.auto_recover", "; ".join(fixed)[:300], actor=user.email, user_id=user.id)
+    return out
+
+
 @router.get("/greeting")
 async def greeting(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """JARVIS's start-up greeting. It is built only from checks that ran just now, so it never claims a system works

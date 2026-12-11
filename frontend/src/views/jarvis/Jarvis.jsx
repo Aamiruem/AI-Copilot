@@ -68,6 +68,11 @@ import { unclear } from './listenSettings'
 // artwork that has no 800px copy in /images
 const NO_SMALL = new Set(['life-robot'])
 // [id, label, icon, colour, artwork in /images (without -800), banner text]
+function partOfDay(d = new Date()) {
+  const h = d.getHours()
+  return h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+const GREET_COOLDOWN = 10 * 60 * 1000 // reopening JARVIS within 10 minutes does not repeat the briefing
 const TABS = [
   [
     'hud',
@@ -339,15 +344,29 @@ export function Jarvis({ go }) {
       .catch(() => {})
       .finally(() => setPrefsLoaded(true))
   }, [])
-  // ---- start-up greeting: once per browser session, spoken as soon as the browser allows audio
+  // ---- start-up briefing: every time JARVIS opens (at most once in GREET_COOLDOWN), it checks every system and this
+  // PC, fixes what is safe to fix, says what is good, what it fixed and what needs you, then listens for your answer
+  // without the wake word. Spoken at once when the browser allows audio, otherwise at the first click or key press.
   const [greeting, setGreeting] = useState(null)
   const greet = useCallback(
     async (speakNow = false) => {
+      setGreeting({ loading: true, text: 'JARVIS is starting: checking every system and your PC…' })
+      const audible = () => speakNow || navigator.userActivation?.hasBeenActive
+      // the checks take a few seconds: say hello at once so JARVIS is never silent while it works
+      let hello = null
+      const helloTimer = setTimeout(() => {
+        if (audible()) hello = jv.speak(`${partOfDay()}, Sir. JARVIS is online. One moment while I check everything.`)
+      }, 1200)
       try {
-        const g = await api('/api/jarvis/greeting')
+        const g = await api('/api/jarvis/startup', { method: 'POST' })
+        clearTimeout(helloTimer)
         setGreeting(g)
-        const say = () => void jv.speak(g.text)
-        if (speakNow || navigator.userActivation?.hasBeenActive) say()
+        const say = async () => {
+          if (hello) await Promise.resolve(hello).catch(() => {}) // let the hello finish, then the briefing
+          bridge.current.engage?.(15000) // answer right after the briefing, no "Hey Jarvis" needed
+          void jv.speak(hello ? g.text.replace(/^.*?JARVIS is online\.\s*/, '') : g.text)
+        }
+        if (audible()) void say()
         else {
           const once = () => {
             window.removeEventListener('pointerdown', once)
@@ -358,14 +377,26 @@ export function Jarvis({ go }) {
           window.addEventListener('keydown', once)
         }
       } catch {
-        /* the greeting is optional */
+        clearTimeout(helloTimer)
+        setGreeting(null) // the briefing is optional: JARVIS works without it
       }
     },
     [jv],
   )
   useEffect(() => {
-    if (!prefsLoaded || prefs.greet === false || sessionStorage.getItem('jarvis.greeted')) return
-    sessionStorage.setItem('jarvis.greeted', '1')
+    if (!prefsLoaded || prefs.greet === false) return
+    let last = 0
+    try {
+      last = Number(localStorage.getItem('jarvis.greetedAt')) || 0
+    } catch {
+      /* storage unavailable */
+    }
+    if (Date.now() - last < GREET_COOLDOWN) return
+    try {
+      localStorage.setItem('jarvis.greetedAt', String(Date.now()))
+    } catch {
+      /* storage unavailable */
+    }
     void greet()
   }, [prefsLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
   // ---- the red Stop button: speech, listening, the request in flight and anything waiting for a "yes"
@@ -605,6 +636,8 @@ export function Jarvis({ go }) {
           onClose={() => setGreeting(null)}
           onSpeak={() => void jv.speak(greeting.text)}
           openDoctor={() => setTab('doctor')}
+          openTab={setTab}
+          go={go}
         />
       )}
       {/* the Command Center leads its tab; the banner and live dashboards follow below it */}
@@ -829,7 +862,25 @@ function Console({
     }
   }, [])
   useEffect(() => () => clearTimeout(phaseTimer.current), [])
-  const [handsFree, setHandsFree] = useState(false)
+  // the microphone is on by default so JARVIS can be answered right after it greets; the choice is remembered
+  const [handsFree, setHandsFreeState] = useState(() => {
+    try {
+      return localStorage.getItem('jarvis.mic') !== 'off'
+    } catch {
+      return true
+    }
+  })
+  const setHandsFree = useCallback((v) => {
+    setHandsFreeState((cur) => {
+      const next = typeof v === 'function' ? v(cur) : v
+      try {
+        localStorage.setItem('jarvis.mic', next ? 'on' : 'off')
+      } catch {
+        /* storage unavailable */
+      }
+      return next
+    })
+  }, [])
   const [clapWake, setClapWake] = useState(() => {
     try {
       return localStorage.getItem('jarvis.clapWake') === '1'
@@ -1162,10 +1213,11 @@ function Console({
       listen: () => voice.listenOnce(),
       send: (q) => sendRef.current?.(q),
       setHandsFree,
+      engage: (ms) => voice.engage(ms),
       stop: () => {
         abortRef.current?.abort()
         voice.stopListening()
-        setHandsFree(false)
+        setHandsFreeState(false) // Stop silences this visit only; the saved mic choice stays
       },
     }
   })

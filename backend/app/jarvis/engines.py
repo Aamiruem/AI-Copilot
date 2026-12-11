@@ -74,9 +74,9 @@ def _is_local_url(url: str) -> bool:
     return (urlparse(url).hostname or "") in _LOCAL_HOSTS
 
 
-def cloud_provider():
-    """The configured platform model, if it is a remote (cloud) endpoint."""
-    p = get_provider()
+def cloud_provider(model: str = ""):
+    """The configured platform model, if it is a remote (cloud) endpoint; `model` picks another model on it."""
+    p = get_provider(model or None)
     if not p.available:
         return None
     base = getattr(p, "base_url", "") or getattr(getattr(p, "primary", None), "base_url", "")
@@ -110,7 +110,7 @@ def plan(policy: str, prefer_cloud: bool, local_model: str, cloud_reason: str = 
             if p() is not None]
 
 
-def _order(policy: str, prefer_cloud: bool, cloud_reason: str, local_model: str):
+def _order(policy: str, prefer_cloud: bool, cloud_reason: str, local_model: str, cloud_model: str = ""):
     """(engine, provider factory, reason). Factories are called only when that engine is tried, so a cloud-first
     answer never waits for the local Ollama probe."""
     cache: dict[str, object] = {}
@@ -123,7 +123,7 @@ def _order(policy: str, prefer_cloud: bool, cloud_reason: str, local_model: str)
         return get
 
     loc = lazy("local", lambda: local_provider(local_model))
-    cld = lazy("cloud", cloud_provider)
+    cld = lazy("cloud", lambda: cloud_provider(cloud_model) if cloud_model else cloud_provider())
     if policy == "cloud_only":
         return [("cloud", cld, "policy: cloud only")]
     if policy == "cloud_first":  # fast, strong cloud model; the local engine answers when the cloud is down
@@ -138,13 +138,13 @@ def _order(policy: str, prefer_cloud: bool, cloud_reason: str, local_model: str)
 
 async def answer(
     messages: list[dict], policy: str = "local_first", prefer_cloud: bool = False, local_model: str = "",
-    cloud_reason: str = "", on_delta=None, on_reset=None,
+    cloud_reason: str = "", on_delta=None, on_reset=None, cloud_model: str = "",
 ) -> Answer:
     """With `on_delta` the reply streams token by token (the first words reach the user in about a second). If an
     engine fails after it started writing, `on_reset` tells the caller to clear the partial text, then the next
     engine answers."""
     errors: list[str] = []
-    for engine, make, why in _order(policy, prefer_cloud, cloud_reason, local_model):
+    for engine, make, why in _order(policy, prefer_cloud, cloud_reason, local_model, cloud_model):
         provider = make()
         if provider is None:
             continue

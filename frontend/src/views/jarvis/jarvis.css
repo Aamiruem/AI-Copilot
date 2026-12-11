@@ -1785,3 +1785,114 @@ button.jv-hchip {
   border: 1px solid rgba(148, 163, 255, 0.14);
   background: rgba(255, 255, 255, 0.025);
 }
+/* "How JARVIS decided": the master-brain decision record under an answer */
+.jv-brain {
+  margin-top: 8px;
+  white-space: normal;
+  font-size: 12px;
+}
+.jv-brain-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.5);
+  color: #cbd5e1;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.jv-brain-sum:hover {
+  border-color: rgba(148, 163, 184, 0.32);
+}
+.jv-brain-sum > span {
+  font-weight: 600;
+  margin-right: 2px;
+}
+.jv-brain-sum em {
+  font-style: normal;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.1);
+  color: #94a3b8;
+}
+.jv-brain-sum em.v {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.jv-brain-sum em.ok {
+  color: #6ee7b7;
+  background: rgba(52, 211, 153, 0.1);
+}
+.jv-brain-sum em.warn {
+  color: #fcd34d;
+  background: rgba(251, 191, 36, 0.1);
+}
+.jv-brain-sum em.bad {
+  color: #fca5a5;
+  background: rgba(248, 113, 113, 0.1);
+}
+.jv-brain-sum .chev {
+  margin-left: auto;
+  transition: transform 0.15s;
+}
+.jv-brain.open .chev {
+  transform: rotate(180deg);
+}
+.jv-brain-steps {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+}
+.jv-brain-steps li {
+  --c: #34d399;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: rgba(15, 23, 42, 0.45);
+  min-width: 0;
+}
+.jv-brain-steps li.skip {
+  --c: #64748b;
+}
+.jv-brain-steps li.warn {
+  --c: #fbbf24;
+}
+.jv-brain-steps li.fail {
+  --c: #f87171;
+}
+.jv-brain-steps .n {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 6px;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+}
+.jv-brain-steps li > div {
+  display: grid;
+  min-width: 0;
+}
+.jv-brain-steps b {
+  font-size: 11.5px;
+  color: #e2e8f0;
+}
+.jv-brain-steps small {
+  font-size: 11px;
+  color: #94a3b8;
+  overflow-wrap: anywhere;
+}

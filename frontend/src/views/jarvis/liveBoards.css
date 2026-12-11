@@ -801,3 +801,30 @@
   font-size: 11.5px;
   color: #64748b;
 }
+.jv-lb-tiers {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+}
+.jv-lb-tiers li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(148, 163, 184, 0.07);
+  font-size: 12px;
+}
+.jv-lb-tiers b {
+  text-transform: capitalize;
+  color: #e2e8f0;
+}
+.jv-lb-tiers span {
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

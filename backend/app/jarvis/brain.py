@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..memory import knowledge
 from ..models import JarvisSettings, JarvisSkill, JarvisTrace, Memory, Task, iso
-from . import actions, engines, skills, voice
+from . import actions, engines, mind, skills, voice
 
 VOICE_DEFAULTS = {
     "engine": "neural",  # neural (online, natural, amplifiable) | browser (on-device speechSynthesis)
@@ -430,6 +430,10 @@ def _system_prompt(
         "would waste their time; otherwise make the sensible assumption and state it in a few words.\n"
         "- For multi-step goals, give a short numbered plan, then do the first steps yourself in the answer.\n"
         "- Check your reasoning before answering; if a fact is uncertain, say so instead of inventing it.\n"
+        "- For a hard problem: split it into parts, look for the root cause, compare the realistic options with "
+        "their risks and limits, pick one and say why, and say how to test that it worked.\n"
+        "- Memories and earlier conversations can be out of date: prefer live data and what the user says now, "
+        "and say so when they disagree. When sources conflict, resolve it or name the conflict; never blend them.\n"
         "- When asked what to do next, recommend the single most useful next action and why.\n"
         "How you speak:\n"
         "- Replies are usually read aloud: lead with the answer, short natural sentences, a warm and confident "
@@ -549,6 +553,7 @@ async def ask(
         q = None
     if q and q["intent"] == "remind":
         apply_remind(db, user, q)
+    hist_n = sum(1 for h in history if h.get("role") == "user")
     if q:
         trace = JarvisTrace(
             user_id=user.id,
@@ -563,13 +568,18 @@ async def ask(
         )
         db.add(trace)
         db.commit()
-        return {**q, "trace": trace_dict(trace)}
+        decided = mind.decision(
+            intent=q["intent"], category=q["category"], complex_task=False, tier="skill", engine="builtin",
+            routed_by="instant skill", history=hist_n, actions=q.get("actions"), mode=mode,
+        )
+        return {**q, "trace": trace_dict(trace), "brain": decided}
 
     category = categorize(text)
     routes = learned_routes(db, user.id) if s.learn_routing else {}
     prefer_cloud = bool(routes.get(category, {}).get("prefer_cloud"))
     cloud_reason = ""
     complex_task = is_complex(text, category)
+    tier = mind.tier_for(text, category, complex_task, mode)
     if not prefer_cloud and (complex_task or mode) and s.smart_routing and s.policy == "local_first":
         why = "complex task" if complex_task else "ALTRON request"
         prefer_cloud, cloud_reason = True, f"smart: {why} -> stronger model"
@@ -600,7 +610,7 @@ async def ask(
         msgs.append({"role": h["role"], "content": h["content"][:4000]})
     msgs.append({"role": "user", "content": text[:8000]})
     ans = await engines.answer(msgs, s.policy, prefer_cloud, s.local_model, cloud_reason=cloud_reason,
-                               on_delta=on_delta, on_reset=on_reset)
+                               on_delta=on_delta, on_reset=on_reset, cloud_model=mind.model_for(tier))
     if ans.engine == "none":
         from ..llm.providers import setup_problem
 
@@ -642,6 +652,11 @@ async def ask(
         "sources": kb_sources,
         "skills": [sk.name for sk in picked],
         "trace": {**trace_dict(trace), "cost_known": ans.cost_usd is not None, "errors": ans.errors},
+        "brain": mind.decision(
+            intent="chat", category=category, complex_task=complex_task, tier=tier, engine=ans.engine,
+            model=ans.model, routed_by=ans.routed_by, memories=len(memories), knowledge=len(kb_sources),
+            history=max(hist_n, len(turns) // 2), skills=[sk.name for sk in picked], errors=ans.errors, mode=mode,
+        ),
     }
 
 

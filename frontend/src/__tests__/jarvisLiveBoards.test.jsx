@@ -8,6 +8,7 @@ import { api } from '../lib/api'
 import { LiveBoard, delta, money, pct } from '../views/jarvis/LiveBoards'
 import { SENSITIVITY, micConstraints, unclear, vadStep } from '../views/jarvis/listenSettings'
 import { TaskList } from '../views/jarvis/TaskList'
+import { BrainTrace } from '../views/jarvis/BrainTrace'
 import { wakeWords } from '../lib/useVoiceCommand'
 
 afterEach(() => vi.mocked(api).mockReset())
@@ -98,6 +99,13 @@ const DATA = {
     },
   ],
   memory: { memories: 5, documents: 2, chunks: 40, open_tasks: 3, done_tasks: 7, monitors: 1 },
+  brain: {
+    main_model: 'gemini-2.5-flash',
+    tiers: [
+      { tier: 'fast', about: 'simple', model: 'gemini-flash-lite-latest', default: false },
+      { tier: 'reasoning', about: 'complex', model: '', default: true },
+    ],
+  },
 }
 
 describe('JARVIS live boards', () => {
@@ -151,6 +159,9 @@ describe('JARVIS live boards', () => {
     expect(await screen.findByText('AI Agent Control Panel')).toBeTruthy()
     expect(screen.getAllByText('open youtube').length).toBeGreaterThan(0)
     expect(screen.getByText('Failed')).toBeTruthy()
+    const tiers = screen.getByRole('list', { name: 'Model selection' })
+    expect(tiers.textContent).toContain('gemini-flash-lite-latest')
+    expect(tiers.textContent).toContain('gemini-2.5-flash (main)')
     unmount()
     render(<LiveBoard tab="doctor" />)
     expect(await screen.findByText('Agent registry')).toBeTruthy()
@@ -246,5 +257,47 @@ describe('JARVIS task list', () => {
     expect(screen.getByText('High priority')).toBeTruthy()
     expect(screen.getByText(/after T1/)).toBeTruthy()
     expect(screen.getByText('Not run: its input task did not finish.')).toBeTruthy()
+  })
+})
+
+describe('JARVIS master brain trace', () => {
+  const BRAIN = {
+    complexity: 'simple',
+    tier: 'coding',
+    model: 'llama3.2',
+    agent_name: 'Coding agent',
+    verified: 'unchecked',
+    steps: [
+      'understand',
+      'context',
+      'memory',
+      'complexity',
+      'model',
+      'strategy',
+      'agents',
+      'execute',
+      'verify',
+      'explain',
+    ].map((id, i) => ({
+      id,
+      label: id[0].toUpperCase() + id.slice(1),
+      value: `value ${i}`,
+      state: id === 'memory' ? 'skip' : 'done',
+    })),
+  }
+
+  it('summarises the decision and opens to the ten steps', () => {
+    render(<BrainTrace brain={BRAIN} />)
+    expect(screen.getByText('Not independently checked')).toBeTruthy()
+    expect(screen.getByText('Coding agent')).toBeTruthy()
+    expect(screen.queryByText('value 0')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /How JARVIS decided/ }))
+    expect(screen.getAllByRole('listitem')).toHaveLength(10)
+    expect(screen.getByText('10. Explain')).toBeTruthy()
+  })
+
+  it('renders nothing without a record', () => {
+    const { container } = render(<BrainTrace brain={null} />)
+    expect(container.innerHTML).toBe('')
   })
 })

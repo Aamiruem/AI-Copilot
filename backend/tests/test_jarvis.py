@@ -830,3 +830,58 @@ def test_vision_history_is_opt_in(client):
     assert s["vision"]["keep_history"] is False  # nothing is kept unless the user turns it on
     r = client.put("/api/jarvis/settings", headers=u["headers"], json={"vision": {**s["vision"], "keep_history": True}})
     assert r.status_code == 200 and r.json()["vision"]["keep_history"] is True
+
+
+# ------------------------------------------------------------------ master brain: model tiers + decision record
+def test_brain_picks_a_model_tier_per_task(monkeypatch):
+    from app.config import settings
+    from app.jarvis import mind
+
+    assert mind.tier_for("hi there", "general", False) == "fast"
+    assert mind.tier_for("fix this python function", "code", False) == "coding"
+    assert mind.tier_for("compare these two plans", "general", True) == "reasoning"
+    assert mind.tier_for("research solid state batteries", "general", False) == "research"
+    assert mind.model_for("reasoning") == ""  # not configured: the main model answers
+    monkeypatch.setattr(settings, "jarvis_model_reasoning", "big-model")
+    assert mind.model_for("reasoning") == "big-model"
+    assert {t["tier"] for t in mind.tier_table()} >= {"fast", "reasoning", "coding", "research"}
+
+
+def test_every_answer_carries_an_honest_decision_record(client, db, fake_engines):
+    u = make_user(client)
+    r = ask(client, u, "what time is it")
+    b = r["brain"]
+    assert [s["id"] for s in b["steps"]] == [
+        "understand", "context", "memory", "complexity", "model", "strategy", "agents", "execute", "verify", "explain",
+    ]
+    assert b["tier"] == "skill" and b["verified"] == "verified"
+    assert ask(client, u, "open calculator")["brain"]["verified"] == "prepared"  # runs on the device, not claimed
+
+    fake_engines["local"].reply = "Python is a programming language."
+    b = ask(client, u, "write a python function that reverses a string")["brain"]
+    assert b["tier"] == "coding" and b["agent"] == "coding" and b["verified"] == "unchecked"
+    assert b["model"] == "llama3.2"
+
+    fake_engines["local"] = None  # no engine at all: the record says it failed, never "done"
+    b = ask(client, u, "compose a haiku about autumn leaves")["brain"]
+    assert b["verified"] == "failed" and next(s for s in b["steps"] if s["id"] == "model")["state"] == "fail"
+
+
+def test_multi_task_plans_report_a_plan_decision(client, db, fake_engines):
+    u = make_user(client)
+    fake_engines["local"].fail = True
+    b = ask(client, u, "flip a coin and write a poem about rain")["brain"]
+    assert b["complexity"] == "multi-step" and b["verified"] == "partial"
+    assert "1 of 2 tasks finished, 1 failed" in b["verify_note"]
+
+
+def test_the_tier_model_reaches_the_cloud_engine(monkeypatch):
+    from app.jarvis import engines as eng
+
+    seen = []
+    monkeypatch.setattr(eng, "cloud_provider", lambda model="": seen.append(model) or None)
+    monkeypatch.setattr(eng, "local_provider", lambda model="": None)
+    import asyncio
+
+    asyncio.run(eng.answer([{"role": "user", "content": "x"}], "cloud_first", cloud_model="big-model"))
+    assert seen and seen[0] == "big-model"

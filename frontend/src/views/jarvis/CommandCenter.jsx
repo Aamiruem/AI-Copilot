@@ -35,6 +35,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TaskList } from './TaskList'
+import { BrainTrace } from './BrainTrace'
 import { api, can, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
 
@@ -509,6 +510,7 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
               ) : (
                 <div className="a">{lastExchange.error ? `⚠ ${lastExchange.error}` : r?.reply}</div>
               )}
+              <BrainTrace brain={r?.brain} />
             </div>
           )}
         </div>

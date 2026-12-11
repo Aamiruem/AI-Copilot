@@ -161,6 +161,12 @@ class Settings(BaseSettings):
     # server, otherwise users could probe the server's own internal ports.
     # --- JARVIS (local-first assistant) ----------------------------------------
     jarvis_ollama_url: str = "http://127.0.0.1:11434"  # local engine; JARVIS prefers it when it is running
+    # Model per kind of task on the cloud engine (jarvis/mind.py); empty = the main LLM_MODEL. Example for Gemini:
+    # JARVIS_MODEL_FAST=gemini-flash-lite-latest, JARVIS_MODEL_REASONING=gemini-2.5-pro
+    jarvis_model_fast: str = ""
+    jarvis_model_reasoning: str = ""
+    jarvis_model_coding: str = ""
+    jarvis_model_research: str = ""
     jarvis_worker_seconds: int = 60  # monitors and the scheduled briefing (0 = off)
     # Computer control (open allow-listed apps, list/search your folders, organize Downloads with undo). Off by
     # default; even when on it only answers requests from this same machine (loopback), never a hosted server's users.

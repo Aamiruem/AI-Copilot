@@ -543,6 +543,22 @@ function ControlBoard({ d, openTab }) {
             <Brain size={46} />
           </div>
           <p>Reasoning and decision engine: routes every request to an instant skill, the local model or the cloud.</p>
+          {d.brain?.tiers && (
+            <ul className="jv-lb-tiers" aria-label="Model selection">
+              {d.brain.tiers.map((t) => (
+                <li key={t.tier} title={t.about}>
+                  <b>{t.tier}</b>
+                  <span>
+                    {t.tier === 'skill'
+                      ? 'instant skill'
+                      : t.tier === 'vision'
+                        ? 'vision model'
+                        : t.model || `${d.brain.main_model} (main)`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Panel>
         <Panel title="Latest actions" icon={Activity}>
           {latest.length ? (

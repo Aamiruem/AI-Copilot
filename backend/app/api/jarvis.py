@@ -547,9 +547,13 @@ async def greeting(request: Request, user: User = Depends(current_user), db: Ses
 @router.get("/insights")
 def insights(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """The live numbers behind the JARVIS boards: KPIs, routing, daily series, agents, approvals, alerts, memory."""
+    from ..config import settings
     from ..jarvis import insights as live
+    from ..jarvis import mind
 
-    return live.build(db, user, engines.cloud_provider() is not None or bool(engines.local_models()[0]))
+    out = live.build(db, user, engines.cloud_provider() is not None or bool(engines.local_models()[0]))
+    # which model answers each kind of task (model names only; never keys)
+    return {**out, "brain": {"tiers": mind.tier_table(), "main_model": settings.llm_model}}
 
 
 @router.get("/hud")

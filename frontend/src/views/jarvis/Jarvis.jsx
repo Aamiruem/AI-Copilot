@@ -38,6 +38,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TaskList } from './TaskList'
+import { BrainTrace } from './BrainTrace'
 import { api, apiStream } from '../../lib/api'
 import { useClapWake } from '../../lib/useClapWake'
 import { applyOrganize, describeFolder, launchOnPc, planOrganize, searchFiles, undoOrganize } from '../../lib/computer'
@@ -1224,6 +1225,7 @@ function Console({
         actions: r.actions,
         skills: r.skills,
         tasks: r.tasks,
+        brain: r.brain,
       }
       setMsgs((m) => (live ? [...m.slice(0, -1), final] : [...m, final]))
       onExchange?.({ q, r, at: Date.now(), ms: Math.round(performance.now() - t0) })
@@ -1464,6 +1466,7 @@ function Console({
             <div key={i} className={`jv-msg ${m.role}`}>
               {m.text}
               {m.tasks && <TaskList tasks={m.tasks} />}
+              {m.brain && <BrainTrace brain={m.brain} />}
               {m.files?.length > 0 && (
                 <ul className="jv-files">
                   {m.files.map((f, k) => (

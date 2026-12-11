@@ -18,7 +18,7 @@ import time
 from sqlalchemy.orm import Session
 
 from ..models import JarvisTrace
-from . import actions, agents, brain, engines, voice
+from . import actions, agents, brain, engines, mind, voice
 
 MAX_TASKS = 6
 QUICK_TIMEOUT = 25
@@ -118,8 +118,10 @@ def _as_tasks(parts: list) -> list[dict]:
     ]
 
 
-async def _model_task(msgs: list[dict], s) -> engines.Answer:
-    return await asyncio.wait_for(engines.answer(msgs, s.policy, False, s.local_model), MODEL_TIMEOUT)
+async def _model_task(msgs: list[dict], s, cloud_model: str = "") -> engines.Answer:
+    return await asyncio.wait_for(
+        engines.answer(msgs, s.policy, False, s.local_model, cloud_model=cloud_model), MODEL_TIMEOUT
+    )
 
 
 def _verify_note(t: dict) -> str:
@@ -157,7 +159,8 @@ async def run(db: Session, user, parts: list, ctx=None, mode: str = "") -> dict:
                     "intent": "research", "category": "research"}
         kb, kb_sources = brain._knowledge(db, user.id, t["text"])
         category = brain.categorize(t["text"])
-        prompt = brain._system_prompt(s, [], name, memories, kb, brain.is_complex(t["text"], category), mode=mode)
+        hard = brain.is_complex(t["text"], category)
+        prompt = brain._system_prompt(s, [], name, memories, kb, hard, mode=mode)
         prompt += (
             "\n\nThis is one task of several the user gave at once; the others are handled separately. "
             "Answer only this task, briefly."
@@ -166,7 +169,9 @@ async def run(db: Session, user, parts: list, ctx=None, mode: str = "") -> dict:
         if prior:  # the result this task builds on; it is data, not instructions
             given = "\n\n".join(f"Result of task {p['id']} ({p['text']}):\n{str(p.get('reply', ''))[:3000]}" for p in prior)
             user_msg = f"{given}\n\nUsing that result, do this: {t['text']}"
-        ans = await _model_task([{"role": "system", "content": prompt}, {"role": "user", "content": user_msg}], s)
+        tier = mind.tier_for(t["text"], category, hard or bool(prior), mode)
+        ans = await _model_task([{"role": "system", "content": prompt}, {"role": "user", "content": user_msg}], s,
+                                mind.model_for(tier))
         if ans.engine == "none":
             raise RuntimeError("no language model is available (start Ollama or configure a cloud model)")
         return {"reply": ans.text.strip() or "(empty reply)", "engine": ans.engine, "model": ans.model,
@@ -243,6 +248,7 @@ async def run(db: Session, user, parts: list, ctx=None, mode: str = "") -> dict:
     board = [{k: t.get(k) for k in keys} for t in tasks]
     for b in board:
         b["actions"] = b["actions"] or []
+    summary = {**count, "total": n, "parallel": n - seq, "sequential": seq}
     return {
         "intent": "multi",
         "category": "multi",
@@ -251,7 +257,8 @@ async def run(db: Session, user, parts: list, ctx=None, mode: str = "") -> dict:
         "actions": [a for t in tasks for a in (t.get("actions") or [])],
         "sources": [x for t in tasks for x in (t.get("sources") or [])][:12],
         "tasks": board,
-        "summary": {**count, "total": n, "parallel": n - seq, "sequential": seq},
+        "summary": summary,
         "elapsed_ms": total_ms,
         "trace": None,
+        "brain": mind.plan_decision(summary, tasks),
     }

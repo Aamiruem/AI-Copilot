@@ -5,15 +5,19 @@
 import {
   Activity,
   AlertTriangle,
+  BadgeCheck,
   Battery,
   BatteryCharging,
   Bell,
   CheckCircle2,
+  Cloud,
   Cpu,
   HardDrive,
+  LayoutDashboard,
   ListChecks,
   Loader2,
   MemoryStick,
+  MessageSquare,
   Mic,
   Network,
   OctagonX,
@@ -24,7 +28,10 @@ import {
   Server,
   ShieldCheck,
   Sparkles,
+  Stethoscope,
+  Timer,
   XCircle,
+  Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TaskList } from './TaskList'
@@ -162,8 +169,51 @@ const JOB_ACTIONS = {
   cancelled: ['retry'],
 }
 const ACTION_ICON = { pause: Pause, resume: Play, cancel: XCircle, retry: RotateCcw }
+// which engine answered a request, shown as a small badge in the activity feed
+const ENGINE = {
+  builtin: { icon: Zap, label: 'skill' },
+  local: { icon: Cpu, label: 'local' },
+  cloud: { icon: Cloud, label: 'cloud' },
+  none: { icon: AlertTriangle, label: 'none' },
+}
+const STATE_LABEL = {
+  idle: 'Standing by',
+  listening: 'Listening',
+  thinking: 'Thinking',
+  processing: 'Working',
+  speaking: 'Speaking',
+}
 
-export function CommandCenter({ jv, status, lastExchange, send, listen, go, onConnect }) {
+function greetingFor(d) {
+  const h = d.getHours()
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+/** The headline numbers for today, each with its own icon and tone. */
+export function hudStats(hud, alerts) {
+  const t = hud?.today
+  const c = hud?.tasks?.counts || {}
+  const n = (v) => (hud ? v : '—')
+  const cloud = t ? Math.max(0, t.requests - t.local - t.instant) : 0
+  const active = (c.running || 0) + (c.queued || 0)
+  return [
+    { id: 'requests', icon: MessageSquare, label: 'Requests today', value: n(t?.requests ?? 0), tone: 'blue' },
+    {
+      id: 'device',
+      icon: Cpu,
+      label: 'On-device',
+      value: t?.requests ? `${Math.round((t.local / t.requests) * 100)}%` : '—',
+      tone: 'green',
+    },
+    { id: 'instant', icon: Zap, label: 'Instant skills', value: n(t?.instant ?? 0), tone: 'amber' },
+    { id: 'cloud', icon: Cloud, label: 'Cloud answers', value: n(cloud), tone: 'violet' },
+    { id: 'latency', icon: Timer, label: 'Avg latency', value: t ? `${t.avg_ms} ms` : '—', tone: 'cyan' },
+    { id: 'tasks', icon: ListChecks, label: 'Active tasks', value: n(active), tone: active ? 'blue' : 'slate' },
+    { id: 'alerts', icon: Bell, label: 'Alerts', value: n(alerts), tone: alerts ? 'red' : 'green' },
+  ]
+}
+
+export function CommandCenter({ jv, status, lastExchange, send, listen, go, openTab, onConnect }) {
   const [hud, setHud] = useState(null)
   const [error, setError] = useState('')
   const [text, setText] = useState('')
@@ -257,10 +307,68 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, onCo
   const halted = hud?.halt?.on
   const degraded = (hud?.workers || []).filter((w) => w.state === 'stalled')
   const alerts = (halted ? 1 : 0) + (hud?.approvals || 0) + (hud?.monitors.alerts.length || 0) + degraded.length
+  const now = new Date()
+  const first = (user?.name || '').trim().split(/\s+/)[0]
+  const actions = [
+    { id: 'talk', icon: Mic, label: status.listening ? 'Listening…' : 'Talk to JARVIS', run: listen, primary: true },
+    { id: 'doctor', icon: Stethoscope, label: 'Run diagnostics', run: () => openTab?.('doctor') },
+    { id: 'jobs', icon: ListChecks, label: 'All tasks', run: () => go?.('jobs') },
+    {
+      id: 'approvals',
+      icon: BadgeCheck,
+      label: 'Approvals',
+      count: hud?.approvals || 0,
+      run: () => go?.('approvals'),
+    },
+    {
+      id: 'live',
+      icon: LayoutDashboard,
+      label: 'Live dashboards',
+      run: () => document.getElementById('jv-live')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    },
+  ]
 
   return (
     <div className="jv-hud">
       <div className="jv-hud-scan" aria-hidden="true" />
+
+      <header className="jv-hud-head">
+        <span className={`jv-hud-state ${state}`} aria-hidden="true">
+          <Sparkles size={18} />
+        </span>
+        <div className="jv-hud-title">
+          <h2>Command Center</h2>
+          <p>
+            {greetingFor(now)}
+            {first ? `, ${first}` : ''} ·{' '}
+            {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} ·{' '}
+            <b className={`st ${state}`}>{STATE_LABEL[state] || state}</b>
+          </p>
+        </div>
+        <nav className="jv-hud-actions" aria-label="Quick actions">
+          {actions.map((a) => (
+            <button key={a.id} type="button" className={a.primary ? 'primary' : ''} onClick={a.run}>
+              <a.icon size={14} />
+              {a.label}
+              {a.count > 0 && <b className="jv-hud-badge">{a.count}</b>}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      <div className="jv-hud-stats">
+        {hudStats(hud, alerts).map((s) => (
+          <div key={s.id} className={`jv-hud-stat ${s.tone}`}>
+            <span className="ic" aria-hidden="true">
+              <s.icon size={16} />
+            </span>
+            <div>
+              <b>{s.value}</b>
+              <small>{s.label}</small>
+            </div>
+          </div>
+        ))}
+      </div>
 
       <div className="jv-hud-top">
         {hud?.engines.local.hosted && !hud.engines.local.ok ? (
@@ -348,26 +456,6 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, onCo
                 <Loader2 size={16} className="jv-spin" /> Connecting to telemetry…
               </div>
             )}
-          </Panel>
-          <Panel title="Today" icon={Sparkles}>
-            <div className="jv-hud-kpis">
-              <div>
-                <b>{hud?.today.requests ?? '—'}</b>
-                <small>requests</small>
-              </div>
-              <div>
-                <b>{hud?.today.requests ? `${Math.round((hud.today.local / hud.today.requests) * 100)}%` : '—'}</b>
-                <small>on-device</small>
-              </div>
-              <div>
-                <b>{hud?.today.instant ?? '—'}</b>
-                <small>instant</small>
-              </div>
-              <div>
-                <b>{hud ? `${hud.today.avg_ms} ms` : '—'}</b>
-                <small>avg latency</small>
-              </div>
-            </div>
           </Panel>
           {hud?.workers?.length > 0 && (
             <Panel title="Services" icon={Server}>
@@ -477,18 +565,23 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, onCo
               )}
             </ul>
           </Panel>
-          <Panel title="Agent activity" icon={Activity}>
+          <Panel title="Agent activity" icon={MessageSquare} right={<small className="jv-dim">latest 7</small>}>
             <ul className="jv-hud-feed">
-              {(hud?.activity || []).slice(0, 7).map((t) => (
-                <li key={t.id}>
-                  <span className={`eng ${t.engine}`}>{t.engine === 'builtin' ? 'skill' : t.engine}</span>
-                  <div>
-                    <b>{t.query}</b>
-                    <small>{t.reply}</small>
-                  </div>
-                  <time>{ago(t.created_at)}</time>
-                </li>
-              ))}
+              {(hud?.activity || []).slice(0, 7).map((t) => {
+                const eng = ENGINE[t.engine] || { icon: Activity, label: t.engine || 'agent' }
+                return (
+                  <li key={t.id}>
+                    <span className={`eng ${t.engine}`}>
+                      <eng.icon size={10} /> {eng.label}
+                    </span>
+                    <div>
+                      <b>{t.query}</b>
+                      <small>{t.reply}</small>
+                    </div>
+                    <time>{ago(t.created_at)}</time>
+                  </li>
+                )
+              })}
               {hud && !hud.activity.length && <li className="jv-hud-empty">No requests yet. Say “Hey Jarvis”.</li>}
             </ul>
           </Panel>

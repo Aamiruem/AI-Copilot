@@ -606,6 +606,19 @@ export function Jarvis({ go }) {
           openDoctor={() => setTab('doctor')}
         />
       )}
+      {/* the Command Center leads its tab; the banner and live dashboards follow below it */}
+      {tab === 'hud' && (
+        <CommandCenter
+          jv={jv}
+          status={{ ...status, state: phase }}
+          lastExchange={lastExchange}
+          send={(q) => bridge.current.send?.(q)}
+          listen={() => bridge.current.listen?.()}
+          go={go}
+          openTab={setTab}
+          onConnect={() => setConnectOpen(true)}
+        />
+      )}
       <TabBanner tab={tab} />
       <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />
       <div hidden={tab !== 'console'}>
@@ -627,17 +640,6 @@ export function Jarvis({ go }) {
           cancelPending={cancelPending}
         />
       </div>
-      {tab === 'hud' && (
-        <CommandCenter
-          jv={jv}
-          status={{ ...status, state: phase }}
-          lastExchange={lastExchange}
-          send={(q) => bridge.current.send?.(q)}
-          listen={() => bridge.current.listen?.()}
-          go={go}
-          onConnect={() => setConnectOpen(true)}
-        />
-      )}
       {tab === 'interface' && (
         <VoiceInterface
           jv={jv}

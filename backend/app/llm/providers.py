@@ -436,8 +436,11 @@ def setup_problem() -> str:
     """Why no real model is configured, in one actionable sentence ("" when one is)."""
     p = settings.llm_provider.lower().strip()
     if p not in {"openai", "ollama", "openai-compatible", "anthropic"}:
-        return ("LLM_PROVIDER is 'demo'. Set LLM_PROVIDER=openai, LLM_BASE_URL, LLM_MODEL and LLM_API_KEY (for Gemini: "
-                "https://generativelanguage.googleapis.com/v1beta/openai/ and gemini-2.5-flash) and restart.")
+        if "llm_provider" in settings.model_fields_set:  # someone set LLM_PROVIDER=demo on purpose
+            return ("LLM_PROVIDER is set to 'demo' on this server. Delete that variable (or set it to openai) and make "
+                    "sure LLM_API_KEY holds your Gemini key, then save: Gemini is selected automatically.")
+        return ("This server has no AI key. Add LLM_API_KEY with your Gemini key (it starts with AIza) and save: "
+                "that is the only setting needed, Gemini is selected automatically.")
     if not settings.llm_api_key and (p == "anthropic" or not _is_local(settings.llm_base_url)):
         return ("LLM_API_KEY is empty. Add your model key to backend/.env (or the hosting dashboard's environment "
                 "variables) and restart.")

@@ -591,7 +591,9 @@ export function ConnectGuide({ system, onClose, onConnected }) {
         </ol>
         <p className="jv-small jv-dim">
           Or by hand: Render dashboard › aamir-ai-api › Environment › add <code>LLM_API_KEY</code> with your Gemini key
-          › Save changes.
+          (it starts with AIza) › Save changes. That is the only setting needed: Gemini is selected automatically. If
+          the list also has <code>LLM_PROVIDER</code> set to <code>demo</code>, delete it or change it to{' '}
+          <code>openai</code>.
         </p>
         <h3>On this PC</h3>
         <p className="jv-small jv-dim">

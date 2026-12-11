@@ -2,10 +2,11 @@
 from functools import cached_property
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 DATA_DIR = BACKEND_DIR / "data"
 
 PLACEHOLDER_KEYS = {"", "change-me", "replace-with-a-long-random-secret"}
@@ -226,6 +227,24 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_use_tls: bool = True
+
+    @model_validator(mode="after")
+    def _gemini_from_key(self):
+        """A Google AI key with no provider settings means Gemini: on a host where only LLM_API_KEY was added (the
+        one secret), the model works without also setting LLM_PROVIDER / LLM_BASE_URL / LLM_MODEL. An explicit
+        LLM_PROVIDER (including "demo") is always respected."""
+        if "llm_provider" in self.model_fields_set or not self.llm_api_key.strip().startswith("AIza"):
+            return self
+        self.llm_provider = "openai"
+        if "llm_base_url" not in self.model_fields_set:
+            self.llm_base_url = GEMINI_BASE_URL
+        if "llm_model" not in self.model_fields_set:
+            self.llm_model = "gemini-2.5-flash"
+        if not self.llm_model_choices:
+            self.llm_model_choices = "gemini-2.5-flash,gemini-flash-lite-latest"
+        if not self.llm_fallback_provider:
+            self.llm_fallback_provider, self.llm_fallback_model = "openai", "gemini-flash-lite-latest"
+        return self
 
     @field_validator("workspace_dir")
     @classmethod

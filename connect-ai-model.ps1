@@ -44,6 +44,21 @@ Invoke-RestMethod -Method Put "$api/services/$($svc.id)/env-vars/LLM_API_KEY" -H
   -ContentType 'application/json' -Body $body | Out-Null
 Write-Host "LLM_API_KEY saved on $Service (value not shown)." -ForegroundColor Green
 
+# the non-secret model settings too, so a server that still says LLM_PROVIDER=demo is switched to Gemini
+$settings = [ordered]@{
+  LLM_PROVIDER          = 'openai'
+  LLM_BASE_URL          = 'https://generativelanguage.googleapis.com/v1beta/openai/'
+  LLM_MODEL             = 'gemini-2.5-flash'
+  LLM_FALLBACK_PROVIDER = 'openai'
+  LLM_FALLBACK_MODEL    = 'gemini-flash-lite-latest'
+}
+foreach ($k in $settings.Keys) {
+  $b = @{ value = $settings[$k] } | ConvertTo-Json
+  Invoke-RestMethod -Method Put "$api/services/$($svc.id)/env-vars/$k" -Headers $headers `
+    -ContentType 'application/json' -Body $b | Out-Null
+}
+Write-Host "Model settings saved: Gemini 2.5 Flash with an automatic fallback." -ForegroundColor Green
+
 $deploy = Invoke-RestMethod -Method Post "$api/services/$($svc.id)/deploys" -Headers $headers `
   -ContentType 'application/json' -Body '{}'
 Write-Host "Redeploy started ($($deploy.id)). Waiting for the server; this usually takes 3-8 minutes..."

@@ -15,6 +15,8 @@ reported as not fixed.
 
 import asyncio
 import logging
+import re
+import time
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -206,17 +208,74 @@ SPOKEN = {
 }
 
 
+# ------------------------------------------------------------------ the user's name
+ASKED_NAME: dict[str, float] = {}  # user id -> when JARVIS asked "what should I call you?"
+NAME_RX = re.compile(
+    r"^\s*(?:(?:my name is|my name's|call me|you can call me|i am called|mera naam)\s+)?"
+    r"([A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F.'-]*(?:\s+[A-Za-z\u0900-\u097F][A-Za-z\u0900-\u097F.'-]*){0,2})"
+    r"(?:\s+hai)?\s*[.!]?\s*$",
+    re.I,
+)
+EXPLICIT_NAME_RX = re.compile(r"^\s*(?:my name is|my name's|call me|you can call me|mera naam)\b", re.I)
+# a bare answer is a name only if it doesn't start like a sentence or a command
+NOT_NAMES = {
+    "yes", "no", "ok", "okay", "hello", "hi", "hey", "thanks", "thank", "stop", "jarvis", "nothing", "i", "i'm", "im",
+    "what", "who", "why", "how", "when", "where", "open", "show", "tell", "play", "search", "set", "remind", "start",
+    "check", "find", "weather", "news", "time", "help", "please", "the", "my", "it", "is", "are", "can", "do", "go",
+    "good", "fine", "sure", "later", "skip", "cancel", "wait", "ruko", "bas", "haan", "nahi",
+}
+
+
+def display_name(user: User) -> str:
+    """How JARVIS addresses the user: the first name on the account, or "" when it has none yet."""
+    return (user.name or "").strip().split(" ")[0][:40]
+
+
+def name_command(db: Session, user: User, text: str) -> dict | None:
+    """"My name is Aamir" / "call me Aamir" any time, or just "Aamir" right after JARVIS asked for the name."""
+    explicit = bool(EXPLICIT_NAME_RX.match(text))
+    asked = time.time() - ASKED_NAME.get(user.id, 0) < 600
+    if not (explicit or asked):
+        return None
+    m = NAME_RX.match(text)
+    if not m:
+        return None
+    parts = re.sub(r"\s+hai$", "", m.group(1).strip(), flags=re.I).strip(" .!'-").split()
+    if not parts or parts[0].lower() in NOT_NAMES or (not explicit and len(parts) > 2):
+        return None
+    name = " ".join(w[:1].upper() + w[1:] for w in parts)[:60]
+    user.name = name
+    db.commit()
+    ASKED_NAME.pop(user.id, None)
+    first = name.split(" ")[0]
+    return {"intent": "set_name", "category": "settings", "actions": [], "sources": [],
+            "reply": f"Nice to meet you, {first}. I'll call you {first} from now on. What would you like me to do?"}
+
+
 def _join(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def compose(user: User, tz_min: int, report: dict, pc: dict, fixes: list[dict], next_task: dict | None) -> str:
-    """The spoken briefing. Every sentence comes from a check that ran just now."""
+def requirements(report: dict) -> list[dict]:
+    """What JARVIS still needs to work at full power: failed checks first (it needs them), then optional set-up.
+    Hardware and software rows are left out: the PC section reports those from live readings."""
+    rows = [c for sec in report["sections"] if not sec["title"].startswith(("Hardware", "Software"))
+            for c in sec["checks"] if c["status"] in ("fail", "warn")]
+    return sorted(rows, key=lambda c: c["status"] != "fail")
+
+
+def compose(user: User, tz_min: int, report: dict, pc: dict, fixes: list[dict], next_task: dict | None,
+            ) -> tuple[str, str]:
+    """(opening, body) of the spoken briefing. The page may say a short hello while the checks run and then speak
+    only the body. Every sentence comes from a check that ran just now."""
     local = datetime.now(UTC) + timedelta(minutes=tz_min)
     part = ("Hello" if local.hour < 5 else "Good morning" if local.hour < 12 else "Good afternoon" if local.hour < 17
             else "Good evening")
     clock = f"{local.hour % 12 or 12}:{local:%M %p}"
-    lines = [f"{part}, Sir. JARVIS is online. It's {local:%A}, {local.day} {local:%B}, {clock}."]
+    name = display_name(user)
+    opening = (f"{part}, {name}. Welcome back. JARVIS is online and at your service." if name
+               else f"{part}. Welcome. I'm JARVIS, your personal assistant.")
+    lines = [f"It's {local:%A}, {local.day} {local:%B}, {clock}."]
     flat = [c for sec in report["sections"] for c in sec["checks"]]
     good = [SPOKEN[c["check"]] for c in flat if c["status"] == "ok" and c["check"] in SPOKEN]
     lines.append(f"I checked {report['total']} systems." + (f" Working well: {_join(good)}." if good else ""))
@@ -232,7 +291,7 @@ def compose(user: User, tz_min: int, report: dict, pc: dict, fixes: list[dict], 
             for i in issues[:2]:
                 lines.append(f"{i['title']}: {i['text']}")
             if n > 2:
-                lines.append(f"The other {n - 2} {'is' if n == 3 else 'are'} on screen.")
+                lines.append("The other one is on screen." if n == 3 else f"The other {n - 2} are on screen.")
     elif pc["reason"] == "busy":
         lines.append("Your PC was too busy to check just now; ask me for a PC check in a moment.")
     elif pcinfo.hosted():
@@ -243,18 +302,28 @@ def compose(user: User, tz_min: int, report: dict, pc: dict, fixes: list[dict], 
     broken = [f for f in fixes if f["result"] == "not_fixed"]
     if broken:
         lines.append("I could not fix " + _join([f["issue"].lower() for f in broken]) + ".")
-    fails = [c["check"] for c in flat if c["status"] == "fail"]
-    needs = [f["issue"] for f in fixes if f["result"] == "needs_you"] + fails
-    if needs:
-        lines.append(f"These need you: {_join(needs[:3])}" + (f" and {len(needs) - 3} more" if len(needs) > 3 else "")
-                     + ". The fixes are on screen.")
-    elif not pc["issues"] and (pc["available"] or pcinfo.hosted()):
-        lines.append("Nothing needs your attention.")
+    # what JARVIS needs from the user: the essentials with their fix, then how much optional set-up is left
+    reqs = requirements(report)
+    must = [f"{f['issue']}: {f['detail']}" for f in fixes if f["result"] == "needs_you"]
+    must += [f"{c['check']}: {c['fix'] or c['detail']}" for c in reqs if c["status"] == "fail"]
+    optional = [c["check"] for c in reqs if c["status"] == "warn"]
+    if must:
+        lines.append("To work at full power I need your help with " + ("this. " if len(must) == 1 else
+                                                                         f"{len(must)} things. ")
+                     + " ".join(m.rstrip(".") + "." for m in must[:2])
+                     + (" The other one is on screen." if len(must) == 3 else
+                        f" The other {len(must) - 2} are on screen." if len(must) > 3 else ""))
+    if optional:
+        lines.append(f"{len(optional)} optional feature{'s are' if len(optional) != 1 else ' is'} not set up yet, "
+                     f"such as {_join([o.split(' (')[0] for o in optional[:2]])}; the list is on screen.")
+    if not must and not optional and not pc["issues"] and (pc["available"] or pcinfo.hosted()):
+        lines.append("Everything is ready. Nothing needs your attention.")
     if next_task:
         lines.append(f"Your next task is {next_task['title']}" + (f" at {next_task['time']}." if next_task.get("time")
                                                                     else "."))
-    lines.append("What would you like me to do?")
-    return " ".join(lines)
+    lines.append("What would you like me to do?" if name else
+                 "Before we start, what should I call you? Just say your name.")
+    return opening, " ".join(lines)
 
 
 async def briefing(db: Session, user: User, host: str | None) -> dict:
@@ -271,8 +340,16 @@ async def briefing(db: Session, user: User, host: str | None) -> dict:
     flat = [c for sec in report["sections"] for c in sec["checks"]]
     services = [c for sec in report["sections"] if not sec["title"].startswith(("Hardware", "Software"))
                 for c in sec["checks"]]
+    opening, body = compose(user, s.tz_offset_min, report, pc, fixes, nxt)
+    if not display_name(user):
+        ASKED_NAME[user.id] = time.time()  # the next short answer is taken as the name
     return {
-        "text": compose(user, s.tz_offset_min, report, pc, fixes, nxt),
+        "text": f"{opening} {body}",
+        "opening": opening,
+        "body": body,
+        "name": display_name(user),
+        "ask_name": not display_name(user),
+        "requirements": requirements(report),
         "report": report,
         "pc": pc,
         "fixes": fixes,

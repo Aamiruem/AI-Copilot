@@ -39,7 +39,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TaskList } from './TaskList'
 import { BrainTrace } from './BrainTrace'
-import { api, apiStream } from '../../lib/api'
+import { api, apiStream, currentUser } from '../../lib/api'
 import { useClapWake } from '../../lib/useClapWake'
 import { applyOrganize, describeFolder, launchOnPc, planOrganize, searchFiles, undoOrganize } from '../../lib/computer'
 import { toast } from '../../lib/toast'
@@ -68,6 +68,26 @@ import { unclear } from './listenSettings'
 // artwork that has no 800px copy in /images
 const NO_SMALL = new Set(['life-robot'])
 // [id, label, icon, colour, artwork in /images (without -800), banner text]
+/** What this browser still needs before JARVIS can hear you (checked on the page: the server can't see it). */
+async function clientNeeds() {
+  const out = []
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition))
+    out.push('voice input needs Chrome or Edge; in this browser you can type to me')
+  try {
+    const p = await navigator.permissions?.query({ name: 'microphone' })
+    if (p?.state === 'denied') out.push('the microphone is blocked: allow it from the lock icon in the address bar')
+  } catch {
+    /* the permission can't be queried here */
+  }
+  return out
+}
+/** Put this browser's needs into the briefing, before its closing question. */
+function withClientNeeds(body, extra) {
+  if (!extra?.length) return body
+  const line = `In this browser, ${extra.join('; and ')}.`
+  const i = body.search(/(What would you like me to do\?|Before we start, what should I call you\?)/)
+  return i < 0 ? `${body} ${line}` : `${body.slice(0, i)}${line} ${body.slice(i)}`
+}
 function partOfDay(d = new Date()) {
   const h = d.getHours()
   return h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
@@ -352,33 +372,47 @@ export function Jarvis({ go }) {
     async (speakNow = false) => {
       setGreeting({ loading: true, text: 'JARVIS is starting: checking every system and your PC…' })
       const audible = () => speakNow || navigator.userActivation?.hasBeenActive
+      const first = (currentUser()?.name || '').trim().split(/\s+/)[0]
+      const polite = `${partOfDay()}${first ? `, ${first}` : ''}.`
       // the checks take a few seconds: say hello at once so JARVIS is never silent while it works
       let hello = null
       const helloTimer = setTimeout(() => {
-        if (audible()) hello = jv.speak(`${partOfDay()}, Sir. JARVIS is online. One moment while I check everything.`)
+        if (audible()) hello = jv.speak(`${polite} JARVIS is online. One moment while I check everything for you.`)
       }, 1200)
+      const speakOut = (g, extra) => {
+        const say = async () => {
+          setGreeting((cur) => (cur ? { ...cur, waitingForSound: false } : cur))
+          if (hello) await Promise.resolve(hello).catch(() => {}) // let the hello finish, then the briefing
+          bridge.current.engage?.(g.ask_name ? 30000 : 15000) // just answer: no "Hey Jarvis" needed
+          const body = withClientNeeds(g.body || g.text, extra)
+          void jv.speak(hello ? body : `${g.opening || polite} ${body}`)
+        }
+        if (audible()) return void say()
+        // the browser keeps a new page silent until the first click or key press (its rule, not ours): say so
+        setGreeting((cur) => (cur ? { ...cur, waitingForSound: true } : cur))
+        const once = () => {
+          window.removeEventListener('pointerdown', once)
+          window.removeEventListener('keydown', once)
+          void say()
+        }
+        window.addEventListener('pointerdown', once)
+        window.addEventListener('keydown', once)
+      }
+      const extra = await clientNeeds()
       try {
         const g = await api('/api/jarvis/startup', { method: 'POST' })
         clearTimeout(helloTimer)
-        setGreeting(g)
-        const say = async () => {
-          if (hello) await Promise.resolve(hello).catch(() => {}) // let the hello finish, then the briefing
-          bridge.current.engage?.(15000) // answer right after the briefing, no "Hey Jarvis" needed
-          void jv.speak(hello ? g.text.replace(/^.*?JARVIS is online\.\s*/, '') : g.text)
-        }
-        if (audible()) void say()
-        else {
-          const once = () => {
-            window.removeEventListener('pointerdown', once)
-            window.removeEventListener('keydown', once)
-            say()
-          }
-          window.addEventListener('pointerdown', once)
-          window.addEventListener('keydown', once)
-        }
-      } catch {
+        setGreeting({ ...g, client: extra })
+        speakOut(g, extra)
+      } catch (e) {
+        // the checks could not run: still greet politely and say why, never stay silent
         clearTimeout(helloTimer)
-        setGreeting(null) // the briefing is optional: JARVIS works without it
+        const g = {
+          opening: `${polite} JARVIS is online and at your service.`,
+          body: `I couldn't run my start-up checks just now (${e.message}). Everything else still works. What would you like me to do?`,
+        }
+        setGreeting({ text: `${g.opening} ${g.body}`, client: extra, offline: true })
+        speakOut(g, extra)
       }
     },
     [jv],
@@ -910,6 +944,7 @@ function Console({
     lang: prefs.lang === 'auto' ? 'en-IN' : prefs.lang,
     handsFree: handsFree && visible,
     onBargeIn: prefs.interrupt === false ? undefined : jv.stop,
+    isEcho: jv.isEcho, // its own voice through the speakers is never the user (nor the wake word)
     paused: jv.speaking || busy, // never act on JARVIS's own voice; reopen the follow-up window after it
     followUpMs: 8000, // "Hey JARVIS" once, then keep talking: no wake word until 8 s of silence
   })

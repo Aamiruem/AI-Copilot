@@ -53,6 +53,7 @@ export function useVoiceCommand({
   minWords = 1,
   followUpMs = 0,
   exactWake = false, // wake-word sensitivity: true = only the exact name, false = also its common mishearings
+  isEcho, // (text) => true when the microphone heard the assistant's own voice: never an interruption or a command
 }) {
   const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
   const sttSupported = Boolean(Recognition)
@@ -67,8 +68,8 @@ export function useVoiceCommand({
   cbRef.current = onCommand
   const bargeRef = useRef(onBargeIn) // e.g. stop JARVIS's neural voice when the user starts talking
   bargeRef.current = onBargeIn
-  const opts = useRef({ wakeWord, handsFree, minWords, followUpMs, exactWake })
-  opts.current = { wakeWord, handsFree, minWords, followUpMs, exactWake }
+  const opts = useRef({ wakeWord, handsFree, minWords, followUpMs, exactWake, isEcho })
+  opts.current = { wakeWord, handsFree, minWords, followUpMs, exactWake, isEcho }
   const convoUntil = useRef(0) // follow-up window: phrases before this time need no wake word
   const engaged = useRef(false) // the user spoke to the assistant; reopen the window when it finishes
   // while the assistant speaks (and a moment after, for the echo tail) finished phrases are its own voice: drop them
@@ -116,10 +117,12 @@ export function useVoiceCommand({
       // barge-in: push-to-talk interrupts on any speech; hands-free only on the wake word or "stop", so the
       // assistant's own (loud) voice coming back through the microphone cannot cut itself off
       const interrupts = (t) =>
-        !continuous ||
-        new RegExp(`\\b(${wakeAlternation(opts.current.wakeWord, opts.current.exactWake)}|stop|ruko|bas)\\b`, 'i').test(
-          t,
-        )
+        !opts.current.isEcho?.(t) &&
+        (!continuous ||
+          new RegExp(
+            `\\b(${wakeAlternation(opts.current.wakeWord, opts.current.exactWake)}|stop|ruko|bas)\\b`,
+            'i',
+          ).test(t))
       rec.onspeechstart = () => !continuous && silence()
       rec.onresult = (e) => {
         let finalText = ''
@@ -140,6 +143,7 @@ export function useVoiceCommand({
           setInterim('')
           if (opts.current.handsFree && continuous) {
             if (pausedRef.current || Date.now() < quietUntil.current) return // its own voice coming back
+            if (opts.current.isEcho?.(finalText)) return // its own words, heard late through the speakers
             let cmd = stripWake(finalText)
             if (cmd === null && opts.current.followUpMs && Date.now() < convoUntil.current) cmd = finalText.trim()
             const words = cmd ? cmd.trim().split(/\s+/).filter(Boolean).length : 0

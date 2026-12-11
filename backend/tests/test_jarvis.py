@@ -971,10 +971,45 @@ def test_startup_briefing_speaks_good_news_pc_health_fixes_and_needs(client, mon
     r = client.post("/api/jarvis/startup", headers=u["headers"])
     assert r.status_code == 200
     t = r.json()["text"]
-    assert t.startswith("Good") and ", Sir. JARVIS is online." in t
+    assert t.startswith("Good") and ", Test. Welcome back. JARVIS is online and at your service." in t
+    assert r.json()["opening"] in t and r.json()["body"] in t and r.json()["name"] == "Test"
     assert "Working well: the internet and the cloud AI model." in t
     assert "On your PC I found 1 thing to look at; memory 40% used is fine." in t
     assert "System drive almost full: C: is 95% full." in t
     assert "I fixed workflow scheduler stopped responding (restarted it)." in t
-    assert "These need you: Gmail." in t and t.endswith("What would you like me to do?")
+    assert "To work at full power I need your help with this. Gmail: x." in t
+    assert t.endswith("What would you like me to do?") and r.json()["requirements"][0]["check"] == "Gmail"
     assert client.post("/api/jarvis/startup").status_code == 401
+
+
+def test_jarvis_asks_for_a_missing_name_and_remembers_the_answer(client, db, monkeypatch):
+    from app.jarvis import startup
+    from app.models import User
+    from app.ultron import boot
+
+    async def fake_diag(db, user, host):
+        return _report(warns=2)
+
+    async def fake_pc(host):
+        return {"available": False, "reason": "busy", "good": [], "issues": []}
+
+    async def no_fixes(db, user):
+        return []
+
+    monkeypatch.setattr(boot, "diagnostics", fake_diag)
+    monkeypatch.setattr(startup, "pc_health", fake_pc)
+    monkeypatch.setattr(startup, "recover", no_fixes)
+    u = make_user(client)
+    row = db.get(User, u["user"]["id"])
+    row.name = ""
+    db.commit()
+    r = client.post("/api/jarvis/startup", headers=u["headers"]).json()
+    assert r["ask_name"] is True and r["body"].endswith("what should I call you? Just say your name.")
+    assert "2 optional features are not set up yet, such as opt0 and opt1" in r["body"]
+    assert ask(client, u, "open youtube")["intent"] == "open_url"  # a command is never taken as a name
+    reply = ask(client, u, "Aamir")
+    assert reply["intent"] == "set_name" and reply["reply"].startswith("Nice to meet you, Aamir.")
+    db.expire_all()
+    assert db.get(User, u["user"]["id"]).name == "Aamir"
+    assert ask(client, u, "Aamir")["intent"] != "set_name"  # only right after asking
+    assert ask(client, u, "call me Tony Stark")["reply"].startswith("Nice to meet you, Tony.")

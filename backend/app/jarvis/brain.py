@@ -528,7 +528,10 @@ async def ask(
     s = get_settings(db, user.id)
     started = datetime.now(UTC)
     vp = voice_prefs(s)
-    q = mode_command(db, s, text) or memory_command(db, user.id, text, vp["personalize"])
+    from .startup import name_command  # local import: startup builds on this module
+
+    q = (name_command(db, user, text) or mode_command(db, s, text)
+         or memory_command(db, user.id, text, vp["personalize"]))
     if not q:  # "what is the status of my content?" is answered from real package data
         from ..creator.policy import status_command
 

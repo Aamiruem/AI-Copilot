@@ -57,6 +57,7 @@ export function Voice({ version, refresh, speak, jv, prefs, savePrefs, voiceOn, 
     lang: stt,
     handsFree: wake,
     onBargeIn: () => jv.stop(),
+    isEcho: jv.isEcho, // its own voice coming back through the speakers is never the user
   })
   listenAgain.current = continuous && !wake
 

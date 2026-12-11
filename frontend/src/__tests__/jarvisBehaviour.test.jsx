@@ -132,6 +132,27 @@ describe('JARVIS behaviour panels', () => {
     expect(openTab).toHaveBeenCalledWith('pc')
   })
 
+  it('lists what JARVIS still needs and says when the browser is holding the sound back', () => {
+    const g = {
+      text: 'Good evening, Aamir.',
+      report: { fail: 1 },
+      requirements: [
+        { check: 'Cloud engine', status: 'fail', fix: 'Add LLM_API_KEY', detail: '' },
+        { check: 'Gmail', status: 'warn', fix: '', detail: 'not connected' },
+      ],
+      attention: [{ check: 'Cloud engine', status: 'fail', fix: 'Add LLM_API_KEY', detail: '' }],
+      client: ['the microphone is blocked: allow it from the lock icon in the address bar'],
+      waitingForSound: true,
+    }
+    const { setup, needs } = briefingGroups(g)
+    expect(setup).toEqual([{ title: 'Gmail', text: 'not connected' }])
+    expect(needs.map((n) => n.title)).toContain('Cloud engine')
+    render(<GreetingCard greeting={g} onClose={vi.fn()} onSpeak={vi.fn()} openDoctor={vi.fn()} />)
+    expect(screen.getByRole('status').textContent).toContain('Click anywhere or press any key')
+    expect(screen.getByText('To set up (optional)')).toBeTruthy()
+    expect(screen.getByText(/The microphone is blocked/)).toBeTruthy()
+  })
+
   it('maps capabilities honestly and opens each feature', () => {
     const go = vi.fn()
     const openTab = vi.fn()

@@ -44,6 +44,22 @@ const MALE_HINTS = [
 ]
 const SINK_KEY = 'jarvis.sink'
 
+const ECHO_MS = 20000 // how long after speaking JARVIS's own words can still come back through the microphone
+const words = (t) =>
+  String(t || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097f\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1)
+/** True when what the microphone heard is (mostly) what JARVIS itself said a moment ago. */
+export function echoOf(heard, spoken, ageMs = 0) {
+  if (!spoken || ageMs > ECHO_MS) return false
+  const h = words(heard)
+  if (!h.length) return false
+  const bag = new Set(words(spoken))
+  return h.filter((w) => bag.has(w)).length / h.length >= 0.6
+}
+
 /** Plain speakable text: no code blocks, link targets, markdown symbols or bare URLs. */
 export function speakable(markdown) {
   return String(markdown || '')
@@ -248,6 +264,15 @@ export function useJarvisVoice(prefs) {
     [graph],
   )
 
+  // What JARVIS said in the last few seconds: the microphone hears it back through the speakers, and that must never
+  // count as the user talking (e.g. JARVIS saying its own name would look like the wake word and cut itself off).
+  const said = useRef({ text: '', at: 0 })
+  const remember = useCallback((t) => {
+    const recent = Date.now() - said.current.at < ECHO_MS
+    said.current = { text: ((recent ? said.current.text + ' ' : '') + t).slice(-3000), at: Date.now() }
+  }, [])
+  const isEcho = useCallback((heard) => echoOf(heard, said.current.text, Date.now() - said.current.at), [])
+
   const stop = useCallback(() => {
     gen.current += 1
     try {
@@ -287,6 +312,7 @@ export function useJarvisVoice(prefs) {
       const text = speakable(markdown)
       const prefs = p.current
       if (!text || prefs.muted) return
+      remember(text)
       const hindi = hint === 'hi' || isHindi(text)
       const sttLang = prefs.lang === 'auto' ? (hindi ? 'hi-IN' : 'en-IN') : prefs.lang
       const chunks = chunkSentences(text)
@@ -374,6 +400,7 @@ export function useJarvisVoice(prefs) {
       const enqueue = (raw) => {
         const t = speakable(raw)
         if (!t) return
+        remember(t)
         items.push({ text: t, audio: synth(t) })
         wake?.()
         if (!started) {
@@ -475,6 +502,7 @@ export function useJarvisVoice(prefs) {
       speak,
       speakStream,
       stop,
+      isEcho,
       unlock,
       speaking,
       engineUsed,
@@ -484,6 +512,6 @@ export function useJarvisVoice(prefs) {
       setSinkId,
       canPickSpeaker: typeof window !== 'undefined' && 'setSinkId' in (window.AudioContext?.prototype || {}),
     }),
-    [speak, speakStream, stop, unlock, speaking, engineUsed, notice, analyser, sinkId, setSinkId],
+    [speak, speakStream, stop, isEcho, unlock, speaking, engineUsed, notice, analyser, sinkId, setSinkId],
   )
 }

@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useVoiceCommand } from '../lib/useVoiceCommand'
+import { echoOf } from '../lib/jarvisVoice'
 
 // a stand-in for the browser's speech recognition: the test decides what it "hears"
 let rec = null
@@ -110,5 +111,32 @@ describe('open-mic voice commands', () => {
     act(() => vi.advanceTimersByTime(12000)) // still inside the longer 15 s window
     hear('open my calendar')
     expect(onCommand).toHaveBeenLastCalledWith('open my calendar', 'voice', 1)
+  })
+
+  it('never lets its own voice (saying its own name) interrupt it or count as a command', () => {
+    window.SpeechRecognition = FakeRecognition
+    const onCommand = vi.fn()
+    const onBargeIn = vi.fn()
+    const spoken = 'Good evening, Aamir. Welcome back. JARVIS is online and at your service.'
+    const isEcho = (t) => echoOf(t, spoken)
+    renderHook(() =>
+      useVoiceCommand({ onCommand, onBargeIn, isEcho, wakeWord: 'jarvis', handsFree: true, followUpMs: 8000 }),
+    )
+    const interim = (transcript) =>
+      act(() => rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal: false })] }))
+    interim('jarvis is online and at your service') // the speakers, heard by the microphone
+    expect(onBargeIn).not.toHaveBeenCalled()
+    hear('welcome back jarvis is online')
+    expect(onCommand).not.toHaveBeenCalled()
+    interim('jarvis stop') // the user really interrupting
+    expect(onBargeIn).toHaveBeenCalled()
+  })
+
+  it('tells its own words from the user', () => {
+    const said = 'Good afternoon, Aamir. JARVIS is online. One moment while I check everything for you.'
+    expect(echoOf('jarvis is online one moment', said)).toBe(true)
+    expect(echoOf('jarvis stop', said)).toBe(false)
+    expect(echoOf('open youtube', said)).toBe(false)
+    expect(echoOf('jarvis is online', said, 60000)).toBe(false) // long after it spoke
   })
 })

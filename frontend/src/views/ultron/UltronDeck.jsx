@@ -199,6 +199,7 @@ export function UltronDeck({ go }) {
     paused: jv.speaking, // never obey its own voice coming back through the microphone
     minWords: listen === 'always' ? 2 : 1,
     onBargeIn: () => jv.stop(),
+    isEcho: jv.isEcho, // its own voice coming back through the speakers is never the user
   })
   useEffect(() => localStorage.setItem(LISTEN_KEY, listen), [listen])
   useEffect(() => {

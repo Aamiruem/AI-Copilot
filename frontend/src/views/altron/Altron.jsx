@@ -677,6 +677,7 @@ export function Altron({ go }) {
     lang: prefs.lang === 'auto' ? 'en-IN' : prefs.lang,
     handsFree,
     onBargeIn: jv.stop,
+    isEcho: jv.isEcho, // its own voice coming back through the speakers is never the user
   })
 
   const pickChip = (c) => {

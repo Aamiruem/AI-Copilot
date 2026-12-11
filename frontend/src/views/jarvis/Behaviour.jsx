@@ -284,15 +284,20 @@ export function briefingGroups(g) {
   const needs = [
     ...fixes.filter((f) => f.result !== 'fixed').map((f) => ({ title: f.issue, text: f.detail, link: f.link })),
     ...(g?.attention || []).map((c) => ({ title: c.check, text: c.fix || c.detail, link: 'doctor' })),
+    ...(g?.client || []).map((t) => ({ title: t[0].toUpperCase() + t.slice(1), text: t, link: '' })),
   ]
   const pc = (g?.pc?.issues || []).map((i) => ({ title: i.title, text: i.text, level: i.level }))
   const good = [...(g?.pc?.good || []), ...(g?.good || []).map((c) => c.check)].slice(0, 8)
-  return { fixed, needs, pc, good }
+  // optional set-up that would unlock more (the essentials are in "needs")
+  const setup = (g?.requirements || [])
+    .filter((c) => c.status === 'warn')
+    .map((c) => ({ title: c.check, text: c.fix || c.detail }))
+  return { fixed, needs, pc, good, setup }
 }
 
 export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, go }) {
   const fails = greeting.report?.fail || 0
-  const { fixed, needs, pc, good } = briefingGroups(greeting)
+  const { fixed, needs, pc, good, setup } = briefingGroups(greeting)
   const open = (link) => (link === 'doctor' ? openDoctor?.() : link ? go?.(link) : null)
   return (
     <section className={`jv-greet ${greeting.loading ? 'loading' : ''}`} aria-live="polite">
@@ -301,70 +306,92 @@ export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, 
       </span>
       <div className="jv-greet-body">
         <p>{greeting.text}</p>
-        {!greeting.loading && (good.length > 0 || fixed.length > 0 || needs.length > 0 || pc.length > 0) && (
-          <div className="jv-greet-groups">
-            {good.length > 0 && (
-              <div className="g good">
-                <b>
-                  <CheckCircle2 size={13} aria-hidden="true" /> Working well
-                </b>
-                <ul>
-                  {good.map((x) => (
-                    <li key={x}>{x}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {fixed.length > 0 && (
-              <div className="g fixed">
-                <b>
-                  <Wrench size={13} aria-hidden="true" /> Fixed automatically
-                </b>
-                <ul>
-                  {fixed.map((f) => (
-                    <li key={f.issue}>
-                      {f.issue}: {f.action.toLowerCase()}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {pc.length > 0 && (
-              <div className="g pc">
-                <b>
-                  <Monitor size={13} aria-hidden="true" /> Your PC
-                </b>
-                <ul>
-                  {pc.map((i) => (
-                    <li key={i.title} title={i.text}>
-                      {i.title}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {needs.length > 0 && (
-              <div className="g needs">
-                <b>
-                  <AlertTriangle size={13} aria-hidden="true" /> Needs you
-                </b>
-                <ul>
-                  {needs.map((n) => (
-                    <li key={n.title} title={n.text}>
-                      {n.link ? (
-                        <button type="button" onClick={() => open(n.link)}>
-                          {n.title}
-                        </button>
-                      ) : (
-                        n.title
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
+        {greeting.waitingForSound && (
+          <p className="jv-greet-sound" role="status">
+            <Volume2 size={14} aria-hidden="true" /> Click anywhere or press any key and JARVIS will say this out loud
+            (the browser keeps a newly opened page silent until then).
+          </p>
         )}
+        {!greeting.loading &&
+          (good.length > 0 || fixed.length > 0 || needs.length > 0 || pc.length > 0 || setup.length > 0) && (
+            <div className="jv-greet-groups">
+              {good.length > 0 && (
+                <div className="g good">
+                  <b>
+                    <CheckCircle2 size={13} aria-hidden="true" /> Working well
+                  </b>
+                  <ul>
+                    {good.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {fixed.length > 0 && (
+                <div className="g fixed">
+                  <b>
+                    <Wrench size={13} aria-hidden="true" /> Fixed automatically
+                  </b>
+                  <ul>
+                    {fixed.map((f) => (
+                      <li key={f.issue}>
+                        {f.issue}: {f.action.toLowerCase()}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {pc.length > 0 && (
+                <div className="g pc">
+                  <b>
+                    <Monitor size={13} aria-hidden="true" /> Your PC
+                  </b>
+                  <ul>
+                    {pc.map((i) => (
+                      <li key={i.title} title={i.text}>
+                        {i.title}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {needs.length > 0 && (
+                <div className="g needs">
+                  <b>
+                    <AlertTriangle size={13} aria-hidden="true" /> Needs you
+                  </b>
+                  <ul>
+                    {needs.map((n) => (
+                      <li key={n.title} title={n.text}>
+                        {n.link ? (
+                          <button type="button" onClick={() => open(n.link)}>
+                            {n.title}
+                          </button>
+                        ) : (
+                          n.title
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {setup.length > 0 && (
+                <div className="g setup">
+                  <b>
+                    <Wrench size={13} aria-hidden="true" /> To set up (optional)
+                  </b>
+                  <ul>
+                    {setup.slice(0, 6).map((c) => (
+                      <li key={c.title} title={c.text}>
+                        {c.title}
+                      </li>
+                    ))}
+                    {setup.length > 6 && <li>and {setup.length - 6} more in the Doctor tab</li>}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
       </div>
       <div className="jv-row">
         {pc.length > 0 && (

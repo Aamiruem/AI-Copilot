@@ -525,7 +525,16 @@ def test_hud(client, fake_engines):
     assert 0 <= h["host"]["cpu"] <= 100 and h["host"]["mem"]["total"] > 0
     assert h["today"]["requests"] >= 1 and h["activity"][0]["intent"] == "coin"
     assert {"tasks", "engines", "monitors", "halt", "workers", "notifications"} <= set(h)
+    assert h["engines"]["local"]["hosted"] is False and "setup" in h["engines"]["cloud"]
     assert client.get("/api/jarvis/hud").status_code == 401
+
+
+def test_hud_explains_a_hosted_server_without_a_model(client, fake_engines, monkeypatch):
+    monkeypatch.setenv("RENDER", "true")
+    u = make_user(client)
+    h = client.get("/api/jarvis/hud", headers=u["headers"]).json()
+    assert h["engines"]["local"]["hosted"] is True
+    assert h["engines"]["cloud"]["ok"] is False and h["engines"]["cloud"]["setup"]
 
 
 # ------------------------------------------------------------------ computer control (phase 5)

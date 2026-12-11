@@ -560,7 +560,7 @@ function Shell({ user, setUser }) {
             {voiceSearchSupported && (
               <button
                 className="search-mic"
-                aria-label={t('Voice search')} 
+                aria-label={t('Voice search')}
                 title={t('Voice search')}
                 onClick={() => {
                   setSearchVoice(true)

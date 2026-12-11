@@ -74,6 +74,63 @@
   border-color: var(--jv-red);
   animation: jv-blink 1.2s steps(2) infinite;
 }
+.jv-hud-pill.muted {
+  color: #94a3b8;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+.jv-hud-pill.warn {
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.1);
+  cursor: pointer;
+}
+.jv-hud-pill.warn:hover {
+  background: rgba(251, 191, 36, 0.2);
+}
+.jv-hud-svcs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.jv-hud-svcs li {
+  --c: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.jv-hud-svcs li i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
+}
+.jv-hud-svcs li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jv-hud-svcs li small {
+  color: var(--c);
+  font: 600 10.5px var(--jv-mono);
+  text-transform: uppercase;
+}
+.jv-hud-svcs li.s-running {
+  --c: var(--jv-green);
+}
+.jv-hud-svcs li.s-stalled,
+.jv-hud-svcs li.s-halted {
+  --c: var(--jv-red);
+}
+.jv-hud-svcs li.s-not-started {
+  --c: var(--jv-amber);
+}
 .jv-hud-meta {
   font: 11px var(--jv-mono);
   color: var(--jv-dim);

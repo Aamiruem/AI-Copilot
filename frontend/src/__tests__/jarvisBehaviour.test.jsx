@@ -9,7 +9,9 @@ import { toast } from '../lib/toast'
 import {
   ASK_FIRST,
   CAPABILITIES,
+  CONNECT_COMMAND,
   Capabilities,
+  ConnectGuide,
   ConversationPanel,
   GreetingCard,
   SafetyPanel,
@@ -113,6 +115,27 @@ describe('JARVIS behaviour panels', () => {
     expect(openTab).toHaveBeenCalledWith('doctor')
     fireEvent.click(screen.getByRole('button', { name: /Creator Studio/ }))
     expect(go).toHaveBeenCalledWith('creator')
+  })
+
+  it('explains how to connect the AI model and re-checks the server', async () => {
+    vi.mocked(api).mockResolvedValue({ model_available: true, model: 'gemini-2.5-flash' })
+    const onClose = vi.fn()
+    const onConnected = vi.fn()
+    render(
+      <ConnectGuide
+        system={{ model_available: false, model_setup: 'LLM_API_KEY is empty on this server.' }}
+        onClose={onClose}
+        onConnected={onConnected}
+      />,
+    )
+    expect(screen.getByRole('dialog', { name: 'Connect the AI model' })).toBeTruthy()
+    expect(screen.getByText('LLM_API_KEY is empty on this server.')).toBeTruthy()
+    expect(screen.getByText(CONNECT_COMMAND)).toBeTruthy()
+    expect(CONNECT_COMMAND).toBe('powershell -ExecutionPolicy Bypass -File .\\connect-ai-model.ps1')
+    fireEvent.click(screen.getByRole('button', { name: /Check again/ }))
+    await waitFor(() => expect(onConnected).toHaveBeenCalled())
+    expect(api).toHaveBeenCalledWith('/api/system')
+    expect(onClose).toHaveBeenCalled()
   })
 
   it('words the Level 1 confirmations', () => {

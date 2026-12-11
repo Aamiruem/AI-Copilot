@@ -21,6 +21,7 @@ import {
   Play,
   RotateCcw,
   Send,
+  Server,
   ShieldCheck,
   Sparkles,
   XCircle,
@@ -161,7 +162,7 @@ const JOB_ACTIONS = {
 }
 const ACTION_ICON = { pause: Pause, resume: Play, cancel: XCircle, retry: RotateCcw }
 
-export function CommandCenter({ jv, status, lastExchange, send, listen, go }) {
+export function CommandCenter({ jv, status, lastExchange, send, listen, go, onConnect }) {
   const [hud, setHud] = useState(null)
   const [error, setError] = useState('')
   const [text, setText] = useState('')
@@ -261,12 +262,27 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go }) {
       <div className="jv-hud-scan" aria-hidden="true" />
 
       <div className="jv-hud-top">
-        <span className={`jv-hud-pill ${hud?.engines.local.ok ? 'ok' : 'off'}`}>
-          <Cpu size={12} /> Local {hud?.engines.local.ok ? hud.engines.local.models[0] || 'ready' : 'offline'}
-        </span>
-        <span className={`jv-hud-pill ${hud?.engines.cloud.ok ? 'ok' : 'off'}`}>
-          <Sparkles size={12} /> Cloud {hud?.engines.cloud.ok ? hud.engines.cloud.model || 'ready' : 'not set'}
-        </span>
+        {hud?.engines.local.hosted && !hud.engines.local.ok ? (
+          <span
+            className="jv-hud-pill muted"
+            title="The online server has no local engine; local models run only when Autopilot runs on your PC."
+          >
+            <Cpu size={12} /> Local · on your PC only
+          </span>
+        ) : (
+          <span className={`jv-hud-pill ${hud?.engines.local.ok ? 'ok' : 'off'}`}>
+            <Cpu size={12} /> Local {hud?.engines.local.ok ? hud.engines.local.models[0] || 'ready' : 'offline'}
+          </span>
+        )}
+        {hud && !hud.engines.cloud.ok ? (
+          <button type="button" className="jv-hud-pill warn" onClick={onConnect} title={hud.engines.cloud.setup}>
+            <Sparkles size={12} /> Connect AI model
+          </button>
+        ) : (
+          <span className={`jv-hud-pill ${hud?.engines.cloud.ok ? 'ok' : 'off'}`}>
+            <Sparkles size={12} /> Cloud {hud?.engines.cloud.ok ? hud.engines.cloud.model || 'ready' : '…'}
+          </span>
+        )}
         <span className={`jv-hud-pill ${halted ? 'crit' : 'ok'}`}>
           <ShieldCheck size={12} /> {halted ? 'EMERGENCY STOP' : 'Systems nominal'}
         </span>
@@ -352,6 +368,19 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go }) {
               </div>
             </div>
           </Panel>
+          {hud?.workers?.length > 0 && (
+            <Panel title="Services" icon={Server}>
+              <ul className="jv-hud-svcs">
+                {hud.workers.map((w) => (
+                  <li key={w.name} className={`s-${w.state.replace(' ', '-')}`} title={w.last_error || ''}>
+                    <i aria-hidden="true" />
+                    <span>{w.label}</span>
+                    <small>{w.state}</small>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
         </div>
 
         {/* ---------------- center: reactor + command */}

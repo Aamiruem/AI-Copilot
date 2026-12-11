@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings as app_settings
 from ..db import SessionLocal, get_db
+from ..llm.providers import setup_problem
 from ..jarvis import agents, brain, computer, engines, mailbox, pcinfo, skills, slides, vision, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
@@ -600,8 +601,11 @@ async def hud(user: User = Depends(current_user), db: Session = Depends(get_db))
         },
         "engines": {
             "policy": s.policy,
-            "local": {"ok": bool(models), "models": [m["name"] for m in models][:6], "error": local_err},
-            "cloud": {"ok": cloud is not None, "model": getattr(cloud, "model", "") if cloud else ""},
+            # a hosted server has no local engine by design: the page says so instead of "offline"
+            "local": {"ok": bool(models), "models": [m["name"] for m in models][:6], "error": local_err,
+                      "hosted": pcinfo.hosted()},
+            "cloud": {"ok": cloud is not None, "model": getattr(cloud, "model", "") if cloud else "",
+                      "setup": "" if cloud is not None else setup_problem()},
         },
         "tasks": {"counts": counts, "items": [job_dict(j) for j in jobs]},
         "activity": [brain.trace_dict(t) for t in traces],

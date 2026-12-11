@@ -61,7 +61,7 @@ import './commandCenter.css'
 import { CommandCenter } from './CommandCenter'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
-import { ASK_FIRST, Capabilities, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
+import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
 
 // artwork that has no 800px copy in /images
 const NO_SMALL = new Set(['life-robot'])
@@ -220,6 +220,7 @@ export function TabBanner({ tab }) {
         onClick={() => setOpen(true)}
         aria-label={`View the ${label} picture full size`}
       >
+        <img className="jv-hero-blur" src={small} alt="" aria-hidden="true" loading="lazy" />
         <img src={small} alt="" loading="lazy" />
         <span className="jv-hero-zoom" aria-hidden="true">
           <Maximize2 size={14} /> View
@@ -296,6 +297,7 @@ export function Jarvis({ go }) {
   const visionTimer = useRef(null)
   const jv = useJarvisVoice(prefs)
   const [system, setSystem] = useState(null) // which AI model is connected, for the header chip
+  const [connectOpen, setConnectOpen] = useState(false)
   useEffect(() => {
     api('/api/system')
       .then(setSystem)
@@ -508,13 +510,22 @@ export function Jarvis({ go }) {
           </div>
         </div>
         <div className="jv-hchips">
-          <span
-            className={`jv-hchip ${system?.model_available ? 'ok' : 'warn'}`}
-            title={system?.model_available ? 'AI model connected' : 'No AI model: instant skills only'}
-          >
-            <Cpu size={13} aria-hidden="true" />
-            {system ? (system.model_available ? system.model : 'No AI model') : 'Checking model'}
-          </span>
+          {system && !system.model_available ? (
+            <button
+              type="button"
+              className="jv-hchip warn"
+              onClick={() => setConnectOpen(true)}
+              title="No AI model on this server: JARVIS runs instant skills only. Click to see how to connect it."
+            >
+              <Cpu size={13} aria-hidden="true" />
+              Connect AI model
+            </button>
+          ) : (
+            <span className="jv-hchip ok" title="AI model connected">
+              <Cpu size={13} aria-hidden="true" />
+              {system ? system.model : 'Checking model'}
+            </span>
+          )}
           <span className="jv-hchip">
             <AudioLines size={13} aria-hidden="true" />
             {prefs.engine === 'neural' ? 'Neural voice' : 'Browser voice'}
@@ -566,6 +577,7 @@ export function Jarvis({ go }) {
           </button>
         ))}
       </nav>
+      {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
       {greeting && (
         <GreetingCard
           greeting={greeting}
@@ -602,6 +614,7 @@ export function Jarvis({ go }) {
           send={(q) => bridge.current.send?.(q)}
           listen={() => bridge.current.listen?.()}
           go={go}
+          onConnect={() => setConnectOpen(true)}
         />
       )}
       {tab === 'interface' && (

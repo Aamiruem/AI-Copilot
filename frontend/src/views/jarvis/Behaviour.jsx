@@ -6,17 +6,20 @@ import {
   Brain,
   CheckCircle2,
   CircleDashed,
+  Copy,
+  ExternalLink,
   Hand,
   MessagesSquare,
   OctagonX,
   Play,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Volume2,
   Wrench,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 
@@ -501,6 +504,110 @@ export function Capabilities({ go, openTab }) {
           ))}
         </ol>
       </section>
+    </div>
+  )
+}
+
+export const CONNECT_COMMAND = 'powershell -ExecutionPolicy Bypass -File .\\connect-ai-model.ps1'
+
+/** How to connect the AI model, for the online server and for this PC. Never asks for the key itself. */
+export function ConnectGuide({ system, onClose, onConnected }) {
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState(system)
+  const closeRef = useRef(null)
+  useEffect(() => {
+    closeRef.current?.focus()
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const check = async () => {
+    setBusy(true)
+    try {
+      const s = await api('/api/system')
+      setStatus(s)
+      if (s.model_available) {
+        toast.ok(`AI model connected: ${s.model}`)
+        onConnected?.(s)
+        onClose()
+      }
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(CONNECT_COMMAND)
+      toast.ok('Command copied')
+    } catch {
+      toast.err('Copy failed: select the command and copy it by hand.')
+    }
+  }
+  return (
+    <div
+      className="jv-viewer jv-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Connect the AI model"
+      onClick={onClose}
+    >
+      <div className="jv-modal-box" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>
+            <Sparkles size={18} aria-hidden="true" /> Connect the AI model
+          </h2>
+          <button ref={closeRef} type="button" className="jv-btn sm ghost" onClick={onClose} aria-label="Close">
+            <X size={14} aria-hidden="true" />
+          </button>
+        </header>
+        <p className={`jv-modal-status ${status?.model_available ? 'ok' : 'warn'}`}>
+          {status?.model_available
+            ? `Connected: ${status.model}.`
+            : status?.model_setup || 'This server has no AI model, so JARVIS can only run instant skills.'}
+        </p>
+        <h3>Online website (Render server)</h3>
+        <ol>
+          <li>
+            Create a Render API key:{' '}
+            <a href="https://dashboard.render.com/u/settings#api-keys" target="_blank" rel="noreferrer">
+              Render › Account settings › API keys <ExternalLink size={12} aria-hidden="true" />
+            </a>
+          </li>
+          <li>
+            In the Autopilot project folder on your PC, run:
+            <span className="jv-modal-cmd">
+              <code>{CONNECT_COMMAND}</code>
+              <button type="button" className="jv-btn sm" onClick={copy}>
+                <Copy size={12} aria-hidden="true" /> Copy
+              </button>
+            </span>
+          </li>
+          <li>
+            Paste the Render key when it asks (the input is hidden). The script copies your Gemini key from backend\.env
+            to the server, redeploys it and waits until the model answers, usually 3–8 minutes.
+          </li>
+        </ol>
+        <p className="jv-small jv-dim">
+          Or by hand: Render dashboard › aamir-ai-api › Environment › add <code>LLM_API_KEY</code> with your Gemini key
+          › Save changes.
+        </p>
+        <h3>On this PC</h3>
+        <p className="jv-small jv-dim">
+          Put <code>LLM_API_KEY</code> in backend\.env and restart the backend. Keep the key there and in Render only:
+          never in chat, in the website code or in Vercel.
+        </p>
+        <p className="jv-small jv-dim">
+          Free Render servers sleep after 15 minutes without visits, so the first answer after a break can take about a
+          minute. A paid instance stays awake all the time.
+        </p>
+        <div className="jv-row">
+          <button type="button" className="jv-btn primary" onClick={check} disabled={busy}>
+            <RefreshCw size={14} aria-hidden="true" className={busy ? 'jv-spin' : ''} /> Check again
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

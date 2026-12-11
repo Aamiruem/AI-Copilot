@@ -11,6 +11,7 @@ from ..agents import AGENTS
 from ..config import settings
 from ..db import get_db
 from ..llm import get_provider
+from ..llm.providers import setup_problem
 from ..memory.knowledge import index_document
 from ..memory.knowledge import search as knowledge_search
 from ..models import (
@@ -51,6 +52,7 @@ def system_info(user: User = Depends(current_user)):
     return {
         "name": settings.app_name, "version": settings.app_version, "environment": settings.environment,
         "provider": provider.name, "model": provider.model, "model_available": provider.available,
+        "model_setup": "" if provider.available else setup_problem(),  # what to configure, in one sentence
         "auto_approve_tools": sorted(settings.auto_approve_set), "search_provider": settings.search_provider,
         "smtp_configured": bool(settings.smtp_host and settings.smtp_from),
         "max_plan_steps": settings.max_plan_steps, "max_tool_iterations": settings.max_tool_iterations,

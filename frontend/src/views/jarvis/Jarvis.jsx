@@ -368,6 +368,26 @@ export function Jarvis({ go }) {
   // PC, fixes what is safe to fix, says what is good, what it fixed and what needs you, then listens for your answer
   // without the wake word. Spoken at once when the browser allows audio, otherwise at the first click or key press.
   const [greeting, setGreeting] = useState(null)
+  // the short spoken greeting for a quick return (the full briefing ran a few minutes ago)
+  const welcomeBack = () => {
+    const first = (currentUser()?.name || '').trim().split(/\s+/)[0]
+    const text = `${partOfDay()}${first ? `, ${first}` : ''}. Welcome back. What would you like me to do?`
+    const say = () => {
+      setGreeting((cur) => (cur?.short ? { ...cur, waitingForSound: false } : cur))
+      bridge.current.engage?.(15000)
+      void jv.speak(text)
+    }
+    setGreeting({ text, short: true })
+    if (navigator.userActivation?.hasBeenActive) return say()
+    setGreeting({ text, short: true, waitingForSound: true })
+    const once = () => {
+      window.removeEventListener('pointerdown', once)
+      window.removeEventListener('keydown', once)
+      say()
+    }
+    window.addEventListener('pointerdown', once)
+    window.addEventListener('keydown', once)
+  }
   const greet = useCallback(
     async (speakNow = false) => {
       setGreeting({ loading: true, text: 'JARVIS is starting: checking every system and your PC…' })
@@ -425,7 +445,8 @@ export function Jarvis({ go }) {
     } catch {
       /* storage unavailable */
     }
-    if (Date.now() - last < GREET_COOLDOWN) return
+    // opened again within a few minutes: no repeat of the full briefing, but JARVIS still greets you out loud
+    if (Date.now() - last < GREET_COOLDOWN) return welcomeBack()
     try {
       localStorage.setItem('jarvis.greetedAt', String(Date.now()))
     } catch {
@@ -672,6 +693,11 @@ export function Jarvis({ go }) {
           openDoctor={() => setTab('doctor')}
           openTab={setTab}
           go={go}
+          muted={prefs.muted}
+          onUnmute={() => {
+            updatePrefs({ muted: false })
+            setTimeout(() => void jv.speak(greeting.text), 50)
+          }}
         />
       )}
       {/* the Command Center leads its tab; the banner and live dashboards follow below it */}

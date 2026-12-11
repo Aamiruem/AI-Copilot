@@ -153,6 +153,22 @@ describe('JARVIS behaviour panels', () => {
     expect(screen.getByText(/The microphone is blocked/)).toBeTruthy()
   })
 
+  it('says when the voice is muted and unmutes on request', () => {
+    const onUnmute = vi.fn()
+    render(
+      <GreetingCard
+        greeting={{ text: 'Good evening, Aamir. Welcome back.', short: true }}
+        onClose={vi.fn()}
+        onSpeak={vi.fn()}
+        muted
+        onUnmute={onUnmute}
+      />,
+    )
+    expect(screen.getByRole('status').textContent).toContain("JARVIS's voice is muted")
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute and speak' }))
+    expect(onUnmute).toHaveBeenCalled()
+  })
+
   it('maps capabilities honestly and opens each feature', () => {
     const go = vi.fn()
     const openTab = vi.fn()

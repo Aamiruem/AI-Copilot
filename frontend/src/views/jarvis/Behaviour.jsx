@@ -295,7 +295,7 @@ export function briefingGroups(g) {
   return { fixed, needs, pc, good, setup }
 }
 
-export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, go }) {
+export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, go, muted, onUnmute }) {
   const fails = greeting.report?.fail || 0
   const { fixed, needs, pc, good, setup } = briefingGroups(greeting)
   const open = (link) => (link === 'doctor' ? openDoctor?.() : link ? go?.(link) : null)
@@ -306,7 +306,15 @@ export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, 
       </span>
       <div className="jv-greet-body">
         <p>{greeting.text}</p>
-        {greeting.waitingForSound && (
+        {muted && !greeting.loading && (
+          <p className="jv-greet-sound" role="status">
+            <Volume2 size={14} aria-hidden="true" /> JARVIS's voice is muted, so it can't say this out loud.
+            <button type="button" className="jv-btn sm" onClick={onUnmute}>
+              Unmute and speak
+            </button>
+          </p>
+        )}
+        {greeting.waitingForSound && !muted && (
           <p className="jv-greet-sound" role="status">
             <Volume2 size={14} aria-hidden="true" /> Click anywhere or press any key and JARVIS will say this out loud
             (the browser keeps a newly opened page silent until then).

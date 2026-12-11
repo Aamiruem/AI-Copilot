@@ -30,7 +30,8 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { ALERT_TYPES } from '../../lib/vision/alerts'
 import { GESTURE_LABELS } from '../../lib/vision/gestures'
-import { friendly } from '../../lib/vision/scene'
+import { UNSURE, friendly } from '../../lib/vision/scene'
+import { clearHistory, loadHistory } from '../../lib/vision/engine'
 import { toast } from '../../lib/toast'
 
 export const DEFAULT_VISION = {
@@ -110,6 +111,7 @@ export const DEFAULT_VISION = {
   ],
   checklist: [],
   ocr_langs: 'eng',
+  keep_history: false,
 }
 export const COMMANDS = {
   none: '— nothing —',
@@ -652,8 +654,10 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                     onClick={() => eyes.select(ui.selectedId === o.id ? null : o.id)}
                   >
                     <b>#{o.id}</b> {friendly(o.label)} <span className="jv-dim">{Math.round(o.score * 100)}%</span>
+                    {o.score < UNSURE && <span className="jv-obj-unsure">possible</span>}
                     <small>
-                      {o.where} · {o.motion}
+                      {o.where} · {o.size ? `~${o.size}% of the frame · ` : ''}
+                      {o.motion}
                     </small>
                   </button>
                 ))}
@@ -849,8 +853,9 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
 
           {panel === 'events' && (
             <div>
+              <VisionHistory vision={vision} updateVision={updateVision} />
               <div className="jv-row" style={{ marginBottom: 6 }}>
-                <span className="jv-dim jv-small">This session only — nothing is saved.</span>
+                <span className="jv-dim jv-small">This session</span>
                 <span className="sp" style={{ flex: 1 }} />
                 <button className="jv-btn sm ghost" onClick={eyes.clearEvents}>
                   <Trash2 size={13} /> Clear
@@ -869,6 +874,56 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
 
           {panel === 'settings' && <VisionSettings vision={vision} updateVision={updateVision} ui={ui} />}
         </section>
+      </div>
+    </div>
+  )
+}
+
+/** Opt-in vision history kept on this device: text events only (never images or video), with export and clear. */
+export function VisionHistory({ vision, updateVision }) {
+  const [saved, setSaved] = useState(() => loadHistory())
+  useEffect(() => {
+    if (!vision.keep_history) return undefined
+    const t = setInterval(() => setSaved(loadHistory()), 3000)
+    return () => clearInterval(t)
+  }, [vision.keep_history])
+  const exportIt = () => {
+    const blob = new Blob([JSON.stringify(saved, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'jarvis-vision-history.json'
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+  return (
+    <div className="jv-vhist">
+      <label className="jv-row jv-small">
+        <input
+          type="checkbox"
+          checked={Boolean(vision.keep_history)}
+          onChange={(e) => updateVision({ keep_history: e.target.checked })}
+          style={{ width: 'auto' }}
+        />{' '}
+        Keep vision history on this device (text only — no images or video)
+      </label>
+      <div className="jv-row">
+        <span className="jv-dim jv-small">
+          {saved.length} saved event{saved.length === 1 ? '' : 's'}
+        </span>
+        <span className="sp" style={{ flex: 1 }} />
+        <button className="jv-btn sm ghost" onClick={exportIt} disabled={!saved.length}>
+          Export
+        </button>
+        <button
+          className="jv-btn sm ghost"
+          onClick={() => {
+            clearHistory()
+            setSaved([])
+          }}
+          disabled={!saved.length}
+        >
+          <Trash2 size={13} /> Delete saved history
+        </button>
       </div>
     </div>
   )

@@ -822,3 +822,11 @@ def test_insights_are_computed_from_real_records(client, db, fake_engines):
     assert any(a["title"] == "Backup job failed" and a["level"] == "bad" for a in r["alerts"])
     assert r["memory"]["open_tasks"] == 1  # the reminder
     assert r["activity"][0]["query"] == "write a poem about rain" and r["activity"][0]["ok"] is False
+
+
+def test_vision_history_is_opt_in(client):
+    u = make_user(client)
+    s = client.get("/api/jarvis/settings", headers=u["headers"]).json()
+    assert s["vision"]["keep_history"] is False  # nothing is kept unless the user turns it on
+    r = client.put("/api/jarvis/settings", headers=u["headers"], json={"vision": {**s["vision"], "keep_history": True}})
+    assert r.status_code == 200 and r.json()["vision"]["keep_history"] is True

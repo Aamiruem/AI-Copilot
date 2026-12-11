@@ -67,6 +67,32 @@ function download(blob, name) {
 }
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
 
+// ---- vision history: kept on this device only when the user turns it on (text events, no images or video)
+export const HISTORY_KEY = 'jarvis.vision.history'
+const HISTORY_MAX = 500
+export function loadHistory() {
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]')
+  } catch {
+    return []
+  }
+}
+export function saveHistory(ev) {
+  try {
+    const all = [...loadHistory(), ev].slice(-HISTORY_MAX)
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(all))
+  } catch {
+    /* storage full or blocked: history is optional */
+  }
+}
+export function clearHistory() {
+  try {
+    localStorage.removeItem(HISTORY_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
 export function useVisionEngine({ prefs, onCommand, onAlert }) {
   const P = useRef(prefs)
   P.current = prefs
@@ -135,8 +161,10 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
 
   const log = useCallback((kind, text) => {
     const s = S.current
-    s.events.push({ t: Date.now(), kind, text })
+    const ev = { t: Date.now(), kind, text }
+    s.events.push(ev)
     if (s.events.length > 200) s.events.shift()
+    if (P.current?.keep_history) saveHistory(ev) // opt-in, text only: never images or video
   }, [])
 
   // ---------------------------------------------------------------- models
@@ -302,6 +330,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
         score: t.score,
         motion: t.motion,
         where: scene.where(t.box),
+        size: Math.max(1, Math.round(t.box.w * t.box.h * 100)), // % of the frame
       })),
       people: scene.peopleCount({ objects: L.tracks, poses: L.poses }),
       hands: L.hands.map((h) => ({
@@ -486,6 +515,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       s.skip.face = Math.max(2, s.skip.face - 1)
     }
     s.procFrames.push(performance.now())
+    s.frameCount = (s.frameCount || 0) + 1
   }, [log]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // health: frozen frames, covered / dark lens
@@ -1110,6 +1140,23 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
   const contextText = useCallback(() => (S.current.live ? scene.contextText(sceneState()) : ''), [sceneState])
   const describeNow = useCallback(() => scene.describe(sceneState()), [sceneState])
   const isLive = useCallback(() => S.current.live, [])
+  /** Resolves true once a few frames were analysed with the object model loaded (false on timeout). */
+  const waitForFrame = useCallback(
+    (timeout = 6000) =>
+      new Promise((resolve) => {
+        const s = S.current
+        const from = s.frameCount || 0
+        const t0 = Date.now()
+        const iv = setInterval(() => {
+          const ready = (s.frameCount || 0) - from >= 3 && (s.tasks?.objects || !P.current?.detect_objects)
+          if (ready || Date.now() - t0 > timeout || !s.wanted) {
+            clearInterval(iv)
+            resolve(Boolean(ready))
+          }
+        }, 100)
+      }),
+    [],
+  )
   const lastFrameObjects = useCallback(() => S.current.latest.tracks, [])
 
   return useMemo(
@@ -1137,6 +1184,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       describeNow,
       render,
       isLive,
+      waitForFrame,
       lastFrameObjects,
       log,
     }),
@@ -1164,6 +1212,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       describeNow,
       render,
       isLive,
+      waitForFrame,
       lastFrameObjects,
       log,
     ],

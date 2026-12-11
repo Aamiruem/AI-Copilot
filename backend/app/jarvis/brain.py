@@ -103,6 +103,7 @@ VISION_DEFAULTS = {
     ],
     "checklist": [],  # objects that should stay visible, e.g. ["laptop", "cell phone"]
     "ocr_langs": "eng",
+    "keep_history": False,  # opt-in: vision events kept on the device, never images or video
 }
 COMPLEX_RX = re.compile(
     r"\b(step[- ]by[- ]step|plan|strategy|analy[sz]e|analysis|compare|comparison|design|architecture|debug|"

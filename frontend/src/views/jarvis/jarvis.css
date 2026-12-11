@@ -1766,3 +1766,22 @@ button.jv-hchip {
   background: #34d399;
   box-shadow: 0 0 10px rgba(52, 211, 153, 0.6);
 }
+
+/* Eyes: uncertain detections and saved history */
+.jv-obj-unsure {
+  margin-left: 6px;
+  font-size: 10.5px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  color: #fcd34d;
+}
+.jv-vhist {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 255, 0.14);
+  background: rgba(255, 255, 255, 0.025);
+}

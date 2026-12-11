@@ -202,6 +202,7 @@ class VisionPrefs(BaseModel):
     alerts: list[VisionAlert] = Field(default_factory=list, max_length=30)
     checklist: list[str] = Field(default_factory=list, max_length=20)
     ocr_langs: Literal["eng", "hin", "eng+hin"] = "eng"
+    keep_history: bool = False  # vision event history saved on the user's device (text only)
 
 
 @router.get("/vision/status")

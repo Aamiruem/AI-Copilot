@@ -53,7 +53,7 @@ import { useVoiceCommand, wakeLabel } from '../../lib/useVoiceCommand'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { VoiceCenter, Waveform, DEFAULT_VOICE } from './VoiceCenter'
 import { useVisionEngine } from '../../lib/vision/engine'
-import { friendly } from '../../lib/vision/scene'
+import { friendly, needsLook } from '../../lib/vision/scene'
 import { COMMANDS, DEFAULT_VISION, Eyes, EyesCanvas, beep } from './Eyes'
 import './jarvis.css'
 import './commandCenter.css'
@@ -793,7 +793,7 @@ function Core({ state, onClick }) {
 }
 
 const VISUAL_RX =
-  /^(what (can|do) you see|how many (people|persons)|count .*|where('s| is| are) (my|the) |what am i (holding|showing)|identify (this|that)|read (this|that|the text)|what is (this|that)|track |follow my hand|describe (this|the scene|everything)|scan (the )?qr)/
+  /^(what (can|do) you see|(detect|show|list|count) (all )?(the )?objects|find my |describe (the room|what you see)|how many (people|persons)|count .*|where('s| is| are) (my|the) |what am i (holding|showing)|identify (this|that)|read (this|that|the text)|what is (this|that)|track |follow my hand|describe (this|the scene|everything)|scan (the )?qr)/
 
 function Console({
   go,
@@ -1084,7 +1084,7 @@ function Console({
       return true
     }
     if (
-      /^((open|turn on|start|activate|switch on) (your |the )?(eyes|camera|vision)|look at me|can you see me)$/.test(
+      /^((open|turn on|start|activate|switch on|enable) (your |the )?(eyes|camera|vision)|(camera|vision) on|look at me|can you see me)$/.test(
         low,
       )
     ) {
@@ -1097,7 +1097,11 @@ function Console({
       const ok = await eyes.start({ kind: 'screen' })
       return local(ok ? "I'm looking at your screen. Ask me to read it." : 'Screen sharing was not started.')
     }
-    if (/^(close|turn off|stop|deactivate|switch off) (your |the )?(eyes|camera|vision)$/.test(low)) {
+    if (
+      /^((close|turn off|stop|deactivate|switch off|disable) (your |the )?(eyes|camera|vision)|(camera|vision) off)$/.test(
+        low,
+      )
+    ) {
       eyes.stop()
       return local('Eyes closed. The camera is off.')
     }
@@ -1135,8 +1139,17 @@ function Console({
         await runVisionActions(r.actions, q, t0)
         return true
       }
-    } else if (VISUAL_RX.test(low)) {
-      return local('My eyes are closed. Say “open your eyes”, or press Start in the Eyes tab.')
+    } else if (VISUAL_RX.test(low) || needsLook(low)) {
+      // a question about what is in front of the camera is a request to look: open the camera (the browser asks for
+      // permission and the live indicator shows), wait for the first analysed frames, then answer from them
+      const ok = await eyes.start({ kind: 'camera' })
+      if (!ok) return local('I could not open the camera. Check the camera permission for this site.')
+      const ready = await eyes.waitForFrame()
+      const r = ready ? eyes.answer(q) : null
+      if (!r) return local('Camera on. I am still starting the detectors; ask me again in a moment.')
+      local(`Camera on. ${r.reply}`, { kind: 'on-device vision' })
+      await runVisionActions(r.actions, q, t0)
+      return true
     }
     return false
   }

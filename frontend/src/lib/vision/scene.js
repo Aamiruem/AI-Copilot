@@ -228,11 +228,24 @@ const GESTURE_NAMES = {
 export const gestureName = (g) => GESTURE_NAMES[g] || g.replace(/_/g, ' ')
 
 /** Natural description of the scene (what JARVIS says for "what can you see?"). */
+// Below this detector score an object is mentioned as "possibly", never as a confirmed fact.
+export const UNSURE = 0.6
 export function describe(state) {
-  const items = inventory(state)
-  if (!items.length) return "I don't see any objects I can recognise right now. Try more light, or move closer."
-  let s = `I can see ${joinList(items)}.`
-  const where2 = state.objects
+  const sure = state.objects.filter((o) => (o.score ?? 1) >= UNSURE)
+  const sureLabels = new Set(sure.map((o) => o.label))
+  const maybe = [
+    ...new Set(
+      state.objects.filter((o) => (o.score ?? 1) < UNSURE && !sureLabels.has(o.label)).map((o) => friendly(o.label)),
+    ),
+  ]
+  const items = inventory({ ...state, objects: sure })
+  if (!items.length && !maybe.length)
+    return "I don't see any objects I can recognise right now. Try more light, or move closer."
+  let s = items.length ? `I can see ${joinList(items)}.` : "I can't clearly make out any objects yet."
+  if (maybe.length) s += ` Possibly ${joinList(maybe.map((n) => phrase(n, 1)))}, but I'm not sure.`
+  const nonPeople = sure.filter((o) => o.label !== 'person').length
+  if (nonPeople >= 2) s += ` That's ${countWord(nonPeople)} clearly visible objects.`
+  const where2 = sure
     .filter((o) => o.label !== 'person')
     .sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h)
     .slice(0, 3)
@@ -256,17 +269,23 @@ const strip = (q) =>
  * then answers it, with contextText() attached).
  * Result: {reply, actions: [{type: 'ocr'|'qr'|'describe_detail'|'track'|'untrack', id?}]}
  */
+// Questions about how something looks or works can't be answered from detector labels alone: they need a real look
+// at the frame by the vision-language model (never a guess from the label list).
+export const LOOK_RX =
+  /\b(damaged|broken|cracked|scratch(ed|es)?|dent(ed)?|condition|colou?rs?|brand|which model|what model|material|made of|compare|comparison|difference between|similar|how (does|do|would) (this|that|it|these|they) work|explain how (this|that|it)|what is it used for|how do i use (this|that|it)|describe (the|this|my) (room|desk|place|surroundings|office)|clean or dirty|is (it|this|that) (clean|dirty|new|old|safe|working|ripe|fresh|real|fake)|what does (it|this|that) look like|look like)\b/
+export const needsLook = (q) => LOOK_RX.test(q)
+
 export function answer(question, state) {
   const q = strip(question)
   const labels = state.objects.map((o) => o.label)
   let m
   if (
-    /^(what (can|do) you see|what('s| is) (in front of (me|you)|around (me|you)|on (the )?(camera|screen))|describe (everything|the scene|what you see|my surroundings|everything around me)|look around|what are you looking at)/.test(
+    /^(what (can|do) you see|(detect|list|show( me)?) (all )?(the )?objects|what('s| is) (in front of (me|you)|around (me|you)|on (the )?(camera|screen))|describe (everything|the scene|what you see|my surroundings|everything around me)|look around|what are you looking at)/.test(
       q,
     )
   )
     return { reply: describe(state), actions: [] }
-  if (/(in detail|closely|detailed description|describe (this|it|the image) (fully|properly))/.test(q))
+  if (/(in detail|closely|detailed description|describe (this|it|the image) (fully|properly))/.test(q) || needsLook(q))
     return { reply: 'Let me take a closer look.', actions: [{ type: 'describe_detail' }] }
   if (/(scan|read|open) (the |this |that )?qr( code)?/.test(q))
     return { reply: 'Scanning for a QR code.', actions: [{ type: 'qr' }] }

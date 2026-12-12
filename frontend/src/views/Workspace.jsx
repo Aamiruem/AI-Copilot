@@ -415,7 +415,10 @@ export function Workspace({
   }, [promptToSend])
   useEffect(() => {
     // a page's suggestion card prepared a prompt: put it in the composer for the user to finish and send
-    if (draftToFill?.text) setInput(draftToFill.text)
+    if (!draftToFill?.text) return
+    setInput(draftToFill.text)
+    if (draftToFill.mode !== undefined) setMode(draftToFill.mode)
+    if (draftToFill.useKnowledge !== undefined) setUseKnowledge(draftToFill.useKnowledge)
   }, [draftToFill])
 
   // a message handed over from the home page: fresh chat, its files attached, then sent once they are ready

@@ -10,6 +10,7 @@ import { extractSources, groupByDate } from '../lib/chatHistory'
 import { MODES, TOOLS } from '../lib/chatModes'
 import { FEATURES, SUGGESTIONS } from '../lib/chatSuggestions'
 import { emptyTrace } from '../lib/events'
+import { NovaAI } from '../views/NovaAI'
 
 describe('chat history helpers', () => {
   it('groups conversations by last activity', () => {
@@ -191,6 +192,23 @@ describe('welcome screen', () => {
     fireEvent.click(screen.getByText('Goa trip'))
     expect(open).toHaveBeenCalledWith('c1')
     expect(screen.queryByText('What would you like to do?')).toBeNull()
+  })
+})
+
+describe('Nova AI starters', () => {
+  it('prepares grounded research and agentic tasks with knowledge enabled', () => {
+    const onStart = vi.fn()
+    render(<NovaAI go={() => {}} health="online" onStart={onStart} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Ask my knowledge base/ }))
+    expect(onStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: 'research', useKnowledge: true, text: expect.stringContaining('citations') }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Start an agentic task/ }))
+    expect(onStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: 'agentic', useKnowledge: true, text: expect.stringContaining('Goal:') }),
+    )
   })
 })
 

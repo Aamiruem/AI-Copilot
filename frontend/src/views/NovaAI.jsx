@@ -1,6 +1,6 @@
-import { AlertCircle, BookOpen, CheckCircle2, Database, Loader2 } from 'lucide-react'
+import { AlertCircle, ArrowRight, BookOpen, Bot, CheckCircle2, Database, Loader2, Sparkles } from 'lucide-react'
 
-export function NovaAI({ go, health }) {
+export function NovaAI({ go, health, onStart }) {
   const online = health === 'online'
   const checking = health === 'checking'
   return (
@@ -27,6 +27,49 @@ export function NovaAI({ go, health }) {
           </button>
         </div>
       </div>
+      <section className="nova-ai-start" aria-labelledby="nova-ai-start-title">
+        <div className="nova-ai-intro">
+          <span className="nova-ai-kicker"><Sparkles size={14} /> Grounded intelligence</span>
+          <h1 id="nova-ai-start-title">Ask with context. Get work done.</h1>
+          <p>Search your uploaded knowledge or let specialist agents plan, use tools, and verify a task.</p>
+        </div>
+        <div className="nova-ai-start-cards">
+          <button
+            className="nova-ai-start-card"
+            onClick={() =>
+              onStart({
+                text: 'Search my uploaded knowledge base for the relevant information, answer with citations to the source documents, and clearly note anything you cannot verify.',
+                mode: 'research',
+                useKnowledge: true,
+              })
+            }
+          >
+            <span className="nova-ai-start-icon knowledge"><BookOpen size={18} /></span>
+            <span className="nova-ai-start-copy">
+              <b>Ask my knowledge base</b>
+              <small>Ground the answer in your uploaded documents and request citations.</small>
+            </span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>
+          <button
+            className="nova-ai-start-card"
+            onClick={() =>
+              onStart({
+                text: 'Treat this as an objective: break it into steps, use the available tools and specialist agents, verify each result, and report what was completed. Ask me before sending, buying, or deleting anything. Goal: ',
+                mode: 'agentic',
+                useKnowledge: true,
+              })
+            }
+          >
+            <span className="nova-ai-start-icon agent"><Bot size={18} /></span>
+            <span className="nova-ai-start-copy">
+              <b>Start an agentic task</b>
+              <small>Describe a goal for a multi-step plan, tool use, and verified results.</small>
+            </span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </section>
     </div>
   )
 }

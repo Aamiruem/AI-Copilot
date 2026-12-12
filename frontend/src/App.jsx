@@ -636,11 +636,7 @@ function Shell({ user, setUser }) {
             className={`workspace-host${view === 'nova-ai' ? ' nova-workspace-host' : ''}`}
           >
             {view === 'nova-ai' && (
-              <NovaAI
-                go={go}
-                health={health}
-                onStart={(draft) => setDraftToFill({ ...draft, at: Date.now() })}
-              />
+              <NovaAI go={go} health={health} onStart={(draft) => setDraftToFill({ ...draft, at: Date.now() })} />
             )}
             <Workspace
               agents={agents}

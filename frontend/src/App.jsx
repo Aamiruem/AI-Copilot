@@ -631,8 +631,11 @@ function Shell({ user, setUser }) {
           {view === 'overview' && (
             <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
           )}
-          <div hidden={view !== 'workspace' && view !== 'nova-ai'} className="workspace-host">
-            {view === 'nova-ai' && <NovaAI go={go} />}
+          <div
+            hidden={view !== 'workspace' && view !== 'nova-ai'}
+            className={`workspace-host${view === 'nova-ai' ? ' nova-workspace-host' : ''}`}
+          >
+            {view === 'nova-ai' && <NovaAI go={go} health={health} />}
             <Workspace
               agents={agents}
               agent={agent}

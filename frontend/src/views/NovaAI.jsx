@@ -1,6 +1,8 @@
-import { BookOpen, Database } from 'lucide-react'
+import { AlertCircle, BookOpen, CheckCircle2, Database, Loader2 } from 'lucide-react'
 
-export function NovaAI({ go }) {
+export function NovaAI({ go, health }) {
+  const online = health === 'online'
+  const checking = health === 'checking'
   return (
     <div className="nova-ai-shell">
       <div className="nova-ai-toolbar">
@@ -13,11 +15,17 @@ export function NovaAI({ go }) {
             </svg>
             Nova AI
           </span>
-          <small>Powered by Autopilot · RAG chat · Knowledge base · Specialist agents</small>
+          <small>Grounded answers, live agent routing, and document-aware chat</small>
         </div>
-        <button className="btn" onClick={() => go('knowledge')}>
-          <Database size={15} /> <BookOpen size={15} /> Knowledge Base
-        </button>
+        <div className="nova-ai-actions">
+          <span className={`nova-ai-connection ${online ? 'online' : checking ? 'checking' : 'offline'}`}>
+            {online ? <CheckCircle2 size={14} /> : checking ? <Loader2 size={14} className="spin" /> : <AlertCircle size={14} />}
+            {online ? 'AI ready' : checking ? 'Connecting' : 'Backend offline'}
+          </span>
+          <button className="btn" onClick={() => go('knowledge')}>
+            <Database size={15} /> <BookOpen size={15} /> Knowledge Base
+          </button>
+        </div>
       </div>
     </div>
   )

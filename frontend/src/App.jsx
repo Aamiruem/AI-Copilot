@@ -631,18 +631,13 @@ function Shell({ user, setUser }) {
           {view === 'overview' && (
             <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
           )}
-          <div
-            hidden={view !== 'workspace' && view !== 'nova-ai'}
-            className={`workspace-host${view === 'nova-ai' ? ' nova-workspace-host' : ''}`}
-          >
-            {view === 'nova-ai' && (
-              <NovaAI go={go} health={health} onStart={(draft) => setDraftToFill({ ...draft, at: Date.now() })} />
-            )}
+          {view === 'nova-ai' && <NovaAI go={go} health={health} />}
+          <div hidden={view !== 'workspace'} className="workspace-host">
             <Workspace
               agents={agents}
               agent={agent}
               setAgent={setAgent}
-              visible={view === 'workspace' || view === 'nova-ai'}
+              visible={view === 'workspace'}
               conversationToOpen={conversationToOpen}
               onConversationOpened={() => setConversationToOpen(null)}
               promptToSend={promptToSend}

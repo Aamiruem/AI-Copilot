@@ -1,10 +1,6 @@
-import { ExternalLink } from 'lucide-react'
-import { useState } from 'react'
+import { BookOpen, Database } from 'lucide-react'
 
-export function NovaAI() {
-  const novaUrl = import.meta.env.VITE_NOVA_URL || 'http://localhost:3000'
-  const [loaded, setLoaded] = useState(false)
-
+export function NovaAI({ go }) {
   return (
     <div className="nova-ai-shell">
       <div className="nova-ai-toolbar">
@@ -17,23 +13,12 @@ export function NovaAI() {
             </svg>
             Nova AI
           </span>
-          <small>RAG chat · Knowledge base · Specialist agents</small>
+          <small>Powered by Autopilot · RAG chat · Knowledge base · Specialist agents</small>
         </div>
-        <a className="btn" href={novaUrl} target="_blank" rel="noreferrer">
-          <ExternalLink size={15} /> Open full screen
-        </a>
+        <button className="btn" onClick={() => go('knowledge')}>
+          <Database size={15} /> <BookOpen size={15} /> Knowledge Base
+        </button>
       </div>
-      {!loaded && (
-        <div className="nova-ai-status">
-          Starting Nova AI at <code>{novaUrl}</code>
-        </div>
-      )}
-      <iframe
-        className="nova-ai-frame"
-        src={novaUrl}
-        title="Nova AI"
-        onLoad={() => setLoaded(true)}
-      />
     </div>
   )
 }

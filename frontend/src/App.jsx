@@ -631,12 +631,13 @@ function Shell({ user, setUser }) {
           {view === 'overview' && (
             <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
           )}
-          <div hidden={view !== 'workspace'} className="workspace-host">
+          <div hidden={view !== 'workspace' && view !== 'nova-ai'} className="workspace-host">
+            {view === 'nova-ai' && <NovaAI go={go} />}
             <Workspace
               agents={agents}
               agent={agent}
               setAgent={setAgent}
-              visible={view === 'workspace'}
+              visible={view === 'workspace' || view === 'nova-ai'}
               conversationToOpen={conversationToOpen}
               onConversationOpened={() => setConversationToOpen(null)}
               promptToSend={promptToSend}
@@ -646,7 +647,6 @@ function Shell({ user, setUser }) {
               onRunFinished={() => void refresh()}
             />
           </div>
-          {view === 'nova-ai' && <NovaAI />}
           {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} />}
           {view === 'support' && <SupportOverview go={go} openIssue={(id) => go('support-issues', id)} />}
           {view === 'support-issues' && <SupportCases issueId={supportIssue} setIssueId={setSupportIssue} go={go} />}

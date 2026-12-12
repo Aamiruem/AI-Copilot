@@ -41,7 +41,10 @@ function formatTime(value) {
 }
 
 export function NovaAI({ go, health }) {
-  const [history, setHistory] = useState(() => readStored(historyKey(), []))
+  const [history, setHistory] = useState(() => {
+    const stored = readStored(historyKey(), [])
+    return Array.isArray(stored) ? stored : []
+  })
   const [preferences, setPreferences] = useState(() =>
     readStored(preferencesKey(), { useKnowledge: true, agentic: true }),
   )
@@ -95,7 +98,7 @@ export function NovaAI({ go, health }) {
 
   useEffect(() => {
     const node = messagesRef.current
-    if (node) node.scrollTo({ top: node.scrollHeight, behavior: busy ? 'auto' : 'smooth' })
+    if (node) node.scrollTop = node.scrollHeight
   }, [messages, streaming, activity, busy])
 
   function updatePreference(name, value) {

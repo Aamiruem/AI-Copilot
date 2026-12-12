@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirm } from '../../components/chat/ChatModal'
 import { autopilot, isRunning, timeAgo } from '../../lib/autopilot'
 import { toast } from '../../lib/toast'
-import { ProjectCover, StackBadge, stackMeta } from './art'
+import { ProjectCover, projectMeta, StackBadge, stackMeta } from './art'
 import { Progress, StatusChip } from './common'
 
 const FILTERS = [
@@ -258,11 +258,12 @@ export function Projects({ go }) {
       ) : view === 'list' ? (
         <div className="ap-list" role="list">
           {shown.map((p) => {
-            const Icon = stackMeta(p.stack).icon
+            const Icon = projectMeta(p.name, p.description, p.stack).icon
+            const meta = projectMeta(p.name, p.description, p.stack)
             return (
               <div key={p.id} className="ap-list-row" role="listitem">
                 <button className="ap-list-main" onClick={() => go('project', p.id)}>
-                  <span className="ap-list-ic" style={{ '--h': stackMeta(p.stack).hue }} aria-hidden="true">
+                  <span className="ap-list-ic" style={{ '--h': meta.hue }} aria-hidden="true">
                     <Icon size={18} />
                   </span>
                   <span className="ap-list-name">
@@ -283,15 +284,21 @@ export function Projects({ go }) {
         </div>
       ) : (
         <div className="ap-grid">
-          {shown.map((p) => (
-            <article key={p.id} className="ap-card">
-              <button className="ap-card-main" onClick={() => go('project', p.id)}>
-                <div className="ap-card-cover">
-                  <ProjectCover seed={p.id} stack={p.stack} />
-                  <span className="ap-card-status">
-                    <StatusChip project={p} />
-                  </span>
-                </div>
+          {shown.map((p) => {
+            const meta = projectMeta(p.name, p.description, p.stack)
+            const Icon = meta.icon
+            return (
+              <article key={p.id} className="ap-card">
+                <button className="ap-card-main" onClick={() => go('project', p.id)}>
+                  <div className="ap-card-cover">
+                    <ProjectCover seed={p.id} name={p.name} description={p.description} stack={p.stack} />
+                    <span className="ap-card-type-icon" style={{ '--h': meta.hue }} aria-hidden="true">
+                      <Icon size={18} />
+                    </span>
+                    <span className="ap-card-status">
+                      <StatusChip project={p} />
+                    </span>
+                  </div>
                 <div className="ap-card-body">
                   <div className="ap-card-top">
                     <h3>{p.name}</h3>
@@ -312,8 +319,9 @@ export function Projects({ go }) {
                 </div>
               </button>
               <div className="ap-card-actions">{actions(p)}</div>
-            </article>
-          ))}
+              </article>
+            )
+          })}
         </div>
       )}
     </div>

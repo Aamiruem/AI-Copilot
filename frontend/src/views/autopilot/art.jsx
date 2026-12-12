@@ -19,6 +19,7 @@ import {
   Lightbulb,
   Link2,
   ListChecks,
+  MessageSquare,
   Palette,
   Plug,
   Rocket,
@@ -26,6 +27,14 @@ import {
   Shield,
   ShoppingBag,
   Terminal,
+  ShoppingCart,
+  Plane,
+  HeartPulse,
+  Calendar,
+  GraduationCap,
+  Gamepad2,
+  Building2,
+  Wallet,
   Wand2,
   Workflow,
 } from 'lucide-react'
@@ -40,6 +49,29 @@ export const STACK_META = {
   'node-express': { icon: Braces, name: 'Express API', blurb: 'Node.js REST API with tests', hue: 96 },
 }
 export const stackMeta = (id) => STACK_META[id || ''] || STACK_META['']
+
+export function projectMeta(name = '', description = '', stack = '') {
+  const text = `${name} ${description}`.toLowerCase()
+  const picks = [
+    [/\bnova ai\b|chatbot|chat app|rag|knowledge base/, BrainCircuit, 258],
+    [/\becommerce|e-commerce|shop|store|shopping|product catalog/, ShoppingBag, 18],
+    [/\bcrm|customer|sales|lead|booking/, Building2, 145],
+    [/\btravel|flight|hotel|tour|trip|booking/, Plane, 205],
+    [/\bhealth|medical|hospital|fitness|wellness|patient/, HeartPulse, 355],
+    [/\bfinance|bank|money|budget|expense|wallet|invoice/, Wallet, 45],
+    [/\beducation|school|university|course|learning|tutor|quiz/, GraduationCap, 220],
+    [/\bgame|gaming|arcade|puzzle/, Gamepad2, 290],
+    [/\bcalendar|schedule|planner|task|todo|reminder/, Calendar, 195],
+    [/\bchat|messaging|message|conversation/, MessageSquare, 188],
+    [/\bblog|news|content|article|cms/, BookOpen, 30],
+    [/\bcamera|photo|image|gallery|video/, Camera, 320],
+    [/\bapi|backend|server|database|python|fastapi|express/, stackMeta(stack).icon, stackMeta(stack).hue],
+    [/\bdashboard|analytics|admin|monitor|report/, LayoutDashboard, 215],
+  ]
+  const found = picks.find(([pattern]) => pattern.test(text))
+  if (found) return { icon: found[1], hue: found[2] }
+  return { icon: stackMeta(stack).icon, hue: stackMeta(stack).hue }
+}
 
 export const AGENT_META = {
   pm: { icon: ListChecks, hue: 258 },

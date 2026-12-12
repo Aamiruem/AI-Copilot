@@ -2143,6 +2143,21 @@
   top: 10px;
   left: 10px;
 }
+.ap-card-type-icon {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  color: hsl(var(--h) 90% 78%);
+  border: 1px solid hsl(var(--h) 80% 70% / 0.42);
+  background: hsl(var(--h) 50% 12% / 0.82);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
 .ap-card-status .ap-status {
   background: rgb(10 12 22 / 0.72);
   backdrop-filter: blur(6px);

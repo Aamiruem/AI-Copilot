@@ -121,7 +121,13 @@ export function ProjectView({ id, go }) {
           <button className="ap-back" onClick={() => go('projects')} aria-label="Back to My Projects">
             <ArrowLeft size={16} />
           </button>
-          <ProjectCover seed={p.id} stack={p.stack} className="ap-ph-cover" />
+          <ProjectCover
+            seed={p.id}
+            name={p.name}
+            description={p.description}
+            stack={p.stack}
+            className="ap-ph-cover"
+          />
         </div>
         <div className="ap-ph-main">
           <div className="ap-ph-title">

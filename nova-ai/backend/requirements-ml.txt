@@ -1,0 +1,2 @@
+# Local embeddings / reranking (pulls in PyTorch). Not needed if EMBEDDING_PROVIDER=openai.
+sentence-transformers==3.*

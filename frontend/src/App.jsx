@@ -126,6 +126,7 @@ import { Settings } from './views/Settings'
 import { SharedConversation } from './views/SharedConversation'
 import { Tasks } from './views/Tasks'
 import { Workspace } from './views/Workspace'
+import { NovaAI } from './views/NovaAI'
 
 // sidebar categories open on a first visit; the rest start folded
 const NAV_OPEN_BY_DEFAULT = ['assistants', 'life', 'overview']
@@ -645,6 +646,7 @@ function Shell({ user, setUser }) {
               onRunFinished={() => void refresh()}
             />
           </div>
+          {view === 'nova-ai' && <NovaAI />}
           {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} />}
           {view === 'support' && <SupportOverview go={go} openIssue={(id) => go('support-issues', id)} />}
           {view === 'support-issues' && <SupportCases issueId={supportIssue} setIssueId={setSupportIssue} go={go} />}

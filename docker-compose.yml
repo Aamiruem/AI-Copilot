@@ -47,6 +47,74 @@ services:
       - api
     restart: unless-stopped
 
+  nova-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: nova
+      POSTGRES_PASSWORD: nova
+      POSTGRES_DB: nova
+    volumes:
+      - nova_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nova"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  nova-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  nova-qdrant:
+    image: qdrant/qdrant:v1.12.4
+    volumes:
+      - nova_qdrant:/qdrant/storage
+    restart: unless-stopped
+
+  nova-api:
+    build:
+      context: ./nova-ai/backend
+      args:
+        INSTALL_ML: "false"
+    environment:
+      ENVIRONMENT: development
+      SECRET_KEY: ${NOVA_SECRET_KEY:-change-this-nova-secret-key}
+      CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000"]'
+      FRONTEND_URL: http://localhost:3000
+      DATABASE_URL: postgresql+asyncpg://nova:nova@nova-postgres:5432/nova
+      REDIS_URL: redis://nova-redis:6379/0
+      VECTOR_STORE: qdrant
+      QDRANT_URL: http://nova-qdrant:6333
+      UPLOAD_DIR: /app/uploads
+      EMBEDDING_PROVIDER: openai
+      EMBEDDING_MODEL: text-embedding-3-small
+      LLM_BASE_URL: ${NOVA_LLM_BASE_URL:-http://ollama:11434/v1}
+      LLM_API_KEY: ${NOVA_LLM_API_KEY:-ollama}
+      LLM_MODEL: ${NOVA_LLM_MODEL:-llama3.1}
+    volumes:
+      - nova_uploads:/app/uploads
+    depends_on:
+      nova-postgres:
+        condition: service_healthy
+      nova-redis:
+        condition: service_started
+      nova-qdrant:
+        condition: service_started
+    ports:
+      - "8001:8000"
+    restart: unless-stopped
+
+  nova-web:
+    build:
+      context: ./nova-ai/frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8001/api
+    depends_on:
+      - nova-api
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
   ollama:
     image: ollama/ollama:latest
     profiles: ["ollama"]
@@ -60,3 +128,6 @@ volumes:
   pg_data:
   copilot_data:
   ollama_models:
+  nova_pg_data:
+  nova_qdrant:
+  nova_uploads:

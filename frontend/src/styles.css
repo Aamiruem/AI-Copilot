@@ -8206,3 +8206,62 @@ a,
     transition: none;
   }
 }
+
+.nova-ai-shell {
+  height: calc(100dvh - 86px);
+  min-height: 620px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel-solid);
+  box-shadow: 0 18px 50px rgb(0 0 0 / calc(0.22 * var(--shadow-k)));
+}
+.nova-ai-toolbar {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.nova-ai-toolbar > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nova-ai-toolbar small {
+  color: var(--muted);
+}
+.nova-ai-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  color: var(--text);
+}
+.nova-ai-status {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  background: rgb(var(--accent-rgb) / 0.05);
+}
+.nova-ai-frame {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  background: #0f172a;
+}
+@media (max-width: 700px) {
+  .nova-ai-shell {
+    height: calc(100dvh - 118px);
+    min-height: 520px;
+  }
+  .nova-ai-toolbar small {
+    display: none;
+  }
+}

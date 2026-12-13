@@ -8,6 +8,8 @@ import {
   Bot,
   Globe2,
   Loader2,
+  Mic,
+  MicOff,
   Network,
   RefreshCw,
   Send,
@@ -18,6 +20,7 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
+import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import './ultron.css'
 import './deck.css'
 
@@ -31,6 +34,12 @@ const uptime = (s) => {
   const h = Math.floor((s % 86400) / 3600)
   return d ? `${d}d ${h}h` : `${h}h ${Math.floor((s % 3600) / 60)}m`
 }
+const QUICK_OBJECTIVES = [
+  'Summarize my active agent tasks',
+  'Check my system status and explain any issues',
+  'Research current news about artificial intelligence and cite sources',
+  'Help me plan my next work session',
+]
 
 /** The health checks behind the "power core" percentage. Each is a real, named condition. */
 export function coreChecks(hud, fleet, monitor) {
@@ -104,7 +113,22 @@ function CoreDashboard({ go, switcher }) {
   const [refreshing, setRefreshing] = useState(false)
   const [objective, setObjective] = useState('')
   const [sending, setSending] = useState(false)
+  const [submittedTask, setSubmittedTask] = useState(null)
+  const [speakConfirmations, setSpeakConfirmations] = useState(false)
   const inputRef = useRef(null)
+  const voiceInput = useCallback((text) => {
+    const transcript = text?.trim()
+    if (!transcript) return
+    setObjective(transcript)
+    window.requestAnimationFrame(() => inputRef.current?.focus())
+  }, [])
+  const voice = useVoiceCommand({
+    onCommand: voiceInput,
+    lang: localStorage.getItem('life.sttLang') || 'en-IN',
+    wakeWord: '',
+    handsFree: false,
+    minWords: 2,
+  })
 
   const loadHud = useCallback(async () => {
     try {
@@ -162,6 +186,11 @@ function CoreDashboard({ go, switcher }) {
   const power = knownChecks.length ? Math.round((100 * knownChecks.filter((c) => c.ok).length) / knownChecks.length) : 0
   const counts = hud?.tasks?.counts || {}
   const live = (hud?.tasks?.items || []).filter((j) => ['running', 'queued', 'paused'].includes(j.status))
+  const recentTask = submittedTask
+    ? (hud?.tasks?.items || []).find((task) => task.id === submittedTask.id) || submittedTask
+    : null
+  const objectiveItems = [...live]
+  if (recentTask && !objectiveItems.some((task) => task.id === recentTask.id)) objectiveItems.unshift(recentTask)
   const running = counts.running || 0
   const threats = (monitor?.alerts || []).length
   const done = counts.completed || 0
@@ -175,12 +204,14 @@ function CoreDashboard({ go, switcher }) {
     if (!text) return inputRef.current?.focus()
     setSending(true)
     try {
-      await api('/api/fleet/tasks', {
+      const task = await api('/api/fleet/tasks', {
         method: 'POST',
         json: { agent: 'ma-orchestrator', prompt: text, title: text.slice(0, 80) },
       })
+      setSubmittedTask({ ...task, title: task.title || text.slice(0, 80), status: task.status || 'queued' })
       setObjective('')
       toast.ok('Objective accepted — the orchestrator is planning it')
+      if (speakConfirmations) voice.speak('Objective accepted. The orchestrator is planning your task.')
       void loadHud()
     } catch (err) {
       toast.err(err)
@@ -295,7 +326,7 @@ function CoreDashboard({ go, switcher }) {
           </button>
           <form className="uc-objective" onSubmit={submit}>
             <label htmlFor="uc-obj">Objective</label>
-            <div>
+            <div className="uc-objective-input">
               <input
                 id="uc-obj"
                 ref={inputRef}
@@ -305,11 +336,47 @@ function CoreDashboard({ go, switcher }) {
                 maxLength={2000}
                 disabled={sending}
               />
+              <button
+                type="button"
+                className={`uc-objective-mic${voice.listening ? ' listening' : ''}`}
+                onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())}
+                disabled={!voice.sttSupported || sending}
+                aria-label={voice.listening ? 'Stop voice capture' : 'Speak objective'}
+                title={
+                  voice.sttSupported
+                    ? voice.listening
+                      ? 'Stop listening'
+                      : 'Speak an objective'
+                    : 'Speech recognition is not available in this browser'
+                }
+              >
+                {voice.listening ? <MicOff size={16} /> : <Mic size={16} />}
+              </button>
               <button type="submit" disabled={sending || !objective.trim()} aria-label="Send objective">
-                <Send size={16} />
+                {sending ? <Loader2 size={16} className="uc-refresh-spin" /> : <Send size={16} />}
               </button>
             </div>
-            <small>Sensitive actions still wait for your approval in the Approval Center.</small>
+            <div className="uc-voice-feedback" aria-live="polite">
+              {voice.listening && <span>{voice.interim || 'Listening… speak your objective now.'}</span>}
+              {voice.error && <span className="bad">{voice.error}</span>}
+              {!voice.sttSupported && <span>Voice input needs a browser with speech recognition; typing still works.</span>}
+            </div>
+            <label className="uc-speak-toggle">
+              <input
+                type="checkbox"
+                checked={speakConfirmations}
+                onChange={(e) => setSpeakConfirmations(e.target.checked)}
+              />
+              Speak task confirmations
+            </label>
+            <small>Review the transcript before sending. Sensitive actions still wait for approval.</small>
+            <div className="uc-quick-objectives" aria-label="Suggested objectives">
+              {QUICK_OBJECTIVES.map((suggestion) => (
+                <button key={suggestion} type="button" onClick={() => setObjective(suggestion)} disabled={sending}>
+                  {suggestion}
+                </button>
+              ))}
+            </div>
           </form>
         </section>
 
@@ -339,10 +406,10 @@ function CoreDashboard({ go, switcher }) {
             </ul>
           </Panel>
           <Panel title="Objective" icon={Target}>
-            {live.length === 0 ? (
+            {objectiveItems.length === 0 ? (
               <div className="uc-empty">No active objective.</div>
             ) : (
-              live.slice(0, 4).map((j) => (
+              objectiveItems.slice(0, 4).map((j) => (
                 <button key={j.id} className="uc-task" onClick={() => go('agent-control')}>
                   <span className={`uc-pill ${j.status}`}>{j.status}</span>
                   <span className="grow">{j.title}</span>

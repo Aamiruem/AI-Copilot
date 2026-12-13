@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../lib/api', () => ({ api: vi.fn() }))
 vi.mock('../lib/live', () => ({ live: { on: () => () => {}, emit: () => {} } }))
+
+const { mockUseVoiceCommand } = vi.hoisted(() => ({ mockUseVoiceCommand: vi.fn() }))
+vi.mock('../lib/useVoiceCommand', () => ({ useVoiceCommand: mockUseVoiceCommand }))
 
 import { api } from '../lib/api'
 import { CyberAlerts, mergeAlerts } from '../views/cyber/CyberAlerts'
@@ -12,7 +15,20 @@ import { VoiceInterface, voiceState } from '../views/jarvis/VoiceInterface'
 
 afterEach(() => {
   vi.mocked(api).mockReset()
+  mockUseVoiceCommand.mockReset()
   sessionStorage.clear()
+})
+
+beforeEach(() => {
+  mockUseVoiceCommand.mockImplementation(() => ({
+    sttSupported: false,
+    listening: false,
+    interim: '',
+    error: '',
+    listenOnce: vi.fn(),
+    stopListening: vi.fn(),
+    speak: vi.fn(),
+  }))
 })
 
 function route(map) {
@@ -241,6 +257,35 @@ describe('ULTRON core', () => {
     const powerChecks = screen.getByRole('img', { name: /Power core/ }).parentElement
     expect(within(powerChecks).getByText(/No failed agents/)).toHaveClass('unknown')
     expect(within(powerChecks).getByText(/No severe threats/)).toHaveClass('unknown')
+  })
+
+  it('dictates a reviewable objective and speaks confirmation when enabled', async () => {
+    let task = null
+    const speak = vi.fn()
+    mockUseVoiceCommand.mockImplementation(({ onCommand }) => ({
+      sttSupported: true,
+      listening: false,
+      interim: '',
+      error: '',
+      listenOnce: () => onCommand('Summarize my active tasks', 'voice'),
+      stopListening: vi.fn(),
+      speak,
+    }))
+    route([
+      ['/api/jarvis/hud', HUD],
+      ['/api/fleet/overview', { kpis: { total: 27, busy: 1, failed: 0 } }],
+      ['/api/cyber/monitor', { alerts: [] }],
+      ['/health', { version: '2.1.0' }],
+      ['POST /api/fleet/tasks', (_p, init) => ((task = init.json), { id: 'j3', status: 'queued' })],
+    ])
+    render(<UltronCore go={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Speak objective' }))
+    expect(screen.getByLabelText('Objective')).toHaveValue('Summarize my active tasks')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Speak task confirmations' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send objective' }))
+    await waitFor(() => expect(task).toMatchObject({ agent: 'ma-orchestrator', prompt: 'Summarize my active tasks' }))
+    expect(await screen.findByText('Summarize my active tasks')).toBeInTheDocument()
+    expect(speak).toHaveBeenCalledWith('Objective accepted. The orchestrator is planning your task.')
   })
 })
 

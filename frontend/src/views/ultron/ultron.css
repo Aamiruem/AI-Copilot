@@ -488,6 +488,60 @@
   opacity: 0.45;
   cursor: default;
 }
+.uc-objective .uc-objective-input button.uc-objective-mic {
+  border: 1px solid var(--uc-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--uc-accent-2);
+}
+.uc-objective .uc-objective-input button.uc-objective-mic.listening {
+  color: var(--uc-alert-2);
+  border-color: var(--uc-alert);
+  box-shadow: 0 0 12px rgb(244 63 94 / 0.25);
+}
+.uc-voice-feedback {
+  min-height: 18px;
+  margin-top: 6px;
+  color: var(--uc-accent-2);
+  font-size: 12px;
+}
+.uc-voice-feedback .bad {
+  color: var(--uc-alert-2);
+}
+.uc-speak-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 0;
+  color: var(--uc-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+.uc-speak-toggle input {
+  accent-color: var(--uc-accent);
+}
+.uc-quick-objectives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.uc-quick-objectives button {
+  padding: 5px 8px;
+  border: 1px solid var(--uc-line-2);
+  background: rgb(255 255 255 / 0.025);
+  color: var(--uc-dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.uc-quick-objectives button:hover:not(:disabled) {
+  color: var(--uc-text);
+  border-color: var(--uc-accent);
+}
+.uc-quick-objectives button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
 .uc-objective small {
   display: block;
   margin-top: 6px;

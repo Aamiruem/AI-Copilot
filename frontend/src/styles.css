@@ -8782,3 +8782,241 @@ a,
     margin: 0 10px 6px;
   }
 }
+
+/* --------------------------------------------------------- command suite */
+.command-suite {
+  --suite-line: color-mix(in srgb, var(--accent) 20%, var(--line));
+  gap: 22px;
+}
+.command-suite > .page-head.fancy,
+.command-suite > .page-hero {
+  border: 1px solid var(--suite-line);
+  border-radius: 22px;
+  box-shadow:
+    0 18px 48px rgb(0 0 0 / calc(0.16 * var(--shadow-k))),
+    inset 0 1px rgb(255 255 255 / 0.06);
+}
+.command-suite > .page-head.fancy {
+  padding: 26px 30px;
+  background: radial-gradient(700px 280px at 0% 0%, color-mix(in srgb, var(--hue) 22%, transparent), transparent 72%),
+    linear-gradient(135deg, rgb(var(--surface-rgb) / 0.82), rgb(var(--surface-rgb) / 0.46));
+}
+.command-suite > .page-hero {
+  min-height: 230px;
+  overflow: hidden;
+  background: radial-gradient(
+      760px 330px at 0% 0%,
+      color-mix(in srgb, var(--hue, var(--accent)) 25%, transparent),
+      transparent 72%
+    ),
+    linear-gradient(130deg, rgb(var(--surface-rgb) / 0.9), rgb(var(--surface-rgb) / 0.5));
+}
+.command-suite .page-hero-figure {
+  border-radius: 16px;
+  overflow: hidden;
+}
+.command-suite .page-hero-img {
+  border-radius: 16px;
+}
+.command-suite .highlights {
+  gap: 12px;
+}
+.command-suite .highlight {
+  min-height: 116px;
+  padding: 18px;
+  border: 1px solid var(--suite-line);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgb(var(--surface-rgb) / 0.78), rgb(var(--surface-rgb) / 0.38));
+  box-shadow: 0 10px 28px rgb(0 0 0 / calc(0.1 * var(--shadow-k)));
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.command-suite .highlight:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--hue) 42%, var(--line));
+  box-shadow: 0 16px 34px rgb(0 0 0 / calc(0.16 * var(--shadow-k)));
+}
+.command-suite .tabbar {
+  align-self: flex-start;
+  max-width: 100%;
+  gap: 5px;
+  padding: 5px;
+  border: 1px solid var(--suite-line);
+  border-radius: 15px;
+  background: rgb(var(--surface-rgb) / 0.72);
+  box-shadow: 0 8px 24px rgb(0 0 0 / calc(0.1 * var(--shadow-k)));
+}
+.command-suite .tabbar button {
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 650;
+  transition:
+    background 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+.command-suite .tabbar button.on {
+  color: var(--text);
+  background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.2), rgb(var(--accent-2-rgb) / 0.15));
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.2);
+}
+.command-suite .panel {
+  border-color: var(--suite-line);
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgb(var(--surface-rgb) / 0.74), var(--panel));
+  box-shadow:
+    0 14px 36px rgb(0 0 0 / calc(0.13 * var(--shadow-k))),
+    inset 0 1px rgb(255 255 255 / 0.045);
+}
+.command-suite .panel-head {
+  margin-bottom: 16px;
+}
+.command-suite .panel-head h3,
+.command-suite .panel > h3 {
+  font-size: 13px;
+  letter-spacing: 0.1em;
+}
+.command-suite .command-bar {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 24px;
+  padding: 26px;
+  border-color: var(--suite-line);
+  border-radius: 22px;
+  background: radial-gradient(600px 320px at 0% 0%, rgb(var(--accent-2-rgb) / 0.16), transparent 72%),
+    radial-gradient(600px 320px at 100% 100%, rgb(var(--accent-rgb) / 0.12), transparent 72%), var(--panel-solid);
+}
+.command-suite .command-form {
+  gap: 10px;
+}
+.command-suite .command-form input {
+  min-height: 56px;
+  border-radius: 14px;
+}
+.command-suite .command-form .btn {
+  min-height: 50px;
+  border-radius: 13px;
+}
+.command-suite .voice-orb {
+  width: 78px;
+  height: 78px;
+  box-shadow:
+    0 0 0 7px rgb(var(--accent-2-rgb) / 0.12),
+    0 14px 38px rgb(var(--accent-2-rgb) / 0.28);
+}
+.command-suite .live-transcript {
+  font-size: 14px;
+}
+.command-suite .reply-panel {
+  border-left: 3px solid var(--accent);
+}
+.command-suite .kpi-grid {
+  gap: 12px;
+}
+.command-suite .kpi-tile {
+  min-height: 96px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border-color: var(--suite-line);
+  background: linear-gradient(145deg, rgb(var(--surface-rgb) / 0.76), rgb(var(--surface-rgb) / 0.4));
+  transition:
+    transform 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.command-suite .kpi-btn:hover {
+  transform: translateY(-2px);
+  border-color: rgb(var(--accent-rgb) / 0.5);
+  box-shadow: 0 12px 28px rgb(0 0 0 / calc(0.16 * var(--shadow-k)));
+}
+.command-suite .task-columns {
+  gap: 14px;
+}
+.command-suite .task-columns > .panel {
+  min-height: 150px;
+}
+.command-suite .workflow-card {
+  gap: 16px;
+}
+.command-suite .workflow-card.off {
+  opacity: 0.82;
+}
+.command-suite .template {
+  min-height: 124px;
+  padding: 16px;
+  border-radius: 15px;
+  background: linear-gradient(150deg, rgb(var(--surface-rgb) / 0.78), rgb(var(--surface-rgb) / 0.38));
+  transition:
+    transform 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.command-suite .template:hover {
+  transform: translateY(-2px);
+  border-color: rgb(var(--accent-rgb) / 0.5);
+  box-shadow: 0 12px 26px rgb(0 0 0 / calc(0.12 * var(--shadow-k)));
+}
+.command-suite .wf-flow {
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: rgb(var(--surface-rgb) / 0.48);
+}
+.command-suite .wf-node {
+  padding: 9px 13px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.command-suite .job-row {
+  padding: 12px;
+  border-radius: 13px;
+  background: rgb(var(--surface-rgb) / 0.56);
+}
+.command-suite .emergency {
+  border-color: rgb(248 113 113 / 0.34);
+  background: linear-gradient(145deg, rgb(127 29 29 / 0.12), var(--panel));
+}
+
+@media (max-width: 1100px) {
+  .command-suite .task-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .command-suite {
+    gap: 16px;
+    padding: 18px 14px 32px;
+  }
+  .command-suite > .page-head.fancy {
+    padding: 18px;
+  }
+  .command-suite > .page-hero {
+    min-height: 0;
+  }
+  .command-suite .command-bar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 18px;
+  }
+  .command-suite .voice-orb {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto;
+  }
+  .command-suite .task-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .command-suite .panel {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .command-suite .highlight,
+  .command-suite .template,
+  .command-suite .kpi-tile {
+    transition: none;
+  }
+}

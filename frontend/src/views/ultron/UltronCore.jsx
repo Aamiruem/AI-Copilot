@@ -85,7 +85,7 @@ export function UltronCore({ go }) {
   )
   if (view === 'core') return <CoreDashboard go={go} switcher={switcher} />
   return (
-    <div className="uc uc-deckwrap">
+    <div className="uc uc-deckwrap command-suite-engine">
       <header className="uc-top">
         <div className="uc-brand">
           <ReactorMark />
@@ -252,7 +252,7 @@ function CoreDashboard({ go, switcher }) {
   }
 
   return (
-    <div className={`uc uc-${state}`}>
+    <div className={`uc uc-${state} command-suite-engine`}>
       <header className="uc-top">
         <div className="uc-brand">
           <ReactorMark />

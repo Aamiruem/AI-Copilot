@@ -9,7 +9,7 @@ import { Workflows } from './Workflows'
 export function Automation({ agents, openConversation }) {
   const [tab, setTab] = useState('workflows')
   return (
-    <div className="page">
+    <div className="page command-suite">
       <PageHero
         id="jobs"
         image={IMAGES.automationPlatform}

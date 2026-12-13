@@ -42,7 +42,7 @@ export function ControlCenter({ go, user, initialTab }) {
     return () => clearInterval(t)
   }, [loadHealth])
   return (
-    <div className="page">
+    <div className="page command-suite">
       <PageHeader id="control" />
       {health?.halt?.on && (
         <div className="banner static danger-banner">

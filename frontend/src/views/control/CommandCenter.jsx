@@ -188,7 +188,7 @@ export function CommandCenter({ go, openConversation }) {
   const orb = voice.listening ? 'listening' : voice.speaking ? 'speaking' : busy ? 'thinking' : 'idle'
   const c = data?.counts || {}
   return (
-    <div className="page">
+    <div className="page command-suite">
       <PageHeader id="command" />
       {data?.halt?.on && (
         <div className="banner static danger-banner">

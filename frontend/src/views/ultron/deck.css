@@ -1337,3 +1337,61 @@
 .ud-links a {
   color: #22d3ee;
 }
+
+.command-suite-engine .ud {
+  gap: 16px;
+  font-size: 15px;
+}
+.command-suite-engine .ud-tabs {
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid var(--uc-line-2);
+  border-radius: 16px;
+  background: rgb(2 6 23 / 0.32);
+}
+.command-suite-engine .ud-tabs button {
+  padding: 7px 13px 7px 7px;
+  border-radius: 12px;
+}
+.command-suite-engine .ud-hero {
+  min-height: 122px;
+  padding: 18px 22px;
+  border-radius: 20px;
+  box-shadow: 0 16px 38px rgb(0 0 0 / 0.18);
+}
+.command-suite-engine .ud-hero h2 {
+  font-size: 27px;
+}
+.command-suite-engine .ud-card,
+.command-suite-engine .ud-panel {
+  border-radius: 17px;
+  padding: 16px 18px;
+  box-shadow:
+    0 14px 32px rgb(0 0 0 / 0.18),
+    inset 0 1px rgb(255 255 255 / 0.035);
+}
+.command-suite-engine .ud-card h3 {
+  font-size: 13px;
+  letter-spacing: 0.1em;
+}
+.command-suite-engine .ud-quick button,
+.command-suite-engine .ud-scenes button {
+  border-radius: 13px;
+}
+.command-suite-engine .ud-input input {
+  min-height: 48px;
+  border-radius: 13px;
+  font-size: 15px;
+}
+.command-suite-engine .ud-result {
+  border-radius: 14px;
+}
+@media (max-width: 720px) {
+  .command-suite-engine .ud-hero {
+    padding: 16px;
+  }
+  .command-suite-engine .ud-card,
+  .command-suite-engine .ud-panel {
+    padding: 14px;
+  }
+}

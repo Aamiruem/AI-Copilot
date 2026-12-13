@@ -190,6 +190,11 @@ describe('ULTRON core', () => {
   it('computes the power core from named checks', () => {
     const checks = coreChecks(HUD, { kpis: { failed: 1 } }, { alerts: [{ severity: 'high' }] })
     expect(checks.filter((c) => !c.ok).map((c) => c.id)).toEqual(['agents', 'threats'])
+    expect(
+      coreChecks(HUD)
+        .filter((c) => c.ok === null)
+        .map((c) => c.id),
+    ).toEqual(['agents', 'threats'])
     expect(coreChecks(null)).toEqual([])
   })
 
@@ -209,8 +214,8 @@ describe('ULTRON core', () => {
       ],
     ])
     const go = vi.fn()
-    sessionStorage.setItem('ultron.view', 'core') // the Command deck is the default view
     render(<UltronCore go={go} />)
+    expect(screen.getByRole('tab', { name: 'Core' })).toHaveAttribute('aria-selected', 'true')
     expect(await screen.findByText('EXECUTING')).toBeInTheDocument()
     expect(screen.getByText('Write report')).toBeInTheDocument()
     expect(await screen.findByText('Version 2.1.0')).toBeInTheDocument()
@@ -220,6 +225,22 @@ describe('ULTRON core', () => {
     fireEvent.click(screen.getByRole('button', { name: /Voice/ }))
     expect(sessionStorage.getItem('jarvis.tab')).toBe('interface')
     expect(go).toHaveBeenCalledWith('jarvis')
+  })
+
+  it('does not present failed live sources as healthy', async () => {
+    route([
+      ['/api/jarvis/hud', HUD],
+      ['/api/fleet/overview', () => Promise.reject(new Error('Fleet API unavailable'))],
+      ['/api/cyber/monitor', () => Promise.reject(new Error('Monitor API unavailable'))],
+      ['/health', { version: '2.1.0' }],
+    ])
+    render(<UltronCore go={vi.fn()} />)
+    expect(await screen.findByText('Some live checks are unavailable.')).toBeInTheDocument()
+    expect(screen.getByText('Agent fleet: Fleet API unavailable')).toBeInTheDocument()
+    expect(screen.getByText('Threat monitor: Monitor API unavailable')).toBeInTheDocument()
+    const powerChecks = screen.getByRole('img', { name: /Power core/ }).parentElement
+    expect(within(powerChecks).getByText(/No failed agents/)).toHaveClass('unknown')
+    expect(within(powerChecks).getByText(/No severe threats/)).toHaveClass('unknown')
   })
 })
 

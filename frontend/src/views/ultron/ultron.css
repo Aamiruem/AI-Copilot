@@ -109,6 +109,36 @@
   background: var(--uc-amber);
   box-shadow: 0 0 10px var(--uc-amber);
 }
+.uc-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.uc-updated {
+  color: var(--uc-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.uc-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--uc-line);
+  background: rgb(var(--uc-accent-rgb) / 0.06);
+  color: var(--uc-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.uc-refresh:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.uc-refresh-spin {
+  animation: uc-spin 0.9s linear infinite;
+}
 .uc-state {
   margin-left: auto;
   text-align: right;
@@ -130,6 +160,20 @@
 .uc-halted .uc-state b,
 .uc-offline .uc-state b {
   color: var(--uc-amber);
+}
+.uc-source-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 1px solid rgb(251 191 36 / 0.3);
+  background: rgb(251 191 36 / 0.06);
+  color: var(--uc-amber);
+  font-size: 12px;
+}
+.uc-source-error span {
+  color: var(--uc-dim);
 }
 .uc-grid {
   display: grid;
@@ -559,6 +603,12 @@
 .uc-power li {
   padding: 2px 0;
 }
+.uc-power li.unknown {
+  color: var(--uc-dim);
+}
+.uc-check-unknown {
+  color: var(--uc-amber);
+}
 .uc-ring {
   width: 110px;
   height: 110px;
@@ -628,6 +678,9 @@
   .uc-core *,
   .uc-radar .sweep {
     animation: none !important;
+  }
+  .uc-refresh-spin {
+    animation: none;
   }
 }
 /* the core is dark in every theme: beat the global light-theme input colours */

@@ -1,7 +1,20 @@
 // ULTRON Core: the cinematic command dashboard. Every panel is live data — host telemetry and engines from
 // /api/jarvis/hud, the agent fleet from /api/fleet/overview, threats from /api/cyber/monitor — and the objective box
 // hands real work to the Central Orchestrator (/api/fleet/tasks). When a check fails, the panel says so.
-import { Activity, AudioLines, BarChart3, Bot, Globe2, Network, Send, ShieldAlert, Siren, Target } from 'lucide-react'
+import {
+  Activity,
+  AudioLines,
+  BarChart3,
+  Bot,
+  Globe2,
+  Loader2,
+  Network,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  Siren,
+  Target,
+} from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
@@ -33,14 +46,14 @@ export function coreChecks(hud, fleet, monitor) {
     },
     { id: 'halt', label: 'Emergency stop off', ok: !hud.halt?.on },
     { id: 'workers', label: 'Background workers', ok: stalled.length === 0, detail: stalled.map((w) => w.label) },
-    { id: 'agents', label: 'No failed agents', ok: !fleet || (fleet.kpis?.failed || 0) === 0 },
-    { id: 'threats', label: 'No severe threats', ok: severe === 0 },
+    { id: 'agents', label: 'No failed agents', ok: fleet?.kpis ? fleet.kpis.failed === 0 : null },
+    { id: 'threats', label: 'No severe threats', ok: monitor ? severe === 0 : null },
   ]
 }
 
 /** ULTRON page: the live Core dashboard and the Command deck (voice, modes, Chronos, Cerebro, Forge, Genesis…). */
 export function UltronCore({ go }) {
-  const [view, setView] = useState(() => sessionStorage.getItem('ultron.view') || 'deck')
+  const [view, setView] = useState(() => sessionStorage.getItem('ultron.view') || 'core')
   useEffect(() => sessionStorage.setItem('ultron.view', view), [view])
   const switcher = (
     <div className="uc-switch" role="tablist" aria-label="ULTRON view">
@@ -86,6 +99,9 @@ function CoreDashboard({ go, switcher }) {
   const [monitor, setMonitor] = useState(null)
   const [version, setVersion] = useState('')
   const [error, setError] = useState('')
+  const [sourceErrors, setSourceErrors] = useState({})
+  const [updatedAt, setUpdatedAt] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [objective, setObjective] = useState('')
   const [sending, setSending] = useState(false)
   const inputRef = useRef(null)
@@ -94,6 +110,7 @@ function CoreDashboard({ go, switcher }) {
     try {
       setHud(await api('/api/jarvis/hud'))
       setError('')
+      setUpdatedAt(new Date().toISOString())
     } catch (e) {
       setError(e.message || 'The core is unreachable.')
     }
@@ -103,25 +120,46 @@ function CoreDashboard({ go, switcher }) {
     const t = setInterval(loadHud, 4000)
     return () => clearInterval(t)
   }, [loadHud])
-  useEffect(() => {
-    const pull = () => {
-      api('/api/fleet/overview')
-        .then(setFleet)
-        .catch(() => {})
-      api('/api/cyber/monitor')
-        .then(setMonitor)
-        .catch(() => {})
+  const loadSignals = useCallback(async () => {
+    const [fleetResult, monitorResult] = await Promise.allSettled([
+      api('/api/fleet/overview'),
+      api('/api/cyber/monitor'),
+    ])
+    setFleet(fleetResult.status === 'fulfilled' ? fleetResult.value : null)
+    setMonitor(monitorResult.status === 'fulfilled' ? monitorResult.value : null)
+    setSourceErrors({
+      ...(fleetResult.status === 'rejected'
+        ? { fleet: fleetResult.reason?.message || 'Agent fleet status is unavailable.' }
+        : {}),
+      ...(monitorResult.status === 'rejected'
+        ? { monitor: monitorResult.reason?.message || 'Threat monitoring is unavailable.' }
+        : {}),
+    })
+    if (fleetResult.status === 'fulfilled' || monitorResult.status === 'fulfilled') {
+      setUpdatedAt(new Date().toISOString())
     }
-    pull()
+  }, [])
+  useEffect(() => {
+    void loadSignals()
     api('/health')
       .then((h) => setVersion(h.version || ''))
       .catch(() => {})
-    const t = setInterval(pull, 15000)
+    const t = setInterval(loadSignals, 15000)
     return () => clearInterval(t)
-  }, [])
+  }, [loadSignals])
+
+  const refreshNow = async () => {
+    setRefreshing(true)
+    try {
+      await Promise.all([loadHud(), loadSignals()])
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const checks = useMemo(() => coreChecks(hud, fleet, monitor), [hud, fleet, monitor])
-  const power = checks.length ? Math.round((100 * checks.filter((c) => c.ok).length) / checks.length) : 0
+  const knownChecks = checks.filter((c) => c.ok !== null)
+  const power = knownChecks.length ? Math.round((100 * knownChecks.filter((c) => c.ok).length) / knownChecks.length) : 0
   const counts = hud?.tasks?.counts || {}
   const live = (hud?.tasks?.items || []).filter((j) => ['running', 'queued', 'paused'].includes(j.status))
   const running = counts.running || 0
@@ -172,6 +210,13 @@ function CoreDashboard({ go, switcher }) {
           <i className={running ? 'on' : ''} />
           <i className={threats ? 'warn' : ''} />
         </div>
+        <div className="uc-tools">
+          {updatedAt && <small className="uc-updated">Updated {clock(updatedAt)}</small>}
+          <button className="uc-refresh" onClick={refreshNow} disabled={refreshing} aria-label="Refresh live data">
+            {refreshing ? <Loader2 size={14} className="uc-refresh-spin" /> : <RefreshCw size={14} />}
+            Refresh
+          </button>
+        </div>
         <div className="uc-state" role="status">
           <b>{state.toUpperCase()}</b>
           <small>
@@ -185,6 +230,14 @@ function CoreDashboard({ go, switcher }) {
           </small>
         </div>
       </header>
+
+      {Object.keys(sourceErrors).length > 0 && (
+        <div className="uc-source-error" role="status">
+          <b>Some live checks are unavailable.</b>
+          {sourceErrors.fleet && <span>Agent fleet: {sourceErrors.fleet}</span>}
+          {sourceErrors.monitor && <span>Threat monitor: {sourceErrors.monitor}</span>}
+        </div>
+      )}
 
       <div className="uc-grid">
         {/* left column */}
@@ -318,8 +371,12 @@ function CoreDashboard({ go, switcher }) {
               <Ring value={power} />
               <ul>
                 {checks.map((c) => (
-                  <li key={c.id} className={c.ok ? '' : 'bad'} title={c.detail?.join(', ')}>
-                    {c.ok ? '✓' : '✕'} {c.label}
+                  <li
+                    key={c.id}
+                    className={c.ok === false ? 'bad' : c.ok === null ? 'unknown' : ''}
+                    title={c.detail?.join(', ')}
+                  >
+                    {c.ok === null ? <span className="uc-check-unknown">—</span> : c.ok ? '✓' : '✕'} {c.label}
                   </li>
                 ))}
               </ul>

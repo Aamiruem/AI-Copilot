@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   Siren,
   Target,
+  Workflow,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
@@ -114,8 +115,11 @@ function CoreDashboard({ go, switcher }) {
   const [objective, setObjective] = useState('')
   const [sending, setSending] = useState(false)
   const [submittedTask, setSubmittedTask] = useState(null)
-  const [speakConfirmations, setSpeakConfirmations] = useState(false)
+  const [speakUpdates, setSpeakUpdates] = useState(false)
+  const [handsFreeVoice, setHandsFreeVoice] = useState(false)
+  const [voicePaused, setVoicePaused] = useState(false)
   const inputRef = useRef(null)
+  const announcedStatus = useRef('')
   const voiceInput = useCallback((text) => {
     const transcript = text?.trim()
     if (!transcript) return
@@ -125,10 +129,33 @@ function CoreDashboard({ go, switcher }) {
   const voice = useVoiceCommand({
     onCommand: voiceInput,
     lang: localStorage.getItem('life.sttLang') || 'en-IN',
-    wakeWord: '',
-    handsFree: false,
+    wakeWord: handsFreeVoice ? 'ultron' : '',
+    handsFree: handsFreeVoice,
     minWords: 2,
+    followUpMs: handsFreeVoice ? 20000 : 0,
+    paused: voicePaused,
   })
+  useEffect(() => {
+    setVoicePaused(voice.speaking)
+  }, [voice.speaking])
+
+  useEffect(() => {
+    if (!speakUpdates || !submittedTask?.id) return
+    const task = (hud?.tasks?.items || []).find((item) => item.id === submittedTask.id)
+    const progress = {
+      running: 'is now running',
+      paused: 'is paused',
+      completed: 'is complete',
+      failed: 'failed',
+      cancelled: 'was cancelled',
+      canceled: 'was cancelled',
+    }[task?.status]
+    if (!progress) return
+    const key = `${task.id}:${task.status}`
+    if (announcedStatus.current === key) return
+    announcedStatus.current = key
+    voice.speak(`Your objective ${progress}.`)
+  }, [hud?.tasks?.items, speakUpdates, submittedTask?.id, voice.speak])
 
   const loadHud = useCallback(async () => {
     try {
@@ -211,7 +238,7 @@ function CoreDashboard({ go, switcher }) {
       setSubmittedTask({ ...task, title: task.title || text.slice(0, 80), status: task.status || 'queued' })
       setObjective('')
       toast.ok('Objective accepted — the orchestrator is planning it')
-      if (speakConfirmations) voice.speak('Objective accepted. The orchestrator is planning your task.')
+      if (speakUpdates) voice.speak('Objective accepted. The orchestrator is planning your task.')
       void loadHud()
     } catch (err) {
       toast.err(err)
@@ -340,14 +367,22 @@ function CoreDashboard({ go, switcher }) {
                 type="button"
                 className={`uc-objective-mic${voice.listening ? ' listening' : ''}`}
                 onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())}
-                disabled={!voice.sttSupported || sending}
-                aria-label={voice.listening ? 'Stop voice capture' : 'Speak objective'}
+                disabled={!voice.sttSupported || sending || handsFreeVoice}
+                aria-label={
+                  handsFreeVoice
+                    ? 'Hands-free voice is enabled'
+                    : voice.listening
+                      ? 'Stop voice capture'
+                      : 'Speak objective'
+                }
                 title={
-                  voice.sttSupported
-                    ? voice.listening
-                      ? 'Stop listening'
-                      : 'Speak an objective'
-                    : 'Speech recognition is not available in this browser'
+                  handsFreeVoice
+                    ? 'Turn off hands-free voice to use push-to-talk'
+                    : voice.sttSupported
+                      ? voice.listening
+                        ? 'Stop listening'
+                        : 'Speak an objective'
+                      : 'Speech recognition is not available in this browser'
                 }
               >
                 {voice.listening ? <MicOff size={16} /> : <Mic size={16} />}
@@ -357,20 +392,48 @@ function CoreDashboard({ go, switcher }) {
               </button>
             </div>
             <div className="uc-voice-feedback" aria-live="polite">
-              {voice.listening && <span>{voice.interim || 'Listening… speak your objective now.'}</span>}
+              {voice.speaking && <span>Speaking task update…</span>}
+              {voice.listening && !voice.speaking && (
+                <span>
+                  {voice.interim ||
+                    (handsFreeVoice ? 'Listening for “Ultron”…' : 'Listening… speak your objective now.')}
+                </span>
+              )}
               {voice.error && <span className="bad">{voice.error}</span>}
               {!voice.sttSupported && (
                 <span>Voice input needs a browser with speech recognition; typing still works.</span>
               )}
             </div>
-            <label className="uc-speak-toggle">
-              <input
-                type="checkbox"
-                checked={speakConfirmations}
-                onChange={(e) => setSpeakConfirmations(e.target.checked)}
-              />
-              Speak task confirmations
-            </label>
+            <div className="uc-voice-options">
+              <label className="uc-voice-option">
+                <input
+                  type="checkbox"
+                  checked={handsFreeVoice}
+                  onChange={(e) => setHandsFreeVoice(e.target.checked)}
+                  disabled={!voice.sttSupported || sending}
+                />
+                <span>
+                  <b>Hands-free voice</b>
+                  <small>Microphone stays active; say “Ultron” to start, then follow up for 20 seconds.</small>
+                </span>
+              </label>
+              <label className="uc-voice-option">
+                <input
+                  type="checkbox"
+                  checked={speakUpdates}
+                  onChange={(e) => setSpeakUpdates(e.target.checked)}
+                  disabled={!voice.ttsSupported}
+                />
+                <span>
+                  <b>Speak confirmations and progress</b>
+                  <small>
+                    {voice.ttsSupported
+                      ? 'Hear when your objective is accepted or changes state.'
+                      : 'Spoken updates are not available in this browser.'}
+                  </small>
+                </span>
+              </label>
+            </div>
             <small>Review the transcript before sending. Sensitive actions still wait for approval.</small>
             <div className="uc-quick-objectives" aria-label="Suggested objectives">
               {QUICK_OBJECTIVES.map((suggestion) => (
@@ -460,6 +523,9 @@ function CoreDashboard({ go, switcher }) {
         </button>
         <button onClick={openVoice}>
           <AudioLines size={20} /> Voice
+        </button>
+        <button onClick={() => go('jobs')}>
+          <Workflow size={20} /> Automation center
         </button>
         <button onClick={() => go('agent-network')}>
           <Network size={20} /> Agent network

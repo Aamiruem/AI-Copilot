@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../lib/api', () => ({ api: vi.fn() }))
@@ -22,7 +22,9 @@ afterEach(() => {
 beforeEach(() => {
   mockUseVoiceCommand.mockImplementation(() => ({
     sttSupported: false,
+    ttsSupported: true,
     listening: false,
+    speaking: false,
     interim: '',
     error: '',
     listenOnce: vi.fn(),
@@ -241,6 +243,8 @@ describe('ULTRON core', () => {
     fireEvent.click(screen.getByRole('button', { name: /Voice/ }))
     expect(sessionStorage.getItem('jarvis.tab')).toBe('interface')
     expect(go).toHaveBeenCalledWith('jarvis')
+    fireEvent.click(screen.getByRole('button', { name: 'Automation center' }))
+    expect(go).toHaveBeenCalledWith('jobs')
   })
 
   it('does not present failed live sources as healthy', async () => {
@@ -261,10 +265,13 @@ describe('ULTRON core', () => {
 
   it('dictates a reviewable objective and speaks confirmation when enabled', async () => {
     let task = null
+    let taskStatus = 'queued'
     const speak = vi.fn()
     mockUseVoiceCommand.mockImplementation(({ onCommand }) => ({
       sttSupported: true,
+      ttsSupported: true,
       listening: false,
+      speaking: false,
       interim: '',
       error: '',
       listenOnce: () => onCommand('Summarize my active tasks', 'voice'),
@@ -272,20 +279,65 @@ describe('ULTRON core', () => {
       speak,
     }))
     route([
-      ['/api/jarvis/hud', HUD],
+      [
+        '/api/jarvis/hud',
+        () => ({
+          ...HUD,
+          tasks: {
+            ...HUD.tasks,
+            items: [...HUD.tasks.items, { id: 'j3', title: 'Summarize my active tasks', status: taskStatus }],
+          },
+        }),
+      ],
       ['/api/fleet/overview', { kpis: { total: 27, busy: 1, failed: 0 } }],
       ['/api/cyber/monitor', { alerts: [] }],
       ['/health', { version: '2.1.0' }],
-      ['POST /api/fleet/tasks', (_p, init) => ((task = init.json), { id: 'j3', status: 'queued' })],
+      [
+        'POST /api/fleet/tasks',
+        (_p, init) => {
+          task = init.json
+          taskStatus = 'running'
+          return { id: 'j3', status: 'queued' }
+        },
+      ],
     ])
     render(<UltronCore go={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Speak objective' }))
     expect(screen.getByLabelText('Objective')).toHaveValue('Summarize my active tasks')
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Speak task confirmations' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /Speak confirmations and progress/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Send objective' }))
     await waitFor(() => expect(task).toMatchObject({ agent: 'ma-orchestrator', prompt: 'Summarize my active tasks' }))
     expect(await screen.findByText('Summarize my active tasks')).toBeInTheDocument()
     expect(speak).toHaveBeenCalledWith('Objective accepted. The orchestrator is planning your task.')
+    await waitFor(() => expect(speak).toHaveBeenCalledWith('Your objective is now running.'))
+  })
+
+  it('supports hands-free wake-word follow-ups while staging rather than submitting objectives', async () => {
+    route([
+      ['/api/jarvis/hud', HUD],
+      ['/api/fleet/overview', { kpis: { total: 27, busy: 1, failed: 0 } }],
+      ['/api/cyber/monitor', { alerts: [] }],
+      ['/health', { version: '2.1.0' }],
+    ])
+    mockUseVoiceCommand.mockImplementation(() => ({
+      sttSupported: true,
+      ttsSupported: true,
+      listening: true,
+      speaking: false,
+      interim: '',
+      error: '',
+      listenOnce: vi.fn(),
+      stopListening: vi.fn(),
+      speak: vi.fn(),
+    }))
+    render(<UltronCore go={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Hands-free voice/ }))
+
+    const options = mockUseVoiceCommand.mock.calls[mockUseVoiceCommand.mock.calls.length - 1][0]
+    expect(options).toMatchObject({ wakeWord: 'ultron', handsFree: true, followUpMs: 20000 })
+    act(() => options.onCommand('Check my active tasks', 'voice'))
+    expect(screen.getByLabelText('Objective')).toHaveValue('Check my active tasks')
+    expect(api).not.toHaveBeenCalledWith('/api/fleet/tasks', expect.anything())
   })
 })
 

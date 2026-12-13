@@ -359,7 +359,9 @@ function CoreDashboard({ go, switcher }) {
             <div className="uc-voice-feedback" aria-live="polite">
               {voice.listening && <span>{voice.interim || 'Listening… speak your objective now.'}</span>}
               {voice.error && <span className="bad">{voice.error}</span>}
-              {!voice.sttSupported && <span>Voice input needs a browser with speech recognition; typing still works.</span>}
+              {!voice.sttSupported && (
+                <span>Voice input needs a browser with speech recognition; typing still works.</span>
+              )}
             </div>
             <label className="uc-speak-toggle">
               <input

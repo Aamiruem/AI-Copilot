@@ -149,6 +149,7 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
     oauth_redirect_base: str = ""  # defaults to PUBLIC_API_URL (the API's public base URL)
+    alexa_skill_id: str = ""  # ALEXA_SKILL_ID from the Alexa Developer Console
 
     # --- Social media studio ----------------------------------------------------
     # Accounts are connected with tokens from each platform's developer portal (stored encrypted).

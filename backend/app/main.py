@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api.auth import router as auth_router
+from .api.alexa import router as alexa_router
 from .api.autopilot import router as autopilot_router
 from .api.chat_hub import router as chat_hub_router
 from .api.fleet import router as fleet_router
@@ -156,6 +157,7 @@ def health():
 
 
 app.include_router(auth_router)
+app.include_router(alexa_router)
 app.include_router(autopilot_router)
 app.include_router(control_router)
 app.include_router(cyber_router)

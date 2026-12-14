@@ -416,13 +416,18 @@ ALTRON_MODES = {
 
 def _system_prompt(
     s: JarvisSettings, picked: list, user_name: str, memories: list[str], kb: str, complex_task: bool,
-    vision: str = "", mode: str = "", context: str = "", topic: str = "",
+    vision: str = "", mode: str = "", context: str = "", topic: str = "", assistant_name: str = "jarvis",
 ) -> str:
     now = datetime.now(UTC) + timedelta(minutes=s.tz_offset_min)
     vp = voice_prefs(s)
+    identity = (
+        "You are Alexa, Autopilot's built-in personal voice-and-chat assistant"
+        if assistant_name == "alexa"
+        else f"You are {s.persona}, a highly intelligent personal AI assistant in the spirit of Tony Stark's JARVIS, "
+             "inside the Autopilot platform"
+    )
     base = (
-        f"You are {s.persona}, a highly intelligent personal AI assistant in the spirit of Tony Stark's JARVIS, "
-        f"inside the Autopilot platform, speaking with {user_name}. Local time: {now:%A %d %B %Y %H:%M}.\n"
+        f"{identity}, speaking with {user_name}. Local time: {now:%A %d %B %Y %H:%M}.\n"
         "How you think:\n"
         "- Work out what the user actually wants, including indirect requests and the emotion behind them; "
         "use the conversation so far and what you remember about them. Never ask for information you already have.\n"
@@ -515,6 +520,7 @@ def apply_remind(db: Session, user, q: dict) -> None:
 async def ask(
     db: Session, user, text: str, history: list[dict], ctx=None, vision: str = "", mode: str = "",
     context: str = "", topic: str = "", pc: dict | None = None, on_delta=None, on_reset=None,
+    assistant_name: str = "jarvis",
 ) -> dict:
     """`pc` is pcinfo.access() for this request (None for callers that don't know: legacy behaviour). On this machine
     PC questions get measured answers; on a hosted server an honest "I can't see your PC"; from another device on
@@ -523,8 +529,10 @@ async def ask(
 
     from . import multitask, pcinfo  # local import: multitask builds on this module
 
+    if assistant_name == "alexa":
+        text = re.sub(r"^(?:hey\s+)?alexa[\s,!?]*", "", text.strip(), flags=re.I)
     if len(parts := multitask.plan(text)) >= 2:  # several commands: ordered, dependency-aware task plan
-        return await multitask.run(db, user, parts, ctx, mode)
+        return await multitask.run(db, user, parts, ctx, mode, assistant_name)
     s = get_settings(db, user.id)
     started = datetime.now(UTC)
     vp = voice_prefs(s)
@@ -594,11 +602,12 @@ async def ask(
     kb, kb_sources = _knowledge(db, user.id, text)
     prompt = _system_prompt(
         s, picked, user.name or user.email.split("@")[0], memories, kb, complex_task, vision, mode, context,
-        topic,
+        topic, assistant_name,
     )
     msgs = [{"role": "system", "content": prompt}]
     turns = [h for h in history[-12:] if h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str)]
-    if not turns and not mode:  # continuity across reloads (ALTRON sends its own, topic-scoped history)
+    if not turns and not mode and assistant_name == "jarvis":
+        # JARVIS trace history must not leak into a separate Alexa conversation.
         since = datetime.now(UTC) - timedelta(hours=3)
         recent = (
             db.query(JarvisTrace)

@@ -46,6 +46,7 @@ def _own(db: Session, model, user: User, obj_id: str):
 class AskIn(BaseModel):
     text: str = Field(max_length=8000)
     history: list[dict] = Field(default_factory=list, max_length=20)
+    assistant_name: Literal["jarvis", "alexa"] = "jarvis"
     vision: str = Field(default="", max_length=4000)  # live scene summary from JARVIS EYES (text only)
     mode: Literal["", "commander", "advisor"] = ""  # ALTRON operating mode ("" = plain JARVIS)
     context: str = Field(default="", max_length=20000)  # live data + attached document text ALTRON collected
@@ -58,7 +59,7 @@ async def ask(req: AskIn, request: Request, user: User = Depends(current_user), 
         raise HTTPException(429, "Too many requests — give me a moment.")
     pc = pcinfo.access(request.client.host if request.client else None)
     out = await brain.ask(db, user, req.text, req.history, _ctx(db, user), vision=req.vision, mode=req.mode,
-                         context=req.context, topic=req.topic, pc=pc)
+                         context=req.context, topic=req.topic, pc=pc, assistant_name=req.assistant_name)
     record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", user.email, user.id)
     return out
 
@@ -85,12 +86,13 @@ async def ask_stream(req: AskIn, request: Request, user: User = Depends(current_
         try:
             me = db.get(User, uid)
             out = await brain.ask(db, me, req.text, req.history, _ctx(db, me), vision=req.vision, mode=req.mode,
-                                  context=req.context, topic=req.topic, pc=pc, on_delta=on_delta, on_reset=on_reset)
+                                  context=req.context, topic=req.topic, pc=pc, on_delta=on_delta, on_reset=on_reset,
+                                  assistant_name=req.assistant_name)
             record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", me.email, me.id)
             await queue.put({"type": "done", "result": out})
         except Exception as exc:  # noqa: BLE001 - reported to the client instead of a broken stream
             log.exception("jarvis stream failed")
-            await queue.put({"type": "error", "detail": f"JARVIS hit an error: {type(exc).__name__}"})
+            await queue.put({"type": "error", "detail": f"{req.assistant_name.title()} hit an error: {type(exc).__name__}"})
         finally:
             db.close()
 

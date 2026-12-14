@@ -276,12 +276,42 @@
 .jarvis-top:hover {
   filter: brightness(1.15);
 }
+.alexa-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(168, 139, 250, 0.75);
+  background: linear-gradient(90deg, #30205d, #51408a);
+  color: #f3edff;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 0 14px rgba(168, 139, 250, 0.26);
+}
+.alexa-top:hover,
+.alexa-top[aria-expanded='true'] {
+  filter: brightness(1.15);
+  box-shadow: 0 0 18px rgba(168, 139, 250, 0.42);
+}
+.alexa-top:focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: 2px;
+}
 .jarvis-top .jvd-dot {
   width: 20px;
   height: 20px;
 }
 @media (max-width: 640px) {
   .jarvis-top span.lbl {
+    display: none;
+  }
+  .alexa-top {
+    padding: 6px 8px;
+  }
+  .alexa-top span.lbl {
     display: none;
   }
 }

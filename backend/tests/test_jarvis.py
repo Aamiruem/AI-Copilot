@@ -111,6 +111,23 @@ def test_local_first_routing_and_telemetry(client, fake_engines):
     assert ask(client, u, "explain monads")["trace"]["engine"] == "none"  # local only, and local is down
 
 
+def test_alexa_persona_is_scoped_to_alexa_requests(client, fake_engines):
+    u = make_user(client)
+    payload = {"text": "explain recursion", "assistant_name": "alexa"}
+    for endpoint in ("/api/jarvis/ask", "/api/jarvis/ask/stream"):
+        r = client.post(endpoint, headers=u["headers"], json=payload)
+        assert r.status_code == 200
+        assert fake_engines["local"].calls[-1][0]["content"].startswith(
+            "You are Alexa, Autopilot's built-in personal voice-and-chat assistant"
+        )
+
+    assert client.post(
+        "/api/jarvis/ask",
+        headers=u["headers"],
+        json={"text": "explain recursion", "assistant_name": "siri"},
+    ).status_code == 422
+
+
 def test_learning_loop_routes_rejected_category_to_cloud(client, fake_engines):
     u = make_user(client)
     client.put("/api/jarvis/settings", headers=u["headers"], json={"policy": "local_first"})

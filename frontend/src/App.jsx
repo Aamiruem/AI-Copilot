@@ -1,5 +1,6 @@
 import {
   Mic,
+  AudioLines,
   Orbit,
   Zap,
   Compass,
@@ -311,6 +312,7 @@ function Shell({ user, setUser }) {
   const [agent, setAgent] = useState('auto')
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [alexaOpen, setAlexaOpen] = useState(false)
   const voiceSearchSupported =
     typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
   const [searchVoice, setSearchVoice] = useState(false) // open search already listening (mic in the search pill)
@@ -574,6 +576,16 @@ function Shell({ user, setUser }) {
           </div>
           <div className="topbar-right">
             <button
+              className="alexa-top"
+              onClick={() => setAlexaOpen(true)}
+              title="Open Alexa voice assistant"
+              aria-label="Open Alexa voice assistant"
+              aria-haspopup="dialog"
+              aria-expanded={alexaOpen}
+            >
+              <AudioLines size={16} /> <span className="lbl">ALEXA</span>
+            </button>
+            <button
               className="jarvis-top"
               onClick={() => go('jarvis')}
               title="Open JARVIS (Ctrl+J for the quick panel)"
@@ -750,6 +762,8 @@ function Shell({ user, setUser }) {
       />
       <JarvisDock
         go={go}
+        alexaOpen={alexaOpen}
+        onAlexaClose={setAlexaOpen}
         hidden={
           view === 'jarvis' || view === 'workspace' || view === 'project' || view === 'life' || view.startsWith('life-')
         }

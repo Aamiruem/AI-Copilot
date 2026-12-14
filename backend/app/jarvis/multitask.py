@@ -140,7 +140,7 @@ def _verify_note(t: dict) -> str:
     return "AI answer: check names, numbers and dates that matter before relying on them."
 
 
-async def run(db: Session, user, parts: list, ctx=None, mode: str = "") -> dict:
+async def run(db: Session, user, parts: list, ctx=None, mode: str = "", assistant_name: str = "jarvis") -> dict:
     """`parts` is plan() output (or plain strings, which are treated as independent tasks)."""
     s = brain.get_settings(db, user.id)
     vp = brain.voice_prefs(s)
@@ -160,7 +160,7 @@ async def run(db: Session, user, parts: list, ctx=None, mode: str = "") -> dict:
         kb, kb_sources = brain._knowledge(db, user.id, t["text"])
         category = brain.categorize(t["text"])
         hard = brain.is_complex(t["text"], category)
-        prompt = brain._system_prompt(s, [], name, memories, kb, hard, mode=mode)
+        prompt = brain._system_prompt(s, [], name, memories, kb, hard, mode=mode, assistant_name=assistant_name)
         prompt += (
             "\n\nThis is one task of several the user gave at once; the others are handled separately. "
             "Answer only this task, briefly."

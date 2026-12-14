@@ -126,6 +126,12 @@ def test_alexa_persona_is_scoped_to_alexa_requests(client, fake_engines):
         headers=u["headers"],
         json={"text": "explain recursion", "assistant_name": "siri"},
     ).status_code == 422
+    wake = client.post(
+        "/api/jarvis/ask",
+        headers=u["headers"],
+        json={"text": "Alexa", "assistant_name": "alexa"},
+    ).json()
+    assert wake["intent"] == "wake" and "listening" in wake["reply"]
 
 
 def test_learning_loop_routes_rejected_category_to_cloud(client, fake_engines):

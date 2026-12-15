@@ -226,7 +226,6 @@
   color: #fff;
   background: rgba(255, 84, 112, 0.28);
   border-color: var(--jv-red);
-  animation: jv-blink 1.2s steps(2) infinite;
 }
 .jv-hud-pill.muted {
   color: #94a3b8;
@@ -484,7 +483,7 @@
   animation: jv-done 0.7s ease-out;
 }
 .jv-hud-reactor.error svg {
-  animation: jv-shake 0.45s ease-in-out 2;
+  animation: none;
 }
 .jv-hud-reactor svg {
   width: 100%;
@@ -802,7 +801,6 @@
 .jv-hud-jobs .running .dot {
   background: var(--jv-cyan);
   box-shadow: 0 0 10px var(--jv-cyan);
-  animation: jv-blink 1s steps(2) infinite;
 }
 .jv-hud-jobs .completed .dot {
   background: var(--jv-green);

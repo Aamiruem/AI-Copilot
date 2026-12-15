@@ -138,12 +138,7 @@
 .jv-hchip.s-listen i,
 .jv-hchip.s-busy i,
 .jv-hchip.s-speak i {
-  animation: jv-blink 1.2s ease-in-out infinite;
-}
-@keyframes jv-blink {
-  50% {
-    opacity: 0.35;
-  }
+  opacity: 0.75;
 }
 .jv-tabs {
   display: flex;
@@ -569,7 +564,7 @@
   animation-play-state: paused;
 }
 .jv-core.error svg {
-  animation: jv-shake 0.45s ease-in-out 2;
+  animation: none;
 }
 .jv-core.error .r1,
 .jv-core.error .r2,
@@ -580,16 +575,6 @@
   40% {
     transform: scale(1.06);
     filter: drop-shadow(0 0 22px #34d399);
-  }
-}
-@keyframes jv-shake {
-  20%,
-  60% {
-    transform: translateX(-6px);
-  }
-  40%,
-  80% {
-    transform: translateX(6px);
   }
 }
 @keyframes jv-spin {

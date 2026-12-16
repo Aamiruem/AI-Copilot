@@ -299,26 +299,26 @@ export function Projects({ go }) {
                       <StatusChip project={p} />
                     </span>
                   </div>
-                <div className="ap-card-body">
-                  <div className="ap-card-top">
-                    <h3>{p.name}</h3>
-                    <StackBadge stack={p.stack} label={p.stack_label} />
+                  <div className="ap-card-body">
+                    <div className="ap-card-top">
+                      <h3>{p.name}</h3>
+                      <StackBadge stack={p.stack} label={p.stack_label} />
+                    </div>
+                    <p className="ap-card-desc">{p.description || 'No description yet.'}</p>
+                    <div className="ap-card-prog">
+                      <Progress value={p.progress} live={isRunning(p)} label={`${p.name} progress`} />
+                      <small>{p.progress}%</small>
+                    </div>
+                    <div className="ap-card-meta">
+                      <span>
+                        {p.tasks_done}/{p.tasks_total} files
+                      </span>
+                      <span>Updated {timeAgo(p.updated_at)}</span>
+                    </div>
+                    {p.verified && <small className="ap-verified">{p.verified}</small>}
                   </div>
-                  <p className="ap-card-desc">{p.description || 'No description yet.'}</p>
-                  <div className="ap-card-prog">
-                    <Progress value={p.progress} live={isRunning(p)} label={`${p.name} progress`} />
-                    <small>{p.progress}%</small>
-                  </div>
-                  <div className="ap-card-meta">
-                    <span>
-                      {p.tasks_done}/{p.tasks_total} files
-                    </span>
-                    <span>Updated {timeAgo(p.updated_at)}</span>
-                  </div>
-                  {p.verified && <small className="ap-verified">{p.verified}</small>}
-                </div>
-              </button>
-              <div className="ap-card-actions">{actions(p)}</div>
+                </button>
+                <div className="ap-card-actions">{actions(p)}</div>
               </article>
             )
           })}

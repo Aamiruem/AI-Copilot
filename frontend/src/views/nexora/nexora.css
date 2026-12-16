@@ -780,3 +780,21 @@
     flex-direction: column;
   }
 }
+
+:root[data-theme='light'] .nexora .nx-project-title input {
+  background: transparent;
+  color: var(--nx-text);
+}
+:root[data-theme='light'] .nexora .nx-top-actions select,
+:root[data-theme='light'] .nexora .nx-field input {
+  border-color: var(--nx-line-strong);
+  background: #07101c;
+  color: var(--nx-text);
+  color-scheme: dark;
+}
+:root[data-theme='light'] .nexora .nx-project-title input:focus,
+:root[data-theme='light'] .nexora .nx-top-actions select:focus,
+:root[data-theme='light'] .nexora .nx-field input:focus {
+  border-color: var(--nx-cyan);
+  box-shadow: none;
+}

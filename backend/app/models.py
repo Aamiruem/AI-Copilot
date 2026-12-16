@@ -1734,6 +1734,38 @@ class CreatorApproval(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
 
 
+# ----------------------------------------------------------------- NEXORA AI video editor
+class NexoraProject(Base):
+    """A user's NEXORA creative project and versioned editable timeline."""
+
+    __tablename__ = "nexora_projects"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120), default="Untitled project")
+    aspect_ratio: Mapped[str] = mapped_column(String(8), default="16:9")
+    timeline: Mapped[str] = mapped_column(Text, default='{"version":1,"fps":30,"tracks":[]}')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class NexoraAsset(Base):
+    """An uploaded, probed source file owned by one project and one user."""
+
+    __tablename__ = "nexora_assets"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("nexora_projects.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    original_name: Mapped[str] = mapped_column(String(255), default="")
+    storage_name: Mapped[str] = mapped_column(String(80), unique=True)
+    mime_type: Mapped[str] = mapped_column(String(120), default="application/octet-stream")
+    kind: Mapped[str] = mapped_column(String(10), default="video")  # video | audio
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    duration_seconds: Mapped[float] = mapped_column(Float, default=0)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
 # ----------------------------------------------------------------- CRM (WhatsApp inbox, deals, tasks, recommendations)
 class CrmSettings(Base):
     """Per-workspace CRM automation rules: how the AI may answer WhatsApp, business hours, SLAs, follow-ups."""

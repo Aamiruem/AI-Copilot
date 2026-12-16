@@ -27,6 +27,7 @@ import {
   FlaskConical,
   FlaskRound,
   FolderKanban,
+  Film,
   Gauge,
   Goal,
   GraduationCap,
@@ -100,12 +101,7 @@ export const NAV_CATEGORIES = [
     hue: '#22d3ee',
     icon: Sparkles,
     items: [
-      item(
-        'altron',
-        'ALTRON',
-        Cpu,
-        'Your personal AI: greets you, asks what to do, solves PC, social and Gmail tasks',
-      ),
+      item('altron', 'ALTRON', Cpu, 'Your personal AI: greets you, asks what to do, solves PC, social and Gmail tasks'),
       item('jarvis', 'JARVIS', AudioLines, 'Local-first voice assistant, briefing, research, monitors'),
       item('ultron', 'ULTRON Core', Atom, 'Command dashboard: live core, objectives, health'),
       item('workspace', 'AI Chat', MessageSquare, 'Chat with the multi-agent orchestrator'),
@@ -239,6 +235,7 @@ export const NAV_CATEGORIES = [
     icon: Megaphone,
     items: [
       item('social', 'Social overview', Megaphone, 'Posts, accounts, weekly targets and activity'),
+      item('nexora', 'NEXORA AI', Film, 'Video projects, media library, timeline editing and preview'),
       item('creator', 'Creator Studio', Clapperboard, 'YouTube & Instagram: opportunities, scripts, voiceover'),
       item('social-create', 'Create content', PenSquare, 'Research, AI writing and branded graphics'),
       item('social-posts', 'Posts & approvals', SquareCheckBig, 'Approve, publish, verify, history'),

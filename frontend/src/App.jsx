@@ -94,6 +94,7 @@ import { UltronCore } from './views/ultron/UltronCore'
 import { Altron } from './views/altron/Altron'
 import { MyProfile } from './views/myprofile/MyProfile'
 import { CreatorStudio } from './views/creator/CreatorStudio'
+import { NexoraStudio } from './views/nexora/NexoraStudio'
 import { CrmStudio } from './views/crm/CrmStudio'
 import { LifeOS } from './views/life/LifeOS'
 import { AutopilotHome } from './views/autopilot/AutopilotHome'
@@ -728,6 +729,7 @@ function Shell({ user, setUser }) {
           {view === 'travel-settings' && <TravelSettings />}
           {view === 'social' && <SocialOverview go={go} />}
           {view === 'creator' && <CreatorStudio go={go} />}
+          {view === 'nexora' && <NexoraStudio />}
           {view === 'crm' && <CrmStudio />}
           {(view === 'life' || view.startsWith('life-')) && <LifeOS page={view} />}
           {view === 'social-create' && <SocialCreate go={go} />}

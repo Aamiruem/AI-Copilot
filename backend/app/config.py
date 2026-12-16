@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     embedding_base_url: str = ""  # defaults to LLM_BASE_URL
     embedding_api_key: str = ""  # defaults to LLM_API_KEY
     upload_max_mb: int = 10
+    nexora_max_upload_mb: int = 1024
 
     # --- Agent runtime ------------------------------------------------------
     max_plan_steps: int = 4

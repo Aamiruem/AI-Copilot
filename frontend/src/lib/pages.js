@@ -82,6 +82,7 @@ import {
   UsersRound,
   Clapperboard,
   Contact,
+  Film,
 } from 'lucide-react'
 
 // navy / violet / blue / cyan family, plus a few warm accents for variety
@@ -1180,6 +1181,14 @@ export const PAGES = {
     eyebrow: 'Creator command center',
     title: 'Creator Studio',
     sub: 'Content opportunities scored from real search and interest data, then complete packages: script, voiceover, subtitles, thumbnail and drafts.',
+    cards: [],
+  },
+  nexora: {
+    icon: Film,
+    hue: HUES.cyan,
+    eyebrow: 'Creative studio',
+    title: 'NEXORA AI',
+    sub: 'Import and preview your footage, arrange a multitrack edit, and save clip trims and cuts to a project.',
     cards: [],
   },
   'my-profile': {

@@ -7,6 +7,7 @@ import {
   Database,
   Loader2,
   MessageSquarePlus,
+  Search,
   Square,
   Sparkles,
   X,
@@ -45,6 +46,7 @@ export function NovaAI({ go, health }) {
     const stored = readStored(historyKey(), [])
     return Array.isArray(stored) ? stored : []
   })
+  const [historyQuery, setHistoryQuery] = useState('')
   const [preferences, setPreferences] = useState(() =>
     readStored(preferencesKey(), { useKnowledge: true, agentic: true }),
   )
@@ -67,6 +69,11 @@ export function NovaAI({ go, health }) {
   const checking = health === 'checking'
   const useKnowledge = preferences.useKnowledge !== false
   const agentic = preferences.agentic !== false
+  const filteredHistory = history.filter((item) =>
+    String(item.title || '')
+      .toLowerCase()
+      .includes(historyQuery.trim().toLowerCase()),
+  )
 
   useEffect(() => {
     try {
@@ -100,6 +107,13 @@ export function NovaAI({ go, health }) {
     const node = messagesRef.current
     if (node) node.scrollTop = node.scrollHeight
   }, [messages, streaming, activity, busy])
+
+  useEffect(() => {
+    const node = inputRef.current
+    if (!node) return
+    node.style.height = 'auto'
+    node.style.height = `${Math.max(32, Math.min(node.scrollHeight, 180))}px`
+  }, [input])
 
   function updatePreference(name, value) {
     setPreferences((current) => ({ ...current, [name]: value }))
@@ -244,7 +258,7 @@ export function NovaAI({ go, health }) {
             </svg>
             Nova AI
           </span>
-          <small>A focused research and agent workspace, separate from AI Chat</small>
+          <small>Evidence-grounded answers · multi-agent plans · verified work</small>
         </div>
         <div className="nova-ai-actions">
           <span className={`nova-ai-connection ${online ? 'online' : checking ? 'checking' : 'offline'}`}>
@@ -268,10 +282,23 @@ export function NovaAI({ go, health }) {
           <button className="nova-ai-new" onClick={newConversation} disabled={busy}>
             <MessageSquarePlus size={16} /> New Nova conversation
           </button>
-          <h2>Nova history</h2>
-          {history.length ? (
+          <div className="nova-ai-history-heading">
+            <h2>Nova history</h2>
+            <span>{history.length}</span>
+          </div>
+          <label className="nova-ai-history-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={historyQuery}
+              onChange={(event) => setHistoryQuery(event.target.value)}
+              placeholder="Search conversations"
+              aria-label="Search Nova conversations"
+            />
+          </label>
+          {filteredHistory.length ? (
             <div className="nova-ai-history-list">
-              {history.map((item) => (
+              {filteredHistory.map((item) => (
                 <button
                   key={item.id}
                   className={`nova-ai-history-item${conversationId === item.id ? ' active' : ''}`}
@@ -284,6 +311,8 @@ export function NovaAI({ go, health }) {
                 </button>
               ))}
             </div>
+          ) : history.length ? (
+            <p className="nova-ai-history-empty">No conversations match that search.</p>
           ) : (
             <p className="nova-ai-history-empty">Your Nova conversations will appear here.</p>
           )}
@@ -324,22 +353,40 @@ export function NovaAI({ go, health }) {
               <i aria-hidden="true" />
             </button>
             {knowledgeStatus && knowledgeStatus.documents === 0 && (
-              <span className="nova-ai-no-docs">Add documents to get grounded answers.</span>
+              <button className="nova-ai-no-docs" onClick={() => go('knowledge')}>
+                <BookOpen size={14} /> Add documents for grounded answers
+              </button>
             )}
           </div>
 
-          <div className="nova-ai-messages" ref={messagesRef} aria-live="polite">
+          <div className="nova-ai-messages" ref={messagesRef} aria-live="polite" aria-busy={busy}>
             {!messages.length && !busy ? (
               <section className="nova-ai-welcome">
                 <span className="nova-ai-welcome-icon">
                   <Sparkles size={24} />
                 </span>
-                <p className="nova-ai-kicker">Nova research &amp; agents</p>
+                <p className="nova-ai-kicker">Nova intelligence</p>
                 <h1>What should Nova help you figure out?</h1>
                 <p>
-                  Ask a question grounded in your knowledge base, or give Nova a goal to plan, carry out with available
-                  tools, and verify.
+                  Search your documents for evidence, or give Nova a goal to plan, carry out with available tools, and
+                  verify. You stay in control of consequential actions.
                 </p>
+                <div className="nova-ai-capabilities" aria-label="Nova capabilities">
+                  <span>
+                    <BookOpen size={14} />
+                    {knowledgeStatus
+                      ? `${knowledgeStatus.documents || 0} knowledge documents`
+                      : knowledgeError
+                        ? 'Knowledge status unavailable'
+                        : 'Checking knowledge base'}
+                  </span>
+                  <span>
+                    <Bot size={14} /> Specialist agents
+                  </span>
+                  <span>
+                    <CheckCircle2 size={14} /> Results can be verified
+                  </span>
+                </div>
                 <div className="nova-ai-suggestions">
                   <button
                     onClick={() =>
@@ -351,7 +398,7 @@ export function NovaAI({ go, health }) {
                   >
                     <BookOpen size={16} />
                     <span>
-                      <b>Research my documents</b>
+                      <b>Ask my knowledge base</b>
                       <small>Search the knowledge base and cite relevant sources.</small>
                     </span>
                   </button>
@@ -365,7 +412,7 @@ export function NovaAI({ go, health }) {
                   >
                     <Bot size={16} />
                     <span>
-                      <b>Work through a goal</b>
+                      <b>Start an agentic task</b>
                       <small>Use a multi-step agent workflow with verification.</small>
                     </span>
                   </button>
@@ -378,7 +425,9 @@ export function NovaAI({ go, health }) {
                     key={message.id || `${message.role}-${index}`}
                     className={`nova-ai-message ${message.role === 'user' ? 'user' : 'assistant'}`}
                   >
-                    <span className="nova-ai-message-label">{message.role === 'user' ? 'You' : 'Nova'}</span>
+                    <span className="nova-ai-message-label">
+                      {message.role === 'user' ? 'You' : message.agent ? `Nova · ${message.agent}` : 'Nova'}
+                    </span>
                     <div className="nova-ai-message-body">
                       {message.role === 'assistant' ? <Markdown text={message.content} /> : <p>{message.content}</p>}
                     </div>

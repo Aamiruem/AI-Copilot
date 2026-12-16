@@ -8299,13 +8299,62 @@ a,
   border-right: 1px solid var(--line);
   background: rgb(var(--surface-rgb) / 0.48);
 }
-.nova-ai-history h2 {
+.nova-ai-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin: 26px 10px 12px;
+}
+.nova-ai-history-heading h2 {
+  margin: 0;
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+.nova-ai-history-heading > span {
+  min-width: 24px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+.nova-ai-history-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 14px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  background: rgb(var(--surface-rgb) / 0.42);
+}
+.nova-ai-history-search:focus-within {
+  border-color: rgb(var(--accent-rgb) / 0.55);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.1);
+}
+.nova-ai-history-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 0;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  font-size: 12.5px;
+}
+.nova-ai-history-search input:focus {
+  border: 0;
+  box-shadow: none;
+}
+.nova-ai-history-search input::placeholder {
+  color: var(--muted);
 }
 .nova-ai-new,
 .nova-ai-history-item {
@@ -8453,9 +8502,22 @@ a,
   outline-offset: 2px;
 }
 .nova-ai-no-docs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   align-self: center;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--amber) 32%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--amber) 8%, transparent);
   color: var(--amber);
+  font: inherit;
   font-size: 13px;
+  cursor: pointer;
+}
+.nova-ai-no-docs:hover {
+  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+  background: color-mix(in srgb, var(--amber) 13%, transparent);
 }
 .nova-ai-messages {
   flex: 1;
@@ -8511,6 +8573,27 @@ a,
   color: var(--muted);
   font-size: 16px;
   line-height: 1.7;
+}
+.nova-ai-capabilities {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 auto 24px;
+}
+.nova-ai-capabilities span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  background: rgb(var(--surface-rgb) / 0.38);
+  font-size: 12px;
+}
+.nova-ai-capabilities svg {
+  color: var(--accent);
 }
 .nova-ai-suggestions {
   display: grid;
@@ -8651,8 +8734,10 @@ a,
 }
 .nova-ai-composer textarea {
   width: 100%;
+  min-height: 32px;
   max-height: 180px;
-  resize: vertical;
+  overflow-y: auto;
+  resize: none;
   border: 0;
   outline: 0;
   background: transparent;
@@ -8736,8 +8821,14 @@ a,
     border-bottom: 1px solid var(--line);
   }
   .nova-ai-history h2,
+  .nova-ai-history-heading,
   .nova-ai-history-empty {
     display: none;
+  }
+  .nova-ai-history-search {
+    width: 180px;
+    flex: 0 0 180px;
+    margin: 0;
   }
   .nova-ai-new {
     width: auto;
@@ -8763,7 +8854,8 @@ a,
     padding: 9px;
   }
   .nova-ai-no-docs {
-    display: none;
+    align-self: stretch;
+    justify-content: center;
   }
   .nova-ai-messages {
     padding: 18px 12px;

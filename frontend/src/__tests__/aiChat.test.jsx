@@ -197,18 +197,20 @@ describe('welcome screen', () => {
 
 describe('Nova AI starters', () => {
   it('prepares grounded research and agentic tasks with knowledge enabled', () => {
-    const onStart = vi.fn()
-    render(<NovaAI go={() => {}} health="online" onStart={onStart} />)
+    render(<NovaAI go={() => {}} health="online" />)
+    const input = screen.getByRole('textbox', { name: 'Message Nova' })
+    const knowledge = screen.getByRole('switch', { name: /Knowledge retrieval/ })
+    const agentic = screen.getByRole('switch', { name: /Agentic workflow/ })
 
     fireEvent.click(screen.getByRole('button', { name: /Ask my knowledge base/ }))
-    expect(onStart).toHaveBeenLastCalledWith(
-      expect.objectContaining({ mode: 'research', useKnowledge: true, text: expect.stringContaining('citations') }),
-    )
+    expect(knowledge).toHaveAttribute('aria-checked', 'true')
+    expect(agentic).toHaveAttribute('aria-checked', 'false')
+    expect(input.value).toContain('citations')
 
     fireEvent.click(screen.getByRole('button', { name: /Start an agentic task/ }))
-    expect(onStart).toHaveBeenLastCalledWith(
-      expect.objectContaining({ mode: 'agentic', useKnowledge: true, text: expect.stringContaining('Goal:') }),
-    )
+    expect(knowledge).toHaveAttribute('aria-checked', 'true')
+    expect(agentic).toHaveAttribute('aria-checked', 'true')
+    expect(input.value).toContain('Goal:')
   })
 })
 

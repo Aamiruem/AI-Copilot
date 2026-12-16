@@ -458,6 +458,13 @@
 .lfx-input input::placeholder {
   color: #7f92bb;
 }
+:root[data-theme='light'] .lfx-input input {
+  color: var(--text);
+}
+:root[data-theme='light'] .lfx-input input::placeholder {
+  color: #475569;
+  opacity: 1;
+}
 .lfx-mic,
 .lfx-send {
   display: grid;

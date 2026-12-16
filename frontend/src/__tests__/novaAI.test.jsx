@@ -33,6 +33,7 @@ describe('Nova AI standalone chat', () => {
       ]),
     )
     render(<NovaAI go={() => {}} health="online" />)
+    expect(screen.getByText('Nova', { exact: true })).toBeInTheDocument()
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search Nova conversations' }), {
       target: { value: 'research' },

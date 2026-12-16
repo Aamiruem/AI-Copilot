@@ -105,7 +105,7 @@ export const NAV_CATEGORIES = [
       item('jarvis', 'JARVIS', AudioLines, 'Local-first voice assistant, briefing, research, monitors'),
       item('ultron', 'ULTRON Core', Atom, 'Command dashboard: live core, objectives, health'),
       item('workspace', 'AI Chat', MessageSquare, 'Chat with the multi-agent orchestrator'),
-      item('nova-ai', 'Nova AI', BrainCircuit, 'Open the Nova RAG chatbot, knowledge base and specialist agents'),
+      item('nova-ai', 'Nova', BrainCircuit, 'Open the Nova RAG chatbot, knowledge base and specialist agents'),
       item('command', 'Command Center', Command, 'Voice or text: one command, real execution'),
     ],
   },

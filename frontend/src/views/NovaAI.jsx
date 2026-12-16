@@ -256,7 +256,7 @@ export function NovaAI({ go, health }) {
               />
               <circle cx="25" cy="-25" r="7" fill="currentColor" />
             </svg>
-            Nova AI
+            Nova
           </span>
           <small>Evidence-grounded answers · multi-agent plans · verified work</small>
         </div>

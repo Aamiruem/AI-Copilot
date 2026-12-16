@@ -28,6 +28,8 @@ def _fake_probe(monkeypatch):
 def test_projects_are_private_and_default_to_editable_tracks(client):
     owner = make_user(client)
     other = make_user(client)
+    blank = client.post("/api/nexora/projects", headers=owner["headers"], json={"title": "   "})
+    assert blank.status_code == 422
     project = _project(client, owner["headers"])
 
     assert project["title"] == "First edit"
@@ -101,6 +103,9 @@ def test_upload_probe_timeline_save_and_signed_preview(client, monkeypatch):
     assert streamed.status_code == 200
     assert streamed.content == b"test video bytes"
     assert streamed.headers["content-type"].startswith("video/")
+    ranged = client.get(token["url"], headers={"Range": "bytes=0-4"})
+    assert ranged.status_code == 206
+    assert ranged.content == b"test "
 
 
 def test_upload_rejects_unsupported_and_invalid_timeline_assets(client, monkeypatch):
@@ -171,3 +176,16 @@ def test_timeline_rejects_out_of_range_trim(client, monkeypatch):
         json=timeline,
     )
     assert response.status_code == 422
+
+
+def test_upload_streaming_enforces_the_configured_limit(client, monkeypatch):
+    user = make_user(client)
+    project = _project(client, user["headers"])
+    monkeypatch.setattr(nexora, "MAX_UPLOAD_BYTES", 4)
+    response = client.post(
+        f"/api/nexora/projects/{project['id']}/assets",
+        headers=user["headers"],
+        files={"file": ("sample.mp4", b"12345", "video/mp4")},
+    )
+    assert response.status_code == 413
+    assert client.get(f"/api/nexora/projects/{project['id']}", headers=user["headers"]).json()["assets"] == []

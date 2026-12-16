@@ -1,4 +1,5 @@
 """NEXORA projects, verified media imports, and persisted timeline edits."""
+
 import asyncio
 import hashlib
 import hmac
@@ -80,6 +81,8 @@ class TimelineIn(BaseModel):
         clip_ids = [clip.id for track in self.tracks for clip in track.clips]
         if len(track_ids) != len(set(track_ids)) or len(clip_ids) != len(set(clip_ids)):
             raise ValueError("Track and clip IDs must be unique.")
+        if any(clip.start + clip.source_end - clip.source_start > MAX_TIMELINE_SECONDS for track in self.tracks for clip in track.clips):
+            raise ValueError("Timeline clip positions must fit within 24 hours.")
         return self
 
 

@@ -447,3 +447,16 @@
   flex: 0 0 auto; /* the search pill shrinks first */
   max-width: 260px;
 }
+
+/* Keep recurring decorative motion from flashing continuously across the app. */
+#root *,
+#root *::before,
+#root *::after {
+  animation-iteration-count: 1 !important;
+}
+#root :is(.spin, [class*='-spin']) {
+  animation-iteration-count: infinite !important;
+}
+#root .jv-core :is(.r1, .r2, .r3, .pulse) {
+  animation: none !important;
+}

@@ -43,7 +43,8 @@ class OpenAIEmbeddings(EmbeddingProvider):
                                       headers={"Authorization": f"Bearer {self.api_key}"},
                                       json={"model": self.model, "input": texts[i:i + 96]})
                 r.raise_for_status()
-                out += [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
+                # Gemini leaves "index" out (always for the first item); the sort is stable, so reply order is kept
+                out += [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d.get("index") or 0)]
         if out:
             self.dim = len(out[0])
         return out

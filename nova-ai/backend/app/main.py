@@ -1,4 +1,6 @@
 """FastAPI application factory."""
+import asyncio
+import importlib
 import logging
 import time
 import uuid
@@ -23,6 +25,8 @@ async def lifespan(app: FastAPI):
     if s.environment == "development":  # production uses Alembic migrations
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+    if s.vector_store == "qdrant":  # slow to import: load it now, off the event loop, not in the first question
+        app.state.warm_up = asyncio.create_task(asyncio.to_thread(importlib.import_module, "qdrant_client"))
     log.info("startup complete env=%s model=%s vector_store=%s", s.environment, s.llm_model, s.vector_store)
     yield
     await engine.dispose()

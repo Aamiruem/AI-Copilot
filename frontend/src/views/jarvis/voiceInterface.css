@@ -20,14 +20,15 @@
   border: 1px solid var(--vi-line);
   box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.8);
 }
-@media (max-width: 900px) {
+@media (max-width: 1280px) {
   .vi {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .vi-stage {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   min-height: 520px;
   border-left: 2px solid var(--vi-line);
@@ -124,7 +125,7 @@
 .vi-orb {
   --lvl: 0;
   position: relative;
-  width: min(62vmin, 460px);
+  width: min(62vmin, 460px, 88%);
   aspect-ratio: 1;
   padding: 0;
   border: 0;
@@ -402,6 +403,18 @@
 @keyframes vi-breathe {
   50% {
     transform: scale(1.06);
+  }
+}
+@media (max-width: 900px) {
+  .vi-bars {
+    left: 16px;
+    right: 16px;
+    gap: 2px;
+    transform: none;
+  }
+  .vi-bars i {
+    flex: 1;
+    min-width: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

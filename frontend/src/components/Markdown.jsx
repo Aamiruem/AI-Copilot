@@ -410,11 +410,19 @@ function renderBlocks(src) {
   }
   const flushList = () => {
     if (!list) return
+    // all levels share one list element, so every level keeps its own numbers: bullets under a step never count
+    const counts = []
+    for (const it of list.items) {
+      if (counts.length > it.depth + 1) counts.length = it.depth + 1
+      if (it.number != null) it.value = counts[it.depth] = counts[it.depth] == null ? it.number : counts[it.depth] + 1
+    }
     const items = list.items.map((it, i) => {
       const task = /^\[([ xX])\]\s+(.*)$/.exec(it.text)
       return (
         <li
           key={i}
+          value={list.ordered ? it.value : undefined}
+          style={list.ordered && it.number == null ? { listStyleType: 'disc' } : undefined}
           className={`${it.depth ? `depth-${Math.min(it.depth, 3)}` : ''} ${task ? 'task' : ''}`.trim() || undefined}
         >
           {task ? (
@@ -543,7 +551,7 @@ function renderBlocks(src) {
         flushList()
         list = { ordered, items: [], start: numbered ? Number(numbered[2]) : undefined }
       }
-      list.items.push({ text: bullet ? bullet[2] : numbered[3], depth })
+      list.items.push({ text: bullet ? bullet[2] : numbered[3], depth, number: numbered ? Number(numbered[2]) : null })
     } else if (list && /^\s{2,}\S/.test(line)) {
       list.items[list.items.length - 1].text += ' ' + line.trim() // wrapped list item
     } else {

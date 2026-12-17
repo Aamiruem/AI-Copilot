@@ -62,3 +62,13 @@ describe('Markdown (AI Chat answers)', () => {
     expect(container.querySelectorAll('.md-chart rect')).toHaveLength(2)
   })
 })
+
+describe('mixed lists', () => {
+  it('shows bullets under numbered steps without using up numbers', () => {
+    render(<Markdown text={'1. Plan\n   - first detail\n   - second detail\n\n2. Build\n   - third detail'} />)
+    const item = (text) => screen.getByText(text).closest('li')
+    expect(item('Plan').value).toBe(1)
+    expect(item('Build').value).toBe(2)
+    expect(item('first detail')).toHaveStyle({ listStyleType: 'disc' })
+  })
+})

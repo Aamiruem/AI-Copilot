@@ -194,12 +194,17 @@
   border-radius: 14px;
 }
 
+/* ---- panel heads: the buttons move to a second row instead of leaving the screen */
+.jv .jv-ph {
+  flex-wrap: wrap;
+}
+
 /* ---- briefing */
 .jv .jv-greet {
   flex-wrap: wrap;
 }
 .jv .jv-greet-body {
-  flex: 1 1 320px;
+  flex: 1 1 min(560px, 100%);
 }
 .jv .jv-greet.compact {
   align-items: center;

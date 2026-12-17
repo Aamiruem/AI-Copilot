@@ -15,6 +15,7 @@ import {
   Send,
   ShieldAlert,
   Siren,
+  Sparkles,
   Target,
   Workflow,
 } from 'lucide-react'
@@ -22,9 +23,11 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
+import { AgentEngine, FocusBar, imageResult, modeOf, useFocus } from './UltronModes'
 import './ultron.css'
 import './deck.css'
 
+const DeckResult = lazy(() => import('./UltronDeck').then((m) => ({ default: m.Result })))
 const UltronDeck = lazy(() => import('./UltronDeck').then((m) => ({ default: m.UltronDeck })))
 
 const pct = (n) => `${Math.round(Number(n) || 0)}%`
@@ -35,12 +38,7 @@ const uptime = (s) => {
   const h = Math.floor((s % 86400) / 3600)
   return d ? `${d}d ${h}h` : `${h}h ${Math.floor((s % 3600) / 60)}m`
 }
-const QUICK_OBJECTIVES = [
-  'Summarize my active agent tasks',
-  'Check my system status and explain any issues',
-  'Research current news about artificial intelligence and cite sources',
-  'Help me plan my next work session',
-]
+const IMG = (name) => `/images/${name}.webp`
 
 /** The health checks behind the "power core" percentage. Each is a real, named condition. */
 export function coreChecks(hud, fleet, monitor) {
@@ -83,7 +81,7 @@ export function UltronCore({ go }) {
       ))}
     </div>
   )
-  if (view === 'core') return <CoreDashboard go={go} switcher={switcher} />
+  if (view === 'core') return <CoreDashboard go={go} switcher={switcher} openDeck={() => setView('deck')} />
   return (
     <div className="uc uc-deckwrap command-suite-engine">
       <header className="uc-top">
@@ -103,7 +101,15 @@ export function UltronCore({ go }) {
   )
 }
 
-function CoreDashboard({ go, switcher }) {
+function CoreDashboard({ go, switcher, openDeck }) {
+  const [focus, setFocus] = useFocus()
+  const [agentData, setAgentData] = useState(null)
+  const [answer, setAnswer] = useState(null)
+  const answerRef = useRef(null)
+  useEffect(() => {
+    if (answer) answerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  }, [answer])
+  const history = useRef([])
   const [hud, setHud] = useState(null)
   const [fleet, setFleet] = useState(null)
   const [monitor, setMonitor] = useState(null)
@@ -190,6 +196,16 @@ function CoreDashboard({ go, switcher }) {
       setUpdatedAt(new Date().toISOString())
     }
   }, [])
+  const loadAgents = useCallback(() => {
+    api('/api/ultron/agents')
+      .then(setAgentData)
+      .catch(() => {}) // the panels above already report an unreachable core
+  }, [])
+  useEffect(() => {
+    loadAgents()
+    const t = setInterval(loadAgents, 20000)
+    return () => clearInterval(t)
+  }, [loadAgents])
   useEffect(() => {
     void loadSignals()
     api('/health')
@@ -202,6 +218,7 @@ function CoreDashboard({ go, switcher }) {
   const refreshNow = async () => {
     setRefreshing(true)
     try {
+      loadAgents()
       await Promise.all([loadHud(), loadSignals()])
     } finally {
       setRefreshing(false)
@@ -229,6 +246,7 @@ function CoreDashboard({ go, switcher }) {
     e.preventDefault()
     const text = objective.trim()
     if (!text) return inputRef.current?.focus()
+    if (focus !== 'autonomous') return askUltron(text)
     setSending(true)
     try {
       const task = await api('/api/fleet/tasks', {
@@ -246,6 +264,34 @@ function CoreDashboard({ go, switcher }) {
       setSending(false)
     }
   }
+  const askUltron = async (text) => {
+    setSending(true)
+    try {
+      const r = await api('/api/ultron/command', {
+        method: 'POST',
+        json: { text, source: 'text', focus, history: history.current.slice(-10) },
+      })
+      history.current.push({ role: 'user', content: text }, { role: 'assistant', content: r.reply })
+      setAnswer({ q: text, ...r })
+      setObjective('')
+      if (r.focus) setFocus(r.focus)
+      const { openClient } = await import('./UltronDeck')
+      openClient(r.client, go)
+      if (speakUpdates || focus === 'voice') voice.speak(r.reply)
+      void loadHud()
+    } catch (err) {
+      toast.err(err)
+    } finally {
+      setSending(false)
+    }
+  }
+  const askImage = async (read, name) => {
+    const question = objective.trim()
+    setAnswer(imageResult(question, name, await read(question)))
+    setObjective('')
+  }
+  const mode = modeOf(focus)
+  const noModel = agentData && !agentData.model
   const openVoice = () => {
     sessionStorage.setItem('jarvis.tab', 'interface')
     go('jarvis')
@@ -297,6 +343,28 @@ function CoreDashboard({ go, switcher }) {
         </div>
       )}
 
+      <section className="um-hero">
+        <img src={IMG('ultron-operator')} alt="" />
+        <small className={agentData && !noModel && !agentData.halted ? '' : 'warn'}>
+          {agentData ? 'ULTRON Core online' : 'Initializing'}
+        </small>
+        <h2>The next generation of intelligence</h2>
+        <p>{agentData ? agentData.greeting.replace(/^ULTRON CORE ONLINE[.,]\s*/, '') : 'Checking every system…'}</p>
+        <div className="um-hero-actions">
+          {noModel && (
+            <button className="um-btn primary" onClick={() => go('models')}>
+              <Sparkles size={16} /> Connect free Gemini
+            </button>
+          )}
+          <button className={`um-btn${noModel ? '' : ' primary'}`} onClick={() => inputRef.current?.focus()}>
+            <Target size={16} /> Give an objective
+          </button>
+          <button className="um-btn" onClick={openDeck}>
+            <Mic size={16} /> Talk to ULTRON
+          </button>
+        </div>
+      </section>
+
       <div className="uc-grid">
         {/* left column */}
         <section className="uc-col">
@@ -344,14 +412,18 @@ function CoreDashboard({ go, switcher }) {
 
         {/* centre */}
         <section className="uc-center">
-          <button
-            className="uc-reactor"
-            onClick={() => inputRef.current?.focus()}
-            aria-label="Give ULTRON an objective"
-          >
-            <Reactor state={state} load={hud?.host?.cpu || 0} />
-          </button>
+          <div className="um-stage">
+            <img src={IMG('ultron-nexus')} alt="" />
+            <button
+              className="uc-reactor"
+              onClick={() => inputRef.current?.focus()}
+              aria-label="Give ULTRON an objective"
+            >
+              <Reactor state={state} load={hud?.host?.cpu || 0} />
+            </button>
+          </div>
           <form className="uc-objective" onSubmit={submit}>
+            <FocusBar focus={focus} setFocus={setFocus} go={go} disabled={sending} onImage={askImage} />
             <label htmlFor="uc-obj">Objective</label>
             <div className="uc-objective-input">
               <input
@@ -359,7 +431,7 @@ function CoreDashboard({ go, switcher }) {
                 ref={inputRef}
                 value={objective}
                 onChange={(e) => setObjective(e.target.value)}
-                placeholder="Describe what you want done — the orchestrator plans it and assigns agents"
+                placeholder={`${mode.label} mode: try “${mode.ask[0].trim()}”`}
                 maxLength={2000}
                 disabled={sending}
               />
@@ -436,7 +508,7 @@ function CoreDashboard({ go, switcher }) {
             </div>
             <small>Review the transcript before sending. Sensitive actions still wait for approval.</small>
             <div className="uc-quick-objectives" aria-label="Suggested objectives">
-              {QUICK_OBJECTIVES.map((suggestion) => (
+              {mode.ask.map((suggestion) => (
                 <button key={suggestion} type="button" onClick={() => setObjective(suggestion)} disabled={sending}>
                   {suggestion}
                 </button>
@@ -516,6 +588,23 @@ function CoreDashboard({ go, switcher }) {
           </Panel>
         </section>
       </div>
+
+      <div ref={answerRef} className="um-answer">
+        {answer && (
+          <Suspense fallback={null}>
+            <DeckResult
+              key={answer.trace?.id || answer.q}
+              r={answer}
+              go={go}
+              onClose={() => setAnswer(null)}
+              setHud={() => {}}
+              onChange={loadHud}
+            />
+          </Suspense>
+        )}
+      </div>
+
+      <AgentEngine data={agentData} go={go} />
 
       <nav className="uc-dock" aria-label="ULTRON modules">
         <button onClick={() => go('altron')}>
@@ -617,7 +706,7 @@ export function ReactorMark() {
   )
 }
 
-/** Original reactor artwork: rotating rings around a glowing core. Spin speed follows the work being done. */
+/** Reactor artwork: rotating rings around ULTRON's portrait. Spin speed follows the work being done. */
 function Reactor({ state, load }) {
   const ticks = Array.from({ length: 72 }, (_, i) => i * 5)
   return (
@@ -629,6 +718,9 @@ function Reactor({ state, load }) {
           <stop offset="0.55" stopColor="#ff2a1a" />
           <stop offset="1" stopColor="#5a0000" stopOpacity="0" />
         </radialGradient>
+        <clipPath id="uc-face">
+          <circle r="96" />
+        </clipPath>
       </defs>
       <circle r="200" className="ring dash spin-slow" />
       <g className="spin-rev">
@@ -647,9 +739,11 @@ function Reactor({ state, load }) {
           <path key={a} d="M0 -104A104 104 0 0 1 73.5 -73.5" transform={`rotate(${a})`} className="arc thin" />
         ))}
       </g>
-      <polygon points="0,-78 67.5,39 -67.5,39" className="tri" />
-      <circle r="96" fill="url(#uc-glow)" className="halo" />
-      <circle r="34" className="eye" />
+      <circle r="118" fill="url(#uc-glow)" className="halo" />
+      <g clipPath="url(#uc-face)">
+        <image href={IMG('ultron-sentinel-640')} x="-165" y="-112" width="330" height="330" className="portrait" />
+      </g>
+      <circle r="96" className="portrait-edge" />
     </svg>
   )
 }

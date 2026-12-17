@@ -151,7 +151,7 @@ async function visionAvailable() {
  * detection (when `detect` is on) and, when a vision model is connected, a description.
  * Returns { name, preview, text, labels, description, note }.
  */
-export async function readImage(source, name = 'photo.jpg', onStep = () => {}, { detect = false } = {}) {
+export async function readImage(source, name = 'photo.jpg', onStep = () => {}, { detect = false, question = '' } = {}) {
   const src = typeof source === 'string' ? source : URL.createObjectURL(source)
   try {
     const img = await loadImage(src)
@@ -176,7 +176,10 @@ export async function readImage(source, name = 'photo.jpg', onStep = () => {}, {
       try {
         const r = await api('/api/jarvis/vision/describe', {
           method: 'POST',
-          json: { image: url, question: 'Describe everything visible in this image in detail.' },
+          json: {
+            image: url,
+            question: (question || 'Describe everything visible in this image in detail.').slice(0, 500),
+          },
         })
         description = r.text || ''
       } catch {

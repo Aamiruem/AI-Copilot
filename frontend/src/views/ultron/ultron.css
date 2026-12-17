@@ -447,7 +447,6 @@
 }
 .uc-objective {
   width: 100%;
-  max-width: 560px;
   padding: 12px 14px;
   border: 1px solid var(--uc-line);
   background: rgb(var(--uc-accent-rgb) / 0.05);

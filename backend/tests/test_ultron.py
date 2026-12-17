@@ -7,7 +7,7 @@ import pytest
 from conftest import make_user
 
 from app.jarvis import computer
-from app.ultron import chronos, commands, forge, genesis, matrix, system
+from app.ultron import chronos, commands, focus, forge, genesis, matrix, system
 
 
 def _cmd(client, h, text, **extra):
@@ -285,3 +285,108 @@ def test_memory_near_duplicates_and_risk_levels(client):
     risk = {s["kind"]: s["risk"] for s in plan["steps"]}
     assert risk["power"] == "medium" and risk["app"] == "low"
     assert forge.clean_step({"kind": "power", "arg": "overdrive"})["risk"] == "medium"
+
+
+# ---------------------------------------------------------------- modes, agents, secrets
+def test_execution_modes_are_switched_and_inferred():
+    cases = {"switch to research mode": "research", "Change to the developer mode please": "developer",
+             "autonomous mode on": "autonomous", "vision mode": "vision", "activate analytics mode": "analytics"}
+    for text, key in cases.items():
+        m = focus.SWITCH.search(text)
+        assert m and (m.group("a") or m.group("b")).lower() == key, text
+    assert focus.SWITCH.search("research mode") is None  # still opens the Research workspace
+    assert matrix.match("research mode") == "research"
+    inferred = {
+        "Build a complete AI application": "developer", "Find and fix this code error": "developer",
+        "Create an advanced RAG chatbot": "developer", "Analyze this Excel dataset": "analytics",
+        "Prepare my interview": "learning", "Explain this concept from beginner to expert": "learning",
+        "Analyze this screenshot": "vision", "Research this topic deeply": "research",
+        "What time is it": "",
+    }
+    for text, key in inferred.items():
+        assert focus.infer(text) == key, text
+    assert all(f["rules"] for k, f in focus.FOCUS.items() if k != "assistant")
+
+
+def test_requests_are_answered_not_mistaken_for_controls(client, monkeypatch):
+    from app.jarvis import brain
+
+    seen = []
+
+    async def fake_ask(db, user, text, history, ctx=None, mode="", topic="", **kw):
+        seen.append((text, topic))
+        return {"reply": "Done.", "lang": "en"}
+
+    monkeypatch.setattr(brain, "ask", fake_ask)
+    h = make_user(client)["headers"]
+    r = _cmd(client, h, "Ultron, research electric cars and compare the prices")
+    assert r["kind"] == "chat" and r["used"] == "research"  # not the Research workspace
+    assert _cmd(client, h, "Explain how coding with blue lights works")["kind"] == "chat"
+    # a chosen mode keeps a long request in one piece and is passed to the model
+    seen.clear()
+    text = "Design the API for a shop and write the tests and create the docs"
+    assert _cmd(client, h, text, focus="developer")["used"] == "developer"
+    assert seen == [(text, "developer")]
+    assert _cmd(client, h, "research mode")["kind"] == "mode"
+    assert _cmd(client, h, "volume 30", focus="developer")["kind"] == "volume"  # controls work in every mode
+    assert _cmd(client, h, "Ultron, switch to learning mode")["focus"] == "learning"
+    bad = client.post("/api/ultron/command", json={"text": "hi", "focus": "god"}, headers=h)
+    assert bad.status_code == 422
+
+
+def test_mode_rules_reach_the_prompt():
+    from app.jarvis import brain
+    from app.models import JarvisSettings
+
+    s = JarvisSettings(user_id="u", persona="JARVIS", tz_offset_min=0, voice_prefs="{}")
+    p = brain._system_prompt(s, [], "Sam", [], "", False, mode="ultron", topic="learning")
+    assert "LEARNING MODE" in p and "interview questions" in p
+    assert "LEARNING MODE" not in brain._system_prompt(s, [], "Sam", [], "", False, mode="ultron")
+
+
+def test_autonomous_mode_hands_the_goal_to_the_orchestrator(client):
+    h = make_user(client)["headers"]
+    goal = "Plan a product launch and draft the announcement"
+    r = _cmd(client, h, goal, focus="autonomous")
+    assert r["kind"] == "task" and r["status"] == "pending" and r["task"]["id"]
+    jobs = client.get("/api/fleet/tasks", headers=h).json()
+    items = jobs["items"] if isinstance(jobs, dict) else jobs
+    assert any(j["id"] == r["task"]["id"] for j in items)
+
+
+def test_agents_report_measured_state(client, monkeypatch):
+    from app.jarvis import engines
+    from app.ultron import agents
+
+    h = make_user(client)["headers"]
+    monkeypatch.setattr(engines, "cloud_provider", lambda model="": None)
+    monkeypatch.setattr(engines, "local_models", lambda force=False: ([], "offline"))
+    r = client.get("/api/ultron/agents", headers=h).json()
+    by = {a["id"]: a for a in r["agents"]}
+    assert len(by) == r["total"] == 10
+    assert by["core"]["state"] == by["developer"]["state"] == "offline" and "AI Models" in by["core"]["detail"]
+    assert by["computer"]["state"] == "limited" and by["memory"]["state"] == "online"
+    assert r["greeting"].startswith("ULTRON CORE ONLINE.") and "not connected" in r["greeting"]
+    up = {"halted": False, "model": "m", "ready": 10, "total": 10}
+    assert agents.activation(up) == ("ULTRON CORE ONLINE. All available intelligence systems initialized. "
+                                     "What would you like me to accomplish?")
+    assert _cmd(client, h, "Ultron, activate your core")["reply"] == r["greeting"]
+    assert client.get("/api/ultron/agents").status_code == 401
+
+
+def test_passwords_are_never_remembered_or_logged(client):
+    from app.security.secret_text import looks_secret
+
+    for t in ("my wifi password is hunter2", "my ATM PIN is 4821", "api key: abcd1234efgh",
+              "card 4111 1111 1111 1111", "sk-abcdefghijklmnopqrstu", "mera password hai sunny99"):
+        assert looks_secret(t), t
+    for t in ("I like Python", "my demo is on Friday", "change my password tomorrow", "order 4111 1111 1111 1112",
+              "the pin board is in the office"):
+        assert not looks_secret(t), t
+    h = make_user(client)["headers"]
+    r = _cmd(client, h, "Ultron, remember that my bank password is hunter2xyz")
+    assert r["status"] == "failed" and "password manager" in r["reply"]
+    assert client.get("/api/memories", headers=h).json() == []
+    assert "hunter2xyz" not in str(client.get("/api/ultron/status", headers=h).json())
+    r = client.post("/api/memories", json={"content": "my bank password is hunter2xyz"}, headers=h)
+    assert r.status_code == 422

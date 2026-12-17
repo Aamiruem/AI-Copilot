@@ -36,7 +36,9 @@ import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { GESTURE_LABELS } from '../../lib/vision/gestures'
 import { useVisionEngine } from '../../lib/vision/engine'
+import { Markdown } from '../../components/Markdown'
 import { UltronHud } from './UltronHud'
+import { FocusBar, imageResult, modeOf, useFocus } from './UltronModes'
 
 export const HUD_MODES = {
   CODE: 'Developer focus',
@@ -83,7 +85,7 @@ function useUltronVoice() {
 }
 
 /** Open what the server asked the page to open: web pages in new tabs, app views through the router. */
-function openClient(steps, go) {
+export function openClient(steps, go) {
   let blocked = 0
   for (const s of steps || []) {
     if (s.kind === 'url' && s.url) {
@@ -144,6 +146,7 @@ const TABS = [
     label: 'Genesis',
     Icon: Lightbulb,
     hue: '#eab308',
+    img: 'ultron-nexus-640',
     blurb: 'Room lighting through Home Assistant: modes set the matching scene, or say “Ultron, lights crimson”.',
   },
   {
@@ -182,6 +185,7 @@ export function UltronDeck({ go }) {
   const [busy, setBusy] = useState(false)
   const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ultron.speak') !== 'off')
   const history = useRef([])
+  const [focus, setFocus] = useFocus()
   const { jv, prefs, setVoice } = useUltronVoice()
   // listening lives here (not in a tab) so ULTRON keeps hearing you on every tab while the page is open
   const [listen, setListen] = useState(() => localStorage.getItem(LISTEN_KEY) || 'always')
@@ -250,13 +254,14 @@ export function UltronDeck({ go }) {
       try {
         const r = await api('/api/ultron/command', {
           method: 'POST',
-          json: { text, source, history: history.current.slice(-10) },
+          json: { text, source, focus, history: history.current.slice(-10) },
         })
         history.current.push({ role: 'user', content: text }, { role: 'assistant', content: r.reply })
         setLast({ q: text, ...r })
         if (r.hud) setHud(r.hud)
+        if (r.focus) setFocus(r.focus)
         if (r.client?.length) openClient(r.client, go)
-        if (voiceOn && r.reply) void jv.speak(r.reply, { lang: r.lang })
+        if ((voiceOn || focus === 'voice') && r.reply) void jv.speak(r.reply, { lang: r.lang })
         loadStatus()
         return r
       } catch (e) {
@@ -266,7 +271,7 @@ export function UltronDeck({ go }) {
         setBusy(false)
       }
     },
-    [go, jv, voiceOn, loadStatus],
+    [go, jv, voiceOn, loadStatus, focus, setFocus],
   )
   runRef.current = run
   const current = TABS.find((t) => t.id === tab) || TABS[0]
@@ -295,7 +300,7 @@ export function UltronDeck({ go }) {
       {tab === 'command' && (
         <CommandTab
           {...{ run, busy, last, setLast, hud, setHud, status, jv, voiceOn, setVoiceOn, go, loadStatus }}
-          {...{ voice, listen, setListen, micOff, setMicOff, boot, setBoot, setTab }}
+          {...{ voice, listen, setListen, micOff, setMicOff, boot, setBoot, setTab, focus, setFocus }}
         />
       )}
       {tab === 'system' && <SystemTab voice={voice} />}
@@ -389,6 +394,8 @@ function CommandTab({
   boot,
   setBoot,
   setTab,
+  focus,
+  setFocus,
 }) {
   const [text, setText] = useState('')
   const submit = (e) => {
@@ -398,6 +405,11 @@ function CommandTab({
     if (!t) return
     setText('')
     void run(t)
+  }
+  const askImage = async (read, name) => {
+    const question = text.trim()
+    setLast(imageResult(question, name, await read(question)))
+    setText('')
   }
   const log = status?.log || []
   const push = listen === 'push'
@@ -424,7 +436,7 @@ function CommandTab({
       <div className="ud-main">
         {boot && !boot.dismissed && (
           <section className="ud-greet" aria-live="polite">
-            <img src={IMG('altron-desk-480')} alt="" />
+            <img src={IMG('ultron-sentinel-640')} alt="" />
             <div>
               <small>ULTRON online</small>
               <p>{boot.greeting}</p>
@@ -477,6 +489,7 @@ function CommandTab({
           </button>
         </section>
 
+        <FocusBar focus={focus} setFocus={setFocus} go={go} disabled={busy} onImage={askImage} />
         <form className="ud-input" onSubmit={submit}>
           <label className="sr-only" htmlFor="ud-text">
             Command for ULTRON
@@ -493,7 +506,7 @@ function CommandTab({
           </button>
         </form>
         <div className="ud-chips" aria-label="Try saying">
-          {EXAMPLES.map((x) => (
+          {(focus === 'assistant' ? EXAMPLES : modeOf(focus).ask).map((x) => (
             <button key={x} className="ud-chip" onClick={() => setText(x)}>
               <Sparkles size={12} aria-hidden="true" /> {x}
             </button>
@@ -590,7 +603,7 @@ function CommandTab({
   )
 }
 
-function Result({ r, go, onClose, setHud, onChange }) {
+export function Result({ r, go, onClose, setHud, onChange }) {
   const [engaged, setEngaged] = useState(null)
   const [purged, setPurged] = useState(null)
   const [working, setWorking] = useState(false)
@@ -627,7 +640,17 @@ function Result({ r, go, onClose, setHud, onChange }) {
         <X size={14} />
       </button>
       <small className="ud-q">“{r.q}”</small>
-      <p className="ud-reply">{r.reply}</p>
+      {r.image && <img className="um-shot" src={r.image} alt="The image you added" />}
+      {r.kind === 'chat' || r.kind === 'vision' ? <Markdown text={r.reply} /> : <p className="ud-reply">{r.reply}</p>}
+      {r.used && <small className="um-used">Answered in {modeOf(r.used).label} mode</small>}
+      {r.note && <small className="um-used">{r.note}</small>}
+      {r.task && (
+        <p>
+          <button className="btn sm primary" onClick={() => go('agent-control')}>
+            Track this task
+          </button>
+        </p>
+      )}
       {plan && (
         <div className="ud-plan">
           <h4>

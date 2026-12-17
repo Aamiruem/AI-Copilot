@@ -9,14 +9,16 @@ While the platform's emergency stop is on, nothing that changes anything runs.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 
 from sqlalchemy.orm import Session
 
-from ..jarvis import computer, mailbox, multitask
+from ..jarvis import computer, mailbox, multitask, pcinfo
 from ..models import UltronLog, User
+from ..security.secret_text import HIDDEN, looks_secret
 from ..services import control
-from . import cerebro, chronos, forge, genesis, matrix, system
+from . import agents, cerebro, chronos, focus, forge, genesis, matrix, system
 
 WAKE = re.compile(r"^\s*(?:hey\s+|ok\s+|okay\s+)?(?:ultron|altron)\b[\s,.:!-]*", re.I)
 
@@ -63,6 +65,8 @@ def strip_wake(text: str) -> str:
 
 
 def _log(db: Session, uid: str, source: str, kind: str, text: str, reply: str, status: str, hud: str) -> None:
+    if looks_secret(text):  # the activity log is kept, so a password said by mistake must not be in it
+        text = HIDDEN
     db.add(UltronLog(user_id=uid, source=source[:10], kind=kind[:20], text=text[:500], reply=reply[:4000],
                      status=status[:10], hud=hud[:12]))
     db.commit()
@@ -127,7 +131,8 @@ def _instant(text: str, client_host: str | None) -> dict | None:
 
 
 async def handle(db: Session, user: User, raw: str, client_host: str | None = None, source: str = "text",
-                 history: list[dict] | None = None) -> dict:
+                 history: list[dict] | None = None, mode: str = "assistant") -> dict:
+    """`mode` is the execution mode (focus.FOCUS) the owner picked."""
     text = strip_wake(raw)[:2000]
     uid = user.id
     if not text:
@@ -135,10 +140,14 @@ async def handle(db: Session, user: User, raw: str, client_host: str | None = No
         _log(db, uid, source, out["kind"], raw, out["reply"], "ok", out["hud"])
         return out
     parts = split(text)
+    specialist = mode not in ("assistant", "command", "voice")
+    controls = [_is_control(p) for p in parts]
+    if not all(controls) and (specialist or (focus.infer(text) and not any(controls))):
+        parts = [text]  # specialist work ("design the API and write the tests") is one piece, not two
     if len(parts) > 1:
         results = []
         for part in parts:
-            r = await _one(db, user, part, client_host, history or [])
+            r = await _one(db, user, part, client_host, history or [], mode)
             _log(db, uid, source, r["kind"], part, r["reply"], r["status"], r["hud"])
             results.append({"q": part, **r})
         done = sum(r["status"] == "ok" for r in results)
@@ -149,7 +158,7 @@ async def handle(db: Session, user: User, raw: str, client_host: str | None = No
         hud = next((r["hud"] for r in results if r["hud"] != "COGNITION"), "COGNITION")
         return {"kind": "multi", "reply": reply, "status": "ok" if done == len(results) else "pending", "hud": hud,
                 "parts": results, "client": [c for r in results for c in r.get("client", [])]}
-    out = await _one(db, user, text, client_host, history or [])
+    out = await _one(db, user, text, client_host, history or [], mode)
     _log(db, uid, source, out["kind"], text, out["reply"], out["status"], out["hud"])
     return out
 
@@ -191,17 +200,32 @@ def split(text: str) -> list[str]:
     return out[: multitask.MAX_TASKS] if len(out) > 1 else [text]
 
 
-async def _one(db: Session, user: User, text: str, client_host: str | None, history: list[dict]) -> dict:
+def _is_control(text: str) -> bool:
+    """One of ULTRON's own controls ("volume 30", "check my emails") rather than something to think about."""
+    return not focus.is_request(text) and (any(rx.search(text) for rx in R.values()) or bool(matrix.match(text)))
+
+
+async def _one(db: Session, user: User, text: str, client_host: str | None, history: list[dict],
+               mode: str = "assistant") -> dict:
     # "create a tool ... volume 40" or "remember ... lock the pc" describe something; they are not orders to run now
-    describing = forge.COMPOSE.search(text) or R["remember"].match(text) or R["recall"].search(text)
+    describing = forge.COMPOSE.search(text) or R["remember"].match(text) or R["recall"].search(text) \
+        or focus.is_request(text)
     out = None if describing else _instant(text, client_host)
     if out is None:
-        out = await _route(db, user, text, client_host, history)
+        out = await _route(db, user, text, client_host, history, mode)
     return out
 
 
-async def _route(db: Session, user: User, text: str, client_host: str | None, history: list[dict]) -> dict:
+async def _route(db: Session, user: User, text: str, client_host: str | None, history: list[dict],
+                 mode: str = "assistant") -> dict:
     uid = user.id
+    if focus.ACTIVATE.search(text):
+        r = agents.roster(db, user, client_host)
+        return {"kind": "activate", "reply": agents.activation(r), "status": "ok", "hud": "MATRIX"}
+    if m := focus.SWITCH.search(text):
+        key = (m.group("a") or m.group("b")).lower()
+        return {"kind": "focus", "reply": f"{focus.FOCUS[key]['name']} mode is on, Sir.", "status": "ok",
+                "hud": "COGNITION", "focus": key}
     if R["disengage"].search(text):
         return {"kind": "disengage", "reply": "Workspace mode released. Standing by, Sir.", "status": "ok",
                 "hud": "COGNITION"}
@@ -236,7 +260,7 @@ async def _route(db: Session, user: User, text: str, client_host: str | None, hi
     if mac := forge.find(db, uid, text):
         r = forge.run(db, uid, mac, client_host)
         return {"kind": "macro", "reply": r["summary"], "status": "ok", "hud": "CODE", **r}
-    if key := matrix.match(text):
+    if not focus.is_request(text) and (key := matrix.match(text)):
         p = matrix.plan(key, client_host)
         ready = sum(s["ok"] for s in p["steps"])
         return {"kind": "mode", "reply": f"{p['name']} ready: {ready} of {len(p['steps'])} steps can run here. "
@@ -259,7 +283,46 @@ async def _route(db: Session, user: User, text: str, client_host: str | None, hi
         return {"kind": "purge", "reply": f"Purge preview: {prev['count']} files in Downloads can be sorted into "
                 "folders. Nothing moves until you confirm, and you can undo it.", "status": "pending",
                 "hud": "PURGE", "purge": prev}
-    return await _chat(db, user, text, history)
+    if PC_CHECK.search(text) or (
+            mode != "autonomous" and not focus.is_request(text) and not DEFINITION.match(text) and pcinfo.match(text)
+    ):
+        return await _pc(db, text, client_host)
+    if mode == "autonomous":
+        return _delegate(db, user, text)
+    return await _chat(db, user, text, history, focus.infer(text) if mode == "assistant" else mode)
+
+
+DEFINITION = re.compile(r"^(?:what(?:'s| is| are)|define)\s+(?:an?\s+)?\w+\s*\??$", re.I)  # "what is a GPU?"
+PC_CHECK = re.compile(r"\b(?:analy[sz]e|diagnose|check|scan|inspect)\s+(?:my|this|the)\s+(?:pc|computer|laptop|system)\b",
+                      re.I)
+
+
+async def _pc(db: Session, text: str, client_host: str | None) -> dict:
+    """PC questions are answered from measurements, or with the reason they can't be measured here."""
+    pc = pcinfo.access(client_host)
+    if not pc["enabled"]:
+        return {"kind": "pc", "reply": f"Sir, {pc['reason']}", "status": "blocked", "hud": "COGNITION"}
+    a = await asyncio.to_thread(pcinfo.answer, text if pcinfo.match(text) else "system status", db)
+    if not a:
+        return {"kind": "pc", "reply": "Sir, I couldn't read this computer's status.", "status": "failed",
+                "hud": "COGNITION"}
+    return {"kind": "pc", "reply": a["reply"], "status": "ok", "hud": "COGNITION"}
+
+
+def _delegate(db: Session, user: User, text: str) -> dict:
+    """Autonomous mode: the Central Orchestrator plans the goal and assigns agents, in the background."""
+    from ..fleet import service as fleet
+    from ..fleet.catalog import LEAD
+
+    if control.is_halted():
+        return {"kind": "task", "reply": HALTED, "status": "blocked", "hud": "COGNITION"}
+    try:
+        job = fleet.submit(db, user.id, agent_id=LEAD, prompt=text, title=text[:80])
+    except ValueError as exc:
+        return {"kind": "task", "reply": f"Sir, I couldn't start that: {exc}", "status": "failed", "hud": "COGNITION"}
+    return {"kind": "task", "status": "pending", "hud": "MATRIX", "task": fleet.task_dict(job),
+            "reply": "Objective accepted, Sir. The orchestrator is planning it and will assign the agents. Anything "
+            "sensitive waits for your approval."}
 
 
 INTERVIEW = re.compile(r"\b(interview|shortlist|hiring|recruit|assessment)\w*", re.I)
@@ -337,17 +400,17 @@ def _open(what: str, client_host: str | None) -> dict | None:
     return None
 
 
-async def _chat(db: Session, user: User, text: str, history: list[dict]) -> dict:
+async def _chat(db: Session, user: User, text: str, history: list[dict], topic: str = "") -> dict:
     from ..jarvis import brain
 
     try:
-        r = await brain.ask(db, user, text, history[-10:], mode="ultron")
+        r = await brain.ask(db, user, text, history[-10:], mode="ultron", topic=topic)
     except Exception as exc:  # noqa: BLE001 - the HUD still answers
         return {"kind": "chat", "reply": f"My language core failed: {type(exc).__name__}. Instant controls still "
                 "work.", "status": "failed", "hud": "COGNITION"}
     hud = "SEARCH" if re.search(r"\b(research|explain|what is|who is|compare|kya hai)\b", text, re.I) else "COGNITION"
     return {"kind": "chat", "reply": r.get("reply", ""), "status": "ok", "hud": hud, "lang": r.get("lang", "en"),
-            "trace": r.get("trace")}
+            "trace": r.get("trace"), "used": topic if topic in focus.FOCUS else ""}
 
 
 GESTURES = {  # the gesture map the HUD's camera uses: gesture -> ULTRON command

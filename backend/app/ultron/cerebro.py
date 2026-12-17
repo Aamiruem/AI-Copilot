@@ -13,6 +13,7 @@ from collections import Counter
 from sqlalchemy.orm import Session
 
 from ..models import JarvisTrace, Memory, iso
+from ..security.secret_text import REFUSAL, looks_secret
 
 STOP = set(
     "a an the and or but if then so to of in on at for from by with about into over under is are was were be been "
@@ -75,6 +76,8 @@ def remember(db: Session, uid: str, fact: str, kind: str = "fact") -> dict:
     fact = re.sub(r"\s+", " ", fact).strip(" .")[:1000]
     if len(fact) < 3:
         raise ValueError("Tell me what to remember, Sir.")
+    if looks_secret(fact):
+        raise ValueError(f"Sir, {REFUSAL}")
     if kind not in ("fact", "preference", "instruction"):
         kind = "fact"
     dup = db.query(Memory).filter_by(user_id=uid, content=fact).first() or near_duplicate(db, uid, fact)

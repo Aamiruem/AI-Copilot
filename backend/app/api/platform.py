@@ -31,6 +31,7 @@ from ..models import (
 )
 from ..security.auth import current_user
 from ..security.rbac import has, require
+from ..security.secret_text import REFUSAL, looks_secret
 from ..security.secrets import SecretsError
 from ..services import ai_connection
 from ..services.audit import record
@@ -195,6 +196,8 @@ def list_memories(user: User = Depends(current_user), db: Session = Depends(get_
 def add_memory(req: MemoryCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if db.query(Memory).filter(Memory.user_id == user.id).count() >= 50:
         raise HTTPException(409, "Memory is full (50 items). Delete some first.")
+    if looks_secret(req.content):
+        raise HTTPException(422, REFUSAL)
     m = Memory(user_id=user.id, kind=req.kind, content=req.content.strip())
     db.add(m)
     db.commit()
@@ -223,6 +226,8 @@ def memory_context(user: User = Depends(current_user), db: Session = Depends(get
 def update_memory(memory_id: str, req: MemoryPatch, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
     m = db.get(Memory, memory_id)
+    if req.content and looks_secret(req.content):
+        raise HTTPException(422, REFUSAL)
     if not m or m.user_id != user.id:
         raise HTTPException(404, "Memory not found")
     if req.content is not None:

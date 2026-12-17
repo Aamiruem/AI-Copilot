@@ -17,6 +17,7 @@ afterEach(() => {
   vi.mocked(api).mockReset()
   mockUseVoiceCommand.mockReset()
   sessionStorage.clear()
+  localStorage.removeItem('ultron.focus')
 })
 
 beforeEach(() => {
@@ -231,6 +232,7 @@ describe('ULTRON core', () => {
         },
       ],
     ])
+    localStorage.setItem('ultron.focus', 'autonomous') // this mode gives the goal to the agent team
     const go = vi.fn()
     render(<UltronCore go={go} />)
     expect(screen.getByRole('tab', { name: 'Core' })).toHaveAttribute('aria-selected', 'true')
@@ -240,11 +242,57 @@ describe('ULTRON core', () => {
     fireEvent.change(screen.getByLabelText('Objective'), { target: { value: 'Summarise open incidents' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send objective' }))
     await waitFor(() => expect(task).toMatchObject({ agent: 'ma-orchestrator', prompt: 'Summarise open incidents' }))
-    fireEvent.click(screen.getByRole('button', { name: /Voice/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Voice' }))
     expect(sessionStorage.getItem('jarvis.tab')).toBe('interface')
     expect(go).toHaveBeenCalledWith('jarvis')
     fireEvent.click(screen.getByRole('button', { name: 'Automation center' }))
     expect(go).toHaveBeenCalledWith('jobs')
+  })
+
+  it('answers in the chosen mode, shows every agent and offers Gemini when no model is connected', async () => {
+    let sent = null
+    route([
+      ['/api/jarvis/hud', HUD],
+      ['/api/fleet/overview', { kpis: { total: 27, busy: 0, failed: 0 } }],
+      ['/api/cyber/monitor', { alerts: [] }],
+      ['/health', { version: '2.3.6' }],
+      [
+        '/api/ultron/agents',
+        {
+          ready: 1,
+          total: 2,
+          model: '',
+          halted: false,
+          greeting: 'ULTRON CORE ONLINE. 1 of 2 agents are ready. My language model is not connected yet.',
+          agents: [
+            { id: 'core', name: 'Central Core', duty: 'Plans', view: 'agent-control', state: 'offline', detail: 'x' },
+            { id: 'memory', name: 'Memory Agent', duty: 'Keeps', view: 'memory', state: 'online', detail: '2 saved' },
+          ],
+        },
+      ],
+      [
+        'POST /api/ultron/command',
+        (_p, init) => {
+          sent = init.json
+          return { kind: 'chat', status: 'ok', hud: 'SEARCH', reply: '**RAG** finds facts first.', used: 'learning' }
+        },
+      ],
+    ])
+    const go = vi.fn()
+    render(<UltronCore go={go} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Connect free Gemini/ }))
+    expect(go).toHaveBeenCalledWith('models')
+    fireEvent.click(screen.getByRole('button', { name: /Memory Agent/ }))
+    expect(go).toHaveBeenCalledWith('memory')
+    fireEvent.click(screen.getByRole('radio', { name: 'Learning' }))
+    expect(localStorage.getItem('ultron.focus')).toBe('learning')
+    fireEvent.change(screen.getByLabelText('Objective'), { target: { value: 'Teach me RAG' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send objective' }))
+    await waitFor(() => expect(sent).toMatchObject({ text: 'Teach me RAG', focus: 'learning' }))
+    expect(await screen.findByText('RAG')).toBeInTheDocument() // markdown, not raw asterisks
+    expect(screen.getByText('Answered in Learning mode')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Vision' }))
+    expect(screen.getByRole('button', { name: /Analyse an image/ })).toBeInTheDocument()
   })
 
   it('does not present failed live sources as healthy', async () => {
@@ -301,6 +349,7 @@ describe('ULTRON core', () => {
         },
       ],
     ])
+    localStorage.setItem('ultron.focus', 'autonomous')
     render(<UltronCore go={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Speak objective' }))
     expect(screen.getByLabelText('Objective')).toHaveValue('Summarize my active tasks')

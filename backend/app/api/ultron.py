@@ -12,7 +12,7 @@ from ..models import UltronLog, UltronMacro, User, iso
 from ..security.auth import current_user
 from ..security.rate_limit import chat_limiter
 from ..services.audit import record
-from ..ultron import boot, cerebro, chronos, commands, forge, genesis, matrix, system
+from ..ultron import agents, boot, cerebro, chronos, commands, forge, genesis, matrix, system
 
 router = APIRouter(prefix="/api/ultron", tags=["ultron"])
 
@@ -58,9 +58,18 @@ async def boot_view(request: Request, check: bool = True, user: User = Depends(c
     return {"owner": boot.first_name(user), "greeting": boot.greeting(user, tz, report, nxt), "report": report}
 
 
+@router.get("/agents")
+def agents_view(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The ten agents with the state measured now, and the start-up line built from it."""
+    r = agents.roster(db, user, _host(request))
+    return {**r, "greeting": agents.activation(r)}
+
+
 class CommandIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     source: Literal["text", "voice", "gesture", "button"] = "text"
+    focus: Literal["assistant", "developer", "research", "autonomous", "analytics", "voice", "vision", "learning",
+                   "security", "command"] = "assistant"
     history: list[dict] = Field(default_factory=list, max_length=20)
 
 
@@ -70,7 +79,7 @@ async def command(body: CommandIn, request: Request, user: User = Depends(curren
     _limit(user)
     hist = [{"role": h.get("role"), "content": str(h.get("content", ""))[:2000]} for h in body.history
             if h.get("role") in ("user", "assistant")]
-    return await commands.handle(db, user, body.text, _host(request), body.source, hist)
+    return await commands.handle(db, user, body.text, _host(request), body.source, hist, body.focus)
 
 
 # ---------------------------------------------------------------- Workspace Matrix

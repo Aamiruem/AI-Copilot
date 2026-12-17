@@ -296,7 +296,17 @@ export function briefingGroups(g) {
   return { fixed, needs, pc, good, setup }
 }
 
-export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, go, muted, onUnmute, compact = false }) {
+export function GreetingCard({
+  greeting,
+  onClose,
+  onSpeak,
+  openDoctor,
+  openTab,
+  go,
+  muted,
+  onUnmute,
+  compact = false,
+}) {
   const [expanded, setExpanded] = useState(null) // null = follow the tab: full on the Command Center, one line elsewhere
   useEffect(() => setExpanded(null), [compact])
   const full = greeting.loading || (expanded ?? !compact)
@@ -409,7 +419,8 @@ export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, 
       <div className="jv-row">
         {!greeting.loading && (
           <button type="button" className="jv-btn sm" aria-expanded={full} onClick={() => setExpanded(!full)}>
-            <ChevronDown size={13} className={full ? 'jv-flip' : ''} aria-hidden="true" /> {full ? 'Show less' : 'Briefing'}
+            <ChevronDown size={13} className={full ? 'jv-flip' : ''} aria-hidden="true" />{' '}
+            {full ? 'Show less' : 'Briefing'}
           </button>
         )}
         {full && pc.length > 0 && (

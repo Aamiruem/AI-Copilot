@@ -641,14 +641,16 @@ export function Jarvis({ go }) {
           <button
             type="button"
             className={`jv-hchip mic ${status.blocked ? 'warn' : status.handsFree ? 'on' : ''}`}
-            onClick={() => (status.blocked ? bridge.current.listen?.() : bridge.current.setHandsFree?.(!status.handsFree))}
+            onClick={() =>
+              status.blocked ? bridge.current.listen?.() : bridge.current.setHandsFree?.(!status.handsFree)
+            }
             aria-pressed={status.handsFree && !status.blocked}
             title={
               status.blocked
                 ? `${status.blocked} Click to try again.`
                 : status.handsFree
-                ? 'Microphone on: listening for the wake word on the Command Center and Console. Click to mute.'
-                : 'Microphone off. Click to listen hands-free for the wake word.'
+                  ? 'Microphone on: listening for the wake word on the Command Center and Console. Click to mute.'
+                  : 'Microphone off. Click to listen hands-free for the wake word.'
             }
           >
             {status.handsFree && !status.blocked ? (

@@ -74,7 +74,10 @@ class MemoryVectorStore(VectorStore):
 class QdrantVectorStore(VectorStore):
     def __init__(self, url: str, api_key: str | None, collection: str) -> None:
         from qdrant_client import AsyncQdrantClient
-        self.client = AsyncQdrantClient(url=url, api_key=api_key)
+        if url.startswith(("http://", "https://")):
+            self.client = AsyncQdrantClient(url=url, api_key=api_key)
+        else:  # a folder path: embedded Qdrant on disk, no server needed (one process at a time)
+            self.client = AsyncQdrantClient(path=url)
         self.collection = collection
         self._ready = False
 

@@ -37,6 +37,7 @@ class ToolCall:
     id: str
     name: str
     arguments: dict[str, Any]
+    extra: dict[str, Any] | None = None  # provider data to send back unchanged (Gemini's thought_signature)
 
 
 @dataclass
@@ -195,19 +196,30 @@ class OpenAICompatibleProvider:
         self.api_key = api_key
         self.model = model
 
-    @staticmethod
-    def _convert(messages: list[dict]) -> list[dict]:
+    @property
+    def _is_gemini(self) -> bool:
+        return "generativelanguage.googleapis.com" in self.base_url
+
+    def _convert_call(self, c: ToolCall, first: bool) -> dict:
+        call: dict[str, Any] = {"id": c.id, "type": "function",
+                                "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
+        if self._is_gemini:  # other endpoints may reject unknown fields
+            # Gemini answers 400 unless the first tool call of a step carries the signature it was issued with. The
+            # documented placeholder covers calls that have none (made by another model, or by an older version).
+            if c.extra:
+                call["extra_content"] = c.extra
+            elif first:
+                call["extra_content"] = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+        return call
+
+    def _convert(self, messages: list[dict]) -> list[dict]:
         out = []
         for m in messages:
             if m["role"] == "assistant" and m.get("tool_calls"):
                 out.append({
                     "role": "assistant",
                     "content": m.get("content") or None,
-                    "tool_calls": [
-                        {"id": c.id, "type": "function",
-                         "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
-                        for c in m["tool_calls"]
-                    ],
+                    "tool_calls": [self._convert_call(c, i == 0) for i, c in enumerate(m["tool_calls"])],
                 })
             elif m["role"] == "tool":
                 out.append({"role": "tool", "tool_call_id": m["tool_call_id"], "content": m["content"]})
@@ -233,7 +245,8 @@ class OpenAICompatibleProvider:
         body, headers = self._request(messages, tools)
         body.update(stream=True, stream_options={"include_usage": True})
         text: list[str] = []
-        calls: dict[int, dict[str, str]] = {}
+        calls: dict[int, dict[str, Any]] = {}
+        slots: dict[int, int] = {}  # stream index -> the call it currently refers to
         usage: dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0}
         try:
             async for event in stream_events(f"{self.base_url}/chat/completions", headers, body,
@@ -247,16 +260,25 @@ class OpenAICompatibleProvider:
                         text.append(delta["content"])
                         await on_delta(delta["content"])
                     for tc in delta.get("tool_calls") or []:
-                        slot = calls.setdefault(int(tc.get("index", 0)), {"id": "", "name": "", "arguments": ""})
                         fn = tc.get("function") or {}
+                        key = slots.get(int(tc.get("index") or 0))
+                        # A new id with a name is a new call, even on a used index: Gemini streams parallel calls
+                        # that all say index 0.
+                        if key is None or (tc.get("id") and fn.get("name") and calls[key]["name"]
+                                           and tc["id"] != calls[key]["id"]):
+                            key = slots[int(tc.get("index") or 0)] = len(calls)
+                            calls[key] = {"id": "", "name": "", "arguments": "", "extra": None}
+                        slot = calls[key]
                         slot["id"] = tc.get("id") or slot["id"]
+                        slot["extra"] = tc.get("extra_content") or slot["extra"]
                         slot["name"] += fn.get("name") or ""
                         slot["arguments"] += fn.get("arguments") or ""
         except StreamRejected:
             if text:
                 raise
             return await self.complete(messages, tools)  # endpoint without streaming support
-        tool_calls = [ToolCall(id=c["id"] or f"call_{i}", name=c["name"], arguments=_parse_args(c["arguments"]))
+        tool_calls = [ToolCall(id=c["id"] or f"call_{i}", name=c["name"], arguments=_parse_args(c["arguments"]),
+                               extra=c["extra"])
                       for i, c in sorted(calls.items()) if c["name"]]
         return LLMResult(content="".join(text), tool_calls=tool_calls, model=self.model, usage=usage)
 
@@ -269,7 +291,7 @@ class OpenAICompatibleProvider:
             raise LLMError("Unexpected response format from model endpoint.") from exc
         calls = [
             ToolCall(id=c.get("id") or f"call_{i}", name=c["function"]["name"],
-                     arguments=_parse_args(c["function"].get("arguments")))
+                     arguments=_parse_args(c["function"].get("arguments")), extra=c.get("extra_content"))
             for i, c in enumerate(msg.get("tool_calls") or [])
         ]
         usage = data.get("usage") or {}

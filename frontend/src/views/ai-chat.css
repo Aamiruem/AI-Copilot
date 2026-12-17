@@ -82,7 +82,7 @@
   --ac-highlight: #7c3aed;
   --ac-text: #172033;
   --ac-muted: #64748b;
-  --ac-dim: #8a97ab;
+  --ac-dim: #66748a;
   --ac-border: #e2e8f0;
   --ac-border-2: #cfd8e5;
   --ac-success: #16a34a;
@@ -849,9 +849,9 @@
   text-align: left;
 }
 .ac-new kbd {
-  background: rgb(255 255 255 / 0.16);
-  border-color: rgb(255 255 255 / 0.22);
-  color: rgb(255 255 255 / 0.85);
+  background: rgb(15 23 42 / 0.28);
+  border-color: rgb(255 255 255 / 0.28);
+  color: #fff;
 }
 .ac-side-search {
   display: flex;

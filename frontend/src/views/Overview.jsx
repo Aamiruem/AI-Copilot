@@ -20,6 +20,7 @@ import { api } from '../lib/api'
 import { agentColor, timeAgo } from '../lib/agents'
 import { describeEvent } from '../lib/events'
 import { PageHighlights } from '../components/PageHeader'
+import { ink } from '../lib/ink'
 export function Overview({ agents, system, go, pickAgent, user, pending = 0 }) {
   const [m, setM] = useState(null)
   const [err, setErr] = useState('')
@@ -175,7 +176,7 @@ export function Overview({ agents, system, go, pickAgent, user, pending = 0 }) {
                     title={`Start a task with the ${a.name}`}
                     disabled={a.status === 'restricted'}
                   >
-                    <span className="reg-num" style={{ borderColor: agentColor(a.id), color: agentColor(a.id) }}>
+                    <span className="reg-num" style={{ borderColor: agentColor(a.id), color: ink(agentColor(a.id)) }}>
                       {String(i + 1).padStart(2, '0')}
                     </span>
                     <div className="reg-body">

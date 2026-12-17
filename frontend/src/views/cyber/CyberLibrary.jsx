@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from '../../lib/toast'
 import { CyberFrame, Panel, useCyberData } from './shared'
 import { split, subnet } from './subnet'
+import { ink } from '../../lib/ink'
 
 const LEVEL_COLOR = { beginner: '#22e58b', intermediate: '#facc15', advanced: '#f43f5e' }
 
@@ -64,7 +65,7 @@ export function CyberLibrary({ go }) {
                 {c.level && (
                   <span
                     className="tag"
-                    style={{ color: LEVEL_COLOR[c.level], borderColor: `${LEVEL_COLOR[c.level]}66` }}
+                    style={{ color: ink(LEVEL_COLOR[c.level]), borderColor: `${LEVEL_COLOR[c.level]}66` }}
                   >
                     {c.level}
                   </span>

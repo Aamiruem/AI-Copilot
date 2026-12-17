@@ -1491,6 +1491,7 @@
     0 8px 24px rgba(15, 23, 42, 0.06);
 }
 /* screens keep the dark terminal palette inside the light page */
+:root[data-theme='light'] .cy .aw,
 :root[data-theme='light'] .cy .cy-console,
 :root[data-theme='light'] .cy .term-input,
 :root[data-theme='light'] .cy .finding pre,

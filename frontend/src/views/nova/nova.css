@@ -181,7 +181,7 @@
   justify-content: flex-end;
   align-items: center;
   gap: 6px;
-  color: var(--c);
+  color: color-mix(in srgb, var(--c) var(--hue-keep), var(--text));
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;

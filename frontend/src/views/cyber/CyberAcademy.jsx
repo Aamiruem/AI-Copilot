@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { CourseCatalog } from './CyberCourses'
 import { CyberFrame, Panel, useCyberData } from './shared'
+import { ink } from '../../lib/ink'
 
 const MODES = [
   {
@@ -103,7 +104,7 @@ export function CyberAcademy({ go }) {
       <div className="cy-grid four" style={{ marginBottom: 14 }}>
         {MODES.map((m) => (
           <div key={m.id} className="mode-card cy-panel" style={{ borderColor: `${m.color}55` }}>
-            <h4 style={{ color: m.color }}>{m.name}</h4>
+            <h4 style={{ color: ink(m.color) }}>{m.name}</h4>
             <small className="cy-dim">{m.text}</small>
             <ul>
               {m.items.map((i) => (

@@ -39,6 +39,7 @@
   --amber-soft: #fde68a;
   --violet-soft: #ddd6fe;
   --accent-soft: #bfdbfe;
+  --hue-keep: 100%; /* how much of a category colour its text keeps (lib/ink.js) */
   --radius: 14px;
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --display: 'Manrope', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -3172,12 +3173,13 @@ details summary {
   --amber-soft: #92400e;
   --violet-soft: #5b21b6;
   --accent-soft: #1e3a8a;
+  --hue-keep: 52%;
   color-scheme: light;
 }
 /* Screens that stay dark in every theme. They get the dark values back, so shared buttons, fields, menus and text
    inside them never pick up light-theme colours. Components keep their own colours: the light theme's defaults for
    fields use :where(), which any component class overrides. */
-:root[data-theme='light'] :is(.uc, .al, .jv, .nexora) {
+:root[data-theme='light'] :is(.uc, .al, .jv, .nexora, .aw, .lfx-chat) {
   --bg: #0b1020;
   --bg-2: #0e1428;
   --card: #151d32;
@@ -3205,6 +3207,7 @@ details summary {
   --amber-soft: #fde68a;
   --violet-soft: #ddd6fe;
   --accent-soft: #bfdbfe;
+  --hue-keep: 100%;
   color-scheme: dark;
 }
 :root[data-theme='light'] body {
@@ -5878,7 +5881,7 @@ h3 {
 }
 .page-head.fancy .eyebrow,
 .page-hero .eyebrow {
-  color: var(--hue);
+  color: color-mix(in srgb, var(--hue) var(--hue-keep), var(--text));
 }
 .page-head-actions {
   display: flex;
@@ -5987,7 +5990,7 @@ button.highlight:focus-visible {
   gap: 6px;
   margin-top: 6px;
   font: 700 13px var(--display);
-  color: color-mix(in srgb, var(--hue) 75%, var(--text));
+  color: color-mix(in srgb, var(--hue) var(--hue-keep), var(--text));
 }
 button.highlight:hover .highlight-cta svg:last-child {
   transform: translateX(3px);
@@ -6933,9 +6936,11 @@ ul.plain {
 .check i {
   color: var(--muted);
 }
-.btn.danger,
 .btn.ghost.danger {
   color: var(--red);
+  background: color-mix(in srgb, var(--red) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--red) 42%, transparent);
+  box-shadow: none;
 }
 
 /* KPI tiles that open a filtered list */

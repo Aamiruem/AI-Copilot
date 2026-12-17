@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { agentColor, agentIcon, RISK_COLOR, timeAgo } from '../lib/agents'
 import { IMAGES } from '../lib/images'
 import { live } from '../lib/live'
+import { ink } from '../lib/ink'
 
 /** Agent Center: live state, model, stats and tool permissions for every agent; admins can configure. */
 export function Agents({ pickAgent, isAdmin, canEditModel = isAdmin }) {
@@ -189,7 +190,7 @@ export function Agents({ pickAgent, isAdmin, canEditModel = isAdmin }) {
                     <code>{t.name}</code>
                   </td>
                   <td>
-                    <span className="risk" style={{ color: RISK_COLOR[t.risk] }}>
+                    <span className="risk" style={{ color: ink(RISK_COLOR[t.risk]) }}>
                       ● {t.risk}
                     </span>
                   </td>

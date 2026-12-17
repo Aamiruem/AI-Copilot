@@ -19,6 +19,7 @@ import { createPortal } from 'react-dom'
 import { api, getApiBase } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { Panel } from './shared'
+import { ink } from '../../lib/ink'
 
 const LEVEL_COLOR = { beginner: '#22e58b', intermediate: '#facc15', advanced: '#f43f5e' }
 
@@ -58,7 +59,7 @@ export function CourseCatalog({ data, setData, go }) {
                 {c.summary}
               </p>
               <div className="cy-row cy-small" style={{ gap: 6 }}>
-                <span className="tag" style={{ color: LEVEL_COLOR[c.level] }}>
+                <span className="tag" style={{ color: ink(LEVEL_COLOR[c.level]) }}>
                   {c.level}
                 </span>
                 <span className="cy-dim">{c.lessons.length} lessons · quiz · project</span>

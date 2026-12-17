@@ -17,7 +17,6 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api.auth import router as auth_router
-from .api.alexa import router as alexa_router
 from .api.autopilot import router as autopilot_router
 from .api.chat_hub import router as chat_hub_router
 from .api.fleet import router as fleet_router
@@ -62,6 +61,12 @@ from .crm.tasks import worker as crm_worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("copilot")
+
+try:  # optional: its certificate library depends on the system's OpenSSL, and must never stop the whole API
+    from .api.alexa import router as alexa_router
+except Exception:  # noqa: BLE001 - reported in the log; only the Alexa endpoints are missing then
+    log.exception("Alexa is unavailable: its libraries could not be loaded. Everything else works.")
+    alexa_router = None
 
 
 @asynccontextmanager
@@ -160,7 +165,8 @@ def health():
 
 
 app.include_router(auth_router)
-app.include_router(alexa_router)
+if alexa_router is not None:
+    app.include_router(alexa_router)
 app.include_router(autopilot_router)
 app.include_router(control_router)
 app.include_router(cyber_router)

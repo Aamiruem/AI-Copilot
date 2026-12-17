@@ -12,6 +12,9 @@ from __future__ import annotations
 import asyncio
 import re
 
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
 from sqlalchemy.orm import Session
 
 from ..jarvis import computer, mailbox, multitask, pcinfo
@@ -20,7 +23,7 @@ from ..security.secret_text import HIDDEN, looks_secret
 from ..services import control
 from . import agents, cerebro, chronos, focus, forge, genesis, matrix, system
 
-WAKE = re.compile(r"^\s*(?:hey\s+|ok\s+|okay\s+)?(?:ultron|altron)\b[\s,.:!-]*", re.I)
+WAKE = re.compile(r"^\s*(?:hey\s+|ok\s+|okay\s+)?(?:ultron|altron|ultran|altran|alt ron|all tron)\b[\s,.:!-]*", re.I)
 
 R = {
     "next": re.compile(r"\b(next (?:song|track)|skip (?:this )?(?:song|track)|agla gaana|next gaana)\b", re.I),
@@ -58,6 +61,16 @@ R = {
 }
 LIGHT_ALIAS = {"red": "crimson", "blue": "cyan", "warm": "amber", "off": "stealth", "blackout": "stealth",
                "white": "daylight", "bright": "daylight"}
+
+
+@dataclass
+class Live:
+    """How this request is delivered: asked by voice, and where to send the answer while it is being written."""
+
+    spoken: bool = False
+    on_topic: Callable[[str], Awaitable[None]] | None = None
+    on_delta: Callable[[str], Awaitable[None]] | None = None
+    on_reset: Callable[[], Awaitable[None]] | None = None
 
 
 def strip_wake(text: str) -> str:
@@ -131,7 +144,7 @@ def _instant(text: str, client_host: str | None) -> dict | None:
 
 
 async def handle(db: Session, user: User, raw: str, client_host: str | None = None, source: str = "text",
-                 history: list[dict] | None = None, mode: str = "assistant") -> dict:
+                 history: list[dict] | None = None, mode: str = "assistant", live: Live | None = None) -> dict:
     """`mode` is the execution mode (focus.FOCUS) the owner picked."""
     text = strip_wake(raw)[:2000]
     uid = user.id
@@ -144,10 +157,12 @@ async def handle(db: Session, user: User, raw: str, client_host: str | None = No
     controls = [_is_control(p) for p in parts]
     if not all(controls) and (specialist or (focus.infer(text) and not any(controls))):
         parts = [text]  # specialist work ("design the API and write the tests") is one piece, not two
+    live = live or Live()
     if len(parts) > 1:
+        quiet = Live(spoken=live.spoken)  # several answers: one combined report instead of mixed streams
         results = []
         for part in parts:
-            r = await _one(db, user, part, client_host, history or [], mode)
+            r = await _one(db, user, part, client_host, history or [], mode, quiet)
             _log(db, uid, source, r["kind"], part, r["reply"], r["status"], r["hud"])
             results.append({"q": part, **r})
         done = sum(r["status"] == "ok" for r in results)
@@ -158,7 +173,7 @@ async def handle(db: Session, user: User, raw: str, client_host: str | None = No
         hud = next((r["hud"] for r in results if r["hud"] != "COGNITION"), "COGNITION")
         return {"kind": "multi", "reply": reply, "status": "ok" if done == len(results) else "pending", "hud": hud,
                 "parts": results, "client": [c for r in results for c in r.get("client", [])]}
-    out = await _one(db, user, text, client_host, history or [], mode)
+    out = await _one(db, user, text, client_host, history or [], mode, live)
     _log(db, uid, source, out["kind"], text, out["reply"], out["status"], out["hud"])
     return out
 
@@ -206,18 +221,18 @@ def _is_control(text: str) -> bool:
 
 
 async def _one(db: Session, user: User, text: str, client_host: str | None, history: list[dict],
-               mode: str = "assistant") -> dict:
+               mode: str = "assistant", live: Live | None = None) -> dict:
     # "create a tool ... volume 40" or "remember ... lock the pc" describe something; they are not orders to run now
     describing = forge.COMPOSE.search(text) or R["remember"].match(text) or R["recall"].search(text) \
         or focus.is_request(text)
     out = None if describing else _instant(text, client_host)
     if out is None:
-        out = await _route(db, user, text, client_host, history, mode)
+        out = await _route(db, user, text, client_host, history, mode, live or Live())
     return out
 
 
 async def _route(db: Session, user: User, text: str, client_host: str | None, history: list[dict],
-                 mode: str = "assistant") -> dict:
+                 mode: str, live: Live) -> dict:
     uid = user.id
     if focus.ACTIVATE.search(text):
         r = agents.roster(db, user, client_host)
@@ -289,7 +304,7 @@ async def _route(db: Session, user: User, text: str, client_host: str | None, hi
         return await _pc(db, text, client_host)
     if mode == "autonomous":
         return _delegate(db, user, text)
-    return await _chat(db, user, text, history, focus.infer(text) if mode == "assistant" else mode)
+    return await _chat(db, user, text, history, focus.infer(text) if mode == "assistant" else mode, live)
 
 
 DEFINITION = re.compile(r"^(?:what(?:'s| is| are)|define)\s+(?:an?\s+)?\w+\s*\??$", re.I)  # "what is a GPU?"
@@ -400,11 +415,15 @@ def _open(what: str, client_host: str | None) -> dict | None:
     return None
 
 
-async def _chat(db: Session, user: User, text: str, history: list[dict], topic: str = "") -> dict:
+async def _chat(db: Session, user: User, text: str, history: list[dict], topic: str,
+                live: Live) -> dict:
     from ..jarvis import brain
 
+    if live.on_topic:
+        await live.on_topic(topic)
     try:
-        r = await brain.ask(db, user, text, history[-10:], mode="ultron", topic=topic)
+        r = await brain.ask(db, user, text, history[-10:], mode="ultron", topic=topic, spoken=live.spoken,
+                            on_delta=live.on_delta, on_reset=live.on_reset)
     except Exception as exc:  # noqa: BLE001 - the HUD still answers
         return {"kind": "chat", "reply": f"My language core failed: {type(exc).__name__}. Instant controls still "
                 "work.", "status": "failed", "hud": "COGNITION"}

@@ -60,6 +60,25 @@ export function echoOf(heard, spoken, ageMs = 0) {
   return h.filter((w) => bag.has(w)).length / h.length >= 0.6
 }
 
+const HINGLISH =
+  /\b(hai|hain|nahi|nahin|kya|kyun|kaise|aap|aapka|aapke|aapki|mujhe|mera|meri|karo|karna|karke|kar|raha|rahe|rahi|abhi|aur|lekin|bhi|kuch|sab|theek|accha|haan|chahiye|liye|tha|thi|hoga|hogi|ho|ka|ki|ke|ko|se|mein|main|yeh|woh|ab|pehle)\b/gi
+/** Hindi written in Latin letters. */
+export function isHinglish(text) {
+  const all = String(text || '').match(/[A-Za-z']+/g) || []
+  return all.length >= 3 && (text.match(HINGLISH) || []).length / all.length >= 0.25
+}
+/**
+ * True when someone is clearly talking over the assistant: several words, mostly not its own. Only judged for English
+ * speech, because an English recogniser hears spoken Hindi as unrelated words and would always "detect" the user.
+ */
+export function talkedOver(heard, spoken) {
+  if (!spoken || /[\u0900-\u097f]/.test(spoken) || isHinglish(spoken)) return false
+  const h = words(heard)
+  if (h.length < 3) return false
+  const bag = new Set(words(spoken))
+  return h.filter((w) => bag.has(w)).length / h.length < 0.34
+}
+
 /** Plain speakable text: no code blocks, link targets, markdown symbols or bare URLs. */
 export function speakable(markdown) {
   return String(markdown || '')
@@ -118,6 +137,14 @@ export function warpCurve(k, n = 1024) {
     curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x))
   }
   return curve
+}
+
+/** One sentence as decoded audio. Gemini answers with WAV, the neural voice with MP3: that tells which one spoke. */
+async function fetchSpeech(a, json) {
+  const blob = await apiBlob('/api/jarvis/tts', { json })
+  const buffer = await a.ctx.decodeAudioData(await blob.arrayBuffer())
+  buffer.engine = blob.type?.includes('wav') ? 'gemini' : 'neural'
+  return buffer
 }
 
 /** Play one decoded sentence with per-sentence loudness normalization (RMS of the voiced part). */
@@ -273,6 +300,8 @@ export function useJarvisVoice(prefs) {
   }, [])
   const isEcho = useCallback((heard) => echoOf(heard, said.current.text, Date.now() - said.current.at), [])
 
+  const isUser = useCallback((heard) => talkedOver(heard, said.current.text), [])
+
   const stop = useCallback(() => {
     gen.current += 1
     try {
@@ -332,10 +361,7 @@ export function useJarvisVoice(prefs) {
           })
           const fetches = []
           const get = (i) => {
-            if (i < chunks.length && !fetches[i])
-              fetches[i] = apiBlob('/api/jarvis/tts', { json: body(chunks[i]) })
-                .then((b) => b.arrayBuffer())
-                .then((buf) => a.ctx.decodeAudioData(buf))
+            if (i < chunks.length && !fetches[i]) fetches[i] = fetchSpeech(a, body(chunks[i]))
             return fetches[i]
           }
           for (let i = 0; i < chunks.length; i++) {
@@ -354,7 +380,7 @@ export function useJarvisVoice(prefs) {
               return
             }
             if (myGen !== gen.current) return
-            setEngineUsed('neural')
+            setEngineUsed(buffer.engine || 'neural')
             await playBuffer(a, buffer, (src) => (current.current = src))
           }
         } else {
@@ -391,9 +417,7 @@ export function useJarvisVoice(prefs) {
       const synth = (t) => {
         if (!neural) return null
         const a = neural
-        const job = apiBlob('/api/jarvis/tts', { json: body(t) })
-          .then((b) => b.arrayBuffer())
-          .then((ab) => a.ctx.decodeAudioData(ab))
+        const job = fetchSpeech(a, body(t))
         job.catch(() => {}) // handled when it is played
         return job
       }
@@ -426,7 +450,7 @@ export function useJarvisVoice(prefs) {
               try {
                 const buffer = await item.audio
                 if (myGen !== gen.current) return
-                setEngineUsed('neural')
+                setEngineUsed(buffer.engine || 'neural')
                 await playBuffer(neural, buffer, (src) => (current.current = src))
                 continue
               } catch (e) {
@@ -503,6 +527,7 @@ export function useJarvisVoice(prefs) {
       speakStream,
       stop,
       isEcho,
+      isUser,
       unlock,
       speaking,
       engineUsed,
@@ -512,6 +537,6 @@ export function useJarvisVoice(prefs) {
       setSinkId,
       canPickSpeaker: typeof window !== 'undefined' && 'setSinkId' in (window.AudioContext?.prototype || {}),
     }),
-    [speak, speakStream, stop, isEcho, unlock, speaking, engineUsed, notice, analyser, sinkId, setSinkId],
+    [speak, speakStream, stop, isEcho, isUser, unlock, speaking, engineUsed, notice, analyser, sinkId, setSinkId],
   )
 }

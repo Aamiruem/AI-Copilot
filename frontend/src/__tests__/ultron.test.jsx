@@ -1,13 +1,18 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/api', () => ({ api: vi.fn(), apiBlob: vi.fn() }))
+vi.mock('../lib/api', () => ({
+  api: vi.fn(),
+  apiBlob: vi.fn(),
+  apiStream: vi.fn((_path, _json, { fallback }) => fallback()), // like an older server: one plain answer
+}))
 vi.mock('../lib/vision/engine', () => ({
   useVisionEngine: () => ({ ui: { status: 'off' }, start: vi.fn(), stop: vi.fn(), render: vi.fn() }),
 }))
 
 import { api } from '../lib/api'
-import { warpCurve } from '../lib/jarvisVoice'
+import { talkedOver, warpCurve } from '../lib/jarvisVoice'
+import { openingOf, spokenForm } from '../views/ultron/ultronTalk'
 import { UltronDeck } from '../views/ultron/UltronDeck'
 
 afterEach(() => {
@@ -75,6 +80,26 @@ const PLAN = {
     { id: 'scene:cyan', kind: 'scene', label: 'Room lighting: cyan', ok: false, why: 'No smart lights connected.' },
   ],
 }
+
+describe('ULTRON conversation', () => {
+  const LONG = `# SQL joins\n\nA join combines rows from two tables. You pick how to treat rows without a match.\n\n${'Details. '.repeat(90)}`
+
+  it('says a short answer in full, and only the opening of a long written one', () => {
+    expect(spokenForm('Volume is at **40**.', true)).toBe('Volume is at 40.')
+    expect(spokenForm(LONG, true)).toBe(
+      'A join combines rows from two tables. You pick how to treat rows without a match. The full answer is on your screen.',
+    )
+    expect(openingOf('# SQL joins\n\nA join combines rows from', false)).toBe('') // still being written
+  })
+
+  it('tells the user talking over him from his own voice coming back', () => {
+    const said = 'Your next meeting starts at four and the report is ready'
+    expect(talkedOver('wait show me tomorrow instead', said)).toBe(true)
+    expect(talkedOver('meeting starts at four', said)).toBe(false) // echo
+    expect(talkedOver('okay', said)).toBe(false) // one word proves nothing
+    expect(talkedOver('such a horse buddy thing', 'Sir aapka din kaafi busy hai aaj')).toBe(false) // misheard Hinglish
+  })
+})
 
 describe('ULTRON command deck', () => {
   it('sends a Hinglish command, shows the mode plan and engages only the ticked steps', async () => {

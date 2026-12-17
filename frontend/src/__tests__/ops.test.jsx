@@ -1,7 +1,26 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/api', () => ({ api: vi.fn() }))
+vi.mock('../lib/api', () => ({
+  api: vi.fn(),
+  apiStream: vi.fn((_path, _json, { onEvent }) => {
+    onEvent({ type: 'topic', topic: 'learning', written: true })
+    onEvent({ type: 'delta', text: '**RAG** finds' })
+    return api('/api/ultron/command', { method: 'POST', json: _json })
+  }),
+}))
+const { ultronSpeak } = vi.hoisted(() => ({ ultronSpeak: vi.fn() }))
+vi.mock('../lib/jarvisVoice', async (original) => ({
+  ...(await original()),
+  useJarvisVoice: () => ({
+    speak: ultronSpeak,
+    speakStream: () => ({ push: vi.fn(), end: vi.fn(), cancel: vi.fn() }),
+    stop: vi.fn(),
+    unlock: vi.fn(),
+    speaking: false,
+    analyser: () => null,
+  }),
+}))
 vi.mock('../lib/live', () => ({ live: { on: () => () => {}, emit: () => {} } }))
 
 const { mockUseVoiceCommand } = vi.hoisted(() => ({ mockUseVoiceCommand: vi.fn() }))
@@ -359,8 +378,8 @@ describe('ULTRON core', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send objective' }))
     await waitFor(() => expect(task).toMatchObject({ agent: 'ma-orchestrator', prompt: 'Summarize my active tasks' }))
     expect(await screen.findByText('Summarize my active tasks')).toBeInTheDocument()
-    expect(speak).toHaveBeenCalledWith('Objective accepted. The orchestrator is planning your task.')
-    await waitFor(() => expect(speak).toHaveBeenCalledWith('Your objective is now running.'))
+    expect(ultronSpeak).toHaveBeenCalledWith('Objective accepted. The orchestrator is planning your task.')
+    await waitFor(() => expect(ultronSpeak).toHaveBeenCalledWith('Your objective is now running.'))
   })
 
   it('supports hands-free wake-word follow-ups while staging rather than submitting objectives', async () => {

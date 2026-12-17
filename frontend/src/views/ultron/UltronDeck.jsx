@@ -31,7 +31,6 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
-import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { GESTURE_LABELS } from '../../lib/vision/gestures'
@@ -39,6 +38,7 @@ import { useVisionEngine } from '../../lib/vision/engine'
 import { Markdown } from '../../components/Markdown'
 import { UltronHud } from './UltronHud'
 import { FocusBar, imageResult, modeOf, useFocus } from './UltronModes'
+import { ULTRON_VOICE, useUltronTalk, useUltronVoice } from './ultronTalk'
 
 export const HUD_MODES = {
   CODE: 'Developer focus',
@@ -50,39 +50,9 @@ export const HUD_MODES = {
   SONIC: 'Audio',
   COGNITION: 'Thinking',
 }
-const VOICE_DEFAULT = { engine: 'neural', persona: 'deep', lang: 'auto', volume: 100, boost: 'loud', clarity: true }
-const ULTRON_VOICE_KEY = 'ultron.voice'
 const STATUS_TONE = { ok: 'ok', done: 'ok', pending: 'warn', skipped: 'warn', blocked: 'bad', failed: 'bad' }
 const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
 const IMG = (name) => `/images/${name}.webp`
-
-function loadUltronVoice() {
-  try {
-    return { warp: 0.55, pitch: -8, persona: 'deep', ...JSON.parse(localStorage.getItem(ULTRON_VOICE_KEY) || '{}') }
-  } catch {
-    return { warp: 0.55, pitch: -8, persona: 'deep' }
-  }
-}
-
-/** JARVIS's saved voice settings with ULTRON's own persona, pitch and warp on top. */
-function useUltronVoice() {
-  const [base, setBase] = useState(VOICE_DEFAULT)
-  const [own, setOwn] = useState(loadUltronVoice)
-  useEffect(() => {
-    api('/api/jarvis/settings')
-      .then((s) => s?.voice && setBase((p) => ({ ...p, ...s.voice })))
-      .catch(() => {})
-  }, [])
-  const setVoice = useCallback((patch) => {
-    setOwn((o) => {
-      const next = { ...o, ...patch }
-      localStorage.setItem(ULTRON_VOICE_KEY, JSON.stringify(next))
-      return next
-    })
-  }, [])
-  const prefs = useMemo(() => ({ ...base, ...own }), [base, own])
-  return { jv: useJarvisVoice(prefs), prefs, setVoice }
-}
 
 /** Open what the server asked the page to open: web pages in new tabs, app views through the router. */
 export function openClient(steps, go) {
@@ -160,12 +130,12 @@ const TABS = [
   },
   {
     id: 'voice',
-    label: 'Voice warp',
+    label: 'Voice',
     Icon: Volume2,
     hue: '#3b82f6',
     img: 'voice-assistant-800',
     blurb:
-      'Deep-vocal DSP: the neural voice runs through a sub-bass shelf, soft saturation and two metallic resonators mixed under the clean voice. Needs the neural voice engine.',
+      'How ULTRON sounds: a lifelike Gemini voice, or free neural voices. Talk over him at any time and he stops to listen.',
   },
 ]
 
@@ -181,12 +151,9 @@ export function UltronDeck({ go }) {
   const [tab, setTab] = useState(() => sessionStorage.getItem('ultron.deck') || 'command')
   const [status, setStatus] = useState(null)
   const [hud, setHud] = useState('COGNITION')
-  const [last, setLast] = useState(null)
-  const [busy, setBusy] = useState(false)
   const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem('ultron.speak') !== 'off')
-  const history = useRef([])
   const [focus, setFocus] = useFocus()
-  const { jv, prefs, setVoice } = useUltronVoice()
+  const { jv, prefs, setVoice, catalog } = useUltronVoice()
   // listening lives here (not in a tab) so ULTRON keeps hearing you on every tab while the page is open
   const [listen, setListen] = useState(() => localStorage.getItem(LISTEN_KEY) || 'always')
   const [micOff, setMicOff] = useState(false) // mute the open mic for this visit only
@@ -203,6 +170,8 @@ export function UltronDeck({ go }) {
     paused: jv.speaking, // never obey its own voice coming back through the microphone
     minWords: listen === 'always' ? 2 : 1,
     onBargeIn: () => jv.stop(),
+    name: 'ultron',
+    isUser: jv.isUser, // talking over him interrupts him, as with a person
     isEcho: jv.isEcho, // its own voice coming back through the speakers is never the user
   })
   useEffect(() => localStorage.setItem(LISTEN_KEY, listen), [listen])
@@ -247,32 +216,23 @@ export function UltronDeck({ go }) {
   useEffect(() => sessionStorage.setItem('ultron.deck', tab), [tab])
   useEffect(() => localStorage.setItem('ultron.speak', voiceOn ? 'on' : 'off'), [voiceOn])
 
-  const run = useCallback(
-    async (text, source = 'text') => {
-      if (!text?.trim()) return null
-      setBusy(true)
-      try {
-        const r = await api('/api/ultron/command', {
-          method: 'POST',
-          json: { text, source, focus, history: history.current.slice(-10) },
-        })
-        history.current.push({ role: 'user', content: text }, { role: 'assistant', content: r.reply })
-        setLast({ q: text, ...r })
-        if (r.hud) setHud(r.hud)
-        if (r.focus) setFocus(r.focus)
-        if (r.client?.length) openClient(r.client, go)
-        if ((voiceOn || focus === 'voice') && r.reply) void jv.speak(r.reply, { lang: r.lang })
-        loadStatus()
-        return r
-      } catch (e) {
-        toast.err(e.message)
-        return null
-      } finally {
-        setBusy(false)
-      }
+  const {
+    ask,
+    busy,
+    answer: last,
+    setAnswer: setLast,
+  } = useUltronTalk({
+    focus,
+    setFocus,
+    jv,
+    aloud: voiceOn,
+    onDone: (r) => {
+      if (r.hud) setHud(r.hud)
+      if (r.client?.length) openClient(r.client, go)
+      loadStatus()
     },
-    [go, jv, voiceOn, loadStatus, focus, setFocus],
-  )
+  })
+  const run = ask
   runRef.current = run
   const current = TABS.find((t) => t.id === tab) || TABS[0]
 
@@ -310,7 +270,7 @@ export function UltronDeck({ go }) {
       {tab === 'forge' && <ForgeTab go={go} />}
       {tab === 'genesis' && <GenesisTab status={status} />}
       {tab === 'gestures' && <GesturesTab run={run} status={status} />}
-      {tab === 'voice' && <VoiceTab jv={jv} prefs={prefs} setVoice={setVoice} />}
+      {tab === 'voice' && <VoiceTab jv={jv} prefs={prefs} setVoice={setVoice} catalog={catalog} />}
     </div>
   )
 }
@@ -408,7 +368,9 @@ function CommandTab({
   }
   const askImage = async (read, name) => {
     const question = text.trim()
-    setLast(imageResult(question, name, await read(question)))
+    const out = imageResult(question, name, await read(question))
+    setLast({ ...out, id: `image-${Date.now()}` })
+    if (voiceOn) void jv.speak(out.reply)
     setText('')
   }
   const log = status?.log || []
@@ -513,7 +475,16 @@ function CommandTab({
           ))}
         </div>
 
-        {last && <Result r={last} go={go} onClose={() => setLast(null)} setHud={setHud} onChange={loadStatus} />}
+        {last && (
+          <Result
+            key={last.id || last.q}
+            r={last}
+            go={go}
+            onClose={() => setLast(null)}
+            setHud={setHud}
+            onChange={loadStatus}
+          />
+        )}
       </div>
 
       <aside className="ud-side">
@@ -641,7 +612,11 @@ export function Result({ r, go, onClose, setHud, onChange }) {
       </button>
       <small className="ud-q">“{r.q}”</small>
       {r.image && <img className="um-shot" src={r.image} alt="The image you added" />}
-      {r.kind === 'chat' || r.kind === 'vision' ? <Markdown text={r.reply} /> : <p className="ud-reply">{r.reply}</p>}
+      {r.kind === 'chat' || r.kind === 'vision' ? (
+        <Markdown text={r.reply} streaming={r.streaming} />
+      ) : (
+        <p className="ud-reply">{r.reply}</p>
+      )}
       {r.used && <small className="um-used">Answered in {modeOf(r.used).label} mode</small>}
       {r.note && <small className="um-used">{r.note}</small>}
       {r.task && (
@@ -1519,27 +1494,54 @@ function GesturesTab({ run, status }) {
 
 /* ------------------------------------------------------------------ voice warp */
 const VOICES = [
-  ['deep', 'Deep — American (Christopher)'],
-  ['command', 'Command — American (Guy)'],
-  ['professional', 'Professional — British (Ryan)'],
-  ['natural', 'Natural — Indian English (Prabhat)'],
-  ['calm', 'Calm — British (Thomas)'],
+  ['gemini', 'Gemini lifelike (male)'],
+  ['gemini_female', 'Gemini lifelike (female)'],
+  ['human', 'Human, American (Brian)'],
+  ['natural', 'Natural, Indian English (Prabhat)'],
+  ['friendly', 'Friendly, Indian English (Neerja)'],
+  ['professional', 'Professional, British (Ryan)'],
+  ['calm', 'Calm, British (Thomas)'],
+  ['deep', 'Deep, American (Christopher)'],
+  ['command', 'Command, American (Guy)'],
+]
+const SOUNDS = [
+  ['Real person', { warp: 0, pitch: 0, clarity: false }],
+  ['Cinematic', { warp: 0.2, pitch: -4, clarity: true }],
+  ['Machine', { warp: 0.65, pitch: -8, clarity: true }],
+]
+const SPOKE = { gemini: 'Gemini voice', neural: 'neural voice', browser: "this browser's own voice" }
+const SAMPLES = [
+  ['English', "Good evening, Sir. Everything's running smoothly, so what shall we work on first?"],
+  ['Hinglish', 'Sir, aapka din kaafi busy hai. Pehle presentation complete kar lete hain, phir break le lijiye.'],
+  ['हिन्दी', 'नमस्ते सर। सब कुछ ठीक चल रहा है। बताइए, आज सबसे पहले क्या करें?'],
 ]
 
-function VoiceTab({ jv, prefs, setVoice }) {
-  const sample = 'I am ULTRON. All systems are online, Sir. Workspace matrix standing by.'
+function VoiceTab({ jv, prefs, setVoice, catalog }) {
+  const known = catalog?.personas?.map((p) => p.id)
+  const gemini = prefs.persona.startsWith('gemini')
   return (
-    <div>
-      <section className="ud-panel ud-form">
+    <section className="ud-panel ud-voice">
+      <div className="ud-voice-grid">
         <label>
-          Warp intensity {Math.round(prefs.warp * 100)}%
+          Voice
+          <select value={prefs.persona} onChange={(e) => setVoice({ persona: e.target.value })}>
+            {VOICES.filter(([id]) => !known || known.includes(id)).map(([id, l]) => (
+              <option key={id} value={id}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Speed {prefs.rate > 0 ? '+' : ''}
+          {prefs.rate}%
           <input
             type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={prefs.warp}
-            onChange={(e) => setVoice({ warp: Number(e.target.value) })}
+            min="-30"
+            max="30"
+            step="5"
+            value={prefs.rate}
+            onChange={(e) => setVoice({ rate: Number(e.target.value) })}
           />
         </label>
         <label>
@@ -1550,43 +1552,74 @@ function VoiceTab({ jv, prefs, setVoice }) {
             max="10"
             step="1"
             value={prefs.pitch}
+            disabled={gemini}
             onChange={(e) => setVoice({ pitch: Number(e.target.value) })}
           />
         </label>
         <label>
-          Base voice
-          <select value={prefs.persona} onChange={(e) => setVoice({ persona: e.target.value })}>
-            {VOICES.map(([id, l]) => (
-              <option key={id} value={id}>
-                {l}
-              </option>
-            ))}
-          </select>
+          Machine effect {Math.round(prefs.warp * 100)}%
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={prefs.warp}
+            onChange={(e) => setVoice({ warp: Number(e.target.value) })}
+          />
         </label>
-        <div className="ud-row">
+      </div>
+      <div className="ud-voice-row">
+        <span>Sound</span>
+        <div className="ud-seg" role="radiogroup" aria-label="Sound">
+          {SOUNDS.map(([label, patch]) => (
+            <button
+              key={label}
+              role="radio"
+              aria-checked={prefs.warp === patch.warp}
+              className={prefs.warp === patch.warp ? 'on' : ''}
+              onClick={() => setVoice(patch)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="ud-voice-row">
+        <span>Listen</span>
+        {SAMPLES.map(([label, text], i) => (
           <button
-            className="btn primary"
+            key={label}
+            className={`btn${i ? '' : ' primary'}`}
             onClick={() => {
               jv.unlock()
-              void jv.speak(sample)
+              void jv.speak(text)
             }}
           >
-            <Volume2 size={14} /> Hear ULTRON
+            <Volume2 size={14} /> {label}
           </button>
-          <button className="btn" onClick={() => jv.stop()} disabled={!jv.speaking}>
-            Stop
-          </button>
-          <button className="btn ghost" onClick={() => setVoice({ warp: 0.55, pitch: -8, persona: 'deep' })}>
-            Reset
-          </button>
-        </div>
-        {prefs.engine !== 'neural' && (
-          <p className="ud-note warn">
-            JARVIS is set to the browser voice; switch it to the neural voice to hear the warp.
-          </p>
-        )}
-        {jv.notice && <p className="ud-note">{jv.notice}</p>}
-      </section>
-    </div>
+        ))}
+        <button className="btn" onClick={() => jv.stop()} disabled={!jv.speaking}>
+          Stop
+        </button>
+        <button className="btn ghost" onClick={() => setVoice(ULTRON_VOICE)}>
+          Reset
+        </button>
+      </div>
+      <p className="ud-note" role="status">
+        {jv.engineUsed && <b>Last spoken with the {SPOKE[jv.engineUsed] || jv.engineUsed}. </b>}
+        {gemini
+          ? catalog && !catalog.gemini_available
+            ? 'The Gemini voice is not available right now (no Gemini key, or its free limit is used up), so the Human voice speaks.'
+            : 'Uses your free Gemini limit. When that runs out, the Human voice takes over by itself.'
+          : 'Free neural voice. Hindi and Hinglish switch to an Indian voice by themselves.'}
+      </p>
+      {prefs.engine !== 'neural' && (
+        <p className="ud-note warn">
+          JARVIS is set to the browser voice, so ULTRON uses it too. Choose the neural voice in JARVIS for lifelike
+          speech.
+        </p>
+      )}
+      {jv.notice && <p className="ud-note">{jv.notice}</p>}
+    </section>
   )
 }

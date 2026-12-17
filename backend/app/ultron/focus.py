@@ -71,6 +71,12 @@ ON_SCREEN = ("This answer is read on screen, so the spoken-style limits above do
              "fenced code blocks and tables where they help, and write as much as the work needs, unless the owner "
              "asked for something short.")
 
+SPOKEN = ("\nSPOKEN ANSWER: the owner asked by voice and hears this reply. Talk like a trusted person in the room: "
+          "everyday words, contractions, one to three short sentences, the answer first. No lists, headings, symbols, "
+          "code or links, and leave out the 'Next step:' line; ask a short follow-up question only when it helps.")
+SPOKEN_LONG = ("\nThe owner asked by voice: begin with a summary of one or two natural spoken sentences as its own "
+               "paragraph, then give the full written answer.")
+
 _NAMES = "|".join(FOCUS)
 # Mode words the Workspace Matrix also uses ("research mode", "security mode") need "switch to"; the others don't.
 SWITCH = re.compile(
@@ -110,8 +116,10 @@ def infer(text: str) -> str:
     return next((k for k, rx in _INFER_RX if rx.search(text)), "")
 
 
-def prompt(key: str) -> str:
+def prompt(key: str, spoken: bool = False) -> str:
+    """Mode rules; `spoken` = the owner asked by voice."""
+    say = (SPOKEN_LONG if key in WRITTEN else SPOKEN) if spoken else ""
     f = FOCUS.get(key)
     if not f or not f["rules"]:
-        return ""
-    return f"\n{f['name'].upper()} MODE: {f['rules']}" + (f" {ON_SCREEN}" if key in WRITTEN else "")
+        return say
+    return f"\n{f['name'].upper()} MODE: {f['rules']}" + (f" {ON_SCREEN}" if key in WRITTEN else "") + say

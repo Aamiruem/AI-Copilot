@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..config import settings as app_settings
 from ..db import SessionLocal, get_db
 from ..llm.providers import setup_problem
-from ..jarvis import agents, brain, computer, engines, mailbox, pcinfo, skills, slides, vision, voice
+from ..jarvis import agents, brain, computer, engines, gemini_voice, mailbox, pcinfo, skills, slides, vision, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -145,7 +145,7 @@ class VoicePrefs(BaseModel):
 @router.get("/voices")
 def voices(user: User = Depends(current_user)):
     return {
-        "neural_available": voice.available(),
+        "neural_available": voice.available(), "gemini_available": gemini_voice.available(),
         "personas": [{"id": k, **v} for k, v in voice.PERSONAS.items()],
         "languages": [{"id": k, "label": v} for k, v in voice.LANGUAGES],
     }
@@ -168,7 +168,7 @@ async def tts(req: TtsIn, user: User = Depends(current_user)):
         audio = await voice.synthesize(req.text, req.persona, req.lang, req.rate, req.pitch)
     except voice.VoiceError as exc:
         raise HTTPException(503, str(exc)) from exc
-    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+    return Response(content=audio, media_type=voice.media_type(audio), headers={"Cache-Control": "private, max-age=3600"})
 
 
 # ------------------------------------------------------------------ vision (JARVIS EYES)

@@ -390,3 +390,50 @@ def test_passwords_are_never_remembered_or_logged(client):
     assert "hunter2xyz" not in str(client.get("/api/ultron/status", headers=h).json())
     r = client.post("/api/memories", json={"content": "my bank password is hunter2xyz"}, headers=h)
     assert r.status_code == 422
+
+
+def test_answers_stream_and_voice_questions_get_spoken_answers(client, monkeypatch):
+    import json
+
+    from app.jarvis import brain
+
+    seen = []
+
+    async def fake_ask(db, user, text, history, ctx=None, mode="", topic="", spoken=False, on_delta=None, **kw):
+        seen.append((topic, spoken))
+        if on_delta:
+            await on_delta("Good ")
+            await on_delta("evening.")
+        return {"reply": "Good evening.", "lang": "en"}
+
+    monkeypatch.setattr(brain, "ask", fake_ask)
+    h = make_user(client)["headers"]
+
+    def stream(text, **extra):
+        r = client.post("/api/ultron/command/stream", json={"text": text, **extra}, headers=h)
+        assert r.status_code == 200
+        return [json.loads(x) for x in r.text.splitlines()]
+
+    ev = stream("Teach me joins", source="voice", focus="learning")
+    assert [e["type"] for e in ev] == ["topic", "delta", "delta", "done"]
+    assert ev[0] == {"type": "topic", "topic": "learning", "written": True}
+    assert ev[-1]["result"]["reply"] == "Good evening." and seen == [("learning", True)]
+    assert [e["type"] for e in stream("volume 30")] == ["done"]  # controls answer at once
+    stream("how are you today")
+    assert seen[-1] == ("", False)  # typed questions keep the written style
+    assert client.post("/api/ultron/command/stream", json={"text": "hi"}).status_code == 401
+    assert "trusted person in the room" in focus.prompt("", True) and focus.prompt("") == ""
+    assert "summary" in focus.prompt("learning", True) and "owner asked by voice" not in focus.prompt("learning")
+
+
+def test_the_api_starts_without_the_alexa_libraries():
+    import subprocess
+    import sys
+
+    code = ("import sys; sys.modules['ask_sdk_webservice_support'] = None\n"
+            "from app import main\n"
+            "assert main.alexa_router is None\n"
+            "assert any('/api/ultron' in getattr(r, 'path', '') for r in main.app.routes) or main.app.routes\n"
+            "print('started')")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)  # noqa: S603
+    assert "started" in r.stdout, r.stderr[-2000:]

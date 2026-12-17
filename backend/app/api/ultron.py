@@ -1,19 +1,24 @@
 """ULTRON API: commands (text, voice, gesture), Workspace Matrix plans and Engage, Chronos briefing, Cerebro memory
 graph, Genesis lighting, Forge tools, gestures and the activity log."""
+import asyncio
+import json
+import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..db import get_db
+from ..db import SessionLocal, get_db
 from ..jarvis import brain, computer
 from ..models import UltronLog, UltronMacro, User, iso
 from ..security.auth import current_user
 from ..security.rate_limit import chat_limiter
 from ..services.audit import record
-from ..ultron import agents, boot, cerebro, chronos, commands, forge, genesis, matrix, system
+from ..ultron import agents, boot, cerebro, chronos, commands, focus, forge, genesis, matrix, system
 
+logger = logging.getLogger("copilot.ultron")
 router = APIRouter(prefix="/api/ultron", tags=["ultron"])
 
 
@@ -73,13 +78,64 @@ class CommandIn(BaseModel):
     history: list[dict] = Field(default_factory=list, max_length=20)
 
 
+def _history(body: CommandIn) -> list[dict]:
+    return [{"role": h.get("role"), "content": str(h.get("content", ""))[:2000]} for h in body.history
+            if h.get("role") in ("user", "assistant")]
+
+
 @router.post("/command")
 async def command(body: CommandIn, request: Request, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
     _limit(user)
-    hist = [{"role": h.get("role"), "content": str(h.get("content", ""))[:2000]} for h in body.history
-            if h.get("role") in ("user", "assistant")]
-    return await commands.handle(db, user, body.text, _host(request), body.source, hist, body.focus)
+    return await commands.handle(db, user, body.text, _host(request), body.source, _history(body), body.focus,
+                                 commands.Live(spoken=body.source == "voice"))
+
+
+@router.post("/command/stream")
+async def command_stream(body: CommandIn, request: Request, user: User = Depends(current_user)):
+    """/command as NDJSON, so the page can show and speak the answer while it is written: {"type": "topic", "topic",
+    "written"}, {"type": "delta", "text"}, {"type": "reset"}, then {"type": "done", "result"} or {"type": "error"}.
+    Controls and other instant replies arrive as a single "done"."""
+    _limit(user)
+    uid, host = user.id, _host(request)
+    queue: asyncio.Queue[dict] = asyncio.Queue()
+
+    async def on_topic(topic: str) -> None:
+        await queue.put({"type": "topic", "topic": topic, "written": topic in focus.WRITTEN})
+
+    async def on_delta(text: str) -> None:
+        await queue.put({"type": "delta", "text": text})
+
+    async def on_reset() -> None:
+        await queue.put({"type": "reset"})
+
+    async def work() -> None:
+        db = SessionLocal()  # its own session: the request's one closes before the stream finishes
+        try:
+            live = commands.Live(body.source == "voice", on_topic, on_delta, on_reset)
+            out = await commands.handle(db, db.get(User, uid), body.text, host, body.source, _history(body),
+                                        body.focus, live)
+            await queue.put({"type": "done", "result": out})
+        except Exception as exc:  # noqa: BLE001 - reported to the client instead of a broken stream
+            logger.exception("ultron stream failed")
+            await queue.put({"type": "error", "detail": f"ULTRON hit an error: {type(exc).__name__}"})
+        finally:
+            db.close()
+
+    async def lines():
+        task = asyncio.create_task(work())
+        try:
+            while True:
+                item = await queue.get()
+                yield json.dumps(item, default=str) + "\n"
+                if item["type"] in ("done", "error"):
+                    break
+        finally:
+            if not task.done():
+                task.cancel()  # the client went away or interrupted: stop generating
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ---------------------------------------------------------------- Workspace Matrix

@@ -313,6 +313,9 @@ def test_voice_selection_and_cleanup():
     assert voice.pick_voice("professional", "auto", "आप कैसे हैं") == "hi-IN-MadhurNeural"
     assert voice.pick_voice("calm", "en-IN", "Hello") == "en-IN-PrabhatNeural"
     assert voice.pick_voice("deep", "en-GB", "Hello") == "en-GB-RyanNeural"
+    assert voice.pick_voice("human", "auto", "Sir, aapka din kaafi busy hai, pehle meeting kar lete hain") == \
+        "en-IN-PrabhatNeural"  # Hinglish
+    assert voice.pick_voice("human", "auto", "Tell me the main idea so we can go") == "en-US-BrianMultilingualNeural"
     assert voice.clean_for_speech("**Done** see [docs](https://x.y) https://a.b ```x=1```") == "Done see docs link (code omitted)"
 
 
@@ -326,8 +329,8 @@ def test_voice_settings_round_trip_and_validation(client):
     bad = client.put("/api/jarvis/settings", headers=u["headers"], json={"voice": {**v, "volume": 150}})
     assert bad.status_code == 422
     vs = client.get("/api/jarvis/voices", headers=u["headers"]).json()
-    assert [p["id"] for p in vs["personas"]] == ["professional", "deep", "natural", "command", "calm", "friendly",
-                                                 "energetic", "executive", "instructor", "news"]
+    assert [p["id"] for p in vs["personas"]] == ["gemini", "gemini_female", "human", "professional", "deep", "natural", "command",
+                                                 "calm", "friendly", "energetic", "executive", "instructor", "news"]
 
 
 def test_tts_returns_audio_or_503_for_browser_fallback(client, monkeypatch):

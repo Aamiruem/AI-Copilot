@@ -11,13 +11,23 @@ import hashlib
 import re
 from collections import OrderedDict
 
+from . import gemini_voice
+
 try:  # optional dependency: without it JARVIS falls back to the browser voice
     import edge_tts
 except ImportError:  # pragma: no cover - depends on the installation
     edge_tts = None
 
-# 10 personalities (male and female): voice + prosody. rate in %, pitch in Hz (relative to the voice's natural delivery).
+# Personalities (male and female): voice + prosody. rate in %, pitch in Hz (relative to the voice's natural delivery).
 PERSONAS: dict[str, dict] = {
+    # "gemini" = the voice Gemini speaks with; "voice" is the neural one that takes over when Gemini cannot
+    "gemini": {"label": "Gemini lifelike (male)", "voice": "en-US-BrianMultilingualNeural", "rate": 0, "pitch": 0,
+               "gemini": "Charon", "about": "The most human voice. Speaks English, Hindi and Hinglish; uses the "
+               "connected Gemini key, with Human as the stand-in."},
+    "gemini_female": {"label": "Gemini lifelike (female)", "voice": "en-US-AriaNeural", "rate": 0, "pitch": 0,
+                      "gemini": "Sulafat", "about": "Warm female Gemini voice in English, Hindi and Hinglish."},
+    "human": {"label": "Human", "voice": "en-US-BrianMultilingualNeural", "rate": 0, "pitch": 0,
+              "about": "Casual, sincere American voice that sounds like a person, not an announcer."},
     "professional": {"label": "JARVIS Professional", "voice": "en-GB-RyanNeural", "rate": 0, "pitch": -2,
                      "about": "Sophisticated British delivery, measured and precise."},
     "deep": {"label": "JARVIS Deep", "voice": "en-US-ChristopherNeural", "rate": -6, "pitch": -14,
@@ -68,15 +78,32 @@ def is_hindi(text: str) -> bool:
     return bool(chars) and sum(bool(_DEVANAGARI.match(c)) for c in chars) / len(chars) > 0.3
 
 
+_HINGLISH = re.compile(r"\b(?:hai|hain|nahi|nahin|kya|kyun|kaise|aap|aapka|aapke|aapki|mujhe|mera|meri|karo|karna|karke|"
+                       r"kar|raha|rahe|rahi|abhi|aur|lekin|bhi|kuch|sab|theek|accha|haan|chahiye|wala|liye|"
+                       r"tha|thi|hoga|hogi|ho|ka|ki|ke|ko|se|mein|main|yeh|woh|ab|pehle)\b", re.I)
+
+
+def is_hinglish(text: str) -> bool:
+    """Hindi written in Latin letters: an Indian voice reads it properly, an American one does not."""
+    words = re.findall(r"[A-Za-z']+", text)
+    return len(words) >= 3 and len(_HINGLISH.findall(text)) / len(words) >= 0.25
+
+
 def pick_voice(persona: str, lang: str, text: str) -> str:
     p = PERSONAS.get(persona, PERSONAS["professional"])
     if lang == "auto":
-        return HINDI_VOICE if is_hindi(text) else p["voice"]
+        if is_hindi(text):
+            return HINDI_VOICE
+        return LANG_VOICES["en-IN"] if is_hinglish(text) and not p["voice"].startswith("en-IN") else p["voice"]
     if lang in LANG_VOICES:
         return LANG_VOICES[lang]
     if lang in ("en-GB", "en-US") and not p["voice"].startswith(lang):
         return "en-GB-RyanNeural" if lang == "en-GB" else "en-US-ChristopherNeural"
     return p["voice"]
+
+
+def media_type(audio: bytes) -> str:
+    return "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
 
 
 def clean_for_speech(text: str) -> str:
@@ -96,13 +123,21 @@ def _cache_put(key: str, data: bytes) -> None:
 
 
 async def synthesize(text: str, persona: str = "professional", lang: str = "auto", rate: int = 0, pitch: int = 0) -> bytes:
-    """MP3 for `text`. rate/pitch are the user's adjustments on top of the persona's prosody."""
+    """Audio (MP3, or WAV from Gemini) for `text`. rate/pitch are the user's adjustments on top of the persona's prosody."""
+    p = PERSONAS.get(persona, PERSONAS["professional"])
+    if p.get("gemini") and (spoken := clean_for_speech(text)):
+        gkey = hashlib.sha256(f"{persona}|{rate}|{spoken}".encode()).hexdigest()
+        if gkey in _cache:
+            _cache.move_to_end(gkey)
+            return _cache[gkey]
+        if data := await gemini_voice.synthesize(spoken, p["gemini"], rate):
+            _cache_put(gkey, data)
+            return data
     if edge_tts is None:
         raise VoiceError("Neural voice is not installed on the server (pip install edge-tts). Using the browser voice.")
     text = clean_for_speech(text)
     if not text:
         raise VoiceError("Nothing to say.")
-    p = PERSONAS.get(persona, PERSONAS["professional"])
     voice = pick_voice(persona, lang, text)
     r = max(-50, min(50, p["rate"] + rate))
     hz = max(-30, min(30, p["pitch"] + pitch))

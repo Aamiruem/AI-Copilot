@@ -1,0 +1,149 @@
+// ULTRON's conversation engine, shared by the Core page and the Command deck: his voice settings, and asking a question
+// whose answer is shown and spoken while it is still being written.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, apiStream } from '../../lib/api'
+import { isHinglish, speakable, useJarvisVoice } from '../../lib/jarvisVoice'
+import { toast } from '../../lib/toast'
+
+const JARVIS_DEFAULT = { engine: 'neural', persona: 'human', lang: 'auto', volume: 100, boost: 'loud' }
+const VOICE_KEY = 'ultron.voice2'
+// clarity off: the sharpening filter that helps the deep announcer voices makes a lifelike one sound processed
+export const ULTRON_VOICE = { persona: 'gemini', warp: 0, pitch: 0, rate: 0, clarity: false }
+
+function loadOwn() {
+  try {
+    return { ...ULTRON_VOICE, ...JSON.parse(localStorage.getItem(VOICE_KEY) || '{}') }
+  } catch {
+    return ULTRON_VOICE
+  }
+}
+
+/** JARVIS's saved volume and language with ULTRON's own voice, pace, pitch and effect on top. */
+export function useUltronVoice() {
+  const [base, setBase] = useState(JARVIS_DEFAULT)
+  const [own, setOwn] = useState(loadOwn)
+  const [catalog, setCatalog] = useState(null)
+  useEffect(() => {
+    api('/api/jarvis/settings')
+      .then((s) => s?.voice && setBase((p) => ({ ...p, ...s.voice })))
+      .catch(() => {})
+    api('/api/jarvis/voices')
+      .then((v) => v?.personas && setCatalog(v))
+      .catch(() => {})
+  }, [])
+  const setVoice = useCallback((patch) => {
+    setOwn((o) => {
+      const next = { ...o, ...patch }
+      localStorage.setItem(VOICE_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+  const prefs = useMemo(() => {
+    const merged = { ...base, ...own }
+    // a server that has not been updated yet does not know the newer voices
+    if (catalog && !catalog.personas.some((p) => p.id === merged.persona)) merged.persona = 'natural'
+    return merged
+  }, [base, own, catalog])
+  return { jv: useJarvisVoice(prefs), prefs, setVoice, catalog }
+}
+
+/** The part of a long written answer worth saying: its first real paragraph. "" while that is still being written. */
+export function openingOf(markdown, done = true) {
+  const parts = markdown.split(/\n\s*\n/)
+  const closed = done ? parts : parts.slice(0, -1)
+  const first = closed.find((p) => !/^\s*(#|```|\||[-*] |\d+\. )/.test(p) && speakable(p).length >= 20)
+  if (!first) return ''
+  const sentences = speakable(first).match(/[^.!?।]+[.!?।]*\s*/g) || []
+  return sentences.slice(0, 3).join('').trim().slice(0, 420)
+}
+
+const withPointer = (opening) =>
+  `${opening} ${isHinglish(opening) ? 'Poora jawab aapki screen par hai.' : 'The full answer is on your screen.'}`
+
+export function spokenForm(markdown, written) {
+  const all = speakable(markdown)
+  if (!written || all.length <= 420) return all
+  return withPointer(openingOf(markdown) || all.slice(0, 300))
+}
+
+/**
+ * `ask(text, source)` sends a request and resolves with the final result. `answer` grows while ULTRON writes.
+ * With `aloud`, short answers are spoken sentence by sentence as they arrive; long written ones get a spoken summary.
+ */
+export function useUltronTalk({ focus, setFocus, jv, aloud, onDone }) {
+  const [answer, setAnswer] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const history = useRef([])
+  const active = useRef(null)
+  const turn = useRef(0)
+  const opts = useRef({})
+  opts.current = { focus, setFocus, jv, aloud, onDone }
+  useEffect(() => () => active.current?.abort(), [])
+
+  const ask = useCallback(async (raw, source = 'text') => {
+    const text = raw?.trim()
+    if (!text) return null
+    active.current?.abort() // a new request replaces the one still being answered
+    const ctl = new AbortController()
+    active.current = ctl
+    const id = ++turn.current
+    const { jv, focus } = opts.current
+    const speaks = opts.current.aloud || source === 'voice' || focus === 'voice'
+    let written = false
+    let shown = ''
+    let speech = null
+    let opened = false // the spoken summary of a long answer has started
+    const body = { text, source, focus, history: history.current.slice(-10) }
+    const onEvent = (e) => {
+      if (ctl.signal.aborted) return
+      if (e.type === 'topic') written = Boolean(e.written)
+      else if (e.type === 'reset') {
+        shown = ''
+        opened = false
+        speech?.cancel()
+        speech = null
+      } else if (e.type === 'delta') {
+        shown += e.text
+        setAnswer({ id, q: text, kind: 'chat', status: 'ok', reply: shown, streaming: true })
+        if (!speaks) return
+        if (!written) {
+          speech ??= jv.speakStream()
+          speech.push(e.text)
+        } else if (!opened) {
+          const opening = openingOf(shown, false)
+          if (opening) {
+            opened = true
+            void jv.speak(withPointer(opening))
+          }
+        }
+      }
+    }
+    setBusy(true)
+    try {
+      const r = await apiStream('/api/ultron/command/stream', body, {
+        signal: ctl.signal,
+        onEvent,
+        fallback: () => api('/api/ultron/command', { method: 'POST', json: body }), // an older server
+      })
+      if (ctl.signal.aborted) return null
+      history.current.push({ role: 'user', content: text }, { role: 'assistant', content: r.reply })
+      setAnswer({ ...r, id, q: text })
+      if (r.focus) opts.current.setFocus(r.focus)
+      if (speaks && r.reply) {
+        if (speech) speech.end()
+        else if (!opened) void jv.speak(spokenForm(r.reply, written), { lang: r.lang })
+      }
+      opts.current.onDone?.(r)
+      return r
+    } catch (e) {
+      if (!ctl.signal.aborted) {
+        speech?.cancel()
+        toast.err(e.message)
+      }
+      return null
+    } finally {
+      if (active.current === ctl) setBusy(false)
+    }
+  }, [])
+  return { ask, busy, answer, setAnswer }
+}

@@ -24,6 +24,7 @@ import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { AgentEngine, FocusBar, imageResult, modeOf, useFocus } from './UltronModes'
+import { useUltronTalk, useUltronVoice } from './ultronTalk'
 import './ultron.css'
 import './deck.css'
 
@@ -104,12 +105,9 @@ export function UltronCore({ go }) {
 function CoreDashboard({ go, switcher, openDeck }) {
   const [focus, setFocus] = useFocus()
   const [agentData, setAgentData] = useState(null)
-  const [answer, setAnswer] = useState(null)
+  const { jv } = useUltronVoice()
   const answerRef = useRef(null)
-  useEffect(() => {
-    if (answer) answerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
-  }, [answer])
-  const history = useRef([])
+  const dictated = useRef(false) // asked by voice: answered by voice
   const [hud, setHud] = useState(null)
   const [fleet, setFleet] = useState(null)
   const [monitor, setMonitor] = useState(null)
@@ -123,12 +121,12 @@ function CoreDashboard({ go, switcher, openDeck }) {
   const [submittedTask, setSubmittedTask] = useState(null)
   const [speakUpdates, setSpeakUpdates] = useState(false)
   const [handsFreeVoice, setHandsFreeVoice] = useState(false)
-  const [voicePaused, setVoicePaused] = useState(false)
   const inputRef = useRef(null)
   const announcedStatus = useRef('')
   const voiceInput = useCallback((text) => {
     const transcript = text?.trim()
     if (!transcript) return
+    dictated.current = true
     setObjective(transcript)
     window.requestAnimationFrame(() => inputRef.current?.focus())
   }, [])
@@ -139,11 +137,12 @@ function CoreDashboard({ go, switcher, openDeck }) {
     handsFree: handsFreeVoice,
     minWords: 2,
     followUpMs: handsFreeVoice ? 20000 : 0,
-    paused: voicePaused,
+    paused: jv.speaking,
+    name: 'ultron',
+    onBargeIn: () => jv.stop(),
+    isEcho: jv.isEcho,
+    isUser: jv.isUser,
   })
-  useEffect(() => {
-    setVoicePaused(voice.speaking)
-  }, [voice.speaking])
 
   useEffect(() => {
     if (!speakUpdates || !submittedTask?.id) return
@@ -160,8 +159,8 @@ function CoreDashboard({ go, switcher, openDeck }) {
     const key = `${task.id}:${task.status}`
     if (announcedStatus.current === key) return
     announcedStatus.current = key
-    voice.speak(`Your objective ${progress}.`)
-  }, [hud?.tasks?.items, speakUpdates, submittedTask?.id, voice.speak])
+    void jv.speak(`Your objective ${progress}.`)
+  }, [hud?.tasks?.items, speakUpdates, submittedTask?.id, jv.speak])
 
   const loadHud = useCallback(async () => {
     try {
@@ -196,6 +195,27 @@ function CoreDashboard({ go, switcher, openDeck }) {
       setUpdatedAt(new Date().toISOString())
     }
   }, [])
+  const {
+    ask,
+    busy: answering,
+    answer,
+    setAnswer,
+  } = useUltronTalk({
+    focus,
+    setFocus,
+    jv,
+    aloud: speakUpdates,
+    onDone: async (r) => {
+      void loadHud()
+      if (!r.client?.length) return
+      const { openClient } = await import('./UltronDeck')
+      openClient(r.client, go)
+    },
+  })
+  const answerId = answer?.id
+  useEffect(() => {
+    if (answerId) answerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  }, [answerId])
   const loadAgents = useCallback(() => {
     api('/api/ultron/agents')
       .then(setAgentData)
@@ -256,7 +276,7 @@ function CoreDashboard({ go, switcher, openDeck }) {
       setSubmittedTask({ ...task, title: task.title || text.slice(0, 80), status: task.status || 'queued' })
       setObjective('')
       toast.ok('Objective accepted — the orchestrator is planning it')
-      if (speakUpdates) voice.speak('Objective accepted. The orchestrator is planning your task.')
+      if (speakUpdates) void jv.speak('Objective accepted. The orchestrator is planning your task.')
       void loadHud()
     } catch (err) {
       toast.err(err)
@@ -265,29 +285,17 @@ function CoreDashboard({ go, switcher, openDeck }) {
     }
   }
   const askUltron = async (text) => {
-    setSending(true)
-    try {
-      const r = await api('/api/ultron/command', {
-        method: 'POST',
-        json: { text, source: 'text', focus, history: history.current.slice(-10) },
-      })
-      history.current.push({ role: 'user', content: text }, { role: 'assistant', content: r.reply })
-      setAnswer({ q: text, ...r })
-      setObjective('')
-      if (r.focus) setFocus(r.focus)
-      const { openClient } = await import('./UltronDeck')
-      openClient(r.client, go)
-      if (speakUpdates || focus === 'voice') voice.speak(r.reply)
-      void loadHud()
-    } catch (err) {
-      toast.err(err)
-    } finally {
-      setSending(false)
-    }
+    jv.unlock()
+    setObjective('')
+    const source = dictated.current ? 'voice' : 'text'
+    dictated.current = false
+    if (!(await ask(text, source))) setObjective((now) => now || text) // failed: keep what was written
   }
   const askImage = async (read, name) => {
     const question = objective.trim()
-    setAnswer(imageResult(question, name, await read(question)))
+    const out = imageResult(question, name, await read(question))
+    setAnswer({ ...out, id: `image-${Date.now()}` })
+    if (speakUpdates) void jv.speak(out.reply)
     setObjective('')
   }
   const mode = modeOf(focus)
@@ -433,7 +441,7 @@ function CoreDashboard({ go, switcher, openDeck }) {
             </button>
           </div>
           <form className="uc-objective" onSubmit={submit}>
-            <FocusBar focus={focus} setFocus={setFocus} go={go} disabled={sending} onImage={askImage} />
+            <FocusBar focus={focus} setFocus={setFocus} go={go} disabled={sending || answering} onImage={askImage} />
             <label htmlFor="uc-obj">Objective</label>
             <div className="uc-objective-input">
               <input
@@ -443,7 +451,7 @@ function CoreDashboard({ go, switcher, openDeck }) {
                 onChange={(e) => setObjective(e.target.value)}
                 placeholder={`${mode.label} mode: try “${mode.ask[0].trim()}”`}
                 maxLength={2000}
-                disabled={sending}
+                disabled={sending || answering}
               />
               <button
                 type="button"
@@ -469,13 +477,13 @@ function CoreDashboard({ go, switcher, openDeck }) {
               >
                 {voice.listening ? <MicOff size={16} /> : <Mic size={16} />}
               </button>
-              <button type="submit" disabled={sending || !objective.trim()} aria-label="Send objective">
-                {sending ? <Loader2 size={16} className="uc-refresh-spin" /> : <Send size={16} />}
+              <button type="submit" disabled={sending || answering || !objective.trim()} aria-label="Send objective">
+                {sending || answering ? <Loader2 size={16} className="uc-refresh-spin" /> : <Send size={16} />}
               </button>
             </div>
             <div className="uc-voice-feedback" aria-live="polite">
-              {voice.speaking && <span>Speaking task update…</span>}
-              {voice.listening && !voice.speaking && (
+              {jv.speaking && <span>Speaking… talk or say “stop” to interrupt.</span>}
+              {voice.listening && !jv.speaking && (
                 <span>
                   {voice.interim ||
                     (handsFreeVoice ? 'Listening for “Ultron”…' : 'Listening… speak your objective now.')}
@@ -519,7 +527,12 @@ function CoreDashboard({ go, switcher, openDeck }) {
             <small>Review the transcript before sending. Sensitive actions still wait for approval.</small>
             <div className="uc-quick-objectives" aria-label="Suggested objectives">
               {mode.ask.map((suggestion) => (
-                <button key={suggestion} type="button" onClick={() => setObjective(suggestion)} disabled={sending}>
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => setObjective(suggestion)}
+                  disabled={sending || answering}
+                >
                   {suggestion}
                 </button>
               ))}
@@ -603,7 +616,7 @@ function CoreDashboard({ go, switcher, openDeck }) {
         {answer && (
           <Suspense fallback={null}>
             <DeckResult
-              key={answer.trace?.id || answer.q}
+              key={answer.id}
               r={answer}
               go={go}
               onClose={() => setAnswer(null)}

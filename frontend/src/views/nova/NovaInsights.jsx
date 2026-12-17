@@ -2,6 +2,7 @@ import { Coins, Database, FileText, Loader2, MessageSquare, RefreshCw, ThumbsUp,
 import { useCallback, useEffect, useState } from 'react'
 import { AreaChart } from '../../components/AreaChart'
 import { api } from '../../lib/api'
+import { agentLabel } from './shared'
 
 const n = (v) => Number(v || 0).toLocaleString()
 const shortDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -108,7 +109,7 @@ export function NovaInsights({ conversations }) {
         {top.length === 0 && <p className="nv-muted">No specialist has worked in this period yet.</p>}
         {top.map((a) => (
           <div key={a.agent} className="nv-bar">
-            <span>{a.agent}</span>
+            <span>{agentLabel(a.agent)}</span>
             <i aria-hidden="true">
               <u style={{ width: `${(a.tokens / max) * 100}%` }} />
             </i>

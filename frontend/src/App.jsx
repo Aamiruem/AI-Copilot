@@ -766,9 +766,7 @@ function Shell({ user, setUser }) {
         go={go}
         alexaOpen={alexaOpen}
         onAlexaClose={setAlexaOpen}
-        hidden={
-          view === 'jarvis' || view === 'workspace' || view === 'project' || view === 'life' || view.startsWith('life-')
-        }
+        hidden={['jarvis', 'workspace', 'nova-ai', 'project', 'life'].includes(view) || view.startsWith('life-')}
       />
       <BottomNav view={view} go={go} openMenu={() => setMenuOpen(true)} />
       <Toaster />

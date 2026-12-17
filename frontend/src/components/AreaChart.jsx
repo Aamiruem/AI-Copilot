@@ -4,6 +4,8 @@ const W = 320
 const H = 120
 const PAD = { top: 10, right: 8, bottom: 20, left: 30 }
 
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+
 /**
  * Single-series area chart (one hue, so no legend: the title names the series).
  * 2px line, recessive grid, crosshair + tooltip on hover/focus, gaps for days without data,
@@ -38,6 +40,11 @@ export function AreaChart({ title, points, format = (v) => String(v), max: fixed
   const area = (run) =>
     `${line(run)}L${x(run[run.length - 1]).toFixed(1)},${PAD.top + ih}L${x(run[0]).toFixed(1)},${PAD.top + ih}Z`
   const ticks = [0, max / 2, max]
+  // a long plain number ("1,829.5") does not fit beside the axis: write it as 1.8K
+  const axis = (v) => {
+    const text = format(v)
+    return text.length > 5 && /^[\d,.]+$/.test(text) ? compact.format(v) : text
+  }
   const last = [...points].reverse().find((p) => p.value != null)
 
   function onMove(e) {
@@ -80,7 +87,7 @@ export function AreaChart({ title, points, format = (v) => String(v), max: fixed
               <g key={t}>
                 <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} className="chart-grid" />
                 <text x={PAD.left - 6} y={y(t) + 3} className="chart-axis" textAnchor="end">
-                  {format(Math.round(t * 10) / 10)}
+                  {axis(Math.round(t * 10) / 10)}
                 </text>
               </g>
             ))}

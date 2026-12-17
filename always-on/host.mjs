@@ -1,5 +1,6 @@
-// Keeps Autopilot and Nova AI running on this PC: serves the built web app and starts, watches and restarts the
-// backends. Installed to %LOCALAPPDATA%\Autopilot\host by install.ps1; only Node built-ins, loopback only.
+// Keeps Autopilot running on this PC: serves the built web app and starts, watches and restarts the backends.
+// Nova is a page inside Autopilot; its old address (port 3000) forwards there.
+// Installed to %LOCALAPPDATA%\Autopilot\host by install.ps1; only Node built-ins, loopback only.
 //   Status: http://127.0.0.1:5173/_host/status      Logs: %LOCALAPPDATA%\Autopilot\logs
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -13,6 +14,7 @@ const cfg = JSON.parse(fs.readFileSync(path.join(HERE, 'host.json'), 'utf8').rep
 const LOGS = path.join(HOME, 'logs')
 const WEB = path.join(HOME, 'web')
 const WEB_PORT = 5173
+const OLD_NOVA_PORT = 3000
 const CHECK_MS = 10_000
 const START_GRACE_MS = 240_000 // the project is on a slow USB drive: a cold start can take minutes
 const MAX_MISSES = 9 // about 90 s without an answer before a started process is considered stuck
@@ -24,24 +26,8 @@ const log = (text) => {
   fs.appendFile(path.join(LOGS, 'host.log'), line, () => {})
 }
 
-function readEnv(file) {
-  const out = {}
-  try {
-    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-      const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim())
-      if (m) out[m[1]] = m[2].trim()
-    }
-  } catch {
-    /* missing file: no values */
-  }
-  return out
-}
-
 const backend = path.join(cfg.project, 'backend')
-const nova = path.join(cfg.project, 'nova-ai', 'backend')
 const py = path.join(backend, '.venv', 'Scripts', 'python.exe')
-const novaPy = path.join(HOME, 'nova-venv', 'Scripts', 'python.exe')
-const novaWeb = path.join(HOME, 'nova-web')
 
 const services = [
   {
@@ -50,7 +36,7 @@ const services = [
     cmd: py,
     args: ['run.py'],
     cwd: backend,
-    env: () => ({ RELOAD: '0', HOST: '127.0.0.1', PORT: '8000' }),
+    env: { RELOAD: '0', HOST: '127.0.0.1', PORT: '8000' },
   },
   {
     name: 'pc-bridge',
@@ -58,27 +44,7 @@ const services = [
     cmd: py,
     args: ['-m', 'uvicorn', 'app.pcbridge:app', '--host', '127.0.0.1', '--port', '8765', '--log-level', 'warning'],
     cwd: backend,
-    env: () => ({}),
-  },
-  {
-    name: 'nova-api',
-    health: 'http://127.0.0.1:8010/api/health/ready',
-    cmd: novaPy,
-    args: ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', '8010', '--log-level', 'warning'],
-    cwd: nova,
-    // Nova uses the same AI account as Autopilot unless nova-ai/backend/.env sets its own LLM_API_KEY.
-    env: () => {
-      const own = readEnv(path.join(nova, '.env'))
-      return own.LLM_API_KEY ? {} : { LLM_API_KEY: readEnv(path.join(backend, '.env')).LLM_API_KEY || '' }
-    },
-  },
-  {
-    name: 'nova-web',
-    health: 'http://127.0.0.1:3000/',
-    cmd: process.execPath,
-    args: ['server.js'],
-    cwd: novaWeb,
-    env: () => ({ PORT: '3000', HOSTNAME: '127.0.0.1', NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' }),
+    env: {},
   },
 ].map((s) => ({ ...s, child: null, up: false, misses: 0, fails: 0, restarts: 0, nextStart: 0, startedAt: 0 }))
 
@@ -106,7 +72,7 @@ function start(s) {
   const out = fs.openSync(file, 'a')
   const child = spawn(s.cmd, s.args, {
     cwd: s.cwd,
-    env: { ...process.env, PYTHONUTF8: '1', PYTHONUNBUFFERED: '1', ...s.env() },
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONUNBUFFERED: '1', ...s.env },
     stdio: ['ignore', out, out],
     windowsHide: true,
   })
@@ -220,11 +186,18 @@ server.on('error', async (e) => {
   setTimeout(() => server.listen(WEB_PORT, '127.0.0.1'), 30_000)
 })
 
+// Bookmarks of the separate Nova site keep working.
+const oldNova = http.createServer((_req, res) => {
+  res.writeHead(302, { Location: `http://127.0.0.1:${WEB_PORT}/app/nova-ai`, 'Cache-Control': 'no-store' }).end()
+})
+oldNova.on('error', (e) => log(`port ${OLD_NOVA_PORT} not forwarded to Nova (${e.code})`)) // used by another program
+
 let begun = false
 server.on('listening', () => {
   log(`web app on http://127.0.0.1:${WEB_PORT}`)
   if (begun) return
   begun = true
+  oldNova.listen(OLD_NOVA_PORT, '127.0.0.1')
   const loop = (s) => check(s).catch((e) => log(`${s.name}: ${e.message}`)).finally(() => setTimeout(loop, CHECK_MS, s))
   services.forEach(loop)
   if (process.argv.includes('--open') && cfg.openAtSignIn) {

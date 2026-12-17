@@ -17,7 +17,7 @@ import { Markdown } from '../../components/Markdown'
 import { api } from '../../lib/api'
 import { clockTime } from '../../lib/chatHistory'
 import { toast } from '../../lib/toast'
-import { questionOf } from './shared'
+import { agentLabel, questionOf } from './shared'
 
 /** The passages of the user's own documents that match the question, loaded when asked for. */
 function Passages({ question }) {
@@ -149,7 +149,7 @@ export function NovaMessage({ message, question, last, busy, speech, onRegenerat
       </span>
       <div className="nv-answer">
         <header>
-          <b>{message.agent ? `Nova · ${message.agent}` : 'Nova'}</b>
+          <b>{message.agent ? `Nova · ${agentLabel(message.agent)}` : 'Nova'}</b>
           {message.created_at && <time>{clockTime(message.created_at)}</time>}
           {message.status === 'cancelled' && <em>Stopped</em>}
         </header>

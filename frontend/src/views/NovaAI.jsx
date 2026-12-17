@@ -407,7 +407,7 @@ export function NovaAI({ go, health }) {
           </svg>
           <div>
             <b>Nova</b>
-            <small>Chat with your documents and specialist agents</small>
+            <small>Documents and specialist agents</small>
           </div>
         </div>
         <div className="nv-tabs" role="tablist" aria-label="Nova sections">

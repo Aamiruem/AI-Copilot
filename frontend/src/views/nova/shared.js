@@ -40,6 +40,14 @@ export const SPECIALISTS = [
     hint: 'Plans and checklists',
   },
 ]
+/** The server's name of the agent that answered, in plain words. */
+const AGENT_LABELS = { rag: 'Documents', coding: 'Code & SQL', content: 'Writing', scheduling: 'Planning' }
+export const agentLabel = (name) =>
+  AGENT_LABELS[name] ||
+  String(name || '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/^./, (c) => c.toUpperCase())
+
 export const specialistById = (id) => SPECIALISTS.find((s) => s.id === id) || SPECIALISTS[0]
 
 export function readStored(key, fallback) {

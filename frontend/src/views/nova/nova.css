@@ -5,7 +5,7 @@
   --nv-card: rgb(var(--tint-rgb) / 0.05);
   --nv-card-2: rgb(var(--tint-rgb) / 0.1);
   --nv-edge: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 1px 2px rgb(0 0 0 / 0.25), 0 4px 10px -5px rgb(0 0 0 / 0.4);
-  flex: 1;
+  flex: none; /* a fixed height: only the parts inside scroll */
   min-width: 0;
   height: calc(100vh - 60px);
   height: calc(100dvh - 60px);
@@ -31,6 +31,22 @@
   color: var(--muted);
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* the app's own field styles would draw a second box inside these */
+.nv .nv-search input,
+.nv .nv-composer textarea {
+  border: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+:root[data-theme='light'] .nv {
+  --nv-edge: inset 0 1px 0 #fff, 0 1px 2px rgb(15 23 42 / 0.14), 0 4px 10px -6px rgb(15 23 42 / 0.3);
+  --nv-card: rgb(255 255 255 / 0.4);
+}
+:root[data-theme='light'] .nv :is(.nv-btn:not(.primary, .danger), .nv-starters button),
+:root[data-theme='light'] .nv .nv-specialists button[aria-checked='false'] {
+  background: linear-gradient(180deg, #fff, var(--panel-solid));
 }
 
 /* ---- buttons: raised face, lit edge, real pressed state */
@@ -523,7 +539,7 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 18px;
   padding-top: 8px;
 }
 .nv-msg.user {
@@ -596,7 +612,7 @@
   margin-top: 8px;
 }
 .nv-msg.user .nv-acts {
-  margin-top: 0;
+  margin: 0 0 -14px;
 }
 .nv-act {
   width: 32px;
@@ -1140,11 +1156,13 @@
     flex: none;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .nv {
-    /* room for the phone navigation bar */
-    height: calc(100dvh - 60px - 64px - env(safe-area-inset-bottom, 0px));
+    /* the page leaves 72px for the phone navigation bar */
+    height: calc(100dvh - 60px - 72px - env(safe-area-inset-bottom, 0px));
   }
+}
+@media (max-width: 640px) {
   .nv-top,
   .nv-bar-top {
     padding: 10px 12px;

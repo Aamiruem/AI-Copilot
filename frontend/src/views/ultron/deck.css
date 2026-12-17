@@ -295,6 +295,20 @@
   align-items: center;
   gap: 6px;
 }
+.ud .btn:not(.primary, .danger) {
+  color: var(--uc-text);
+  background: rgb(148 163 184 / 0.12);
+  border: 1px solid rgb(148 163 184 / 0.34);
+}
+.ud .btn:not(.primary, .danger):hover:not(:disabled) {
+  background: rgb(var(--uc-accent-rgb) / 0.24);
+  border-color: var(--uc-accent-2);
+}
+/* the opened list of a dropdown */
+.uc option {
+  background: #111a2e;
+  color: var(--uc-text);
+}
 .ud-icon {
   border: 0;
   background: transparent;

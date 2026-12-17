@@ -3174,6 +3174,39 @@ details summary {
   --accent-soft: #1e3a8a;
   color-scheme: light;
 }
+/* Screens that stay dark in every theme. They get the dark values back, so shared buttons, fields, menus and text
+   inside them never pick up light-theme colours. Components keep their own colours: the light theme's defaults for
+   fields use :where(), which any component class overrides. */
+:root[data-theme='light'] :is(.uc, .al, .jv, .nexora) {
+  --bg: #0b1020;
+  --bg-2: #0e1428;
+  --card: #151d32;
+  --panel: rgb(21 29 50 / 0.72);
+  --panel-solid: #151d32;
+  --field: rgb(8 12 26 / 0.7);
+  --surface-rgb: 8 12 26;
+  --tint-rgb: 120 160 255;
+  --shadow-k: 1;
+  --line: rgb(120 160 255 / 0.13);
+  --line-2: rgb(120 160 255 / 0.26);
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --dim: #7f8ea6;
+  --code-bg: #070b16;
+  --accent-text: #8fb4ff;
+  --violet: #a78bfa;
+  --blue: #60a5fa;
+  --amber: #fbbf24;
+  --green: #34d399;
+  --red: #f87171;
+  --pink: #f472b6;
+  --green-soft: #a7f3d0;
+  --red-soft: #fecaca;
+  --amber-soft: #fde68a;
+  --violet-soft: #ddd6fe;
+  --accent-soft: #bfdbfe;
+  color-scheme: dark;
+}
 :root[data-theme='light'] body {
   background: radial-gradient(1100px 600px at 75% -10%, rgb(var(--accent-2-rgb) / 0.08), transparent 60%),
     radial-gradient(900px 500px at 10% 110%, rgb(var(--accent-rgb) / 0.06), transparent 60%), var(--bg);
@@ -3188,9 +3221,9 @@ details summary {
 :root[data-theme='light'] .topbar {
   background: rgb(255 255 255 / 0.78);
 }
-:root[data-theme='light'] input,
-:root[data-theme='light'] select,
-:root[data-theme='light'] textarea {
+:where(:root[data-theme='light']) input,
+:where(:root[data-theme='light']) select,
+:where(:root[data-theme='light']) textarea {
   background: #fff;
 }
 
@@ -3968,14 +4001,14 @@ button.brand-mark {
 }
 
 /* Inputs and code blocks keep clear edges in light mode */
-:root[data-theme='light'] input,
-:root[data-theme='light'] select,
-:root[data-theme='light'] textarea {
+:where(:root[data-theme='light']) input,
+:where(:root[data-theme='light']) select,
+:where(:root[data-theme='light']) textarea {
   border-color: rgb(15 23 42 / 0.18);
 }
-:root[data-theme='light'] input:focus,
-:root[data-theme='light'] select:focus,
-:root[data-theme='light'] textarea:focus {
+:where(:root[data-theme='light']) input:focus,
+:where(:root[data-theme='light']) select:focus,
+:where(:root[data-theme='light']) textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.15);
 }
@@ -4484,9 +4517,9 @@ button.kpi-btn {
 :root[data-theme='light'] .topbar {
   background: rgb(234 238 244 / 0.9);
 }
-:root[data-theme='light'] input,
-:root[data-theme='light'] select,
-:root[data-theme='light'] textarea {
+:where(:root[data-theme='light']) input,
+:where(:root[data-theme='light']) select,
+:where(:root[data-theme='light']) textarea {
   background: var(--field);
 }
 :root[data-theme='light'] .page-hero-scrim {

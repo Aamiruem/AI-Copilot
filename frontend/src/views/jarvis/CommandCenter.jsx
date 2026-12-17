@@ -311,7 +311,7 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
   const now = new Date()
   const first = (user?.name || '').trim().split(/\s+/)[0]
   const actions = [
-    { id: 'talk', icon: Mic, label: status.listening ? 'Listening…' : 'Talk to JARVIS', run: listen, primary: true },
+    { id: 'talk', icon: Mic, label: status.pushing ? 'Listening…' : 'Talk to JARVIS', run: listen, primary: true },
     { id: 'doctor', icon: Stethoscope, label: 'Run diagnostics', run: () => openTab?.('doctor') },
     { id: 'jobs', icon: ListChecks, label: 'All tasks', run: () => go?.('jobs') },
     {

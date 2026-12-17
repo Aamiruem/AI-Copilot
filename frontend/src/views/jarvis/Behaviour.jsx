@@ -1,6 +1,7 @@
 // JARVIS behaviour: conversation style and reply language (Voice center), autonomy, privacy and safety (Settings),
 // the start-up greeting card, and an honest capability map: what works today, what needs setup, what is not built.
 import {
+  ChevronDown,
   AlertTriangle,
   ArrowRight,
   Brain,
@@ -295,12 +296,15 @@ export function briefingGroups(g) {
   return { fixed, needs, pc, good, setup }
 }
 
-export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, go, muted, onUnmute }) {
+export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, go, muted, onUnmute, compact = false }) {
+  const [expanded, setExpanded] = useState(null) // null = follow the tab: full on the Command Center, one line elsewhere
+  useEffect(() => setExpanded(null), [compact])
+  const full = greeting.loading || (expanded ?? !compact)
   const fails = greeting.report?.fail || 0
   const { fixed, needs, pc, good, setup } = briefingGroups(greeting)
   const open = (link) => (link === 'doctor' ? openDoctor?.() : link ? go?.(link) : null)
   return (
-    <section className={`jv-greet ${greeting.loading ? 'loading' : ''}`} aria-live="polite">
+    <section className={`jv-greet ${greeting.loading ? 'loading' : ''} ${full ? '' : 'compact'}`} aria-live="polite">
       <span className="jv-greet-icon" aria-hidden="true">
         {greeting.loading ? <Loader2 size={18} className="jv-spin" /> : <Sparkles size={18} />}
       </span>
@@ -320,7 +324,8 @@ export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, 
             (the browser keeps a newly opened page silent until then).
           </p>
         )}
-        {!greeting.loading &&
+        {full &&
+          !greeting.loading &&
           (good.length > 0 || fixed.length > 0 || needs.length > 0 || pc.length > 0 || setup.length > 0) && (
             <div className="jv-greet-groups">
               {good.length > 0 && (
@@ -402,7 +407,12 @@ export function GreetingCard({ greeting, onClose, onSpeak, openDoctor, openTab, 
           )}
       </div>
       <div className="jv-row">
-        {pc.length > 0 && (
+        {!greeting.loading && (
+          <button type="button" className="jv-btn sm" aria-expanded={full} onClick={() => setExpanded(!full)}>
+            <ChevronDown size={13} className={full ? 'jv-flip' : ''} aria-hidden="true" /> {full ? 'Show less' : 'Briefing'}
+          </button>
+        )}
+        {full && pc.length > 0 && (
           <button type="button" className="jv-btn sm" onClick={() => openTab?.('pc')}>
             <Monitor size={13} aria-hidden="true" /> PC details
           </button>

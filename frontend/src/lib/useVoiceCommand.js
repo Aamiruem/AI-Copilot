@@ -59,11 +59,14 @@ export function useVoiceCommand({
   const sttSupported = Boolean(Recognition)
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
   const [listening, setListening] = useState(false)
+  const [pushing, setPushing] = useState(false) // a push-to-talk phrase is being recorded (not hands-free)
   const [speaking, setSpeaking] = useState(false)
   const [interim, setInterim] = useState('')
   const [error, setError] = useState('')
+  const [blocked, setBlocked] = useState(false) // no permission or no microphone: voice cannot work until that changes
   const recRef = useRef(null)
   const wantRef = useRef(false) // hands-free: keep listening until turned off
+  const resumeRef = useRef(false) // push-to-talk used while hands-free is on: return to hands-free afterwards
   const cbRef = useRef(onCommand)
   cbRef.current = onCommand
   const bargeRef = useRef(onBargeIn) // e.g. stop JARVIS's neural voice when the user starts talking
@@ -102,15 +105,23 @@ export function useVoiceCommand({
     return re.test(t) ? t.replace(re, '') || ' ' : null
   }
 
+  const restart = useRef({ timer: 0, quickEnds: 0 })
   const startRec = useCallback(
     (continuous) => {
       if (!Recognition) return
+      clearTimeout(restart.current.timer)
+      const previous = recRef.current
+      const rec = new Recognition()
+      // Replace the session before aborting the old one: its late "end" event must not count as this one ending
+      // (it used to restart the microphone, which ended the next session, and so on, several times a second).
+      recRef.current = rec
       try {
-        recRef.current?.abort?.()
+        previous?.abort?.()
       } catch {
         /* ignore */
       }
-      const rec = new Recognition()
+      const isCurrent = () => recRef.current === rec
+      const startedAt = Date.now()
       rec.lang = lang
       rec.interimResults = true
       rec.continuous = continuous
@@ -123,8 +134,12 @@ export function useVoiceCommand({
             `\\b(${wakeAlternation(opts.current.wakeWord, opts.current.exactWake)}|stop|ruko|bas)\\b`,
             'i',
           ).test(t))
-      rec.onspeechstart = () => !continuous && silence()
+      rec.onspeechstart = () => !continuous && isCurrent() && silence()
       rec.onresult = (e) => {
+        if (!isCurrent()) return
+        restart.current.quickEnds = 0
+        setError('')
+        setBlocked(false)
         let finalText = ''
         let interimText = ''
         let conf = 1 // lowest recogniser confidence of the final pieces (0 = the browser did not say)
@@ -160,23 +175,42 @@ export function useVoiceCommand({
         }
       }
       rec.onerror = (e) => {
+        if (!isCurrent()) return
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           wantRef.current = false
+          setBlocked(true)
           setError('Microphone permission was denied. Allow it in the browser to use voice.')
+        } else if (e.error === 'audio-capture') {
+          wantRef.current = false
+          setBlocked(true)
+          setError('No microphone was found. Connect one, then turn the mic on again.')
         } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
-          setError(`Voice error: ${e.error}`)
+          setError(
+            e.error === 'network'
+              ? 'Voice recognition cannot reach its online service. Trying again quietly in the background.'
+              : `Voice error: ${e.error}`,
+          )
         }
       }
       rec.onend = () => {
-        setListening(false)
+        if (!isCurrent()) return
         setInterim('')
-        if (wantRef.current) setTimeout(() => wantRef.current && startRec(true), 250) // keep hands-free alive
+        const handsFreeOn = continuous ? wantRef.current : opts.current.handsFree && resumeRef.current
+        setPushing(false)
+        if (!handsFreeOn) return setListening(false)
+        // Browsers end a session after every short silence. Hands-free is still on, so `listening` stays true and
+        // nothing on screen changes; a session that keeps dying at once is retried more and more slowly.
+        resumeRef.current = false
+        wantRef.current = true
+        const quick = continuous && Date.now() - startedAt < 1500
+        restart.current.quickEnds = quick ? restart.current.quickEnds + 1 : 0
+        const wait = Math.min(15000, 250 * 2 ** Math.min(restart.current.quickEnds, 6))
+        restart.current.timer = setTimeout(() => wantRef.current && startRec(true), wait)
       }
-      recRef.current = rec
-      setError('')
       try {
         rec.start()
         setListening(true)
+        setPushing(!continuous)
       } catch {
         /* already started */
       }
@@ -186,17 +220,24 @@ export function useVoiceCommand({
 
   const listenOnce = useCallback(() => {
     wantRef.current = false
+    resumeRef.current = true // when hands-free is on, go back to it after this one phrase
+    restart.current.quickEnds = 0
+    setError('')
+    setBlocked(false)
     silence()
     startRec(false)
   }, [startRec, silence])
 
   const stopListening = useCallback(() => {
     wantRef.current = false
+    resumeRef.current = false
+    clearTimeout(restart.current.timer)
     try {
       recRef.current?.stop()
     } catch {
       /* ignore */
     }
+    setPushing(false)
     setListening(false)
   }, [])
 
@@ -204,6 +245,8 @@ export function useVoiceCommand({
   useEffect(() => {
     if (handsFree && sttSupported) {
       wantRef.current = true
+      restart.current.quickEnds = 0
+      setError('')
       startRec(true)
     } else if (!handsFree && wantRef.current) {
       stopListening()
@@ -213,7 +256,11 @@ export function useVoiceCommand({
   useEffect(
     () => () => {
       wantRef.current = false
-      recRef.current?.abort?.()
+      resumeRef.current = false
+      clearTimeout(restart.current.timer)
+      const rec = recRef.current
+      recRef.current = null
+      rec?.abort?.()
       if (ttsSupported) window.speechSynthesis.cancel()
     },
     [ttsSupported],
@@ -251,9 +298,11 @@ export function useVoiceCommand({
     sttSupported,
     ttsSupported,
     listening,
+    pushing,
     speaking,
     interim,
     error,
+    blocked,
     listenOnce,
     stopListening,
     speak,

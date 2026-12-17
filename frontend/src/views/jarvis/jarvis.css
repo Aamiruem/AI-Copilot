@@ -1,17 +1,17 @@
-/* JARVIS workspace — a calm, readable dark interface inspired by Google's Material surfaces. */
+/* JARVIS workspace — calm navy surfaces that match the app shell and the live dashboards. */
 .jv {
-  --jv-bg: #131314;
-  --jv-panel: #1e1f20;
-  --jv-panel-2: #282a2c;
-  --jv-line: rgba(232, 234, 237, 0.12);
-  --jv-line2: rgba(232, 234, 237, 0.2);
+  --jv-bg: #080e1c;
+  --jv-panel: #121b30;
+  --jv-panel-2: #18233c;
+  --jv-line: rgba(148, 178, 255, 0.13);
+  --jv-line2: rgba(148, 178, 255, 0.26);
   --jv-cyan: #a8c7fa;
   --jv-blue: #8ab4f8;
   --jv-green: #81c995;
   --jv-amber: #fdd663;
   --jv-red: #f28b82;
-  --jv-text: #e3e3e3;
-  --jv-dim: #9aa0a6;
+  --jv-text: #e8edf8;
+  --jv-dim: #98a5bf;
   --jv-sans: var(--font);
   --jv-display: var(--font);
   --jv-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
@@ -91,7 +91,7 @@
   border-radius: 999px;
   border: 1px solid var(--jv-line);
   background: var(--jv-panel);
-  color: #c4c7c5;
+  color: #c3cce0;
   font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
@@ -229,7 +229,7 @@
 .jv-hero p {
   margin: 10px 0 0;
   max-width: 640px;
-  color: #c4c7c5;
+  color: #c3cce0;
   font-size: 14px;
   line-height: 1.65;
 }
@@ -249,7 +249,7 @@
   overflow: hidden;
   border-radius: 18px;
   border: 1px solid var(--jv-line);
-  background: #171819;
+  background: #0b1222;
   cursor: zoom-in;
   box-shadow: 0 12px 30px -16px var(--h);
 }
@@ -428,7 +428,7 @@
 }
 .jv-btn:hover:not(:disabled) {
   border-color: var(--jv-cyan);
-  background: #333638;
+  background: #22304f;
 }
 .jv-btn:disabled {
   opacity: 0.45;
@@ -459,7 +459,7 @@
 .jv input,
 .jv select,
 .jv textarea {
-  background: #131314;
+  background: #0b1222;
   border: 1px solid var(--jv-line2);
   color: var(--jv-text);
   border-radius: 10px;
@@ -533,10 +533,10 @@
   animation: jv-breathe 3.2s ease-in-out infinite;
 }
 .jv-core.listening .pulse {
-  animation-duration: 0.9s;
+  animation-duration: 2.6s;
 }
 .jv-core.speaking .pulse {
-  animation: jv-talk 0.35s ease-in-out infinite alternate;
+  animation: jv-talk 1.1s ease-in-out infinite alternate;
 }
 /* the four extra states: each has its own motion, not just a colour */
 .jv-core.processing .r1 {

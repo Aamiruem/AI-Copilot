@@ -49,12 +49,8 @@
   --c: #b39bff;
 }
 .jv-hud-state:not(.idle) {
-  animation: jv-hud-breathe 1.6s ease-in-out infinite;
-}
-@keyframes jv-hud-breathe {
-  50% {
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 14%, transparent);
-  }
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 12%, transparent);
+  transition: box-shadow 0.3s;
 }
 .jv-hud-title {
   flex: 1 1 220px;
@@ -113,7 +109,7 @@
     border-color 0.15s;
 }
 .jv-hud-actions button:hover {
-  background: #333638;
+  background: #22304f;
   border-color: var(--jv-line2);
 }
 .jv-hud-actions button.primary {
@@ -554,10 +550,10 @@
   transform-origin: 200px 200px;
 }
 .jv-hud-reactor.speaking .glow {
-  animation: jv-talk 0.45s ease-in-out infinite;
+  animation: jv-talk 1.1s ease-in-out infinite alternate;
 }
 .jv-hud-reactor.listening .glow {
-  animation-duration: 1.2s;
+  animation-duration: 2.6s;
 }
 .jv-hud-reactor .core {
   fill: rgba(2, 10, 22, 0.78);
@@ -570,7 +566,7 @@
   font-family: var(--jv-mono);
 }
 .jv-hud-reactor .t1 {
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 700;
 }
 .jv-hud-reactor .t2 {

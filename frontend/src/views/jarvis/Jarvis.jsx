@@ -64,6 +64,7 @@ import { PcIntel } from './PcIntel'
 import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
 import { BOARD_TABS, LiveBoard } from './LiveBoards'
 import { unclear } from './listenSettings'
+import './controls.css'
 
 // artwork that has no 800px copy in /images
 const NO_SMALL = new Set(['life-robot'])
@@ -639,23 +640,29 @@ export function Jarvis({ go }) {
           </span>
           <button
             type="button"
-            className={`jv-hchip mic ${status.listening ? 'on' : status.handsFree ? 'armed' : ''}`}
-            onClick={() => bridge.current.setHandsFree?.(!status.handsFree)}
-            aria-pressed={status.handsFree}
+            className={`jv-hchip mic ${status.blocked ? 'warn' : status.handsFree ? 'on' : ''}`}
+            onClick={() => (status.blocked ? bridge.current.listen?.() : bridge.current.setHandsFree?.(!status.handsFree))}
+            aria-pressed={status.handsFree && !status.blocked}
             title={
-              status.handsFree
+              status.blocked
+                ? `${status.blocked} Click to try again.`
+                : status.handsFree
                 ? 'Microphone on: listening for the wake word on the Command Center and Console. Click to mute.'
                 : 'Microphone off. Click to listen hands-free for the wake word.'
             }
           >
-            {status.handsFree ? <Mic size={13} aria-hidden="true" /> : <MicOff size={13} aria-hidden="true" />}
-            {status.listening ? 'Listening' : status.handsFree ? 'Mic on' : 'Mic off'}
+            {status.handsFree && !status.blocked ? (
+              <Mic size={13} aria-hidden="true" />
+            ) : (
+              <MicOff size={13} aria-hidden="true" />
+            )}
+            {status.blocked ? 'Mic blocked' : status.handsFree ? 'Mic on' : 'Mic off'}
           </button>
           <span
-            className={`jv-hchip live s-${jv.speaking ? 'speak' : status.listening ? 'listen' : status.busy ? 'busy' : 'ready'}`}
+            className={`jv-hchip live s-${jv.speaking ? 'speak' : status.busy ? 'busy' : status.listening ? 'listen' : 'ready'}`}
           >
             <i aria-hidden="true" />
-            {jv.speaking ? 'Speaking' : status.listening ? 'Listening' : status.busy ? 'Thinking' : 'Ready'}
+            {jv.speaking ? 'Speaking' : status.busy ? 'Thinking' : status.listening ? 'Listening' : 'Ready'}
           </span>
           <button
             type="button"
@@ -688,6 +695,7 @@ export function Jarvis({ go }) {
       {greeting && (
         <GreetingCard
           greeting={greeting}
+          compact={tab !== 'hud'}
           onClose={() => setGreeting(null)}
           onSpeak={() => void jv.speak(greeting.text)}
           openDoctor={() => setTab('doctor')}
@@ -785,6 +793,21 @@ export function Jarvis({ go }) {
 }
 
 // ------------------------------------------------------------------ console
+// one colour per command group, so the buttons are easy to tell apart
+const GROUP_HUE = {
+  Info: '#38bdf8',
+  'My PC': '#818cf8',
+  Creator: '#f472b6',
+  Productivity: '#fbbf24',
+  Knowledge: '#34d399',
+  'Apps & web': '#fb7185',
+  Fun: '#c084fc',
+}
+const STARTERS = [
+  ['What can you do?', Sparkles, 'What can you do?'],
+  ['How is my PC?', Activity, "What's slowing down my PC?"],
+  ["Today's headlines", BookOpen, 'Give me the top news headlines'],
+]
 function Core({ state, onClick }) {
   const color = {
     idle: '#3fd0ff',
@@ -993,8 +1016,15 @@ function Console({
       return !on
     })
   useEffect(() => {
-    onStatus?.({ listening: voice.listening, busy, handsFree, interim: voice.interim })
-  }, [voice.listening, busy, handsFree, voice.interim, onStatus])
+    onStatus?.({
+      listening: voice.listening,
+      pushing: voice.pushing,
+      blocked: voice.blocked ? voice.error : '',
+      busy,
+      handsFree,
+      interim: voice.interim,
+    })
+  }, [voice.listening, voice.pushing, voice.blocked, voice.error, busy, handsFree, voice.interim, onStatus])
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
   }, [msgs.length])
@@ -1409,7 +1439,7 @@ function Console({
     <div className="jv-grid">
       <section className="jv-panel">
         <div className="jv-core-wrap">
-          <Core state={state} onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())} />
+          <Core state={state} onClick={voice.listenOnce} />
           <div className="jv-core-state" style={{ color: STATE_COLOR[state] || 'var(--jv-cyan)' }}>
             {state === 'idle' ? (handsFree ? `say “${wakeLabel(prefs.wake_word)}”` : 'online') : state}
           </div>
@@ -1458,10 +1488,10 @@ function Console({
           {voice.sttSupported ? (
             <>
               <button
-                className={`jv-btn ${voice.listening && !handsFree ? 'on' : ''}`}
-                onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())}
+                className={`jv-btn ${voice.pushing ? 'on' : ''}`}
+                onClick={() => (voice.pushing ? voice.stopListening() : voice.listenOnce())}
               >
-                {voice.listening ? <MicOff size={15} /> : <Mic size={15} />} {voice.listening ? 'Stop' : 'Push to talk'}
+                {voice.pushing ? <MicOff size={15} /> : <Mic size={15} />} {voice.pushing ? 'Stop' : 'Push to talk'}
               </button>
               <button className={`jv-btn ${handsFree ? 'on' : ''}`} onClick={() => setHandsFree((h) => !h)}>
                 <Activity size={15} /> Hands-free “{wakeLabel(prefs.wake_word)}” {handsFree ? 'on' : 'off'}
@@ -1535,7 +1565,7 @@ function Console({
         </form>
         <div className="jv-groups">
           {JARVIS_GROUPS.map((g) => (
-            <div key={g.title} className="jv-group">
+            <div key={g.title} className="jv-group" style={{ '--h': GROUP_HUE[g.title] }}>
               <div className="jv-group-title">{g.title}</div>
               <div className="jv-row">
                 {g.items.map((item) => {
@@ -1548,7 +1578,10 @@ function Console({
                       disabled={busy && !item.fill}
                       title={item.send || item.fill || 'Open the briefing'}
                     >
-                      <Icon size={16} /> {item.label}
+                      <span className="ic" aria-hidden="true">
+                        <Icon size={16} />
+                      </span>
+                      {item.label}
                     </button>
                   )
                 })}
@@ -1557,7 +1590,7 @@ function Console({
           ))}
         </div>
       </section>
-      <section className="jv-panel">
+      <section className="jv-panel jv-convo">
         <div className="jv-ph">
           <Brain size={15} className="jv-dim" />
           <h3>Conversation</h3>
@@ -1570,9 +1603,22 @@ function Console({
         </div>
         <div className="jv-chat" ref={chatRef} aria-live="polite">
           {msgs.length === 0 && (
-            <div className="jv-empty">
-              Say “{wakeLabel(prefs.wake_word)}” (hands-free) or type a message. Instant skills answer offline;
-              everything else goes to your AI model.
+            <div className="jv-empty jv-convo-empty">
+              <span className="jv-convo-ico" aria-hidden="true">
+                <Sparkles size={22} />
+              </span>
+              <b>How can I help?</b>
+              <p>
+                Say “{wakeLabel(prefs.wake_word)}” (hands-free) or type a message. Instant skills answer offline;
+                everything else goes to your AI model.
+              </p>
+              <div className="jv-starters">
+                {STARTERS.map(([label, Icon, q]) => (
+                  <button key={label} type="button" className="jv-btn" disabled={busy} onClick={() => void send(q)}>
+                    <Icon size={14} aria-hidden="true" /> {label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {msgs.map((m, i) => (

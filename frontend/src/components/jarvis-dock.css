@@ -45,7 +45,7 @@
   animation-duration: 1s;
 }
 .jvd-orb.speaking .core {
-  animation: jvd-talk 0.35s ease-in-out infinite alternate;
+  animation: jvd-talk 1.1s ease-in-out infinite alternate;
 }
 .jvd-orb.listening .core {
   animation-duration: 0.8s;

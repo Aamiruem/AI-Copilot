@@ -140,3 +140,76 @@ describe('open-mic voice commands', () => {
     expect(echoOf('jarvis is online', said, 60000)).toBe(false) // long after it spoke
   })
 })
+
+describe('steady microphone', () => {
+  const starts = []
+  class LoopingRecognition extends FakeRecognition {
+    start() {
+      starts.push(this)
+    }
+    abort() {
+      setTimeout(() => this.onend?.(), 0) // browsers report the end of an aborted session later
+    }
+  }
+  const setup = (props) => {
+    starts.length = 0
+    vi.useFakeTimers()
+    window.SpeechRecognition = LoopingRecognition
+    const seen = []
+    const hook = renderHook(
+      (p) => {
+        const v = useVoiceCommand({ onCommand: vi.fn(), handsFree: true, ...p })
+        seen.push(v.listening)
+        return v
+      },
+      { initialProps: props },
+    )
+    return { ...hook, seen }
+  }
+
+  it('starts one new session when the language changes instead of restarting forever', () => {
+    const { rerender } = setup({ lang: 'en-IN' })
+    rerender({ lang: 'hi-IN' })
+    act(() => vi.advanceTimersByTime(5000))
+    expect(starts).toHaveLength(2)
+  })
+
+  it('keeps showing "listening" while the browser renews a hands-free session', () => {
+    const { result, seen } = setup({ lang: 'en-IN' })
+    act(() => vi.advanceTimersByTime(6000)) // a normal session: silence, then the browser ends it
+    seen.length = 0
+    act(() => rec.onend())
+    act(() => vi.advanceTimersByTime(300))
+    expect(starts).toHaveLength(2)
+    expect(result.current.listening).toBe(true)
+    expect(seen).not.toContain(false)
+  })
+
+  it('slows down when sessions die at once', () => {
+    setup({ lang: 'en-IN' })
+    for (let t = 0; t < 10000; t += 50) {
+      act(() => {
+        rec.onerror?.({ error: 'network' })
+        if (rec.ended !== true) {
+          rec.ended = true
+          rec.onend()
+        }
+        vi.advanceTimersByTime(50)
+      })
+    }
+    expect(starts.length).toBeLessThan(8)
+  })
+
+  it('returns to hands-free after a push-to-talk phrase', () => {
+    const { result } = setup({ lang: 'en-IN' })
+    act(() => result.current.listenOnce())
+    expect(result.current.pushing).toBe(true)
+    act(() => rec.onend())
+    act(() => vi.advanceTimersByTime(300))
+    expect(result.current.pushing).toBe(false)
+    expect(result.current.listening).toBe(true)
+    act(() => result.current.stopListening())
+    act(() => vi.advanceTimersByTime(60000))
+    expect(result.current.listening).toBe(false)
+  })
+})

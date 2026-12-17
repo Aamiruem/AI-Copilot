@@ -1,0 +1,112 @@
+/* "Connect Google Gemini" panel on the AI Models page (cg-) */
+.cg {
+  display: grid;
+  gap: 16px;
+}
+.cg form {
+  display: grid;
+  gap: 14px;
+}
+.cg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.cg-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.cg-head h3,
+.cg-head p {
+  margin: 0;
+}
+.cg-head p {
+  margin-top: 4px;
+}
+.cg-head .state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cg-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  color: #fff;
+  background: #1a66d6;
+}
+.cg-on .cg-ico {
+  background: #15803d;
+}
+.cg-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--amber);
+  font-size: 13.5px;
+}
+.cg-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 22px;
+}
+.cg-steps li > :first-child {
+  display: block;
+  margin-bottom: 8px;
+}
+.cg-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 520px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--panel-solid);
+}
+.cg-input:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.2);
+}
+.cg-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+}
+.cg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* sidebar: what to do when no model is connected */
+.status-connect {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  background: #1a66d6;
+  font: 600 12.5px var(--font);
+  cursor: pointer;
+}
+.status-connect:hover {
+  background: #1557ba;
+}
+@media (max-width: 520px) {
+  .cg-head {
+    flex-wrap: wrap;
+  }
+}

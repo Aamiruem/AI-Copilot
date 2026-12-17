@@ -544,11 +544,12 @@ small.jh-muted {
   }
 }
 
-/* ---------- JARVIS bar: sticks under the app top bar (--jh-top is measured in HomeNav) */
+/* ---------- JARVIS bar: sticks under the app top bar (--jh-top is measured in HomeNav). It stays on a lower layer than
+   the top bar (5), so the theme, notification and account menus open over it. */
 .jh-nav {
   position: sticky;
   top: var(--jh-top, 60px);
-  z-index: 30;
+  z-index: 4;
   backdrop-filter: blur(16px) saturate(1.2);
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   background: color-mix(in srgb, var(--jh-bg) 82%, transparent);

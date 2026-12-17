@@ -31,6 +31,8 @@ from ..models import (
 )
 from ..security.auth import current_user
 from ..security.rbac import has, require
+from ..security.secrets import SecretsError
+from ..services import ai_connection
 from ..services.audit import record
 from ..tools.base import ToolError
 from ..tools.web import html_to_text, safe_get
@@ -315,6 +317,36 @@ def configure_agent(agent_id: str, req: AgentConfigUpdate, admin: User = Depends
 async def llm_health():
     """Real round-trip to the chat and embedding models (uses a few tokens)."""
     return await health_check()
+
+
+class AiKey(BaseModel):
+    key: str = Field(min_length=20, max_length=300, pattern=r"^[A-Za-z0-9._\-]+$")
+
+
+@router.get("/admin/ai-connection", dependencies=[Depends(require("models.manage"))])
+def ai_connection_status(db: Session = Depends(get_db)):
+    return ai_connection.status(db)
+
+
+@router.put("/admin/ai-connection")
+async def ai_connection_save(req: AiKey, admin: User = Depends(require("models.manage")),
+                             db: Session = Depends(get_db)):
+    """Try a Gemini key and, when it works, store it encrypted and use it for the whole app straight away."""
+    try:
+        out = await ai_connection.connect(db, req.key, admin.email)
+    except ai_connection.ConnectionFailed as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except SecretsError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    record(db, "admin.ai_connected", f"provider=gemini; model={out['model']}", actor=admin.email, user_id=admin.id)
+    return out
+
+
+@router.delete("/admin/ai-connection")
+def ai_connection_remove(admin: User = Depends(require("models.manage")), db: Session = Depends(get_db)):
+    out = ai_connection.disconnect(db)
+    record(db, "admin.ai_disconnected", "provider=gemini", actor=admin.email, user_id=admin.id)
+    return out
 
 
 # -------------------------------------------------------- messages + usage

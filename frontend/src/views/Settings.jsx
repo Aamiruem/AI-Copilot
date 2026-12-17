@@ -200,8 +200,7 @@ export function Settings({ system, onSaved, go }) {
           </span>
         </div>
         <p className="muted" style={{ margin: 0 }}>
-          Models are configured on the server in <code>backend/.env</code> (keys never reach the browser). Status,
-          per-agent models and a setup guide are on the AI Models page.
+          Connect a free Gemini key, check the model and choose one per agent on the AI Models page.
         </p>
         <div>
           <button className="btn ghost sm" onClick={() => go('models')}>

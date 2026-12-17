@@ -8,7 +8,7 @@ import { PageHeader } from '../components/PageHeader'
 const STEPS = [
   [
     'Connect a model',
-    'AI Models shows what is configured. Add a provider in backend/.env to leave demo mode.',
+    'AI Models shows what is configured. Paste a free Gemini key there to turn on real answers.',
     'models',
   ],
   [
@@ -35,8 +35,8 @@ const STEPS = [
 
 const FAQ = [
   [
-    'Why does the assistant say it is in demo mode?',
-    'No language model is configured. Set LLM_PROVIDER, LLM_BASE_URL, LLM_API_KEY and LLM_MODEL in backend/.env and restart the backend. A local Ollama model works without any paid key.',
+    'Why does it say no AI model is connected?',
+    'This server has no AI key yet. An administrator can open AI Models, get a free Gemini key from the link there and paste it: it works at once. A local Ollama model works too.',
   ],
   [
     'Can an agent do something risky without asking me?',

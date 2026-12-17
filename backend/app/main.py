@@ -69,10 +69,11 @@ async def lifespan(_app: FastAPI):
     init_db()
     from .agents.custom import load_all as load_custom_agents
     from .db import SessionLocal
-    from .services import control
+    from .services import ai_connection, control
 
     with SessionLocal() as db:
         control.load_state(db)
+        ai_connection.load(db)  # a Gemini key saved on the AI Models page
         from .cyber import runner as cyber_runner
 
         cyber_runner.recover(db)  # assessments interrupted by a restart become retryable "failed" runs

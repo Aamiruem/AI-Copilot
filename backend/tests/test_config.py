@@ -47,11 +47,11 @@ def test_a_google_key_alone_selects_gemini(monkeypatch):
     assert Settings(llm_api_key="sk-other", _env_file=None).llm_provider == "demo"
 
 
-def test_setup_message_names_the_one_missing_setting(monkeypatch):
+def test_setup_message_says_where_to_connect(monkeypatch):
     from app.llm import providers
 
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
     monkeypatch.setattr(providers, "settings", Settings(_env_file=None))
-    assert providers.setup_problem().startswith("This server has no AI key. Add LLM_API_KEY")
+    assert "open AI Models" in providers.setup_problem() and "LLM_API_KEY" in providers.setup_problem()
     monkeypatch.setattr(providers, "settings", Settings(llm_provider="demo", _env_file=None))
-    assert "LLM_PROVIDER is set to 'demo'" in providers.setup_problem()
+    assert "open AI Models" in providers.setup_problem()

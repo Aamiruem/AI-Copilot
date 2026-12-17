@@ -12,6 +12,7 @@ import {
   X,
   XCircle,
   ChevronDown,
+  Sparkles,
 } from 'lucide-react'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { ConsentBanner } from './components/ConsentBanner'
@@ -524,8 +525,13 @@ function Shell({ user, setUser }) {
             <span className={`led ${feed === 'live' ? 'online' : 'checking'} ml`} title="Live updates" />
           </div>
           <small>
-            {system ? (system.model_available ? `${system.provider} · ${system.model}` : 'demo mode — no model') : '—'}
+            {system ? (system.model_available ? `${system.provider} · ${system.model}` : 'No AI model connected') : '—'}
           </small>
+          {system && !system.model_available && allowed('models.manage') && (
+            <button className="status-connect" onClick={() => go('models')}>
+              <Sparkles size={14} /> Connect free Gemini
+            </button>
+          )}
           {isDesktop && <small className="cyan-t">Desktop app</small>}
         </div>
         <button className={`user-chip ${view === 'profile' ? 'on' : ''}`} onClick={() => go('profile')}>
@@ -691,7 +697,7 @@ function Shell({ user, setUser }) {
           {view === 'tasks' && <Tasks />}
           {view === 'knowledge' && <Knowledge />}
           {view === 'memory' && <Memory />}
-          {view === 'models' && <Models system={system} isAdmin={allowed('models.manage')} />}
+          {view === 'models' && <Models system={system} isAdmin={allowed('models.manage')} onModelChanged={refresh} />}
           {view === 'mcp' && <Mcp isAdmin={allowed('mcp.manage')} />}
           {view === 'integrations' && <Integrations go={go} />}
           {view === 'jarvis' && <Jarvis go={go} />}

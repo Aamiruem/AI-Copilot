@@ -457,16 +457,11 @@ def _is_local(base_url: str) -> bool:
 def setup_problem() -> str:
     """Why no real model is configured, in one actionable sentence ("" when one is)."""
     p = settings.llm_provider.lower().strip()
-    if p not in {"openai", "ollama", "openai-compatible", "anthropic"}:
-        if "llm_provider" in settings.model_fields_set:  # someone set LLM_PROVIDER=demo on purpose
-            return ("LLM_PROVIDER is set to 'demo' on this server. Delete that variable (or set it to openai) and make "
-                    "sure LLM_API_KEY holds your Gemini key, then save: Gemini is selected automatically.")
-        return ("This server has no AI key. Add LLM_API_KEY with your Gemini key (it starts with AIza) and save: "
-                "that is the only setting needed, Gemini is selected automatically.")
-    if not settings.llm_api_key and (p == "anthropic" or not _is_local(settings.llm_base_url)):
-        return ("LLM_API_KEY is empty. Add your model key to backend/.env (or the hosting dashboard's environment "
-                "variables) and restart.")
-    return ""
+    known = p in {"openai", "ollama", "openai-compatible", "anthropic"}
+    if known and (settings.llm_api_key or (p != "anthropic" and _is_local(settings.llm_base_url))):
+        return ""
+    return ("This server has no AI key. An administrator can open AI Models and paste a free Gemini key there; "
+            "it works at once. (Or set LLM_API_KEY on the server and restart it.)")
 
 
 def _build(provider: str, base_url: str, api_key: str, model: str) -> LLMProvider:

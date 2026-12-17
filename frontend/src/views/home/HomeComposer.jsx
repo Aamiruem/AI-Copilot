@@ -360,8 +360,8 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
       </div>
       {!modelOk && caps && (
         <p className="jh-note">
-          No language model is configured on this server, so answers run in demo mode. Set LLM_PROVIDER and a model in
-          the backend to get real answers.
+          No AI model is connected, so these are placeholder answers. Open AI Models and paste a free Gemini key to get
+          real ones.
         </p>
       )}
       <input

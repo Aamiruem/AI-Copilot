@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { toast } from '../lib/toast'
 import { PageHeader } from '../components/PageHeader'
+import { ConnectGemini } from './ConnectGemini'
 
 const SETUP = `# backend/.env — pick one provider, then restart the backend
 
@@ -30,7 +31,7 @@ LLM_MODEL=llama3.1
 # LLM_FALLBACK_MODEL=llama3.1
 # EMBEDDING_MODEL=nomic-embed-text`
 
-export function Models({ system, isAdmin }) {
+export function Models({ system, isAdmin, onModelChanged }) {
   const [agents, setAgents] = useState(null)
   const [health, setHealth] = useState(null)
   const [testing, setTesting] = useState(false)
@@ -92,11 +93,14 @@ export function Models({ system, isAdmin }) {
         )}
       </PageHeader>
 
-      {demo && (
-        <div className="banner">
-          Demo mode: no language model is configured, so agents return transparent placeholder output. Add a provider in
-          <code>backend/.env</code> (see the setup guide below) and restart the backend.
-        </div>
+      {isAdmin ? (
+        <ConnectGemini onChanged={onModelChanged} />
+      ) : (
+        demo && (
+          <div className="banner">
+            No AI model is connected yet, so agents show placeholder answers. Ask an administrator to connect one here.
+          </div>
+        )
       )}
 
       <section className="card-grid">
@@ -198,9 +202,9 @@ export function Models({ system, isAdmin }) {
 
       <section className="panel">
         <div className="panel-head">
-          <h3>Setup guide</h3>
+          <h3>Other providers</h3>
           <small className="muted">
-            API keys stay on the server in backend/.env and are never sent to the browser.
+            For Ollama, OpenAI or Anthropic, set these on the server. Keys are never sent to the browser.
           </small>
         </div>
         <pre className="pre">{SETUP}</pre>

@@ -25,6 +25,7 @@ os.environ.update({
     "LIFE_WORKER_SECONDS": "0",
     "SOCIAL_WORKER_SECONDS": "0",  # tests call run_due_once() directly
     "JARVIS_WORKER_SECONDS": "0",
+    "JARVIS_ALLOW_COMPUTER_CONTROL": "false",  # off by default, whatever this PC's .env says
     "JARVIS_PC_SAMPLE_SECONDS": "0",  # tests call record_sample() directly
     "JARVIS_OLLAMA_URL": "http://127.0.0.1:9",  # no local engine during tests unless a test fakes one
     "REQUIRE_VERIFICATION": "false",  # OTP tests switch it on explicitly

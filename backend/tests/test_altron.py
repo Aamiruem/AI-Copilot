@@ -71,7 +71,7 @@ def test_mailbox_off_explains_how_to_connect(client, monkeypatch):
     monkeypatch.setattr(settings, "jarvis_mail_address", "")
     u = make_user(client)
     r = client.get("/api/jarvis/mail/status", headers=u["headers"]).json()
-    assert not r["configured"] and "JARVIS_MAIL_APP_PASSWORD" in r["reason"]
+    assert not r["configured"] and "connect Gmail" in r["reason"]
     assert client.get("/api/jarvis/mail/inbox", headers=u["headers"]).status_code == 409
 
 

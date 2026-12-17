@@ -1,10 +1,11 @@
 // ALTRON inbox: what arrived, what needs a reply, and better replies drafted by the assistant. Nothing is sent until
 // you press "Approve & send" on the exact text (the server refuses a send without that approval).
-import { Check, Inbox, Mail, MailOpen, RefreshCw, Send, Sparkles, Volume2, X } from 'lucide-react'
+import { Check, Inbox, Mail, MailOpen, RefreshCw, Send, Sparkles, Unplug, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { mailSentence } from './logic'
+import { MailConnect } from './MailConnect'
 
 const when = (iso) => {
   if (!iso) return ''
@@ -14,7 +15,7 @@ const when = (iso) => {
     : d.toLocaleDateString([], { day: 'numeric', month: 'short' })
 }
 
-export function AltronMail({ status, onSpeak, onInbox }) {
+export function AltronMail({ status, onSpeak, onInbox, onStatus }) {
   const [inbox, setInbox] = useState(null)
   const [unreadOnly, setUnreadOnly] = useState(true)
   const [loading, setLoading] = useState(false)
@@ -89,6 +90,17 @@ export function AltronMail({ status, onSpeak, onInbox }) {
     }
   }
 
+  const disconnect = async () => {
+    if (!window.confirm(`Disconnect ${status.address} from ALTRON?`)) return
+    try {
+      onStatus?.(await api('/api/jarvis/mail/connection', { method: 'DELETE' }))
+      setInbox(null)
+      toast.ok('Gmail is disconnected')
+    } catch (e) {
+      toast.err(e)
+    }
+  }
+
   const markRead = async (m) => {
     try {
       await api(`/api/jarvis/mail/${m.uid}/read`, { method: 'POST' })
@@ -99,38 +111,7 @@ export function AltronMail({ status, onSpeak, onInbox }) {
   }
 
   if (!status) return <div className="al-empty">Checking the mailbox…</div>
-  if (!status.enabled)
-    return (
-      <div className="al-setup">
-        <h3>
-          <Mail size={18} /> Connect your Gmail
-        </h3>
-        <p>{status.reason}</p>
-        {!status.configured && (
-          <ol>
-            <li>
-              Turn on 2-Step Verification for your Google account, then create an app password at{' '}
-              <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
-                myaccount.google.com/apppasswords
-              </a>
-              .
-            </li>
-            <li>
-              In <code>backend/.env</code> add <code>JARVIS_MAIL_ADDRESS=you@gmail.com</code> and{' '}
-              <code>JARVIS_MAIL_APP_PASSWORD=the 16-letter password</code>.
-            </li>
-            <li>
-              If you sign in to Autopilot with a different email, also add <code>JARVIS_MAIL_OWNERS=that@email</code>.
-            </li>
-            <li>Restart the backend and open this tab again.</li>
-          </ol>
-        )}
-        <small>
-          ALTRON reads without marking mail as read, replies only to the original sender, and never sends without your
-          approval.
-        </small>
-      </div>
-    )
+  if (!status.enabled) return <MailConnect status={status} onStatus={onStatus} />
 
   const items = inbox?.items || []
   return (
@@ -153,6 +134,11 @@ export function AltronMail({ status, onSpeak, onInbox }) {
           <button onClick={load} disabled={loading} aria-label="Refresh inbox">
             <RefreshCw size={14} className={loading ? 'al-spin' : ''} />
           </button>
+          {status.in_app && (
+            <button onClick={disconnect} aria-label="Disconnect Gmail" title="Disconnect Gmail">
+              <Unplug size={14} />
+            </button>
+          )}
           <button className="al-primary" onClick={draftAll} disabled={!!batch || !inbox?.needs_reply}>
             <Sparkles size={14} /> {batch ? `Drafting ${batch.done}/${batch.total}…` : 'Draft replies for all'}
           </button>

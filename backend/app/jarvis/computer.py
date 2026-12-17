@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..config import DATA_DIR, settings
+from . import pcinfo
 
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 UNDO_DIR = DATA_DIR / "jarvis_undo"
@@ -79,8 +80,10 @@ class ControlError(Exception):
 # ---------------------------------------------------------------- access
 def access(client_host: str | None) -> dict:
     """Whether computer control may run for this request, and why not."""
-    local = (client_host or "") in LOOPBACK
-    if not settings.jarvis_allow_computer_control:
+    local = (client_host or "") in LOOPBACK and not pcinfo.hosted()
+    if pcinfo.hosted():
+        reason = "This is the online site, which cannot control your PC. Open Autopilot on your PC to use it."
+    elif not settings.jarvis_allow_computer_control:
         reason = (
             "Computer control is off. To allow it on your own PC, set JARVIS_ALLOW_COMPUTER_CONTROL=true in "
             "backend/.env and restart the backend."

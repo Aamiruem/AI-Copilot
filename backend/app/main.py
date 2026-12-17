@@ -69,11 +69,12 @@ async def lifespan(_app: FastAPI):
     init_db()
     from .agents.custom import load_all as load_custom_agents
     from .db import SessionLocal
-    from .services import ai_connection, control
+    from .services import ai_connection, control, mail_connection
 
     with SessionLocal() as db:
         control.load_state(db)
         ai_connection.load(db)  # a Gemini key saved on the AI Models page
+        mail_connection.load(db)  # a mailbox connected on ALTRON's Inbox tab
         from .cyber import runner as cyber_runner
 
         cyber_runner.recover(db)  # assessments interrupted by a restart become retryable "failed" runs

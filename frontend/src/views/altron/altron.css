@@ -312,7 +312,7 @@
 }
 .al-checks li {
   display: grid;
-  grid-template-columns: 18px 120px 1fr;
+  grid-template-columns: 18px 120px minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
@@ -326,6 +326,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.al-checks li :is(button, a) {
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #ff4a3d, #c8180e);
+  color: #fff;
+  font: 700 0.82rem var(--font);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.al-checks li :is(button, a):hover {
+  filter: brightness(1.12);
 }
 .al-checks li.ok svg {
   color: var(--al-ok);
@@ -345,6 +359,7 @@
 
 /* ---- conversation */
 .al-main {
+  scroll-margin-top: 76px; /* below the sticky top bar */
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -665,6 +680,54 @@
   align-items: center;
   gap: 8px;
   margin: 0 0 8px;
+}
+.al-setup form {
+  margin-bottom: 14px;
+}
+.al-setup li {
+  margin-bottom: 12px;
+}
+.al-setup .al-setup-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin-top: 6px;
+}
+.al-setup-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.al-setup-fields label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.88rem;
+  color: var(--al-dim);
+}
+.al-setup-fields input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--al-line);
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+.al-setup-fields input:focus-visible {
+  outline: 2px solid var(--al-red-2);
+}
+.al-setup .al-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  margin-top: 4px;
+  border-radius: 10px;
+}
+.al-setup .al-error {
+  margin-bottom: 10px;
 }
 .al-setup small {
   color: var(--al-dim);

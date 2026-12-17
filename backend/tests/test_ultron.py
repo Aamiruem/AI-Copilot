@@ -221,7 +221,7 @@ def test_email_briefing_triage(client, monkeypatch):
 
     h = make_user(client)
     blocked = _cmd(client, h["headers"], "Ultron, check my latest emails")
-    assert blocked["kind"] == "email" and blocked["status"] == "blocked" and "JARVIS_MAIL" in blocked["reply"]
+    assert blocked["kind"] == "email" and blocked["status"] == "blocked" and "connect Gmail" in blocked["reply"]
 
     def item(uid, subject, snippet="", automated=False, needs=True):
         return {"uid": uid, "from_name": "HR", "from": "hr@x.com", "subject": subject, "snippet": snippet,

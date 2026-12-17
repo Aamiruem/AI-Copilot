@@ -133,10 +133,26 @@ describe('ALTRON understanding', () => {
 })
 
 describe('ALTRON inbox', () => {
-  it('explains how to connect Gmail when no mailbox is set up', () => {
-    render(<AltronMail status={{ enabled: false, configured: false, reason: 'No mailbox is connected.' }} />)
-    expect(screen.getByText('Connect your Gmail')).toBeTruthy()
-    expect(screen.getByText(/myaccount.google.com\/apppasswords/)).toBeTruthy()
+  it('connects Gmail with an app password, inside the page', async () => {
+    const asked = []
+    const connected = { enabled: true, configured: true, address: 'me@gmail.com', in_app: true }
+    route([['PUT /api/jarvis/mail/connection', (p, init) => (asked.push(init.json), connected)]])
+    const onStatus = vi.fn()
+    render(<AltronMail status={{ enabled: false, configured: false, can_connect: true }} onStatus={onStatus} />)
+    expect(screen.getByRole('link', { name: /Get an app password/ }).href).toBe(
+      'https://myaccount.google.com/apppasswords',
+    )
+    fireEvent.change(screen.getByLabelText('Gmail address'), { target: { value: 'me@gmail.com' } })
+    fireEvent.change(screen.getByLabelText(/App password/), { target: { value: 'abcd efgh ijkl mnop' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Gmail' }))
+    await waitFor(() => expect(onStatus).toHaveBeenCalledWith(connected))
+    expect(asked).toEqual([{ address: 'me@gmail.com', app_password: 'abcd efgh ijkl mnop' }])
+  })
+
+  it('offers no sign-in form to an account that may not connect a mailbox', () => {
+    render(<AltronMail status={{ enabled: false, configured: false, can_connect: false }} />)
+    expect(screen.getByText(/An administrator can connect one here/)).toBeTruthy()
+    expect(screen.queryByLabelText(/App password/)).toBeNull()
   })
 
   it('lists mail, drafts a better reply and sends only after a second confirmation', async () => {

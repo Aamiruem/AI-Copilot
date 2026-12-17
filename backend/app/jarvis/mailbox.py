@@ -1,7 +1,8 @@
 """ALTRON mailbox: read the owner's Gmail (or any IMAP mailbox), sort out what needs a reply, draft better replies
 with the assistant's model, and send a reply over SMTP only after the user approves the final text.
 
-Connected with an app password in backend/.env (JARVIS_MAIL_ADDRESS, JARVIS_MAIL_APP_PASSWORD). Safety model:
+Connected on ALTRON's Inbox tab (services/mail_connection.py), or with an app password in backend/.env
+(JARVIS_MAIL_ADDRESS, JARVIS_MAIL_APP_PASSWORD). Safety model:
 - Only the Autopilot users listed in JARVIS_MAIL_OWNERS (default: the mailbox address itself) may use it.
 - Reading never marks mail as read (BODY.PEEK); "mark read" is its own explicit call.
 - A reply goes only to the original sender (Reply-To or From), threaded with In-Reply-To/References. There is no
@@ -57,11 +58,10 @@ def may_use(user_email: str) -> bool:
 def access(user_email: str) -> dict:
     if not configured():
         reason = (
-            "No mailbox is connected. Add JARVIS_MAIL_ADDRESS and JARVIS_MAIL_APP_PASSWORD (a Google app password) "
-            "to backend/.env and restart the backend."
+            "No mailbox is connected. Open ALTRON, then Inbox, and connect Gmail with a Google app password."
         )
     elif not may_use(user_email):
-        reason = "This mailbox belongs to another account. Add your sign-in email to JARVIS_MAIL_OWNERS to use it."
+        reason = "The mailbox on this server belongs to another account."
     else:
         reason = ""
     return {"enabled": not reason, "configured": configured(), "reason": reason}
@@ -156,15 +156,26 @@ def summarize(uid: str, raw: bytes, flags: str = "") -> dict:
 
 
 # ---------------------------------------------------------------- IMAP
-def _imap() -> imaplib.IMAP4_SSL:
+def _imap(address: str = "", password: str = "") -> imaplib.IMAP4_SSL:
     try:
         box = imaplib.IMAP4_SSL(settings.jarvis_mail_imap_host, timeout=TIMEOUT)
-        box.login(settings.jarvis_mail_address, settings.jarvis_mail_app_password)
+        box.login(address or settings.jarvis_mail_address, password or settings.jarvis_mail_app_password)
     except imaplib.IMAP4.error as exc:
         raise MailError(f"The mailbox refused the login ({exc}). Check the app password.", 502) from exc
     except OSError as exc:
         raise MailError(f"Could not reach {settings.jarvis_mail_imap_host}: {exc}", 502) from exc
     return box
+
+
+def check_login(address: str, password: str) -> None:
+    """Sign in once with new details; raises MailError when the mailbox refuses them."""
+    try:
+        _close(_imap(address, password))
+    except MailError as exc:
+        if isinstance(exc.__cause__, imaplib.IMAP4.error):
+            raise MailError("Gmail refused this sign-in. Use the 16-letter app password, not your normal Google "
+                            "password, and check the address.", 400) from exc
+        raise
 
 
 def _close(box) -> None:
@@ -287,6 +298,43 @@ def build_reply(m: dict, body: str, owner_name: str) -> EmailMessage:
     return out
 
 
+def _save_draft(out: EmailMessage) -> bool:
+    """Put the message in the mailbox's own Drafts folder."""
+    try:
+        box = _imap()
+    except MailError:
+        return False
+    try:
+        _, folders = box.list()
+        line = next((f.decode("utf-8", "replace") for f in folders or [] if f and b"\\Drafts" in f), "")
+        name = re.search(r'"([^"]+)"\s*$', line)
+        typ, _ = box.append(f'"{name.group(1) if name else "Drafts"}"', "(\\Draft)", None, out.as_bytes())
+        return typ == "OK"
+    except (imaplib.IMAP4.error, OSError):
+        return False
+    finally:
+        _close(box)
+
+
+def _deliver(out: EmailMessage, what: str) -> None:
+    """Send over SMTP. Some hosts (Render's free plan among them) block mail ports: the message is then kept in the
+    mailbox's Drafts, and the caller still gets an error, because nothing was sent."""
+    try:
+        with smtplib.SMTP_SSL(settings.jarvis_mail_smtp_host, 465, timeout=TIMEOUT,
+                              context=ssl.create_default_context()) as smtp:
+            smtp.login(settings.jarvis_mail_address, settings.jarvis_mail_app_password)
+            smtp.send_message(out)
+    except smtplib.SMTPAuthenticationError as exc:
+        raise MailError("The mail server refused the login. Check the app password.", 502) from exc
+    except smtplib.SMTPException as exc:
+        raise MailError(f"The {what} was not sent: {exc}", 502) from exc
+    except OSError as exc:
+        if _save_draft(out):
+            raise MailError(f"The {what} was not sent: this server cannot reach the mail server. It is saved in your "
+                            "Gmail Drafts, so you can open Gmail and press Send.", 502) from exc
+        raise MailError(f"The {what} was not sent: {exc}", 502) from exc
+
+
 def send_reply(uid: str, body: str, owner_name: str = "") -> dict:
     if not UID_RX.match(uid):
         raise MailError("Bad message id.")
@@ -295,15 +343,7 @@ def send_reply(uid: str, body: str, owner_name: str = "") -> dict:
         raise MailError("The reply is empty.", 422)
     m = message(uid)
     out = build_reply(m, body, owner_name)
-    try:
-        with smtplib.SMTP_SSL(settings.jarvis_mail_smtp_host, 465, timeout=TIMEOUT,
-                              context=ssl.create_default_context()) as smtp:
-            smtp.login(settings.jarvis_mail_address, settings.jarvis_mail_app_password)
-            smtp.send_message(out)
-    except smtplib.SMTPAuthenticationError as exc:
-        raise MailError("The mail server refused the login. Check the app password.", 502) from exc
-    except (smtplib.SMTPException, OSError) as exc:
-        raise MailError(f"The reply was not sent: {exc}", 502) from exc
+    _deliver(out, "reply")
     try:  # verified sent; now mark the original handled (best effort — the reply itself already went out)
         _flag(uid, "\\Seen \\Answered")
     except MailError:
@@ -327,13 +367,5 @@ def send_new(to: str, subject: str, body: str, owner_name: str = "") -> dict:
     out["Subject"] = subject or "(no subject)"
     out["Message-ID"] = make_msgid(domain=settings.jarvis_mail_address.split("@")[-1] or None)
     out.set_content(body)
-    try:
-        with smtplib.SMTP_SSL(settings.jarvis_mail_smtp_host, 465, timeout=TIMEOUT,
-                              context=ssl.create_default_context()) as smtp:
-            smtp.login(settings.jarvis_mail_address, settings.jarvis_mail_app_password)
-            smtp.send_message(out)
-    except smtplib.SMTPAuthenticationError as exc:
-        raise MailError("The mail server refused the login. Check the app password.", 502) from exc
-    except (smtplib.SMTPException, OSError) as exc:
-        raise MailError(f"The email was not sent: {exc}", 502) from exc
+    _deliver(out, "email")
     return {"ok": True, "to": to, "subject": out["Subject"]}

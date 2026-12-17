@@ -200,6 +200,7 @@ export function Altron({ go }) {
   const [inbox, setInbox] = useState(null)
   const [pcStatus, setPcStatus] = useState(null)
   const [accounts, setAccounts] = useState(null)
+  const mainRef = useRef(null)
   const [chip, setChip] = useState(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -270,7 +271,7 @@ export function Altron({ go }) {
               : 'online',
         })
         const m = h.engines?.cloud?.ok ? h.engines.cloud.model : h.engines?.local?.ok ? 'local model' : ''
-        set('model', m ? { state: 'ok', detail: m } : { state: 'fail', detail: 'no model — demo answers only' })
+        set('model', m ? { state: 'ok', detail: m } : { state: 'fail', detail: 'not connected' })
       })
       .catch((e) => {
         set('core', { state: 'fail', detail: e.message })
@@ -301,7 +302,7 @@ export function Altron({ go }) {
           'pc',
           s.enabled
             ? { state: 'ok', detail: `${s.apps.length} apps, files, diagnosis` }
-            : { state: 'warn', detail: s.local ? 'off (see setup)' : 'needs the desktop app on your PC' },
+            : { state: 'warn', detail: s.local ? 'switched off' : 'works only on your PC' },
         )
       })
       .catch(() => set('pc', { state: 'warn', detail: 'unavailable' }))
@@ -709,6 +710,26 @@ export function Altron({ go }) {
   }
 
   const state = jv.speaking ? 'speaking' : voice.listening ? 'listening' : busy ? 'thinking' : 'online'
+  // what to press for a system that is not ready yet
+  const fixes = {
+    model: <button onClick={() => go('models')}>Connect</button>,
+    mail: (
+      <button
+        onClick={() => {
+          setTab('mail')
+          mainRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+        }}
+      >
+        {mailStatus?.enabled ? 'Open' : 'Connect'}
+      </button>
+    ),
+    social: <button onClick={() => go('social-accounts')}>Connect</button>,
+    pc: pcStatus && !pcStatus.local && (
+      <a href="http://127.0.0.1:5173/app/altron" target="_blank" rel="noreferrer">
+        Open on this PC
+      </a>
+    ),
+  }
   const okCount = checks.filter((c) => c.state === 'ok').length
 
   return (
@@ -809,7 +830,8 @@ export function Altron({ go }) {
                   <X size={13} />
                 )}
                 <b>{c.label}</b>
-                <span>{c.detail}</span>
+                <span title={c.detail}>{c.detail}</span>
+                {(c.state === 'warn' || c.state === 'fail') && fixes[c.id]}
               </li>
             ))}
           </ul>
@@ -818,9 +840,20 @@ export function Altron({ go }) {
           </small>
         </section>
 
-        <section className="al-main">
+        <section className="al-main" ref={mainRef}>
           {tab === 'mail' ? (
-            <AltronMail status={mailStatus} onSpeak={speak} onInbox={setInbox} />
+            <AltronMail
+              status={mailStatus}
+              onSpeak={speak}
+              onInbox={setInbox}
+              onStatus={(s) => {
+                setMailStatus(s)
+                const now = s.enabled
+                  ? { state: 'ok', detail: 'connected' }
+                  : { state: 'warn', detail: 'not connected' }
+                setChecks((cs) => cs.map((c) => (c.id === 'mail' ? { ...c, ...now } : c)))
+              }}
+            />
           ) : (
             <>
               <div className="al-greet">
@@ -1047,7 +1080,7 @@ export function Altron({ go }) {
       </div>
       <footer className="al-foot">
         ALTRON asks before it sends, publishes or changes anything, and reports failures instead of pretending.{' '}
-        {!pcStatus?.enabled && pcStatus?.reason ? <span>PC control: {pcStatus.reason}</span> : null}
+        {pcStatus?.local && !pcStatus.enabled && pcStatus.reason ? <span>PC control: {pcStatus.reason}</span> : null}
       </footer>
     </div>
   )

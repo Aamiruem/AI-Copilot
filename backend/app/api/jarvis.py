@@ -21,6 +21,10 @@ from ..jarvis import agents, brain, computer, engines, mailbox, pcinfo, skills, 
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
+from ..security.rbac import has
+from ..security.rbac import require as require_permission
+from ..security.secrets import SecretsError
+from ..services import mail_connection
 from ..services.audit import record
 from ..tools import ToolContext, ToolError
 
@@ -778,8 +782,40 @@ def _owner_name(user: User) -> str:
 
 @router.get("/mail/status")
 def mail_status(user: User = Depends(current_user)):
+    return _mail_status(user)
+
+
+def _mail_status(user: User) -> dict:
     a = mailbox.access(user.email)
-    return {**a, "address": mailbox.settings.jarvis_mail_address if a["enabled"] else ""}
+    return {**a, "address": mailbox.settings.jarvis_mail_address if a["enabled"] else "",
+            "can_connect": has(user, "system.control") and (a["enabled"] or not a["configured"]),
+            "in_app": a["enabled"] and mail_connection.saved_in_app()}
+
+
+class MailConnectIn(BaseModel):
+    address: str = Field(max_length=254, pattern=r"^[^@\s<>,;\"\\]+@[^@\s<>,;\"\\]+\.[A-Za-z]{2,}$")
+    app_password: str = Field(min_length=8, max_length=80)
+
+
+@router.put("/mail/connection")
+async def mail_connect(req: MailConnectIn, user: User = Depends(require_permission("system.control")),
+                       db: Session = Depends(get_db)):
+    """Sign in to the mailbox with these details and, when that works, store them encrypted for this account."""
+    if not send_limiter.allow(f"mail-connect:{user.id}"):
+        raise HTTPException(429, "Too many attempts this minute.")
+    try:
+        await _mail_run(mail_connection.connect, db, req.address, req.app_password, user)
+    except SecretsError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    record(db, "jarvis.mail.connected", req.address, user.email, user.id)
+    return _mail_status(user)
+
+
+@router.delete("/mail/connection")
+async def mail_disconnect(user: User = Depends(require_permission("system.control")), db: Session = Depends(get_db)):
+    await _mail_run(mail_connection.disconnect, db, user)
+    record(db, "jarvis.mail.disconnected", "", user.email, user.id)
+    return _mail_status(user)
 
 
 @router.get("/mail/inbox")

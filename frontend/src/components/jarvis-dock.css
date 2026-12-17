@@ -328,3 +328,10 @@
 .jvd-ask input::placeholder {
   color: #84a3bd;
 }
+/* room at the end of every page, so the floating button never sits on the last row of buttons */
+.app:has(.jvd-fab) .content::after {
+  content: '';
+  display: block;
+  flex: none;
+  height: 92px;
+}

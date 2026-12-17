@@ -21,8 +21,9 @@ from . import control
 
 log = logging.getLogger("copilot.ai")
 STATE_KEY = "ai_connection"
-# Tried in this order. Google closes older models to new keys, so the first ones that answer are used.
-CANDIDATES = ("gemini-2.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest")
+# Tried in this order. Google closes older models to new keys, so the first ones that answer are used. Not
+# "gemini-flash-latest": it took over a minute per answer.
+CANDIDATES = ("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest")
 EMBEDDING_MODEL = "gemini-embedding-001"
 FIELDS = ("llm_provider", "llm_base_url", "llm_api_key", "llm_model", "llm_model_choices", "llm_fallback_provider",
           "llm_fallback_base_url", "llm_fallback_api_key", "llm_fallback_model", "embedding_model",

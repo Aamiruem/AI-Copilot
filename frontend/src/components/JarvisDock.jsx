@@ -43,7 +43,7 @@ function MiniCore({ state }) {
   )
 }
 
-export function JarvisDock({ go, hidden, alexaOpen = false, onAlexaClose }) {
+export function JarvisDock({ go, hidden, noButton = false, alexaOpen = false, onAlexaClose }) {
   const [open, setOpen] = useState(false)
   const [assistant, setAssistant] = useState('jarvis')
   const [text, setText] = useState('')
@@ -277,7 +277,7 @@ export function JarvisDock({ go, hidden, alexaOpen = false, onAlexaClose }) {
           )}
         </section>
       )}
-      {!hidden && (
+      {!hidden && !noButton && (
         <button
           className={`jvd-fab ${open ? 'open' : ''} ${state}`}
           onClick={() => {

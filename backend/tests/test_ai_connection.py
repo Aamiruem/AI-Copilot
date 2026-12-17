@@ -68,7 +68,7 @@ def test_connect_use_restart_and_disconnect(client, admin, monkeypatch):
 def test_a_model_closed_to_this_key_is_skipped(client, admin, monkeypatch):
     gemini(monkeypatch, lambda m: (404, {"error": "no longer available"}) if m == "gemini-2.5-flash" else ok(m))
     out = client.put(URL, headers=admin, json={"key": KEY}).json()
-    assert out["model"] == "gemini-flash-latest" and "gemini-2.5-flash" not in out["models"]
+    assert out["model"] == "gemini-3.5-flash-lite" and "gemini-2.5-flash" not in out["models"]
 
 
 @pytest.mark.parametrize(("status", "body", "says"), [

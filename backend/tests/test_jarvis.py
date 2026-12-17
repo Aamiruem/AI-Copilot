@@ -66,7 +66,7 @@ def test_calculator_is_arithmetic_only():
 def test_chat_without_any_engine_is_honest(client):
     u = make_user(client)
     r = ask(client, u, "explain how photosynthesis works")
-    assert r["trace"]["engine"] == "none" and "no ai model is connected" in r["reply"].lower() and "llm_provider" in r["reply"].lower()
+    assert r["trace"]["engine"] == "none" and "no ai model is connected" in r["reply"].lower() and "open ai models" in r["reply"].lower()
 
 
 def test_cloud_first_is_the_default_with_local_backup(client, fake_engines):
@@ -224,7 +224,7 @@ def test_research_cites_sources(client, fake_engines, monkeypatch):
     u = make_user(client)
 
     async def fake_search(q, n=5):
-        return [{"title": f"Src {q[:5]}", "url": f"https://ex.example/{abs(hash(q)) % 999}", "snippet": "facts"}]
+        return [{"title": f"Src {q[:5]}", "url": f"https://ex.example/{abs(hash(q))}", "snippet": "facts"}]
 
     async def fake_page(url):
         return "Detailed facts about the topic."

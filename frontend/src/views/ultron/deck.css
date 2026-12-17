@@ -1184,6 +1184,7 @@
   width: 132px;
   height: 84px;
   object-fit: cover;
+  object-position: 50% 26%; /* ULTRON's face */
   border-radius: 10px;
   border: 1px solid rgb(var(--uc-accent-rgb) / 0.4);
 }

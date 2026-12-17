@@ -199,7 +199,7 @@ function CoreDashboard({ go, switcher, openDeck }) {
   const loadAgents = useCallback(() => {
     api('/api/ultron/agents')
       .then(setAgentData)
-      .catch(() => {}) // the panels above already report an unreachable core
+      .catch(() => setAgentData((d) => d || { unavailable: true })) // e.g. a server that has not been updated yet
   }, [])
   useEffect(() => {
     loadAgents()
@@ -291,7 +291,17 @@ function CoreDashboard({ go, switcher, openDeck }) {
     setObjective('')
   }
   const mode = modeOf(focus)
-  const noModel = agentData && !agentData.model
+  // an older server has no agent report; whether a model answers is still known from the live HUD data
+  const noModel = agentData?.unavailable
+    ? Boolean(hud) && !checks.find((c) => c.id === 'model')?.ok
+    : Boolean(agentData) && !agentData.model
+  const heroText = !agentData
+    ? 'Checking every system…'
+    : agentData.unavailable
+      ? noModel
+        ? 'My language model is not connected yet. Connect one on the AI Models page for full answers.'
+        : 'What would you like me to accomplish?'
+      : agentData.greeting.replace(/^ULTRON CORE ONLINE[.,]\s*/, '')
   const openVoice = () => {
     sessionStorage.setItem('jarvis.tab', 'interface')
     go('jarvis')
@@ -345,11 +355,11 @@ function CoreDashboard({ go, switcher, openDeck }) {
 
       <section className="um-hero">
         <img src={IMG('ultron-operator')} alt="" />
-        <small className={agentData && !noModel && !agentData.halted ? '' : 'warn'}>
-          {agentData ? 'ULTRON Core online' : 'Initializing'}
+        <small className={agentData && !error && !noModel && !agentData.halted ? '' : 'warn'}>
+          {error ? 'ULTRON Core unreachable' : agentData ? 'ULTRON Core online' : 'Initializing'}
         </small>
         <h2>The next generation of intelligence</h2>
-        <p>{agentData ? agentData.greeting.replace(/^ULTRON CORE ONLINE[.,]\s*/, '') : 'Checking every system…'}</p>
+        <p>{heroText}</p>
         <div className="um-hero-actions">
           {noModel && (
             <button className="um-btn primary" onClick={() => go('models')}>

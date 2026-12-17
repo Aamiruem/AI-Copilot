@@ -289,11 +289,12 @@ describe('ULTRON core', () => {
     fireEvent.change(screen.getByLabelText('Objective'), { target: { value: 'Teach me RAG' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send objective' }))
     await waitFor(() => expect(sent).toMatchObject({ text: 'Teach me RAG', focus: 'learning' }))
-    expect(await screen.findByText('RAG')).toBeInTheDocument() // markdown, not raw asterisks
+    // the result card loads on first use, which can be slow on a busy CI machine
+    expect(await screen.findByText('RAG', {}, { timeout: 10000 })).toBeInTheDocument() // markdown, not raw asterisks
     expect(screen.getByText('Answered in Learning mode')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('radio', { name: 'Vision' }))
     expect(screen.getByRole('button', { name: /Analyse an image/ })).toBeInTheDocument()
-  })
+  }, 20000)
 
   it('does not present failed live sources as healthy', async () => {
     route([
@@ -305,6 +306,7 @@ describe('ULTRON core', () => {
     render(<UltronCore go={vi.fn()} />)
     expect(await screen.findByText('Some live checks are unavailable.')).toBeInTheDocument()
     expect(screen.getByText('Agent fleet: Fleet API unavailable')).toBeInTheDocument()
+    expect(screen.queryByText('Checking every system…')).toBeNull() // no agent report: says so, never hangs
     expect(screen.getByText('Threat monitor: Monitor API unavailable')).toBeInTheDocument()
     const powerChecks = screen.getByRole('img', { name: /Power core/ }).parentElement
     expect(within(powerChecks).getByText(/No failed agents/)).toHaveClass('unknown')

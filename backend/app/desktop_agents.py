@@ -1,0 +1,441 @@
+"""Desktop agents: Jiwa and Freefall, started and driven from Autopilot's own pages.
+
+Jiwa (github.com/AryaBandhu/jiwa) is an Electron voice assistant that controls the PC in Hindi, English and Hinglish.
+Freefall (github.com/walidboulanouar/freefall) is a voice and screen agent: it looks at the screen and clicks and types
+to finish a task. Both are cloned on this PC (settings.jiwa_dir / settings.freefall_dir, default ~/jiwa and
+~/freefall). Autopilot does not copy their code: it starts them, sends them commands, shows what they do, and hands
+them the Gemini key connected on the AI Models page, so neither needs a key of its own.
+
+Safety model (enforced here and in api/desktop_agents.py, not in the UI):
+- The JARVIS computer-control gate: JARVIS_ALLOW_COMPUTER_CONTROL=true, a request from this same machine, never a
+  hosted server. The routes also need a signed-in user whose role holds the desktop.agents permission.
+- Fixed programs only: Jiwa's own electron with its folder, Freefall's own venv python with `-m freefall.cli run`.
+  No shell. Jiwa gets the command as base64url, so text can never turn into a flag; Freefall gets `--text=<task>`.
+- The Gemini key goes only into the child's environment; other secrets in Autopilot's environment are left out.
+- Freefall keeps its own safety gate. Risky steps (sending, deleting, paying, credentials) stop at "[confirm]" and
+  wait for the user's Yes or No on the page; nothing answers them automatically. Live input is chosen per run; a
+  dry run only shows what it would do. Stop ends the run and lets go of any key or mouse button it left held down.
+- One Freefall run at a time. Its output is kept in memory (the last MAX_LINES lines), not in the database.
+"""
+from __future__ import annotations
+
+import base64
+import codecs
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import httpx
+import psutil
+
+from .config import settings
+
+WIN = sys.platform == "win32"
+# DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: Jiwa keeps running when the backend restarts.
+_DETACHED = 0x00000008 | 0x00000200 if WIN else 0
+_NO_WINDOW = 0x08000000 if WIN else 0
+GEMINI_HOST = "generativelanguage.googleapis.com"
+GEMINI_API = f"https://{GEMINI_HOST}/v1beta/models"
+# Freefall's planner must read screenshots; its speech-to-text only needs audio. Tried in order; the first model the
+# key may use is kept (Google closes older models to new keys and gives some no free quota).
+PLANNER_PREFS = ("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash")
+STT_PREFS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite")
+MODEL_TTL = 6 * 3600
+MAX_LINES = 1500
+MAX_HISTORY = 15
+CONFIRM_SECONDS = 60  # Freefall counts an unanswered confirmation as No after 60 s
+SECRET_ENV = re.compile(r"KEY|SECRET|TOKEN|PASSW|CREDENTIAL|DATABASE_URL|DSN", re.I)
+ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+STAMP = re.compile(r"^\[\s*(\d+\.\d+)\]\s?")
+CONFIRM = re.compile(r"\[confirm\]\s*(.+?)\s*Run it\? \[y/N\]\s*$", re.S)
+
+
+class AgentError(Exception):
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+# ---------------------------------------------------------------- shared
+def gemini_key() -> str:
+    """The Gemini key Autopilot itself answers with (AI Models page or backend/.env), '' when its model is not Gemini."""
+    pairs = ((settings.llm_base_url, settings.llm_api_key),
+             (settings.llm_fallback_base_url, settings.llm_fallback_api_key))
+    for base, key in pairs:
+        if GEMINI_HOST in (base or "") and (key or "").strip():
+            return key.strip()
+    return ""
+
+
+def child_env(key: str) -> dict[str, str]:
+    """Autopilot's environment without its secrets, plus the Gemini key the agent needs."""
+    env = {k: v for k, v in os.environ.items() if not SECRET_ENV.search(k)}
+    env.pop("ELECTRON_RUN_AS_NODE", None)  # would start Jiwa's electron as plain Node
+    if key:
+        env["GEMINI_API_KEY"] = key
+    return env
+
+
+def _folder(value: str, name: str) -> Path:
+    return Path(value).expanduser() if value.strip() else Path.home() / name
+
+
+# ---------------------------------------------------------------- Jiwa
+def jiwa_paths() -> tuple[Path, Path]:
+    root = _folder(settings.jiwa_dir, "jiwa")
+    exe = root / "node_modules" / "electron" / "dist" / ("electron.exe" if WIN else "electron")
+    return root, exe
+
+
+def _jiwa_main() -> list[psutil.Process]:
+    """Jiwa's main process (electron from Jiwa's folder without --type=, which marks its helper processes)."""
+    target = os.path.normcase(str(jiwa_paths()[1]))
+    found = []
+    for p in psutil.process_iter(["exe", "cmdline"]):
+        exe, cmd = p.info.get("exe"), p.info.get("cmdline") or []
+        if exe and os.path.normcase(exe) == target and not any(a.startswith("--type=") for a in cmd):
+            found.append(p)
+    return found
+
+
+def jiwa_status() -> dict:
+    root, exe = jiwa_paths()
+    installed = exe.is_file() and (root / "package.json").is_file()
+    main = _jiwa_main() if installed else []
+    return {"installed": installed, "dir": str(root), "running": bool(main), "pid": main[0].pid if main else None,
+            "key": bool(gemini_key())}
+
+
+def _jiwa_launch(*flags: str) -> None:
+    root, exe = jiwa_paths()
+    if not (exe.is_file() and (root / "package.json").is_file()):
+        raise AgentError(f"Jiwa is not installed in {root}. Clone it there and run npm install, or set JIWA_DIR.", 404)
+    try:
+        subprocess.Popen([str(exe), str(root), *flags], cwd=str(root), env=child_env(gemini_key()),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=_DETACHED, close_fds=True)
+    except OSError as exc:
+        raise AgentError(f"Jiwa could not start: {exc.strerror or exc}", 500) from exc
+
+
+def jiwa_open() -> dict:
+    """Start Jiwa, or bring its window to the front when it already runs."""
+    _jiwa_launch()
+    return {"ok": True, "message": "Jiwa is opening."}
+
+
+def jiwa_command(text: str) -> dict:
+    """Run a command in Jiwa as if it was typed in its bar (Jiwa starts first if it is closed)."""
+    text = " ".join(text.split())
+    if not text:
+        raise AgentError("Type a command for Jiwa.", 422)
+    encoded = base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii").rstrip("=")
+    _jiwa_launch(f"--jiwa-do={encoded}")
+    return {"ok": True, "message": f"Sent to Jiwa: {text}"}
+
+
+def jiwa_listen() -> dict:
+    _jiwa_launch("--jiwa-listen")
+    return {"ok": True, "message": "Jiwa is listening. Speak your command."}
+
+
+def jiwa_settings() -> dict:
+    _jiwa_launch("--settings")
+    return {"ok": True, "message": "Jiwa settings are open."}
+
+
+def jiwa_close(wait: float = 8.0) -> dict:
+    main = _jiwa_main()
+    if not main:
+        return {"ok": True, "message": "Jiwa is not running."}
+    _jiwa_launch("--jiwa-quit")
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline and _jiwa_main():
+        time.sleep(0.25)
+    left = _jiwa_main()
+    for p in left:  # did not quit in time: end it and its helpers
+        try:
+            for child in p.children(recursive=True):
+                child.kill()
+            p.kill()
+        except psutil.Error:
+            pass
+    return {"ok": True, "message": "Jiwa was closed." if not left else "Jiwa did not answer, so it was ended."}
+
+
+# ---------------------------------------------------------------- Freefall: models
+def freefall_paths() -> tuple[Path, Path]:
+    root = _folder(settings.freefall_dir, "freefall")
+    py = root / ".venv" / ("Scripts/python.exe" if WIN else "bin/python")
+    return root, py
+
+
+_models: dict = {"fp": "", "at": 0.0, "planner": "", "stt": ""}
+
+
+async def _answers(client: httpx.AsyncClient, key: str, model: str) -> int:
+    body = {"contents": [{"parts": [{"text": "Reply OK"}]}], "generationConfig": {"maxOutputTokens": 5}}
+    try:
+        r = await client.post(f"{GEMINI_API}/{model}:generateContent", json=body, headers={"x-goog-api-key": key})
+        return r.status_code
+    except httpx.HTTPError:
+        return 0
+
+
+async def _first(client: httpx.AsyncClient, key: str, names) -> tuple[str, set[int]]:
+    seen = set()
+    for name in names:
+        code = await _answers(client, key, name)
+        if code == 200:
+            return name, seen
+        seen.add(code)
+    return "", seen
+
+
+async def pick_models(key: str, refresh: bool = False) -> dict:
+    """The planner and speech models this key may use, checked once and kept for MODEL_TTL."""
+    fp = hashlib.sha256(key.encode()).hexdigest()[:16]
+    fresh = _models["fp"] == fp and time.time() - _models["at"] < MODEL_TTL and _models["planner"]
+    if fresh and not refresh:
+        return dict(_models)
+    async with httpx.AsyncClient(timeout=45) as client:
+        planner, seen = await _first(client, key, PLANNER_PREFS)
+        if not planner:
+            if 429 in seen:
+                raise AgentError("Your Gemini key has used up its free limit for now. Try again later.", 429)
+            if seen == {0}:
+                raise AgentError("Google Gemini could not be reached. Check the internet connection.", 502)
+            raise AgentError("Your Gemini key was refused. Connect a working key on the AI Models page.", 502)
+        stt, _ = await _first(client, key, STT_PREFS)
+    _models.update(fp=fp, at=time.time(), planner=planner, stt=stt or planner)
+    return dict(_models)
+
+
+# ---------------------------------------------------------------- Freefall: runs
+def _kind(text: str) -> str:
+    """A short label for one line of Freefall's log, so the page can show the story and hide the plumbing."""
+    if text.startswith("result:"):
+        return "result"
+    if text.startswith(("say:", "task:", "heard:", "you said:")):
+        return "say"
+    if text.startswith("turn "):
+        return "turn"
+    if text.startswith("cmd "):
+        return "cmd"
+    if text.startswith(("posted", "would post")) or text.startswith(("  posted", "  would post")):
+        return "post"
+    if text.lstrip().startswith(("gate:", "step_done")):
+        return "detail"
+    if text.startswith(("[confirm]", "› ")):
+        return "confirm"
+    low = text.lower()
+    if "error" in low or "traceback" in low or "refusing" in low or "failed" in low:
+        return "error"
+    return "info"
+
+
+@dataclass
+class Run:
+    task: str
+    live: bool
+    voice: bool
+    planner: str
+    stt: str
+    id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
+    started: float = field(default_factory=time.time)
+    proc: subprocess.Popen | None = None
+    lines: deque = field(default_factory=lambda: deque(maxlen=MAX_LINES))
+    count: int = 0
+    partial: str = ""
+    confirm: dict | None = None
+    ended: float | None = None
+    code: int | None = None
+    stopped: bool = False
+    result: str = ""
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def add(self, raw: str) -> None:
+        text = ANSI.sub("", raw).rstrip()
+        if not text.strip():
+            return
+        m = STAMP.match(text)
+        at = float(m.group(1)) if m else None
+        text = text[m.end():] if m else text
+        self.count += 1
+        kind = _kind(text)
+        if kind == "result":
+            self.result = text.removeprefix("result:").strip()
+        self.lines.append({"n": self.count, "t": at, "kind": kind, "text": text})
+
+    def feed(self, chunk: str) -> None:
+        with self.lock:
+            self.partial += chunk.replace("\r\n", "\n").replace("\r", "\n")
+            *done, self.partial = self.partial.split("\n")
+            for line in done:
+                self.add(line)
+            m = CONFIRM.search(ANSI.sub("", self.partial))
+            if m and not self.confirm:
+                self.confirm = {"text": " ".join(m.group(1).split()), "at": time.time()}
+
+    def finish(self, code: int) -> None:
+        with self.lock:
+            if self.partial.strip():
+                self.add(self.partial)
+            self.partial = ""
+            self.confirm = None
+            self.code = code
+            self.ended = time.time()
+
+    @property
+    def running(self) -> bool:
+        return self.ended is None
+
+    def summary(self) -> dict:
+        state = "running" if self.running else "stopped" if self.stopped else "done" if self.code == 0 else "failed"
+        return {"id": self.id, "task": self.task, "live": self.live, "voice": self.voice, "planner": self.planner,
+                "started": self.started, "ended": self.ended, "code": self.code, "state": state,
+                "result": self.result}
+
+    def view(self, since: int = 0) -> dict:
+        with self.lock:
+            if self.confirm and time.time() - self.confirm["at"] > CONFIRM_SECONDS:
+                self.confirm = None
+                self.add("› No answer within a minute, so Freefall skipped that step.")
+            lines = [ln for ln in self.lines if ln["n"] > since]
+            return {**self.summary(), "lines": lines, "last": self.count,
+                    "confirm": dict(self.confirm) if self.confirm else None}
+
+
+_run: Run | None = None
+_history: deque = deque(maxlen=MAX_HISTORY)
+_lock = threading.Lock()
+
+
+def _pump(run: Run) -> None:
+    decode = codecs.getincrementaldecoder("utf-8")("replace")
+    fd = run.proc.stdout.fileno()
+    while True:
+        try:
+            chunk = os.read(fd, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        run.feed(decode.decode(chunk))
+    run.feed(decode.decode(b"", final=True))
+    run.finish(run.proc.wait())
+    with _lock:
+        _history.appendleft(run.summary())
+
+
+def freefall_status() -> dict:
+    root, py = freefall_paths()
+    installed = py.is_file() and (root / "pyproject.toml").is_file()
+    run = _run
+    return {"installed": installed, "dir": str(root), "key": bool(gemini_key()),
+            "planner": _models["planner"] or None, "stt": _models["stt"] or None,
+            "running": bool(run and run.running), "run": run.summary() if run else None, "history": list(_history)}
+
+
+def freefall_start(task: str, live: bool, voice: bool, planner: str, stt: str, key: str) -> dict:
+    global _run
+    root, py = freefall_paths()
+    if not (py.is_file() and (root / "pyproject.toml").is_file()):
+        raise AgentError(f"Freefall is not installed in {root}. Set it up there (python -m venv .venv, then "
+                         "pip install -e .[voice]), or set FREEFALL_DIR.", 404)
+    task = " ".join(task.split())
+    if not voice and not task:
+        raise AgentError("Describe the task for Freefall, or use voice.", 422)
+    args = [str(py), "-u", "-m", "freefall.cli", "run", *(("--live", "--yes-live") if live else ("--dry-run",)),
+            "--provider", f"gemini:{planner}", "--decider", "local", "--stt", f"gemini:{stt}"]
+    args += ["--voice"] if voice else [f"--text={task}"]
+    env = child_env(key) | {"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "NO_COLOR": "1"}
+    with _lock:
+        if _run and _run.running:
+            raise AgentError("Freefall is already working on a task. Stop it first.", 409)
+        run = Run(task=task or "(spoken task)", live=live, voice=voice, planner=planner, stt=stt)
+        try:
+            run.proc = subprocess.Popen(args, cwd=str(root), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, bufsize=0, creationflags=_NO_WINDOW)
+        except OSError as exc:
+            raise AgentError(f"Freefall could not start: {exc.strerror or exc}", 500) from exc
+        _run = run
+    threading.Thread(target=_pump, args=(run,), name="freefall-output", daemon=True).start()
+    return run.view()
+
+
+def freefall_view(since: int = 0) -> dict | None:
+    run = _run
+    return run.view(since) if run else None
+
+
+def freefall_answer(yes: bool) -> dict:
+    run = _run
+    if not run or not run.running:
+        raise AgentError("Freefall is not running.", 409)
+    with run.lock:
+        if not run.confirm:
+            raise AgentError("Freefall is not waiting for an answer.", 409)
+        try:
+            run.proc.stdin.write(b"y\n" if yes else b"n\n")
+            run.proc.stdin.flush()
+        except OSError as exc:
+            raise AgentError("Freefall stopped before the answer reached it.", 409) from exc
+        if run.partial.strip():
+            run.add(run.partial)
+            run.partial = ""
+        run.add(f"› You answered {'Yes' if yes else 'No'}.")
+        run.confirm = None
+    return run.view()
+
+
+def release_input() -> list[str]:
+    """Let go of modifier keys and mouse buttons that are still down (a run stopped between press and release)."""
+    if not WIN:
+        return []
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    released = []
+    keys = {0x10: "Shift", 0x11: "Ctrl", 0x12: "Alt", 0x5B: "Win", 0x5C: "Win", 0xA0: "Shift", 0xA1: "Shift",
+            0xA2: "Ctrl", 0xA3: "Ctrl", 0xA4: "Alt", 0xA5: "Alt"}
+    for vk, name in keys.items():
+        if user32.GetAsyncKeyState(vk) & 0x8000:
+            user32.keybd_event(vk, 0, 0x0002, 0)  # KEYEVENTF_KEYUP
+            released.append(name)
+    for vk, up, name in ((0x01, 0x0004, "left button"), (0x02, 0x0010, "right button"),
+                         (0x04, 0x0040, "middle button")):
+        if user32.GetAsyncKeyState(vk) & 0x8000:
+            user32.mouse_event(up, 0, 0, 0, 0)
+            released.append(name)
+    return sorted(set(released))
+
+
+def freefall_stop() -> dict:
+    run = _run
+    if not run or not run.running:
+        raise AgentError("Freefall is not running.", 409)
+    run.stopped = True
+    try:
+        proc = psutil.Process(run.proc.pid)
+        for child in proc.children(recursive=True):
+            child.kill()
+        proc.kill()
+    except psutil.Error:
+        pass
+    try:
+        run.proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+    released = release_input()
+    with run.lock:
+        run.add("› Stopped from Autopilot." + (f" Released: {', '.join(released)}." if released else ""))
+    return run.view()

@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     app_name: str = "Autopilot"
-    app_version: str = "2.3.7"
+    app_version: str = "2.3.8"
     environment: str = "development"  # development | production
 
     # --- Security -----------------------------------------------------------
@@ -177,6 +177,10 @@ class Settings(BaseSettings):
     # and switches itself off on hosted servers (Render, Heroku, Cloud Run, Vercel), so it never describes a server.
     jarvis_pc_insight: bool = True
     jarvis_pc_sample_seconds: int = 60  # one history sample per minute for the trend charts (0 = off)
+    # Desktop agents run from Autopilot's Jiwa and Freefall pages (only with computer control on, only for this
+    # machine). Empty = the folders they were cloned to under your user folder (~/jiwa, ~/freefall).
+    jiwa_dir: str = ""
+    freefall_dir: str = ""
 
     # --- Creator Studio -----------------------------------------------------
     # Optional YouTube Data API v3 key (Google Cloud console, "YouTube Data API v3", API key). With it the

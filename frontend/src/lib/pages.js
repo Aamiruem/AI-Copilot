@@ -24,6 +24,7 @@ import {
   HeartPulse,
   IdCard,
   Headset,
+  Eye,
   KeyRound,
   Languages,
   LayoutDashboard,
@@ -76,6 +77,8 @@ import {
   SlidersHorizontal,
   Command,
   Mic,
+  ShieldQuestion,
+  MousePointerClick,
   Power,
   MessageSquareText,
   History,
@@ -105,6 +108,51 @@ const go = (label, view) => ({ label, view })
 const ask = (label, prompt, agent = 'auto') => ({ label, prompt, agent })
 
 export const PAGES = {
+  jiwa: {
+    icon: Languages,
+    hue: HUES.orange,
+    eyebrow: 'AI assistants',
+    title: 'Jiwa',
+    sub: 'Talk to your PC in Hindi, English or Hinglish. Jiwa opens apps, clicks and types for you, run from Autopilot.',
+    cards: [
+      {
+        icon: Mic,
+        hue: HUES.orange,
+        title: 'Speak or type',
+        text: 'Commands like “Notepad kholo” in any mix of languages.',
+      },
+      {
+        icon: MousePointerClick,
+        hue: HUES.violet,
+        title: 'Real PC control',
+        text: 'Opens apps, clicks, types and reads the screen.',
+      },
+      {
+        icon: KeyRound,
+        hue: HUES.emerald,
+        title: 'One Gemini key',
+        text: 'Uses the key connected on AI Models.',
+        action: go('Open AI Models', 'models'),
+      },
+    ],
+  },
+  freefall: {
+    icon: MousePointerClick,
+    hue: HUES.violet,
+    eyebrow: 'AI assistants',
+    title: 'Freefall',
+    sub: 'Give a task in words or by voice. Freefall looks at your screen and clicks and types until it is done.',
+    cards: [
+      { icon: Eye, hue: HUES.sky, title: 'Sees the screen', text: 'Plans each step from what is on screen right now.' },
+      {
+        icon: ShieldQuestion,
+        hue: HUES.amber,
+        title: 'Asks first',
+        text: 'Sending, deleting or paying waits for your Yes.',
+      },
+      { icon: Power, hue: HUES.rose, title: 'Stop any time', text: 'Stop here, or press Esc twice on the keyboard.' },
+    ],
+  },
   overview: {
     icon: LayoutDashboard,
     hue: HUES.blue,

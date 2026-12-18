@@ -130,6 +130,8 @@ import { SharedConversation } from './views/SharedConversation'
 import { Tasks } from './views/Tasks'
 import { Workspace } from './views/Workspace'
 import { NovaAI } from './views/NovaAI'
+import { JiwaPage } from './views/desktop/JiwaPage'
+import { FreefallPage } from './views/desktop/FreefallPage'
 
 // sidebar categories open on a first visit; the rest start folded
 const NAV_OPEN_BY_DEFAULT = ['assistants', 'life', 'overview']
@@ -651,6 +653,8 @@ function Shell({ user, setUser }) {
             <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
           )}
           {view === 'nova-ai' && <NovaAI go={go} health={health} />}
+          {view === 'jiwa' && <JiwaPage go={go} />}
+          {view === 'freefall' && <FreefallPage go={go} />}
           <div hidden={view !== 'workspace'} className="workspace-host">
             <Workspace
               agents={agents}

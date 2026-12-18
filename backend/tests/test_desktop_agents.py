@@ -1,0 +1,187 @@
+"""Desktop agents (Jiwa and Freefall pages): local-only gate, permission, fixed programs, key hand-off, confirm, stop."""
+import base64
+import sys
+import textwrap
+
+import pytest
+
+from app import desktop_agents as agents
+from app.config import settings
+from app.db import SessionLocal
+from app.jarvis import computer
+from app.models import User
+
+from conftest import make_user, wait_for
+
+URL = "/api/desktop-agents"
+
+# Stands in for `python -m freefall.cli run ...`: prints Freefall-style lines, then asks one confirmation.
+FAKE_CLI = textwrap.dedent('''
+    import os, sys, time
+    args = sys.argv[1:]
+    print("[  0.000] freefall 0.3.0 | mode=" + ("live" if "--live" in args else "dry-run"))
+    print("[  0.001] args: " + " ".join(a for a in args if not a.startswith("--text=")))
+    print("[  0.002] key=" + ("yes" if os.environ.get("GEMINI_API_KEY") == "test-gemini-key" else "no")
+          + " jwt=" + ("leaked" if "JWT_SECRET" in os.environ else "hidden"))
+    task = next((a[7:] for a in args if a.startswith("--text=")), "")
+    print("[  0.010] task: " + task)
+    if task == "wait":
+        time.sleep(60)
+    answer = input("\\n[confirm] click Send  (sends a message). Run it? [y/N] ")
+    print("[  0.900] result: done, answer=" + answer.strip())
+''')
+
+
+@pytest.fixture()
+def desk(client, monkeypatch, tmp_path):
+    """Computer control on, the test client counted as this machine, an admin, fake Jiwa and Freefall folders."""
+    monkeypatch.setattr(settings, "jarvis_allow_computer_control", True)
+    monkeypatch.setattr(computer, "LOOPBACK", computer.LOOPBACK | {"testclient"})
+    monkeypatch.setenv("JWT_SECRET", "must-not-reach-the-agent-" + "x" * 30)
+    jiwa = tmp_path / "jiwa"
+    exe = jiwa / "node_modules" / "electron" / "dist" / "electron.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    (jiwa / "package.json").write_text("{}")
+    ff = tmp_path / "freefall"
+    (ff / "freefall").mkdir(parents=True)
+    (ff / "pyproject.toml").write_text("[project]\nname='freefall'\n")
+    (ff / "freefall" / "__init__.py").write_text("")
+    (ff / "freefall" / "cli.py").write_text(FAKE_CLI)
+    monkeypatch.setattr(agents, "jiwa_paths", lambda: (jiwa, exe))
+    monkeypatch.setattr(agents, "_jiwa_main", lambda: [])
+    monkeypatch.setattr(agents, "freefall_paths", lambda: (ff, __import__("pathlib").Path(sys.executable)))
+    monkeypatch.setattr(agents, "gemini_key", lambda: "test-gemini-key")
+
+    async def models(key, refresh=False):
+        return {"planner": "gemini-test-flash", "stt": "gemini-test-lite"}
+
+    monkeypatch.setattr(agents, "pick_models", models)
+    monkeypatch.setattr(agents, "release_input", lambda: [])
+    monkeypatch.setattr(agents, "_run", None)
+    u = make_user(client)
+    with SessionLocal() as db:
+        db.get(User, u["user"]["id"]).role = "admin"
+        db.commit()
+    yield {"h": u["headers"], "jiwa": jiwa, "exe": exe}
+    run = agents._run
+    if run and run.running:
+        agents.freefall_stop()
+
+
+def test_off_by_default_local_only_and_permission_gated(client, monkeypatch):
+    u = make_user(client)
+    a = client.get(f"{URL}/status", headers=u["headers"]).json()
+    assert a["access"]["enabled"] is False and "jiwa" not in a
+    assert client.post(f"{URL}/jiwa/open", headers=u["headers"]).status_code == 403
+    monkeypatch.setattr(settings, "jarvis_allow_computer_control", True)  # on, but the caller is not this machine
+    r = client.post(f"{URL}/freefall/run", headers=u["headers"], json={"task": "x"})
+    assert r.status_code == 403 and "own computer" in r.json()["detail"]
+    monkeypatch.setattr(computer, "LOOPBACK", computer.LOOPBACK | {"testclient"})
+    with SessionLocal() as db:
+        db.get(User, u["user"]["id"]).role = "user"  # this machine, but a plain user role
+        db.commit()
+    a = client.get(f"{URL}/status", headers=u["headers"]).json()["access"]
+    assert a["enabled"] is False and "role" in a["reason"]
+    assert client.post(f"{URL}/jiwa/command", headers=u["headers"], json={"text": "hi"}).status_code == 403
+    assert client.get(f"{URL}/status").status_code == 401
+
+
+def test_jiwa_runs_its_own_electron_with_an_encoded_command(client, desk, monkeypatch):
+    launched = []
+    monkeypatch.setattr(agents.subprocess, "Popen", lambda args, **kw: launched.append((args, kw)))
+    st = client.get(f"{URL}/status", headers=desk["h"]).json()
+    assert st["jiwa"]["installed"] is True and st["jiwa"]["running"] is False and st["jiwa"]["key"] is True
+    text = "--jiwa-quit Notepad kholo और लिखो"
+    r = client.post(f"{URL}/jiwa/command", headers=desk["h"], json={"text": text})
+    assert r.status_code == 200, r.text
+    args, kw = launched[-1]
+    assert args[:2] == [str(desk["exe"]), str(desk["jiwa"])] and len(args) == 3
+    flag = args[2]
+    assert flag.startswith("--jiwa-do=")  # the text is one encoded flag: it cannot become --jiwa-quit
+    padded = flag[len("--jiwa-do="):] + "=" * (-len(flag) % 4)
+    assert base64.urlsafe_b64decode(padded).decode() == text
+    assert kw["env"]["GEMINI_API_KEY"] == "test-gemini-key" and "JWT_SECRET" not in kw["env"]
+    assert "shell" not in kw
+    client.post(f"{URL}/jiwa/listen", headers=desk["h"])
+    assert launched[-1][0][2:] == ["--jiwa-listen"]
+    assert client.post(f"{URL}/jiwa/close", headers=desk["h"]).json()["message"] == "Jiwa is not running."
+    assert len(launched) == 2  # nothing started just to close it
+    assert client.post(f"{URL}/jiwa/command", headers=desk["h"], json={"text": ""}).status_code == 422
+
+
+def test_jiwa_not_installed(client, desk, tmp_path, monkeypatch):
+    monkeypatch.setattr(agents, "jiwa_paths", lambda: (tmp_path / "nope", tmp_path / "nope" / "electron.exe"))
+    assert client.get(f"{URL}/status", headers=desk["h"]).json()["jiwa"]["installed"] is False
+    r = client.post(f"{URL}/jiwa/open", headers=desk["h"])
+    assert r.status_code == 404 and "not installed" in r.json()["detail"]
+
+
+def test_freefall_run_streams_output_and_waits_for_the_users_answer(client, desk):
+    r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "--live open notepad", "live": False})
+    assert r.status_code == 200, r.text
+    assert r.json()["state"] == "running" and r.json()["live"] is False
+
+    def asking():
+        run = client.get(f"{URL}/freefall/run", headers=desk["h"]).json()["run"]
+        return run if run["confirm"] else None
+
+    run = wait_for(asking)
+    assert run["confirm"]["text"] == "click Send (sends a message)."
+    text = "\n".join(ln["text"] for ln in run["lines"])
+    assert "mode=dry-run" in text and "--dry-run" in text and "--live" not in text.split("args:")[1].split("\n")[0]
+    assert "--provider gemini:gemini-test-flash" in text and "--stt gemini:gemini-test-lite" in text
+    assert "key=yes jwt=hidden" in text
+    assert "task: --live open notepad" in text  # the task stays text, never a flag
+    assert client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "again"}).status_code == 409
+    since = run["last"]
+    assert client.post(f"{URL}/freefall/answer", headers=desk["h"], json={"yes": False}).status_code == 200
+    done = wait_for(lambda: (v := client.get(f"{URL}/freefall/run", headers=desk["h"]).json()["run"])["state"]
+                    != "running" and v)
+    assert done["state"] == "done" and done["result"] == "done, answer=n"
+    assert client.get(f"{URL}/freefall/run?since={since}", headers=desk["h"]).json()["run"]["lines"][0]["n"] > since
+    st = client.get(f"{URL}/status", headers=desk["h"]).json()["freefall"]
+    assert st["running"] is False and st["history"][0]["result"] == "done, answer=n"
+    assert client.post(f"{URL}/freefall/answer", headers=desk["h"], json={"yes": True}).status_code == 409
+
+
+def test_freefall_live_flag_stop_and_key_required(client, desk, monkeypatch):
+    r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "wait", "live": True})
+    assert r.status_code == 200 and r.json()["live"] is True
+    wait_for(lambda: any("task: wait" in ln["text"] for ln in
+                         client.get(f"{URL}/freefall/run", headers=desk["h"]).json()["run"]["lines"]))
+    text = "\n".join(ln["text"] for ln in client.get(f"{URL}/freefall/run", headers=desk["h"]).json()["run"]["lines"])
+    assert "mode=live" in text and "--yes-live" in text
+    out = client.post(f"{URL}/freefall/stop", headers=desk["h"]).json()
+    assert out["lines"][-1]["text"].startswith("› Stopped from Autopilot")
+    wait_for(lambda: client.get(f"{URL}/freefall/run", headers=desk["h"]).json()["run"]["state"] == "stopped")
+    assert client.post(f"{URL}/freefall/stop", headers=desk["h"]).status_code == 409
+    assert client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": ""}).status_code == 422
+    monkeypatch.setattr(agents, "gemini_key", lambda: "")
+    r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "open notepad"})
+    assert r.status_code == 409 and "AI Models" in r.json()["detail"]
+
+
+def test_gemini_key_and_child_env(monkeypatch):
+    monkeypatch.setattr(settings, "llm_base_url", "http://localhost:11434/v1")
+    monkeypatch.setattr(settings, "llm_api_key", "ollama")
+    monkeypatch.setattr(settings, "llm_fallback_base_url", "")
+    assert agents.gemini_key() == ""  # Autopilot's model is not Gemini: nothing to hand over
+    monkeypatch.setattr(settings, "llm_fallback_base_url", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    monkeypatch.setattr(settings, "llm_fallback_api_key", " AIzaFallback ")
+    assert agents.gemini_key() == "AIzaFallback"
+    monkeypatch.setenv("MY_SERVICE_TOKEN", "t")
+    monkeypatch.setenv("ELECTRON_RUN_AS_NODE", "1")
+    env = agents.child_env("k")
+    assert env["GEMINI_API_KEY"] == "k" and "MY_SERVICE_TOKEN" not in env and "ELECTRON_RUN_AS_NODE" not in env
+    assert "PATH" in {k.upper() for k in env}
+
+
+def test_log_lines_are_labelled():
+    run = agents.Run(task="t", live=False, voice=False, planner="p", stt="s")
+    run.feed("[  0.531] cmd 1.2  move 640 360\n[  0.531]   gate: allow | obs=500\r\n[  0.6] say: \"hi\"\n")
+    run.feed("[  0.750] result: done after 1 turn(s)\npartial")
+    kinds = [(ln["kind"], ln["text"]) for ln in run.lines]
+    assert kinds == [("cmd", "cmd 1.2  move 640 360"), ("detail", "  gate: allow | obs=500"), ("say", 'say: "hi"'),
+                     ("result", "result: done after 1 turn(s)")]
+    assert run.result == "done after 1 turn(s)" and run.partial == "partial"

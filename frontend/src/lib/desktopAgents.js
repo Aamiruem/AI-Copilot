@@ -52,7 +52,9 @@ const call = (path, opts) => (via === 'bridge' ? bridge(path, opts) : api(`/api/
  */
 export async function deskStatus() {
   const s = await api('/api/desktop-agents/status')
-  if (s.access?.enabled || !s.access?.hosted) {
+  // A backend on this PC answers for itself (its reason is then about its own settings or your role). Any other
+  // backend, such as the online one, cannot reach this PC, so the PC bridge is tried instead.
+  if (s.access?.enabled || (s.access?.local && !s.access?.hosted)) {
     via = 'api'
     return s
   }

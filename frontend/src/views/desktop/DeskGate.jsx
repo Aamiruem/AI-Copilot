@@ -18,7 +18,7 @@ export function DeskGate({ access, error, page, onRetry }) {
 
   let title = 'Desktop agents are not available here'
   let body = <p className="muted">{access.reason}</p>
-  if (access.hosted) {
+  if (access.bridge) {
     title =
       access.bridge === 'down'
         ? 'Start Autopilot on this PC'
@@ -52,7 +52,7 @@ export function DeskGate({ access, error, page, onRetry }) {
         </div>
       </>
     )
-  } else if (!access.flag) {
+  } else if (access.local && !access.flag) {
     body = (
       <>
         <p className="muted">{access.reason}</p>

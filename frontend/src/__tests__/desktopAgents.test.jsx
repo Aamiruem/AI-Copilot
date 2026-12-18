@@ -13,6 +13,8 @@ vi.mock('../lib/api', async (original) => ({
 
 const ON = { enabled: true, flag: true, local: true, hosted: false, reason: '' }
 const HOSTED = { enabled: false, flag: false, local: false, hosted: true, reason: 'This is the online site.' }
+// an online server from before it reported `hosted`: not this PC either, so the bridge is still used
+const OLD_ONLINE = { enabled: false, flag: false, local: false, reason: 'This is the online site.' }
 const JIWA = { installed: true, dir: 'C:\\Users\\me\\jiwa', running: true, pid: 1, key: true }
 const FF = { installed: true, dir: 'C:\\Users\\me\\freefall', key: true, planner: null, stt: null, running: false }
 const status = (over = {}) => ({ access: ON, jiwa: JIWA, freefall: { ...FF, history: [] }, ...over })
@@ -81,7 +83,7 @@ describe('Jiwa page', () => {
   })
 
   it('on the online site without the bridge, says to start Autopilot on this PC (not to edit .env)', async () => {
-    route({ 'GET /api/desktop-agents/status': { access: HOSTED } })
+    route({ 'GET /api/desktop-agents/status': { access: OLD_ONLINE } })
     globalThis.fetch = vi.fn(async () => {
       throw new TypeError('Failed to fetch')
     })

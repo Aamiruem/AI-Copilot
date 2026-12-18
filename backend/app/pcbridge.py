@@ -264,8 +264,7 @@ async def desk_status(request: Request):
     return out
 
 
-_JIWA = {"open": agents.jiwa_open, "listen": agents.jiwa_listen, "settings": agents.jiwa_settings,
-         "stop": agents.jiwa_stop, "close": agents.jiwa_close}
+_JIWA = {"open", "listen", "settings", "stop", "close"}  # looked up on agents when called
 
 
 @desk.post("/jiwa/command")
@@ -279,7 +278,7 @@ async def desk_jiwa(action: str, request: Request):
     if action not in _JIWA:
         raise HTTPException(404, "Unknown Jiwa action.")
     await _desk(request)
-    return await _call(_JIWA[action])
+    return await _call(getattr(agents, f"jiwa_{action}"))
 
 
 @desk.post("/freefall/models")

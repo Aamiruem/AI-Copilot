@@ -180,8 +180,9 @@ def test_gemini_key_and_child_env(monkeypatch):
 def test_log_lines_are_labelled():
     run = agents.Run(task="t", live=False, voice=False, planner="p", stt="s")
     run.feed("[  0.531] cmd 1.2  move 640 360\n[  0.531]   gate: allow | obs=500\r\n[  0.6] say: \"hi\"\n")
-    run.feed("[  0.750] result: done after 1 turn(s)\npartial")
-    kinds = [(ln["kind"], ln["text"]) for ln in run.lines]
+    run.feed("[  0.750] result: done after 1 turn(s)\n\nPer-action clocks (ms): obs\n1.1  press win  437\nlog: runs\\x.jsonl\npartial")
+    kinds = [(ln["kind"], ln["text"]) for ln in run.lines][:4]
     assert kinds == [("cmd", "cmd 1.2  move 640 360"), ("detail", "  gate: allow | obs=500"), ("say", 'say: "hi"'),
                      ("result", "result: done after 1 turn(s)")]
+    assert [ln["kind"] for ln in run.lines][4:] == ["detail"] * 3  # the timing report is plumbing
     assert run.result == "done after 1 turn(s)" and run.partial == "partial"

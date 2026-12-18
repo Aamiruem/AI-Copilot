@@ -206,7 +206,7 @@ async def pick_models(key: str, refresh: bool = False) -> dict:
     fresh = _models["fp"] == fp and time.time() - _models["at"] < MODEL_TTL and _models["planner"]
     if fresh and not refresh:
         return dict(_models)
-    async with httpx.AsyncClient(timeout=45) as client:
+    async with httpx.AsyncClient(timeout=25) as client:  # slower than this is too slow to drive a screen
         planner, seen = await _first(client, key, PLANNER_PREFS)
         if not planner:
             if 429 in seen:
@@ -260,6 +260,7 @@ class Run:
     code: int | None = None
     stopped: bool = False
     result: str = ""
+    report: bool = False  # inside the timing report Freefall prints at the end
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def add(self, raw: str) -> None:
@@ -270,7 +271,8 @@ class Run:
         at = float(m.group(1)) if m else None
         text = text[m.end():] if m else text
         self.count += 1
-        kind = _kind(text)
+        self.report = self.report or text.startswith("Per-action clocks")
+        kind = "detail" if self.report or text.startswith(("capture:", "log:")) else _kind(text)
         if kind == "result":
             self.result = text.removeprefix("result:").strip()
         self.lines.append({"n": self.count, "t": at, "kind": kind, "text": text})

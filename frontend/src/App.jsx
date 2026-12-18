@@ -776,7 +776,7 @@ function Shell({ user, setUser }) {
         go={go}
         alexaOpen={alexaOpen}
         onAlexaClose={setAlexaOpen}
-        noButton={['home', 'altron', 'ultron'].includes(view)} // it would cover their content; Ctrl+J still opens the quick panel
+        noButton={['home', 'altron', 'ultron', 'jiwa', 'freefall'].includes(view)} // it would cover their content; Ctrl+J still opens the quick panel
         hidden={['jarvis', 'workspace', 'nova-ai', 'project', 'life'].includes(view) || view.startsWith('life-')}
       />
       <BottomNav view={view} go={go} openMenu={() => setMenuOpen(true)} />

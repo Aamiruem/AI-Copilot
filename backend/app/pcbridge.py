@@ -5,8 +5,14 @@ A hosted server (Render) cannot see your PC. This small read-only service runs o
 browser. Start it with `uvicorn app.pcbridge:app --host 127.0.0.1 --port 8765` (pc-bridge/install-pc-bridge.ps1 starts
 it at every Windows sign-in).
 
+It also lets the hosted site run the desktop agents (Jiwa and Freefall, app/desktop_agents.py) on this PC.
+
 Safety model:
-- Read-only: it only calls the read functions of jarvis.pcinfo. Nothing is changed, closed or deleted.
+- PC Intelligence is read-only: it only calls the read functions of jarvis.pcinfo.
+- Desktop agents (/bridge/desk/*) act on this PC, so they need more: computer control switched on in backend/.env
+  (JARVIS_ALLOW_COMPUTER_CONTROL=true), and a signed-in Autopilot session whose role holds desktop.agents. The page
+  sends its access token and its API address; the address must be one of PC_BRIDGE_APIS, and that server's
+  /api/auth/me must accept the token and list the permission. Answers are cached for two minutes.
 - Loopback only: it binds to 127.0.0.1, and every request must come from this machine.
 - Host check: the Host header must be 127.0.0.1 or localhost, so a DNS-rebinding page cannot reach it.
 - Origin check: a browser request is answered only for the Autopilot app's own origins (PC_BRIDGE_ORIGINS), and CORS
@@ -16,17 +22,22 @@ Safety model:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+import httpx
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db, init_db
-from .jarvis import pcinfo
+from . import desktop_agents as agents
+from .jarvis import computer, pcinfo
 
 PORT = 8765
 DEFAULT_ORIGINS = (
@@ -63,7 +74,7 @@ app = FastAPI(title="Autopilot PC bridge", version=VERSION, lifespan=lifespan, d
 ORIGINS = allowed_origins()
 # Starlette runs the last-added middleware first: CORS is added before the guard, so the guard checks every request
 # (preflights included) and adds the Private Network Access opt-in to the preflight answer.
-app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET"],
+app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET", "POST"],
                    allow_headers=["*"], allow_private_network=True, max_age=600)
 
 
@@ -158,3 +169,158 @@ async def answer(q: str = Query(min_length=2, max_length=500)):
             return pcinfo.answer(q, db)
 
     return await asyncio.to_thread(run) or {"reply": None}
+
+
+# ------------------------------------------------------------------ desktop agents (Jiwa, Freefall) for the hosted site
+DEFAULT_APIS = ("https://aamir-ai-api.onrender.com", "http://127.0.0.1:8000", "http://localhost:8000")
+SESSION_TTL = 120
+_sessions: dict[str, tuple[float, dict]] = {}
+desk = APIRouter(prefix="/bridge/desk")
+
+
+def allowed_apis() -> set[str]:
+    extra = [a.strip().rstrip("/") for a in os.environ.get("PC_BRIDGE_APIS", "").split(",") if a.strip()]
+    return {*DEFAULT_APIS, *extra}
+
+
+async def _signed_in(request: Request) -> dict:
+    """The Autopilot user behind this request, checked with the server the page signed in to."""
+    auth = request.headers.get("authorization") or ""
+    base = (request.headers.get("x-autopilot-api") or "").strip().rstrip("/")
+    if not auth.lower().startswith("bearer ") or len(auth) < 20:
+        raise HTTPException(401, "Sign in to Autopilot first.")
+    if base not in allowed_apis():
+        raise HTTPException(403, "This Autopilot server may not control your PC.")
+    fp = hashlib.sha256(f"{base} {auth}".encode()).hexdigest()
+    hit = _sessions.get(fp)
+    if hit and time.monotonic() - hit[0] < SESSION_TTL:
+        return hit[1]
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            r = await client.get(f"{base}/api/auth/me", headers={"Authorization": auth})
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Could not check your sign-in with the Autopilot server.") from exc
+    if r.status_code == 401:
+        raise HTTPException(401, "Your sign-in expired. Sign in again.")
+    if r.status_code != 200:
+        raise HTTPException(502, "The Autopilot server did not confirm your sign-in.")
+    user = r.json()
+    if "desktop.agents" not in (user.get("permissions") or []):
+        raise HTTPException(403, "Your role cannot run desktop agents. Ask an admin.")
+    if len(_sessions) > 200:
+        _sessions.clear()
+    _sessions[fp] = (time.monotonic(), user)
+    return user
+
+
+def _desk_access(request: Request) -> dict:
+    return {**computer.access(request.client.host if request.client else None), "hosted": False, "bridge": True}
+
+
+async def _desk(request: Request) -> dict:
+    a = _desk_access(request)
+    if not a["enabled"]:
+        raise HTTPException(403, a["reason"])
+    return await _signed_in(request)
+
+
+async def _call(fn, *args):
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except agents.AgentError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
+def _key() -> str:
+    key = agents.gemini_key()
+    if not key:
+        raise HTTPException(409, "Add your Gemini key (LLM_API_KEY) to backend/.env on this PC: Freefall uses it.")
+    return key
+
+
+class _Command(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class _Run(BaseModel):
+    task: str = Field("", max_length=2000)
+    live: bool = False
+    voice: bool = False
+
+
+class _Answer(BaseModel):
+    yes: bool
+
+
+@desk.get("/status")
+async def desk_status(request: Request):
+    a = _desk_access(request)
+    await _signed_in(request)
+    out = {"access": a}
+    if a["enabled"]:
+        jiwa, freefall = await asyncio.gather(asyncio.to_thread(agents.jiwa_status),
+                                              asyncio.to_thread(agents.freefall_status))
+        out |= {"jiwa": jiwa, "freefall": freefall}
+    return out
+
+
+_JIWA = {"open": agents.jiwa_open, "listen": agents.jiwa_listen, "settings": agents.jiwa_settings,
+         "stop": agents.jiwa_stop, "close": agents.jiwa_close}
+
+
+@desk.post("/jiwa/command")
+async def desk_jiwa_command(req: _Command, request: Request):
+    await _desk(request)
+    return await _call(agents.jiwa_command, req.text)
+
+
+@desk.post("/jiwa/{action}")
+async def desk_jiwa(action: str, request: Request):
+    if action not in _JIWA:
+        raise HTTPException(404, "Unknown Jiwa action.")
+    await _desk(request)
+    return await _call(_JIWA[action])
+
+
+@desk.post("/freefall/models")
+async def desk_models(request: Request):
+    await _desk(request)
+    try:
+        m = await agents.pick_models(_key(), refresh=True)
+    except agents.AgentError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    return {"planner": m["planner"], "stt": m["stt"]}
+
+
+@desk.post("/freefall/run")
+async def desk_run(req: _Run, request: Request):
+    await _desk(request)
+    if not req.voice and not req.task.strip():
+        raise HTTPException(422, "Describe the task for Freefall, or use voice.")
+    key = _key()
+    try:
+        m = await agents.pick_models(key)
+    except agents.AgentError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    return await _call(agents.freefall_start, req.task, req.live, req.voice, m["planner"], m["stt"], key)
+
+
+@desk.get("/freefall/run")
+async def desk_view(request: Request, since: int = Query(0, ge=0)):
+    await _desk(request)
+    return {"run": agents.freefall_view(since)}
+
+
+@desk.post("/freefall/answer")
+async def desk_answer(req: _Answer, request: Request):
+    await _desk(request)
+    return await _call(agents.freefall_answer, req.yes)
+
+
+@desk.post("/freefall/stop")
+async def desk_stop(request: Request):
+    await _desk(request)
+    return await _call(agents.freefall_stop)
+
+
+app.include_router(desk)

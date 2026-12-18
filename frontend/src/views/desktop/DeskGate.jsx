@@ -1,7 +1,9 @@
-import { AlertTriangle, KeyRound, MonitorOff, TerminalSquare } from 'lucide-react'
+import { AlertTriangle, ExternalLink, KeyRound, MonitorOff, RefreshCw, TerminalSquare } from 'lucide-react'
 
-/** Why a desktop agent cannot run here (online site, computer control off, role), with the way to fix it. */
-export function DeskGate({ access, error }) {
+const LOCAL_APP = 'http://127.0.0.1:5173/app'
+
+/** Why a desktop agent cannot run from this page, with the way to fix it. */
+export function DeskGate({ access, error, page, onRetry }) {
   if (error)
     return (
       <section className="panel dk-gate" role="alert">
@@ -13,24 +15,60 @@ export function DeskGate({ access, error }) {
       </section>
     )
   if (!access || access.enabled) return null
+
+  let title = 'Desktop agents are not available here'
+  let body = <p className="muted">{access.reason}</p>
+  if (access.hosted) {
+    title =
+      access.bridge === 'down'
+        ? 'Start Autopilot on this PC'
+        : access.bridge === 'old'
+          ? 'Update Autopilot on this PC'
+          : 'Your PC did not allow this'
+    body = (
+      <>
+        <p className="muted">
+          {access.bridge === 'down' &&
+            'The online site controls Jiwa and Freefall through Autopilot running on this computer (the PC bridge), and it is not answering. Start it with the Autopilot icon on your desktop, or run always-on\\install.ps1, then try again.'}
+          {access.bridge === 'old' &&
+            'The PC bridge on this computer is an older version without desktop agents. Run always-on\\install.ps1 in the project folder to update it, then try again.'}
+          {access.bridge === 'error' && access.bridgeError}
+        </p>
+        {access.bridge === 'down' && (
+          <p className="muted">
+            If it is running, allow this site to reach your local network when the browser asks (padlock icon &gt; Site
+            settings &gt; Local network access).
+          </p>
+        )}
+        <div className="dk-gate-actions">
+          {onRetry && (
+            <button className="btn primary sm" onClick={onRetry}>
+              <RefreshCw size={14} /> Try again
+            </button>
+          )}
+          <a className="btn ghost sm" href={`${LOCAL_APP}/${page}`} target="_blank" rel="noreferrer">
+            Open Autopilot on this PC <ExternalLink size={14} />
+          </a>
+        </div>
+      </>
+    )
+  } else if (!access.flag) {
+    body = (
+      <>
+        <p className="muted">{access.reason}</p>
+        <p className="muted">
+          <TerminalSquare size={14} aria-hidden="true" /> Set <code>JARVIS_ALLOW_COMPUTER_CONTROL=true</code> in
+          backend/.env, then restart Autopilot.
+        </p>
+      </>
+    )
+  }
   return (
     <section className="panel dk-gate" role="status">
       <MonitorOff size={20} aria-hidden="true" />
       <div>
-        <h3>{access.hosted ? 'Open Autopilot on your PC' : 'Desktop agents are not available here'}</h3>
-        <p className="muted">{access.reason}</p>
-        {access.hosted && (
-          <p className="muted">
-            Use the <b>Autopilot</b> icon on your desktop (it opens http://127.0.0.1:5173). The online site cannot reach
-            your computer.
-          </p>
-        )}
-        {!access.flag && !access.hosted && (
-          <p className="muted">
-            <TerminalSquare size={14} aria-hidden="true" /> Set <code>JARVIS_ALLOW_COMPUTER_CONTROL=true</code> in
-            backend/.env, then restart Autopilot.
-          </p>
-        )}
+        <h3>{title}</h3>
+        {body}
       </div>
     </section>
   )

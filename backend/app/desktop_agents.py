@@ -152,6 +152,14 @@ def jiwa_settings() -> dict:
     return {"ok": True, "message": "Jiwa settings are open."}
 
 
+def jiwa_stop() -> dict:
+    """Stop what Jiwa is doing right now (its own Esc / Stop), without closing it."""
+    if not _jiwa_main():
+        return {"ok": True, "message": "Jiwa is not running."}
+    _jiwa_launch("--stop")
+    return {"ok": True, "message": "Jiwa stopped."}
+
+
 def jiwa_close(wait: float = 8.0) -> dict:
     main = _jiwa_main()
     if not main:
@@ -338,6 +346,17 @@ def _pump(run: Run) -> None:
         _history.appendleft(run.summary())
 
 
+def _other_run(py: Path) -> bool:
+    """A Freefall run this process did not start (the local app and the PC bridge are separate processes)."""
+    target = os.path.normcase(str(py))
+    for p in psutil.process_iter(["exe", "cmdline"]):
+        cmd = p.info.get("cmdline") or []
+        exe = p.info.get("exe") or (cmd[0] if cmd else "")
+        if exe and os.path.normcase(exe) == target and "freefall.cli" in cmd and "run" in cmd:
+            return True
+    return False
+
+
 def freefall_status() -> dict:
     root, py = freefall_paths()
     installed = py.is_file() and (root / "pyproject.toml").is_file()
@@ -360,6 +379,9 @@ def freefall_start(task: str, live: bool, voice: bool, planner: str, stt: str, k
             "--provider", f"gemini:{planner}", "--decider", "local", "--stt", f"gemini:{stt}"]
     args += ["--voice"] if voice else [f"--text={task}"]
     env = child_env(key) | {"PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "NO_COLOR": "1"}
+    if not (_run and _run.running) and _other_run(py):
+        raise AgentError("Freefall is already working on a task started from another Autopilot window. Stop it "
+                         "there, or press Esc twice.", 409)
     with _lock:
         if _run and _run.running:
             raise AgentError("Freefall is already working on a task. Stop it first.", 409)

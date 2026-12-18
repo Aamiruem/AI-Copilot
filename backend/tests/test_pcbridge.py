@@ -66,3 +66,68 @@ def test_answers_pc_questions_from_this_pc(monkeypatch):
         assert r["reply"] and "GB" in r["reply"]
         assert c.get("/bridge/pc/answer", params={"q": "write me a poem"}, headers={"Origin": APP}).json() == {
             "reply": None}
+
+
+# ------------------------------------------------------------------ desktop agents through the bridge
+class _FakeClient:
+    """Stands in for the Autopilot server's /api/auth/me."""
+    calls = []
+    permissions = ["desktop.agents"]
+
+    def __init__(self, *a, **kw):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, url, headers=None):
+        import httpx
+
+        _FakeClient.calls.append((url, headers))
+        if headers.get("Authorization") != "Bearer good-token-0123456789":
+            return httpx.Response(401, json={"detail": "expired"})
+        return httpx.Response(200, json={"email": "me@example.com", "permissions": _FakeClient.permissions})
+
+
+def test_desktop_agents_need_computer_control_and_a_checked_sign_in(monkeypatch):
+    from app import desktop_agents as agents
+    from app.config import settings
+    from app.jarvis import computer
+
+    monkeypatch.setattr(pcbridge.httpx, "AsyncClient", _FakeClient)
+    monkeypatch.setattr(pcbridge, "_sessions", {})
+    monkeypatch.setattr(computer, "LOOPBACK", computer.LOOPBACK | {"testclient"})
+    monkeypatch.setattr(agents, "jiwa_open", lambda: {"ok": True, "message": "Jiwa is opening."})
+    monkeypatch.setattr(agents, "jiwa_status", lambda: {"installed": True, "running": False})
+    monkeypatch.setattr(agents, "freefall_status", lambda: {"installed": True, "running": False})
+    good = {"Origin": APP, "Authorization": "Bearer good-token-0123456789",
+            "X-Autopilot-Api": "https://aamir-ai-api.onrender.com"}
+    with client(monkeypatch) as c:
+        monkeypatch.setattr(settings, "jarvis_allow_computer_control", False)
+        r = c.post("/bridge/desk/jiwa/open", headers=good)
+        assert r.status_code == 403 and "JARVIS_ALLOW_COMPUTER_CONTROL" in r.json()["detail"]
+        monkeypatch.setattr(settings, "jarvis_allow_computer_control", True)
+        assert c.post("/bridge/desk/jiwa/open", headers={"Origin": APP}).status_code == 401
+        assert c.post("/bridge/desk/jiwa/open", headers={**good, "X-Autopilot-Api": "https://evil.example"}
+                      ).status_code == 403
+        assert c.post("/bridge/desk/jiwa/open", headers={**good, "Authorization": "Bearer stale-token-0123456789"}
+                      ).status_code == 401
+        pre = c.options("/bridge/desk/jiwa/open", headers={"Origin": APP, "Access-Control-Request-Method": "POST",
+                                                            "Access-Control-Request-Headers": "authorization"})
+        assert pre.status_code == 200 and "POST" in pre.headers["access-control-allow-methods"]
+        r = c.post("/bridge/desk/jiwa/open", headers=good)
+        assert r.status_code == 200 and r.json()["message"] == "Jiwa is opening."
+        st = c.get("/bridge/desk/status", headers=good).json()
+        assert st["access"]["enabled"] is True and st["access"]["bridge"] is True and st["jiwa"]["installed"]
+        assert c.post("/bridge/desk/jiwa/format-disk", headers=good).status_code == 404
+        n = len(_FakeClient.calls)
+        c.post("/bridge/desk/jiwa/open", headers=good)
+        assert len(_FakeClient.calls) == n  # the checked sign-in is reused for two minutes
+        assert c.post("/bridge/desk/jiwa/open", headers={**good, "Origin": "https://evil.example"}).status_code == 403
+        monkeypatch.setattr(pcbridge, "_sessions", {})
+        monkeypatch.setattr(_FakeClient, "permissions", ["users.view"])
+        r = c.post("/bridge/desk/jiwa/open", headers=good)
+        assert r.status_code == 403 and "role" in r.json()["detail"]

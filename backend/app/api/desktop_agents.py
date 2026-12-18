@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .. import desktop_agents as agents
 from ..db import get_db
-from ..jarvis import computer
+from ..jarvis import computer, pcinfo
 from ..models import User
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -20,7 +20,7 @@ PERMISSION = "desktop.agents"
 
 
 def _access(request: Request, user: User) -> dict:
-    a = computer.access(request.client.host if request.client else None)
+    a = {**computer.access(request.client.host if request.client else None), "hosted": pcinfo.hosted()}
     if a["enabled"] and not has(user, PERMISSION):
         a = {**a, "enabled": False, "reason": "Your role cannot run desktop agents. Ask an admin."}
     return a
@@ -93,6 +93,12 @@ async def jiwa_listen(request: Request, user: User = Depends(current_user), db: 
 async def jiwa_settings(request: Request, user: User = Depends(current_user)):
     _gate(request, user)
     return await _call(agents.jiwa_settings)
+
+
+@router.post("/jiwa/stop")
+async def jiwa_stop(request: Request, user: User = Depends(current_user)):
+    _gate(request, user)
+    return await _call(agents.jiwa_stop)
 
 
 @router.post("/jiwa/close")

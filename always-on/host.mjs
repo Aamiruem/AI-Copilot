@@ -2,9 +2,16 @@
 // Nova is a page inside Autopilot; its old address (port 3000) forwards there.
 // Installed to %LOCALAPPDATA%\Autopilot\host by install.ps1; only Node built-ins, loopback only.
 //   Status: http://127.0.0.1:5173/_host/status      Logs: %LOCALAPPDATA%\Autopilot\logs
+//
+// The project lives on a USB drive that can stall or disconnect (Windows then kills Python with 0xC0000006,
+// "in-page error"). So the backend and its Python environment run from a copy on C: (runtime\), and this host
+// keeps that copy and the web build up to date by itself: it notices edits on the project drive, checks the new
+// backend imports before switching to it, and rebuilds the web app in the background with no downtime.
 import { spawn, spawnSync } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -12,45 +19,64 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const HOME = path.dirname(HERE)
 const cfg = JSON.parse(fs.readFileSync(path.join(HERE, 'host.json'), 'utf8').replace(/^\uFEFF/, ''))
 const LOGS = path.join(HOME, 'logs')
-const WEB = path.join(HOME, 'web')
+const RUNTIME = path.join(HOME, 'runtime')
+const RUN_BACKEND = path.join(RUNTIME, 'backend')
+const NEXT_BACKEND = path.join(RUNTIME, 'backend-next')
+const RUN_PY = path.join(RUNTIME, 'venv', 'Scripts', 'python.exe')
+const STATE_FILE = path.join(RUNTIME, 'state.json')
+const REBUILD_MARK = path.join(RUNTIME, 'rebuild-web')
+const WEB_BUILD = path.join(HOME, 'web-build')
+const PROJECT_BACKEND = path.join(cfg.project, 'backend')
+const PROJECT_FRONTEND = path.join(cfg.project, 'frontend')
 const WEB_PORT = 5173
 const OLD_NOVA_PORT = 3000
 const CHECK_MS = 10_000
-const START_GRACE_MS = 240_000 // the project is on a slow USB drive: a cold start can take minutes
+const SYNC_MS = 30_000
+const KEEP_WARM_MS = 10 * 60_000 // Render's free plan sleeps after 15 idle minutes
+const KEEP_WARM = cfg.keepWarm ?? 'https://aamir-ai-api.onrender.com/health'
+const FROM_COPY = fs.existsSync(RUN_PY) // install.ps1 copies the Python environment; without it, run from the project
+const START_GRACE_MS = FROM_COPY ? 120_000 : 240_000
 const MAX_MISSES = 9 // about 90 s without an answer before a started process is considered stuck
+const ROBO = ['/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:2', '/W:2']
+const BACKEND_SKIP = ['.venv', 'data', '__pycache__', 'tests', '.pytest_cache', '.ruff_cache']
 
 fs.mkdirSync(LOGS, { recursive: true })
+fs.mkdirSync(RUNTIME, { recursive: true })
 
 const log = (text) => {
   const line = `${new Date().toISOString()} ${text}\n`
   fs.appendFile(path.join(LOGS, 'host.log'), line, () => {})
 }
 
-const backend = path.join(cfg.project, 'backend')
-const py = path.join(backend, '.venv', 'Scripts', 'python.exe')
+let state = {}
+try {
+  state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))
+} catch {
+  /* first run */
+}
+const saveState = () => fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2))
+
+const backendDir = FROM_COPY ? RUN_BACKEND : PROJECT_BACKEND
+const py = FROM_COPY ? RUN_PY : path.join(PROJECT_BACKEND, '.venv', 'Scripts', 'python.exe')
 
 const services = [
   {
     name: 'autopilot-api',
     health: 'http://127.0.0.1:8000/health',
-    cmd: py,
     args: ['run.py'],
-    cwd: backend,
     env: { RELOAD: '0', HOST: '127.0.0.1', PORT: '8000' },
   },
   {
     name: 'pc-bridge',
     health: 'http://127.0.0.1:8765/bridge/health',
-    cmd: py,
     args: ['-m', 'uvicorn', 'app.pcbridge:app', '--host', '127.0.0.1', '--port', '8765', '--log-level', 'warning'],
-    cwd: backend,
     env: {},
   },
-].map((s) => ({ ...s, child: null, up: false, misses: 0, fails: 0, restarts: 0, nextStart: 0, startedAt: 0 }))
+].map((s) => ({ ...s, child: null, up: false, held: false, misses: 0, fails: 0, restarts: 0, nextStart: 0, startedAt: 0 }))
 
-async function answers(url) {
+async function answers(url, ms = 8000) {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
+    const res = await fetch(url, { signal: AbortSignal.timeout(ms) })
     await res.arrayBuffer()
     return res.ok
   } catch {
@@ -59,8 +85,8 @@ async function answers(url) {
 }
 
 function start(s) {
-  if (!fs.existsSync(s.cmd) || !fs.existsSync(path.join(s.cwd, s.args[0] === '-m' ? '.' : s.args[0]))) {
-    s.note = 'waiting: files not found (is the project drive connected?)'
+  if (!fs.existsSync(py) || !fs.existsSync(path.join(backendDir, 'run.py'))) {
+    s.note = FROM_COPY ? 'waiting for the first copy of the backend' : 'waiting: files not found (is the project drive connected?)'
     return
   }
   const file = path.join(LOGS, `${s.name}.log`)
@@ -70,9 +96,9 @@ function start(s) {
     /* no log yet */
   }
   const out = fs.openSync(file, 'a')
-  const child = spawn(s.cmd, s.args, {
-    cwd: s.cwd,
-    env: { ...process.env, PYTHONUTF8: '1', PYTHONUNBUFFERED: '1', ...s.env },
+  const child = spawn(py, s.args, {
+    cwd: backendDir,
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONUNBUFFERED: '1', USE_VENV: FROM_COPY ? '0' : '1', ...s.env },
     stdio: ['ignore', out, out],
     windowsHide: true,
   })
@@ -86,6 +112,10 @@ function start(s) {
     if (s.child !== child) return
     s.child = null
     s.up = false
+    if (s.held) {
+      s.note = 'paused while the backend is updated'
+      return
+    }
     s.fails += 1
     s.restarts += 1
     const wait = Math.min(300, 5 * 2 ** Math.min(s.fails - 1, 6))
@@ -100,6 +130,7 @@ function start(s) {
 const killTree = (pid) => spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true })
 
 async function check(s) {
+  if (s.held) return
   s.up = await answers(s.health)
   if (s.up) {
     s.misses = 0
@@ -117,6 +148,249 @@ async function check(s) {
     killTree(s.child.pid) // only ever a process this host started
   }
 }
+
+// ---------------------------------------------------------------- keeping the C: copies up to date
+
+/** Runs a program; resolves with its exit code and the end of its output. low = below-normal CPU priority. */
+function run(cmd, args, { cwd, env, timeoutMs = 10 * 60_000, low = false } = {}) {
+  return new Promise((resolve) => {
+    let out = ''
+    const keep = (b) => {
+      out = (out + b.toString()).slice(-6000)
+    }
+    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, windowsHide: true })
+    if (low) {
+      try {
+        os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
+      } catch {
+        /* finished already */
+      }
+    }
+    child.stdout.on('data', keep)
+    child.stderr.on('data', keep)
+    const timer = setTimeout(() => {
+      out += `\n(stopped after ${Math.round(timeoutMs / 60_000)} min)`
+      killTree(child.pid)
+    }, timeoutMs)
+    const done = (code) => {
+      clearTimeout(timer)
+      resolve({ code: code ?? -1, out })
+    }
+    child.on('error', (e) => {
+      out += e.message
+      done(-1)
+    })
+    child.on('close', done)
+  })
+}
+
+const tail = (text, lines = 6) => text.trim().split(/\r?\n/).slice(-lines).join(' | ')
+
+/** A hash of names, sizes and times of the files that matter, or null if the folder can't be read. */
+function fingerprint(root, entries, skip) {
+  const hash = crypto.createHash('sha1')
+  let files = 0
+  const walk = (rel) => {
+    const abs = path.join(root, rel)
+    const st = fs.statSync(abs, { throwIfNoEntry: false })
+    if (!st) return
+    if (st.isDirectory()) {
+      if (skip.has(path.basename(abs))) return
+      for (const name of fs.readdirSync(abs).sort()) walk(path.join(rel, name))
+    } else if (!rel.endsWith('.pyc')) {
+      hash.update(`${rel}|${st.size}|${Math.floor(st.mtimeMs)}\n`)
+      files += 1
+    }
+  }
+  try {
+    entries.forEach(walk)
+  } catch {
+    return null // the drive went away mid-way
+  }
+  return files ? hash.digest('hex') : null
+}
+
+async function holdServices() {
+  for (const s of services) {
+    s.held = true
+    if (s.child) killTree(s.child.pid)
+  }
+  for (let i = 0; i < 60 && services.some((s) => s.child); i += 1) await new Promise((r) => setTimeout(r, 250))
+}
+
+function releaseServices() {
+  for (const s of services) {
+    s.held = false
+    s.fails = 0
+    s.nextStart = 0
+    check(s).catch(() => {})
+  }
+}
+
+const CHECK_PY = 'import run; run.ensure_dependencies(); import app.main, app.pcbridge; print("import ok")'
+
+async function updateBackend() {
+  const first = !fs.existsSync(path.join(RUN_BACKEND, 'run.py'))
+  let r = await run('robocopy', [PROJECT_BACKEND, NEXT_BACKEND, '/MIR', ...ROBO, '/XD', ...BACKEND_SKIP, '/XF', '*.pyc'])
+  if (r.code >= 8) throw new Error(`copying the backend failed (robocopy ${r.code}): ${tail(r.out)}`)
+  if (!first) {
+    // Never switch to code that can't even import: the running copy stays until the edit is fixed.
+    r = await run(RUN_PY, ['-c', CHECK_PY], {
+      cwd: NEXT_BACKEND,
+      env: { PYTHONUTF8: '1', USE_VENV: '0' },
+      timeoutMs: 15 * 60_000,
+      low: true,
+    })
+    if (r.code !== 0) throw new Error(`the new backend does not import, kept the running one: ${tail(r.out)}`)
+  }
+  await holdServices()
+  try {
+    r = await run('robocopy', [NEXT_BACKEND, RUN_BACKEND, '/MIR', ...ROBO, '/XD', 'data', '__pycache__', '/XF', '*.pyc'])
+    if (r.code >= 8) throw new Error(`switching to the new backend failed (robocopy ${r.code}): ${tail(r.out)}`)
+  } finally {
+    releaseServices()
+  }
+}
+
+let webDir = null
+for (const name of [state.webDir, 'web']) {
+  if (name && fs.existsSync(path.join(HOME, name, 'index.html'))) {
+    webDir = path.join(HOME, name)
+    break
+  }
+}
+
+function removeOldWebBuilds() {
+  for (const name of fs.readdirSync(HOME)) {
+    const dir = path.join(HOME, name)
+    if (/^web(-\d+)?$/.test(name) && dir !== webDir) fs.rm(dir, { recursive: true, force: true }, () => {})
+  }
+}
+
+async function updateWeb() {
+  let r = await run('robocopy', [PROJECT_FRONTEND, WEB_BUILD, '/MIR', ...ROBO, '/XD', 'node_modules', 'dist', '.vite', '/XF', '.env.production.local'])
+  if (r.code >= 8) throw new Error(`copying the web app failed (robocopy ${r.code}): ${tail(r.out)}`)
+  // Same mark as PowerShell's Get-FileHash, which earlier installers wrote.
+  const lock = crypto.createHash('sha256').update(fs.readFileSync(path.join(WEB_BUILD, 'package-lock.json'))).digest('hex').toUpperCase()
+  const lockMark = path.join(WEB_BUILD, 'node_modules', '.lock-hash')
+  let installed = ''
+  try {
+    installed = fs.readFileSync(lockMark, 'utf8').trim()
+  } catch {
+    /* packages not installed yet */
+  }
+  if (installed !== lock) {
+    // npm install only changes what differs (npm ci deletes everything first); the local cache saves downloads.
+    const have = fs.existsSync(path.join(WEB_BUILD, 'node_modules', 'vite', 'bin', 'vite.js'))
+    const npm = `npm ${have ? 'install' : 'ci'} --prefer-offline --no-audit --no-fund`
+    r = await run('cmd', ['/d', '/c', npm], { cwd: WEB_BUILD, timeoutMs: 60 * 60_000 })
+    if (r.code !== 0) throw new Error(`installing web packages failed: ${tail(r.out)}`)
+    fs.writeFileSync(lockMark, lock)
+  }
+  // Built for this PC: it calls the backend on 127.0.0.1, not the cloud.
+  fs.writeFileSync(path.join(WEB_BUILD, '.env.production.local'), 'VITE_API_BASE=http://127.0.0.1:8000\nVITE_SITE_URL=\n')
+  const out = path.join(HOME, `web-${Date.now()}`)
+  const vite = path.join(WEB_BUILD, 'node_modules', 'vite', 'bin', 'vite.js')
+  r = await run(process.execPath, [vite, 'build', '--outDir', out, '--emptyOutDir'], { cwd: WEB_BUILD, timeoutMs: 20 * 60_000, low: true })
+  if (r.code !== 0 || !fs.existsSync(path.join(out, 'index.html'))) {
+    fs.rm(out, { recursive: true, force: true }, () => {})
+    throw new Error(`building the web app failed, kept the current one: ${tail(r.out)}`)
+  }
+  webDir = out
+  state.webDir = path.basename(out)
+  saveState()
+  setTimeout(removeOldWebBuilds, 60_000) // let pages that are loading finish first
+}
+
+const watchers = [
+  {
+    name: 'backend',
+    root: PROJECT_BACKEND,
+    entries: ['app', 'migrations', 'alexa', 'run.py', 'alembic.ini', 'requirements.txt', '.env'],
+    skip: new Set(['__pycache__']),
+    quietChecks: 2, // the files must be unchanged for one check (30 s) before switching
+    key: 'backendFp',
+    ready: () => fs.existsSync(path.join(RUN_BACKEND, 'run.py')),
+    update: updateBackend,
+    enabled: FROM_COPY,
+  },
+  {
+    name: 'web app',
+    root: PROJECT_FRONTEND,
+    entries: ['src', 'public', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', '.env', '.env.production'],
+    skip: new Set(['node_modules', 'dist']),
+    quietChecks: 3,
+    key: 'webFp',
+    ready: () => Boolean(webDir) && !fs.existsSync(REBUILD_MARK),
+    update: updateWeb,
+    enabled: true,
+  },
+].map((w) => ({ ...w, seen: null, count: 0, failed: null, busy: false, note: 'not checked yet', at: state[`${w.key}At`] ?? null, error: null }))
+
+async function syncOnce(w) {
+  if (!w.enabled) {
+    w.note = 'runs straight from the project drive (run install.ps1 to use a copy on C:)'
+    return
+  }
+  if (!fs.existsSync(w.root)) {
+    w.note = 'project drive not connected: running the last copy'
+    return
+  }
+  const fp = fingerprint(w.root, w.entries, w.skip)
+  const ready = w.ready()
+  if (!fp || (ready && fp === state[w.key])) {
+    if (fp) w.note = 'up to date'
+    return
+  }
+  if (fp === w.failed) return // that version already failed: wait for the next edit
+  if (fp !== w.seen) {
+    w.seen = fp
+    w.count = 1
+  } else w.count += 1
+  if (ready && w.count < w.quietChecks) {
+    w.note = 'changes seen, waiting for the edits to settle'
+    return
+  }
+  w.busy = true
+  w.note = w.name === 'backend' ? 'updating (copy, check, restart)' : 'rebuilding in the background (about 2 min)'
+  const t = Date.now()
+  log(`${w.name}: updating`)
+  try {
+    await w.update()
+    state[w.key] = fp
+    state[`${w.key}At`] = w.at = new Date().toISOString()
+    saveState()
+    if (w.name === 'web app') fs.rmSync(REBUILD_MARK, { force: true })
+    w.error = null
+    w.note = 'up to date'
+    log(`${w.name}: updated in ${Math.round((Date.now() - t) / 1000)} s`)
+  } catch (e) {
+    w.failed = fp
+    w.error = e.message
+    w.note = 'last update failed: running the previous copy'
+    log(`${w.name}: ${e.message}`)
+  } finally {
+    w.busy = false
+  }
+}
+
+// Each watcher has its own loop, so a long web build never delays a backend update.
+const syncLoop = (w) =>
+  syncOnce(w)
+    .catch((e) => log(`${w.name}: ${e.message}`))
+    .finally(() => setTimeout(syncLoop, SYNC_MS, w))
+
+// ---------------------------------------------------------------- keep the online API awake
+
+const cloud = { url: KEEP_WARM || null, up: null, seconds: null, at: null }
+async function keepWarm() {
+  const t = Date.now()
+  cloud.up = await answers(KEEP_WARM, 90_000)
+  cloud.seconds = Math.round((Date.now() - t) / 100) / 10
+  cloud.at = new Date().toISOString()
+}
+
+// ---------------------------------------------------------------- web server
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -140,6 +414,12 @@ const TYPES = {
   '.xml': 'application/xml',
 }
 
+const GETTING_READY = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="10">
+<title>Autopilot</title></head><body style="margin:0;height:100vh;display:grid;place-items:center;
+font-family:system-ui,sans-serif;background:#0b0f17;color:#e6e9ef"><div style="max-width:30rem;padding:2rem">
+<h1 style="font-weight:600">Autopilot is getting ready</h1><p>The app is being built on this PC. The first time
+takes about 2 minutes. This page reloads by itself.</p></div></body></html>`
+
 const server = http.createServer((req, res) => {
   let pathname
   try {
@@ -150,23 +430,39 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/_host/status') {
     const list = services.map(({ name, up, note, restarts }) => ({ name, up, note, restarts }))
+    const sync = Object.fromEntries(watchers.map(({ name, note, at, error }) => [name, { note, updated: at, error }]))
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify({ host: 'autopilot', pid: process.pid, ok: list.every((s) => s.up), services: list }))
+    res.end(
+      JSON.stringify({
+        host: 'autopilot',
+        pid: process.pid,
+        ok: list.every((s) => s.up) && Boolean(webDir),
+        runsFrom: FROM_COPY ? 'copy on C:' : 'project drive',
+        services: list,
+        sync,
+        cloud,
+      }),
+    )
     return
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405).end()
     return
   }
-  let file = path.join(WEB, pathname)
-  const inside = file === WEB || file.startsWith(WEB + path.sep)
+  const web = webDir
+  if (!web) {
+    res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(GETTING_READY)
+    return
+  }
+  let file = path.join(web, pathname)
+  const inside = file === web || file.startsWith(web + path.sep)
   const isFile = (f) => fs.statSync(f, { throwIfNoEntry: false })?.isFile()
   if (!inside || !isFile(file)) {
     if (path.extname(pathname)) {
       res.writeHead(404).end()
       return
     }
-    file = path.join(WEB, 'index.html') // client-side routes
+    file = path.join(web, 'index.html') // client-side routes
   }
   const hashed = pathname.startsWith('/assets/')
   res.writeHead(200, {
@@ -194,15 +490,21 @@ oldNova.on('error', (e) => log(`port ${OLD_NOVA_PORT} not forwarded to Nova (${e
 
 let begun = false
 server.on('listening', () => {
-  log(`web app on http://127.0.0.1:${WEB_PORT}`)
+  log(`web app on http://127.0.0.1:${WEB_PORT} (backend runs from the ${FROM_COPY ? 'copy on C:' : 'project drive'})`)
   if (begun) return
   begun = true
   oldNova.listen(OLD_NOVA_PORT, '127.0.0.1')
   const loop = (s) => check(s).catch((e) => log(`${s.name}: ${e.message}`)).finally(() => setTimeout(loop, CHECK_MS, s))
   services.forEach(loop)
+  watchers.forEach(syncLoop)
+  removeOldWebBuilds()
+  if (KEEP_WARM) {
+    keepWarm()
+    setInterval(keepWarm, KEEP_WARM_MS)
+  }
   if (process.argv.includes('--open') && cfg.openAtSignIn) {
     const timer = setInterval(() => {
-      if (!services[0].up) return
+      if (!services[0].up || !webDir) return
       clearInterval(timer)
       spawn('cmd', ['/c', 'start', '', `http://127.0.0.1:${WEB_PORT}/app`], { windowsHide: true })
     }, 2000)

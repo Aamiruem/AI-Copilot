@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../lib/api'
 import { stepText } from '../lib/desktopAgents'
@@ -196,6 +196,39 @@ describe('Freefall page', () => {
     const stop = await screen.findByRole('button', { name: /Stop/ })
     await act(async () => fireEvent.click(stop))
     expect(api).toHaveBeenCalledWith('/api/desktop-agents/freefall/stop', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('queues a task while one runs and starts it when the first finishes', async () => {
+    let state = 'running'
+    const first = {
+      id: 'r1',
+      task: 'First task',
+      live: true,
+      state: 'running',
+      result: '',
+      started: Date.now() / 1000,
+      last: 0,
+      lines: [],
+      confirm: null,
+    }
+    const posts = []
+    route({
+      'GET /api/desktop-agents/status': status(),
+      'GET /api/desktop-agents/freefall/run': () => ({ run: { ...first, state } }),
+      'POST /api/desktop-agents/freefall/run': (url, opts) => {
+        posts.push(opts.json)
+        return { ...first, id: 'r2', task: opts.json.task }
+      },
+    })
+    render(<FreefallPage go={vi.fn()} />)
+    await screen.findByRole('button', { name: /Stop/ })
+    fireEvent.change(screen.getByLabelText('Task for Freefall'), { target: { value: 'Second task' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add to queue' }))
+    expect(within(screen.getByRole('region', { name: 'Up next' })).getByText('Second task')).toBeInTheDocument()
+    expect(posts).toEqual([]) // waits for the running task
+    state = 'done'
+    await waitFor(() => expect(posts).toEqual([{ task: 'Second task', live: true, voice: false }]), { timeout: 5000 })
+    expect(JSON.parse(localStorage.getItem('copilot.freefall.queue'))).toEqual([])
   })
 
   it('shows a task stuck in another Autopilot window and stops it from here', async () => {

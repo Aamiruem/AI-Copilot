@@ -7,8 +7,13 @@ The launcher is self-healing, so you never have to set things up by hand:
   2. It installs anything from requirements.txt that is missing (e.g. after a new dependency is added).
   3. It starts uvicorn with auto-reload: uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
-It also refuses to start a second server on a port that is already in use (Windows would otherwise let
-two servers share the port silently, and requests would hang on whichever copy is stuck).
+It never starts a second server on a port that is already in use (Windows would otherwise let two servers
+share the port silently, and requests would hang on whichever copy is stuck). When Autopilot is already
+running (usually the always-on service that starts with Windows), it says so in about a second, opens the
+app in your browser and shows the link that works from any device.
+
+Options:  --restart     restart the running server (the always-on service brings it straight back)
+          --no-browser  do not open the browser
 
 Environment overrides: HOST, PORT, RELOAD=0 to disable auto-reload,
 USE_VENV=0 to run with the current interpreter, SKIP_DEP_CHECK=1 to skip the dependency check.
@@ -20,13 +25,18 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 import urllib.request
+import webbrowser
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent
 VENV_DIR = BACKEND_DIR / ".venv"
 VENV_PYTHON = VENV_DIR / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 REQUIREMENTS = BACKEND_DIR / "requirements.txt"
+HOST_STATUS = "http://127.0.0.1:5173/_host/status"  # the always-on service (always-on/host.mjs)
+HOST_APP = "http://127.0.0.1:5173/app"
+ONLINE_APP = "https://ai-copilot-7jkj.vercel.app/app"  # works on any device; drives this PC via the PC bridge
 
 
 def _in_venv() -> bool:
@@ -66,14 +76,80 @@ def existing_server(host: str, port: int) -> dict | None:
         return None
 
 
+def host_status() -> dict | None:
+    """The always-on service's status, or None when it is not running on this PC."""
+    try:
+        with urllib.request.urlopen(HOST_STATUS, timeout=2) as res:
+            data = json.loads(res.read())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and data.get("host") == "autopilot" else None
+
+
+def already_running(host: str, port: int, info: dict, open_browser: bool = True) -> None:
+    """Autopilot already answers on host:port: say where it is, open it, and stop here (nothing to start)."""
+    service = info.get("service") or "Autopilot"
+    always_on = host_status()
+    app_url = HOST_APP if always_on else f"http://{host}:{port}/docs"
+    if always_on:
+        print(f"{service} is already running and ready (the always-on service keeps it running from sign-in).")
+    else:
+        print(f"{service} is already running and ready at http://{host}:{port} (started in another window).")
+    print(f"  Open the app:   {app_url}")
+    print(f"  API:            http://{host}:{port}")
+    print(f"  Any device:     {ONLINE_APP}")
+    if always_on:
+        print("  Your edits in backend/ and frontend/ are applied to it automatically within about a minute.")
+    print("  Restart it:     python run.py --restart")
+    if open_browser and "--no-browser" not in sys.argv and sys.stdout.isatty():
+        try:
+            webbrowser.open(app_url)
+            print("Opened the app in your browser.")
+        except Exception:  # noqa: BLE001 - no browser on this machine: the links above are enough
+            pass
+    sys.exit(0)
+
+
+def _listeners(port: int) -> list:
+    import psutil
+
+    pids = set()
+    for c in psutil.net_connections("tcp"):
+        if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port and c.pid:
+            pids.add(c.pid)
+    return [psutil.Process(p) for p in pids if psutil.pid_exists(p)]
+
+
+def restart_server(host: str, port: int) -> None:
+    """Stop the server on this port. The always-on service restarts it at once; otherwise start it here."""
+    import psutil
+
+    procs = _listeners(port)
+    for p in procs:
+        try:
+            p.terminate()
+        except psutil.Error:
+            pass
+    psutil.wait_procs(procs, timeout=10)
+    if host_status():
+        print("Restarting through the always-on service...", flush=True)
+        deadline = time.time() + 90
+        while time.time() < deadline:
+            info = existing_server(host, port)
+            if info and info.get("service"):
+                print("Restarted.")
+                already_running(host, port, info)
+            time.sleep(1)
+        print("The always-on service has not brought the server back yet. Check http://127.0.0.1:5173/_host/status")
+        sys.exit(1)
+
+
 def ensure_port_free(host: str, port: int) -> None:
     if not port_in_use(host, port):
         return
     info = existing_server(host, port)
     if info and info.get("service"):
-        print(f"{info['service']} is already running at http://{host}:{port} (another window or process).")
-        print("Use that one, or stop it first (Ctrl+C in its window) and start again.")
-        sys.exit(0)
+        already_running(host, port, info)
     find = f"netstat -ano | findstr :{port}" if os.name == "nt" else f"lsof -i :{port}"
     print(f"Port {port} is already in use by a process that is not answering (possibly a stuck server).")
     print(f"Close the other server window, or find the process with:  {find}")
@@ -126,8 +202,19 @@ def _resolved(entry: str) -> Path | None:
 
 
 def main() -> None:
+    host = os.getenv("HOST", "127.0.0.1")
+    port = int(os.getenv("PORT", "8000"))
+    probe = "127.0.0.1" if host in ("0.0.0.0", "") else host
+    restart = "--restart" in sys.argv
+    # Answer "it is already running" first, before the venv and dependency checks: about a second, not ten.
+    if not restart and port_in_use(probe, port):
+        info = existing_server(probe, port)
+        if info and info.get("service"):
+            already_running(probe, port, info)
     ensure_venv()
     ensure_dependencies()
+    if restart and port_in_use(probe, port):
+        restart_server(probe, port)
     import uvicorn
 
     os.chdir(BACKEND_DIR)  # so backend/.env and relative paths resolve the same way every time
@@ -138,10 +225,8 @@ def main() -> None:
     sys.path[:] = [p for p in sys.path if _resolved(p) != app_pkg]
     if str(BACKEND_DIR) not in sys.path:
         sys.path.insert(0, str(BACKEND_DIR))  # make the `app` package importable from anywhere
-    host = os.getenv("HOST", "127.0.0.1")
-    port = int(os.getenv("PORT", "8000"))
     reload = os.getenv("RELOAD", "1") == "1"
-    ensure_port_free("127.0.0.1" if host in ("0.0.0.0", "") else host, port)
+    ensure_port_free(probe, port)
     print(f"Autopilot API -> http://{host}:{port}  (docs: http://{host}:{port}/docs)", flush=True)
     uvicorn.run("app.main:app", host=host, port=port, reload=reload, app_dir=str(BACKEND_DIR),
                 reload_dirs=[str(BACKEND_DIR / "app")] if reload else None)

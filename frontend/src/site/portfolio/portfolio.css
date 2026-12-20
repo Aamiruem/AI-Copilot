@@ -2138,6 +2138,9 @@ body.pf-noscroll {
   }
 }
 @media (max-width: 1060px) {
+  .pf-header:not(.menu-open) {
+    overflow-x: clip; /* the closed menu panel waits off-screen to the right */
+  }
   .pf-menu-btn {
     display: inline-grid;
   }
@@ -2149,7 +2152,8 @@ body.pf-noscroll {
     position: fixed;
     top: 68px;
     right: 0;
-    bottom: 0;
+    /* explicit height: the blurred header is the containing block, so bottom: 0 collapsed the panel to a strip */
+    height: calc(100dvh - 68px);
     z-index: 38;
     width: min(320px, 86vw);
     flex-direction: column;
@@ -2159,11 +2163,16 @@ body.pf-noscroll {
     background: var(--pf-card-solid);
     border-left: 1px solid var(--pf-line);
     transform: translateX(100%);
-    transition: transform 0.25s ease;
+    visibility: hidden; /* closed: off-screen panel must not widen the page on phones */
+    transition:
+      transform 0.25s ease,
+      visibility 0s linear 0.25s;
     overflow-y: auto;
   }
   .pf-nav.open {
     transform: none;
+    visibility: visible;
+    transition: transform 0.25s ease;
   }
   .pf-nav > a {
     padding: 12px 14px;
@@ -2446,4 +2455,42 @@ a.pf-back {
     color-mix(in srgb, #22d3ee 14%, transparent),
     color-mix(in srgb, #8b5cf6 14%, transparent)
   );
+}
+
+/* ---------- no empty bands inside: wider hero text, stats across the column, tighter section spacing */
+.pf-hero {
+  padding: clamp(28px, 3vw, 48px) 0 clamp(32px, 3.4vw, 56px);
+}
+.pf-hero-grid {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  gap: clamp(24px, 3vw, 48px);
+}
+.pf-hero h1 {
+  font-size: clamp(36px, 4.6vw, 80px);
+}
+.pf-lead {
+  max-width: 980px;
+  font-size: clamp(17px, 1.15vw, 21px);
+}
+.pf-intro {
+  max-width: 900px;
+}
+.pf-hero-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: none;
+}
+.pf-section {
+  padding-block: clamp(40px, 4vw, 64px);
+}
+.pf-head {
+  max-width: 1100px;
+  margin-bottom: 28px;
+}
+@media (max-width: 900px) {
+  .pf-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-hero-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

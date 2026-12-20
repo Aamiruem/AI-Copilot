@@ -148,7 +148,7 @@ export function Portfolio() {
       <a className="pf-skip" href="#pf-main">
         Skip to content
       </a>
-      <header className="pf-header">
+      <header className={`pf-header ${menu ? 'menu-open' : ''}`}>
         <div className="pf-wrap pf-header-row">
           <Link to="/projects" className="pf-brand" aria-label={`${PROFILE.name} — projects home`}>
             <img src={PROFILE.avatar} alt="" width="36" height="36" />

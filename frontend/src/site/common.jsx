@@ -20,12 +20,27 @@ export function slugify(text) {
   )
 }
 
+/** Title with its last word (last two for long titles) in the brand gradient. */
+export function Accent({ text, className = 'grad' }) {
+  if (typeof text !== 'string') return text
+  const words = text.trim().split(/\s+/)
+  if (words.length < 2) return <span className={className}>{text}</span>
+  const k = words.length >= 5 ? 2 : 1
+  return (
+    <>
+      {words.slice(0, -k).join(' ')} <span className={className}>{words.slice(-k).join(' ')}</span>
+    </>
+  )
+}
+
 export function PageTop({ eyebrow, title, sub, crumbs: trail, children }) {
   return (
     <section className="site-wrap site-pagetop">
       {trail && <Breadcrumbs items={trail} />}
       <div className="eyebrow">{eyebrow}</div>
-      <h1>{title}</h1>
+      <h1>
+        <Accent text={title} />
+      </h1>
       {sub && <p className="lead">{sub}</p>}
       {children}
     </section>

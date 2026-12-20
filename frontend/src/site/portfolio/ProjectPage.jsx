@@ -19,6 +19,7 @@ import { Link, goBack } from '../../lib/router'
 import { useSeo } from '../../lib/seo'
 import { PROFILE, PROJECTS, categoryLabel } from './data'
 import { Thumb } from './covers'
+import { ProjectIcon } from './icons'
 import {
   Lightbox,
   ProjectCard,
@@ -90,6 +91,12 @@ export function ProjectPage({ project: p }) {
         <button type="button" className="pf-back" onClick={() => goBack('/projects#explore')} aria-label="Go back">
           <ArrowLeft size={15} aria-hidden="true" /> Back
         </button>
+        <Link to="/projects" className="pf-back">
+          Projects home
+        </Link>
+        <Link to="/" className="pf-back">
+          Autopilot home
+        </Link>
         <nav className="pf-crumbs" aria-label="Breadcrumb">
           <Link to="/projects">Projects</Link>
           <ChevronRight size={13} aria-hidden="true" />
@@ -106,7 +113,10 @@ export function ProjectPage({ project: p }) {
             <StatusPill status={p.status} />
             {p.featured && <span className="pf-feat solid">Featured</span>}
           </div>
-          <h1>{p.title}</h1>
+          <div className="pf-detail-title">
+            <ProjectIcon slug={p.slug} size={26} />
+            <h1>{p.title}</h1>
+          </div>
           {p.subtitle && <p className="pf-sub big">{p.subtitle}</p>}
           <p className="pf-lead">{p.summary}</p>
           <div className="pf-row">

@@ -2349,3 +2349,101 @@ body.pf-noscroll {
     transform: none;
   }
 }
+
+/* ---------- edge to edge: slim margin left and right on every section and the header */
+.pf-wrap,
+.pf-header .pf-wrap {
+  width: calc(100% - clamp(24px, 2.8vw, 48px));
+}
+
+/* ---------- one icon per project, real logos for technologies */
+.pf-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.pf-card-head h3 {
+  margin: 0;
+}
+.pf-card-head .pf-sub {
+  margin-top: 3px !important;
+}
+.pf-proj-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 36%, transparent);
+}
+.pf-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pf-detail-title .pf-proj-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+}
+.pf-tool {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--pf-line-2);
+  background: transparent;
+  color: var(--pf-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    background 0.15s;
+}
+.pf-tool:hover {
+  color: var(--pf-text);
+  border-color: var(--pf-blue-2);
+}
+.pf-tool.on {
+  color: #fff;
+  background: var(--pf-blue);
+  border-color: transparent;
+}
+.pf-logo {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid rgb(15 23 42 / 0.08);
+  box-shadow: 0 8px 18px -12px rgb(0 0 0 / 0.6);
+  transition: transform 0.2s ease;
+}
+.pf-tech:hover .pf-logo {
+  transform: rotate(-6deg) scale(1.06);
+}
+a.pf-back {
+  text-decoration: none;
+}
+.pf-hero-back {
+  margin-bottom: 18px;
+}
+
+/* ---------- colourful section intros */
+.pf-head p {
+  color: color-mix(in srgb, var(--pf-muted) 72%, var(--pf-violet));
+}
+.pf-head .pf-eyebrow {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, #22d3ee 14%, transparent),
+    color-mix(in srgb, #8b5cf6 14%, transparent)
+  );
+}

@@ -714,3 +714,51 @@
     font-size: 12.5px;
   }
 }
+
+/* ---------- edge to edge: only a slim margin left and right, header included */
+.site .site-wrap {
+  padding-left: clamp(12px, 1.4vw, 24px);
+  padding-right: clamp(12px, 1.4vw, 24px);
+}
+.site .site-cta {
+  margin-left: clamp(12px, 1.4vw, 24px);
+  margin-right: clamp(12px, 1.4vw, 24px);
+}
+.site .home {
+  padding-left: clamp(12px, 1.4vw, 24px);
+  padding-right: clamp(12px, 1.4vw, 24px);
+}
+
+/* ---------- colourful page titles, eyebrows and intro sentences */
+.site-pagetop h1 .grad,
+.site-main h2 .grad {
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6 55%, #06b6d4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.site-pagetop .eyebrow {
+  display: inline-block;
+  background: linear-gradient(90deg, #06b6d4, #8b5cf6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.site-pagetop .lead {
+  color: color-mix(in srgb, var(--text) 74%, #8b5cf6);
+  border-left: 3px solid;
+  border-image: linear-gradient(180deg, #3b82f6, #8b5cf6, #06b6d4) 1;
+  padding-left: 14px;
+}
+.site-section > h2,
+.site-split h2,
+.legal h2 {
+  width: fit-content;
+  background: linear-gradient(90deg, var(--text) 25%, #8b5cf6 75%, #06b6d4);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.doc-sec-lead {
+  color: color-mix(in srgb, var(--muted) 70%, var(--hue));
+}

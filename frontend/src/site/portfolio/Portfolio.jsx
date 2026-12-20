@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUp,
   Bookmark,
@@ -26,11 +27,12 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../../lib/api'
-import { Link, navigate, usePath } from '../../lib/router'
+import { Link, goBack, navigate, usePath } from '../../lib/router'
 import { useSeo } from '../../lib/seo'
 import { getTheme, onThemeChange, setThemeMode } from '../../lib/theme'
 import { CATEGORIES, PROFILE, PROJECTS, SECTIONS, TECH_STACK, findProjects, getProject, projectStats } from './data'
 import { Thumb } from './covers'
+import { TechLogo } from './icons'
 import { GitHubRepos } from './GitHubRepos'
 import { ProjectPage } from './ProjectPage'
 import {
@@ -296,11 +298,24 @@ function Home() {
   )
 }
 
+/** Section title with its last word in the portfolio gradient. */
+function GradTail({ text }) {
+  if (typeof text !== 'string' || !text.includes(' ')) return text
+  const i = text.lastIndexOf(' ')
+  return (
+    <>
+      {text.slice(0, i)} <span className="pf-grad">{text.slice(i + 1)}</span>
+    </>
+  )
+}
+
 function SectionHead({ eyebrow, title, text, id }) {
   return (
     <Reveal className="pf-head">
       {eyebrow && <span className="pf-eyebrow">{eyebrow}</span>}
-      <h2 id={id}>{title}</h2>
+      <h2 id={id}>
+        <GradTail text={title} />
+      </h2>
       {text && <p>{text}</p>}
     </Reveal>
   )
@@ -318,6 +333,14 @@ function Hero({ stats }) {
       </div>
       <div className="pf-wrap pf-hero-grid">
         <div className="pf-hero-copy">
+          <div className="pf-crumb-row pf-hero-back">
+            <button type="button" className="pf-back" onClick={() => goBack('/')} aria-label="Go back">
+              <ArrowLeft size={15} aria-hidden="true" /> Back
+            </button>
+            <Link to="/" className="pf-back">
+              Autopilot home
+            </Link>
+          </div>
           <span className="pf-eyebrow">
             <Sparkles size={14} aria-hidden="true" /> {PROFILE.role}
           </span>
@@ -558,7 +581,7 @@ function Explore() {
           aria-pressed={onlySaved}
           onClick={() => setOnlySaved((v) => !v)}
           disabled={!savedList.length && !onlySaved}
-          title={savedList.length ? 'Show only saved projects' : 'Save a project with the bookmark icon'}
+          title={savedList.length ? 'Show only saved projects' : 'Save a project with its Save button'}
         >
           <Bookmark size={13} aria-hidden="true" /> Saved <em>{savedList.length}</em>
         </button>
@@ -669,37 +692,6 @@ function CategorySections() {
 }
 
 // monogram tiles: brand logos are trademarks, so each technology gets a neutral, colour-coded mark
-const TECH_MARK = {
-  Python: ['Py', '#3572A5'],
-  JavaScript: ['JS', '#d4b106'],
-  Java: ['Jv', '#b07219'],
-  SQL: ['SQL', '#0ea5e9'],
-  HTML: ['</>', '#e34c26'],
-  CSS: ['{}', '#563d7c'],
-  NumPy: ['Np', '#4d77cf'],
-  Pandas: ['Pd', '#150458'],
-  'Scikit-learn': ['Sk', '#f7931e'],
-  TensorFlow: ['TF', '#ff6f00'],
-  Keras: ['K', '#d00000'],
-  PyTorch: ['PT', '#ee4c2c'],
-  OpenCV: ['CV', '#5c3ee8'],
-  LLMs: ['LLM', '#8b5cf6'],
-  RAG: ['RAG', '#7c3aed'],
-  LangChain: ['LC', '#1c3c3c'],
-  'AI Agents': ['AG', '#2563eb'],
-  'Vector Databases': ['VDB', '#0891b2'],
-  React: ['Re', '#0ea5e9'],
-  'Node.js': ['Nd', '#3c873a'],
-  Express: ['Ex', '#475569'],
-  MongoDB: ['Mg', '#13aa52'],
-  FastAPI: ['FA', '#009688'],
-  'Power BI': ['BI', '#e8b10a'],
-  Excel: ['XL', '#1d6f42'],
-  'Power Query': ['PQ', '#217346'],
-  DAX: ['DAX', '#b45309'],
-  Matplotlib: ['Mp', '#11557c'],
-}
-
 function TechStack() {
   const usedIn = (t) => PROJECTS.filter((p) => p.tech.some((x) => x.toLowerCase() === t.toLowerCase())).length
   return (
@@ -716,13 +708,10 @@ function TechStack() {
             <h3>{group}</h3>
             <ul>
               {items.map((t) => {
-                const [mark, color] = TECH_MARK[t] || [t.slice(0, 2), '#64748b']
                 const n = usedIn(t)
                 return (
                   <li key={t} className="pf-tech">
-                    <span className="pf-tech-mark" style={{ '--c': color }} aria-hidden="true">
-                      {mark}
-                    </span>
+                    <TechLogo name={t} />
                     <span>
                       <b>{t}</b>
                       <small>{n ? `${n} project${n === 1 ? '' : 's'}` : 'skill'}</small>

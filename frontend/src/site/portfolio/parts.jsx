@@ -1,20 +1,9 @@
-import {
-  ArrowRight,
-  Bookmark,
-  BookmarkCheck,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  GitCompare,
-  Github,
-  Search,
-  Star,
-  X,
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, GitCompare, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, navigate } from '../../lib/router'
 import { PROJECTS, STATUS, categoryLabel, findProjects, getProject } from './data'
 import { Thumb } from './covers'
+import { ProjectIcon } from './icons'
 
 // ------------------------------------------------------------------ small persisted stores (per browser)
 function createListStore(key, max) {
@@ -210,29 +199,37 @@ export function ProjectCard({ project: p, view = 'grid' }) {
           <span className="pf-cat">{categoryLabel(p.category)}</span>
           {p.featured && (
             <span className="pf-feat" title="Featured project">
-              <Star size={12} aria-hidden="true" /> Featured
+              Featured
             </span>
           )}
         </span>
       </Link>
       <div className="pf-card-body">
+        <div className="pf-card-head">
+          <ProjectIcon slug={p.slug} />
+          <div>
+            <h3>
+              <Link to={href}>{p.title}</Link>
+            </h3>
+            {p.subtitle && <p className="pf-sub">{p.subtitle}</p>}
+          </div>
+        </div>
         <div className="pf-card-top">
           <StatusPill status={p.status} />
           <div className="pf-card-tools">
             <button
-              className={`pf-icon ${isSaved ? 'on' : ''}`}
+              className={`pf-tool ${isSaved ? 'on' : ''}`}
               aria-pressed={isSaved}
               aria-label={isSaved ? `Remove ${p.title} from saved` : `Save ${p.title}`}
-              title={isSaved ? 'Saved' : 'Save project'}
               onClick={() => {
                 saved.toggle(p.slug)
                 pfToast(isSaved ? 'Removed from saved' : 'Saved — find it under “Saved”')
               }}
             >
-              {isSaved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
+              {isSaved ? 'Saved' : 'Save'}
             </button>
             <button
-              className={`pf-icon ${inCompare ? 'on' : ''}`}
+              className={`pf-tool ${inCompare ? 'on' : ''}`}
               aria-pressed={inCompare}
               aria-label={inCompare ? `Remove ${p.title} from comparison` : `Compare ${p.title}`}
               title={inCompare ? 'In comparison' : 'Add to comparison (up to 3)'}
@@ -244,28 +241,24 @@ export function ProjectCard({ project: p, view = 'grid' }) {
                 compare.toggle(p.slug)
               }}
             >
-              <GitCompare size={16} />
+              {inCompare ? 'Comparing' : 'Compare'}
             </button>
           </div>
         </div>
-        <h3>
-          <Link to={href}>{p.title}</Link>
-        </h3>
-        {p.subtitle && <p className="pf-sub">{p.subtitle}</p>}
         <p className="pf-summary">{p.summary}</p>
         <TechChips tech={p.tech} max={view === 'list' ? 8 : 5} />
         <div className="pf-card-actions">
           <Link to={href} className="pf-btn sm primary">
-            View details <ArrowRight size={15} />
+            View details
           </Link>
           {p.links.demo && (
             <a className="pf-btn sm ghost" href={p.links.demo} target="_blank" rel="noopener noreferrer">
-              <ExternalLink size={15} /> Live demo
+              Live demo
             </a>
           )}
           {p.links.repo && (
             <a className="pf-btn sm ghost" href={p.links.repo} target="_blank" rel="noopener noreferrer">
-              <Github size={15} /> Code
+              Source code
             </a>
           )}
         </div>

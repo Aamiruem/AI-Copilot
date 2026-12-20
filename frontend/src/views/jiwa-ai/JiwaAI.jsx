@@ -59,7 +59,8 @@ const seconds = (j) => {
   const end = j.finished_at ? new Date(j.finished_at) : new Date()
   return Math.max(0, (end - new Date(j.started_at)) / 1000)
 }
-const duration = (s) => (s == null ? '—' : s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`)
+const duration = (s) =>
+  s == null ? '—' : s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} m ${Math.round(s % 60)} s`
 const uptime = (s) => {
   const d = Math.floor(s / 86400)
   const h = Math.floor((s % 86400) / 3600)
@@ -355,10 +356,19 @@ export function JiwaAI({ go }) {
                       </p>
                     )}
                     {r && (r.kind === 'chat' || !r.kind || r.streaming) && (
-                      <Markdown text={r.reply || (r.status === 'failed' ? 'That did not work. Try again.' : '')} streaming={Boolean(r.streaming)} />
+                      <Markdown
+                        text={r.reply || (r.status === 'failed' ? 'That did not work. Try again.' : '')}
+                        streaming={Boolean(r.streaming)}
+                      />
                     )}
                     {r && r.kind && r.kind !== 'chat' && !r.streaming && (
-                      <Result r={r} go={go} onClose={() => {}} setHud={setHud} onChange={() => setRefreshTick((x) => x + 1)} />
+                      <Result
+                        r={r}
+                        go={go}
+                        onClose={() => {}}
+                        setHud={setHud}
+                        onChange={() => setRefreshTick((x) => x + 1)}
+                      />
                     )}
                   </div>
                 </div>
@@ -469,7 +479,9 @@ function SetupPanel({ report, sections, all, tally, check, checking }) {
             <span className="t-ok">{tally('ok')} ready</span>
             <span className="t-warn">{tally('warn')} optional</span>
             <span className="t-fail">{tally('fail')} need attention</span>
-            <small>{report.where} · checked {new Date(report.checked_at).toLocaleTimeString()}</small>
+            <small>
+              {report.where} · checked {new Date(report.checked_at).toLocaleTimeString()}
+            </small>
           </div>
           {report.actions.length > 0 && (
             <ol className="jx-actions">
@@ -552,7 +564,12 @@ function PulsePanel() {
         value={p?.memory.percent}
         detail={p && `${p.memory.used_gb} of ${p.memory.total_gb} GB`}
       />
-      <Meter icon={HardDrive} label="Storage" value={p?.disk?.percent} detail={p?.disk && `${p.disk.free_gb} GB free`} />
+      <Meter
+        icon={HardDrive}
+        label="Storage"
+        value={p?.disk?.percent}
+        detail={p?.disk && `${p.disk.free_gb} GB free`}
+      />
       {p && (
         <p className="jx-muted">
           {p.processes} processes · up {uptime(p.uptime_s)} · updates every 5 s
@@ -566,11 +583,22 @@ const STATE_LABEL = { online: 'Online', limited: 'Limited', offline: 'Offline', 
 
 function AgentsPanel({ agents, go }) {
   return (
-    <Panel icon={Bot} title="Agent network" className="jx-agents" action={agents && <span className="jx-muted">{agents.greeting}</span>}>
+    <Panel
+      icon={Bot}
+      title="Agent network"
+      className="jx-agents"
+      action={agents && <span className="jx-muted">{agents.greeting}</span>}
+    >
       {!agents && <p className="jx-muted">Measuring every agent…</p>}
       <div className="jx-agent-grid">
         {agents?.agents.map((a) => (
-          <button key={a.id} type="button" className={`jx-agent st-${a.state}`} onClick={() => go(a.view)} title={`Open ${a.name}`}>
+          <button
+            key={a.id}
+            type="button"
+            className={`jx-agent st-${a.state}`}
+            onClick={() => go(a.view)}
+            title={`Open ${a.name}`}
+          >
             <span className="jx-agent-top">
               <b>{a.name}</b>
               <em>
@@ -649,7 +677,13 @@ function TasksPanel({ go, tick }) {
         {stats && <small>up to {stats.concurrency} at once, independent tasks run in parallel</small>}
       </div>
       <form className="jx-task-add" onSubmit={add}>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New task for the agents…" aria-label="New task" maxLength={200} />
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="New task for the agents…"
+          aria-label="New task"
+          maxLength={200}
+        />
         <select value={priority} onChange={(e) => setPriority(Number(e.target.value))} aria-label="Priority">
           <option value={1}>P1 urgent</option>
           <option value={3}>P3 high</option>
@@ -660,7 +694,9 @@ function TasksPanel({ go, tick }) {
           {saving ? <Loader2 size={14} className="jx-spin" /> : <Plus size={14} />} Add
         </button>
       </form>
-      {jobs && jobs.length === 0 && <p className="jx-muted">No tasks yet. Add one above, or ask JIWA for an objective.</p>}
+      {jobs && jobs.length === 0 && (
+        <p className="jx-muted">No tasks yet. Add one above, or ask JIWA for an objective.</p>
+      )}
       {jobs && jobs.length > 0 && (
         <div className="jx-table-wrap">
           <table className="jx-table">
@@ -756,7 +792,11 @@ function DesktopPanel({ go }) {
         <>
           <div className="jx-tally">
             <span className={jiwa.running ? 't-ok' : 't-warn'}>{jiwa.running ? 'Running' : 'Not running'}</span>
-            {jiwa.running && <span className={jiwa.instant ? 't-ok' : 't-warn'}>{jiwa.instant ? 'Instant commands' : 'Slow hand-off'}</span>}
+            {jiwa.running && (
+              <span className={jiwa.instant ? 't-ok' : 't-warn'}>
+                {jiwa.instant ? 'Instant commands' : 'Slow hand-off'}
+              </span>
+            )}
             <span className={jiwa.key ? 't-ok' : 't-warn'}>{jiwa.key ? 'Gemini key shared' : 'No Gemini key'}</span>
           </div>
           <form

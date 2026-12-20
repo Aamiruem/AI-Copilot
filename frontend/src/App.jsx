@@ -131,6 +131,7 @@ import { Tasks } from './views/Tasks'
 import { Workspace } from './views/Workspace'
 import { NovaAI } from './views/NovaAI'
 import { JiwaPage } from './views/desktop/JiwaPage'
+import { JiwaAI } from './views/jiwa-ai/JiwaAI'
 import { FreefallPage } from './views/desktop/FreefallPage'
 
 // sidebar categories open on a first visit; the rest start folded
@@ -653,6 +654,7 @@ function Shell({ user, setUser }) {
             <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
           )}
           {view === 'nova-ai' && <NovaAI go={go} health={health} />}
+          {view === 'jiwa-ai' && <JiwaAI go={go} />}
           {view === 'jiwa' && <JiwaPage go={go} />}
           {view === 'freefall' && <FreefallPage go={go} />}
           <div hidden={view !== 'workspace'} className="workspace-host">
@@ -777,7 +779,7 @@ function Shell({ user, setUser }) {
         alexaOpen={alexaOpen}
         onAlexaClose={setAlexaOpen}
         noButton={['home', 'altron', 'ultron', 'jiwa', 'freefall'].includes(view)} // it would cover their content; Ctrl+J still opens the quick panel
-        hidden={['jarvis', 'workspace', 'nova-ai', 'project', 'life'].includes(view) || view.startsWith('life-')}
+        hidden={['jarvis', 'workspace', 'nova-ai', 'jiwa-ai', 'project', 'life'].includes(view) || view.startsWith('life-')}
       />
       <BottomNav view={view} go={go} openMenu={() => setMenuOpen(true)} />
       <Toaster />

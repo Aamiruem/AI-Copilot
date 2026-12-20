@@ -69,15 +69,16 @@ export function spokenForm(markdown, written) {
 /**
  * `ask(text, source)` sends a request and resolves with the final result. `answer` grows while ULTRON writes.
  * With `aloud`, short answers are spoken sentence by sentence as they arrive; long written ones get a spoken summary.
+ * `endpoint` picks who answers: ULTRON (default) or JIWA ('/api/jiwa/command'), on the same engine.
  */
-export function useUltronTalk({ focus, setFocus, jv, aloud, onDone }) {
+export function useUltronTalk({ focus, setFocus, jv, aloud, onDone, endpoint = '/api/ultron/command' }) {
   const [answer, setAnswer] = useState(null)
   const [busy, setBusy] = useState(false)
   const history = useRef([])
   const active = useRef(null)
   const turn = useRef(0)
   const opts = useRef({})
-  opts.current = { focus, setFocus, jv, aloud, onDone }
+  opts.current = { focus, setFocus, jv, aloud, onDone, endpoint }
   useEffect(() => () => active.current?.abort(), [])
 
   const ask = useCallback(async (raw, source = 'text') => {
@@ -120,10 +121,11 @@ export function useUltronTalk({ focus, setFocus, jv, aloud, onDone }) {
     }
     setBusy(true)
     try {
-      const r = await apiStream('/api/ultron/command/stream', body, {
+      const { endpoint } = opts.current
+      const r = await apiStream(`${endpoint}/stream`, body, {
         signal: ctl.signal,
         onEvent,
-        fallback: () => api('/api/ultron/command', { method: 'POST', json: body }), // an older server
+        fallback: () => api(endpoint, { method: 'POST', json: body }), // an older server
       })
       if (ctl.signal.aborted) return null
       history.current.push({ role: 'user', content: text }, { role: 'assistant', content: r.reply })

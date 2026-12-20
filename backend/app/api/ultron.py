@@ -97,7 +97,13 @@ async def command_stream(body: CommandIn, request: Request, user: User = Depends
     "written"}, {"type": "delta", "text"}, {"type": "reset"}, then {"type": "done", "result"} or {"type": "error"}.
     Controls and other instant replies arrive as a single "done"."""
     _limit(user)
-    uid, host = user.id, _host(request)
+    return stream_reply(body, user, _host(request), "ultron")
+
+
+def stream_reply(body: CommandIn, user: User, host: str | None, persona: str) -> StreamingResponse:
+    """The command router's answer as NDJSON, answered as `persona` (also used by the JIWA page)."""
+    uid = user.id
+    name = persona.upper()
     queue: asyncio.Queue[dict] = asyncio.Queue()
 
     async def on_topic(topic: str) -> None:
@@ -112,13 +118,13 @@ async def command_stream(body: CommandIn, request: Request, user: User = Depends
     async def work() -> None:
         db = SessionLocal()  # its own session: the request's one closes before the stream finishes
         try:
-            live = commands.Live(body.source == "voice", on_topic, on_delta, on_reset)
+            live = commands.Live(body.source == "voice", on_topic, on_delta, on_reset, persona=persona)
             out = await commands.handle(db, db.get(User, uid), body.text, host, body.source, _history(body),
                                         body.focus, live)
             await queue.put({"type": "done", "result": out})
         except Exception as exc:  # noqa: BLE001 - reported to the client instead of a broken stream
-            logger.exception("ultron stream failed")
-            await queue.put({"type": "error", "detail": f"ULTRON hit an error: {type(exc).__name__}"})
+            logger.exception("%s stream failed", persona)
+            await queue.put({"type": "error", "detail": f"{name} hit an error: {type(exc).__name__}"})
         finally:
             db.close()
 

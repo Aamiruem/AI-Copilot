@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 const HEARD_AS = {
   altron: ['altron', 'ultron', 'alt ron', 'all tron', 'altran', 'aldron'],
   jarvis: ['jarvis', 'jervis'],
+  jiwa: ['jiwa', 'jeeva', 'jiva', 'jeewa', 'geeva', 'jeeba'],
   ultron: ['ultron', 'altron', 'ultran', 'altran', 'alt ron', 'all tron', 'ultra on'],
 }
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

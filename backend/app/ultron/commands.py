@@ -23,7 +23,8 @@ from ..security.secret_text import HIDDEN, looks_secret
 from ..services import control
 from . import agents, cerebro, chronos, focus, forge, genesis, matrix, system
 
-WAKE = re.compile(r"^\s*(?:hey\s+|ok\s+|okay\s+)?(?:ultron|altron|ultran|altran|alt ron|all tron)\b[\s,.:!-]*", re.I)
+WAKE = re.compile(r"^\s*(?:hey\s+|hi\s+|ok\s+|okay\s+)?(?:ultron|altron|ultran|altran|alt ron|all tron|jiwa|jeeva|jiva|jeewa)\b"
+                  r"[\s,.:!-]*", re.I)
 
 R = {
     "next": re.compile(r"\b(next (?:song|track)|skip (?:this )?(?:song|track)|agla gaana|next gaana)\b", re.I),
@@ -71,6 +72,25 @@ class Live:
     on_topic: Callable[[str], Awaitable[None]] | None = None
     on_delta: Callable[[str], Awaitable[None]] | None = None
     on_reset: Callable[[], Awaitable[None]] | None = None
+    persona: str = "ultron"  # who answers: "ultron" (addresses the owner as Sir) or "jiwa" (the JIWA page)
+
+
+SIR = re.compile(r"(^|[.!?:]\s+|\d\.\s)Sir, (\S)")
+
+
+def in_voice(out: dict, persona: str) -> dict:
+    """ULTRON's fixed replies say "Sir"; another persona (JIWA) says the same thing plainly."""
+    if persona == "ultron":
+        return out
+
+    def plain(text: str) -> str:
+        text = SIR.sub(lambda m: m.group(1) + m.group(2).upper(), text or "")
+        return re.sub(r",\s*Sir(?=[.!?,])", "", text)
+
+    out["reply"] = plain(out.get("reply", ""))
+    for part in out.get("parts", []):
+        part["reply"] = plain(part.get("reply", ""))
+    return out
 
 
 def strip_wake(text: str) -> str:
@@ -149,7 +169,8 @@ async def handle(db: Session, user: User, raw: str, client_host: str | None = No
     text = strip_wake(raw)[:2000]
     uid = user.id
     if not text:
-        out = {"kind": "wake", "reply": "Online, Sir. What do you need?", "status": "ok", "hud": "COGNITION"}
+        out = in_voice({"kind": "wake", "reply": "Online, Sir. What do you need?", "status": "ok", "hud": "COGNITION"},
+                       live.persona if live else "ultron")
         _log(db, uid, source, out["kind"], raw, out["reply"], "ok", out["hud"])
         return out
     parts = split(text)
@@ -159,7 +180,7 @@ async def handle(db: Session, user: User, raw: str, client_host: str | None = No
         parts = [text]  # specialist work ("design the API and write the tests") is one piece, not two
     live = live or Live()
     if len(parts) > 1:
-        quiet = Live(spoken=live.spoken)  # several answers: one combined report instead of mixed streams
+        quiet = Live(spoken=live.spoken, persona=live.persona)  # several answers: one combined report instead of mixed streams
         results = []
         for part in parts:
             r = await _one(db, user, part, client_host, history or [], mode, quiet)
@@ -171,11 +192,12 @@ async def handle(db: Session, user: User, raw: str, client_host: str | None = No
                  (f", {left} need{'s' if left == 1 else ''} your attention." if left else ".") + " " +
                  " ".join(f"{i + 1}. {r['reply'].split(chr(10))[0][:160]}" for i, r in enumerate(results)))
         hud = next((r["hud"] for r in results if r["hud"] != "COGNITION"), "COGNITION")
-        return {"kind": "multi", "reply": reply, "status": "ok" if done == len(results) else "pending", "hud": hud,
-                "parts": results, "client": [c for r in results for c in r.get("client", [])]}
+        out = {"kind": "multi", "reply": reply, "status": "ok" if done == len(results) else "pending", "hud": hud,
+               "parts": results, "client": [c for r in results for c in r.get("client", [])]}
+        return in_voice(out, live.persona)
     out = await _one(db, user, text, client_host, history or [], mode, live)
     _log(db, uid, source, out["kind"], text, out["reply"], out["status"], out["hud"])
-    return out
+    return in_voice(out, live.persona)
 
 
 # ULTRON's own command words on top of JARVIS's: these may start a separate task in a combined sentence
@@ -422,7 +444,7 @@ async def _chat(db: Session, user: User, text: str, history: list[dict], topic: 
     if live.on_topic:
         await live.on_topic(topic)
     try:
-        r = await brain.ask(db, user, text, history[-10:], mode="ultron", topic=topic, spoken=live.spoken,
+        r = await brain.ask(db, user, text, history[-10:], mode=live.persona, topic=topic, spoken=live.spoken,
                             on_delta=live.on_delta, on_reset=live.on_reset)
     except Exception as exc:  # noqa: BLE001 - the HUD still answers
         return {"kind": "chat", "reply": f"My language core failed: {type(exc).__name__}. Instant controls still "

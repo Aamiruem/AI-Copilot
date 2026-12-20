@@ -387,10 +387,20 @@ def _other_runs(py: Path) -> list[psutil.Process]:
     found = []
     for p in psutil.process_iter(["exe", "cmdline"]):
         cmd = p.info.get("cmdline") or []
-        exe = p.info.get("exe") or (cmd[0] if cmd else "")
-        if exe and os.path.normcase(exe) == target and "freefall.cli" in cmd and "run" in cmd and p.pid != own:
+        # the program as launched (cmdline[0]) or as resolved (exe: a venv python can resolve to the base one)
+        names = {os.path.normcase(x) for x in (p.info.get("exe"), cmd[0] if cmd else None) if x}
+        if target in names and "freefall.cli" in cmd and "run" in cmd and p.pid != own:
             found.append(p)
-    return found
+    pids = {p.pid for p in found} | ({own} if own else set())
+    # one run per top process: a Windows venv python is a launcher whose child runs the same command line
+    return [p for p in found if not _has_ancestor(p, pids)]
+
+
+def _has_ancestor(p: psutil.Process, pids: set[int]) -> bool:
+    try:
+        return any(a.pid in pids for a in p.parents())
+    except psutil.Error:
+        return False
 
 
 def _other_run(py: Path) -> bool:

@@ -107,7 +107,7 @@ export const NAV_CATEGORIES = [
       item('altron', 'ALTRON', Cpu, 'Your personal AI: greets you, asks what to do, solves PC, social and Gmail tasks'),
       item('jarvis', 'JARVIS', AudioLines, 'Local-first voice assistant, briefing, research, monitors'),
       item('ultron', 'ULTRON Core', Atom, 'Command dashboard: live core, objectives, health'),
-      item('jiwa-ai', 'JIWA AI', Orbit, 'Your AI operating system: setup check, voice, 12 agents, tasks, desktop control'),
+      item('jiwa-ai', 'JIWA AI', Orbit, 'AI operating system: setup check, voice, 12 agents, tasks, PC control'),
       item('workspace', 'AI Chat', MessageSquare, 'Chat with the multi-agent orchestrator'),
       item('nova-ai', 'Nova', BrainCircuit, 'Open the Nova RAG chatbot, knowledge base and specialist agents'),
       item('command', 'Command Center', Command, 'Voice or text: one command, real execution'),

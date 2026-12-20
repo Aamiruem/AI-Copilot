@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import codecs
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -111,7 +112,33 @@ def jiwa_status() -> dict:
     installed = exe.is_file() and (root / "package.json").is_file()
     main = _jiwa_main() if installed else []
     return {"installed": installed, "dir": str(root), "running": bool(main), "pid": main[0].pid if main else None,
-            "key": bool(gemini_key())}
+            "key": bool(gemini_key()), "instant": bool(main) and _jiwa_pipe("ping")}
+
+
+def _windows_user() -> str:
+    """The name Node's os.userInfo() gives Jiwa (GetUserNameW), which its command pipe is named after."""
+    import ctypes
+
+    buf, size = ctypes.create_unicode_buffer(257), ctypes.c_ulong(257)
+    if ctypes.windll.advapi32.GetUserNameW(buf, ctypes.byref(size)):
+        return buf.value
+    return os.environ.get("USERNAME", "")
+
+
+def _jiwa_pipe(op: str, text: str = "") -> bool:
+    """Hand a command to the running Jiwa over its named pipe: milliseconds, where starting a second Electron
+    process to deliver it takes about 6 s on this PC. False when Jiwa is not running (or is an older copy without
+    the pipe), so the caller falls back to launching it."""
+    if not WIN:
+        return False
+    name = r"\\.\pipe\jiwa-commands-" + re.sub(r"[^\w.-]", "_", _windows_user())
+    try:
+        with open(name, "r+b", buffering=0) as pipe:
+            pipe.write((json.dumps({"op": op, "text": text}) + "\n").encode("utf-8"))
+            reply = pipe.readline()
+        return json.loads(reply or b"{}").get("ok") is True
+    except (OSError, ValueError):
+        return False
 
 
 def _jiwa_launch(*flags: str) -> None:
@@ -128,7 +155,8 @@ def _jiwa_launch(*flags: str) -> None:
 
 def jiwa_open() -> dict:
     """Start Jiwa, or bring its window to the front when it already runs."""
-    _jiwa_launch()
+    if not _jiwa_pipe("open"):
+        _jiwa_launch()
     return {"ok": True, "message": "Jiwa is opening."}
 
 
@@ -138,17 +166,20 @@ def jiwa_command(text: str) -> dict:
     if not text:
         raise AgentError("Type a command for Jiwa.", 422)
     encoded = base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii").rstrip("=")
-    _jiwa_launch(f"--jiwa-do={encoded}")
+    if not _jiwa_pipe("do", text):
+        _jiwa_launch(f"--jiwa-do={encoded}")
     return {"ok": True, "message": f"Sent to Jiwa: {text}"}
 
 
 def jiwa_listen() -> dict:
-    _jiwa_launch("--jiwa-listen")
+    if not _jiwa_pipe("listen"):
+        _jiwa_launch("--jiwa-listen")
     return {"ok": True, "message": "Jiwa is listening. Speak your command."}
 
 
 def jiwa_settings() -> dict:
-    _jiwa_launch("--settings")
+    if not _jiwa_pipe("settings"):
+        _jiwa_launch("--settings")
     return {"ok": True, "message": "Jiwa settings are open."}
 
 
@@ -156,7 +187,8 @@ def jiwa_stop() -> dict:
     """Stop what Jiwa is doing right now (its own Esc / Stop), without closing it."""
     if not _jiwa_main():
         return {"ok": True, "message": "Jiwa is not running."}
-    _jiwa_launch("--stop")
+    if not _jiwa_pipe("stop"):
+        _jiwa_launch("--stop")
     return {"ok": True, "message": "Jiwa stopped."}
 
 
@@ -164,7 +196,8 @@ def jiwa_close(wait: float = 8.0) -> dict:
     main = _jiwa_main()
     if not main:
         return {"ok": True, "message": "Jiwa is not running."}
-    _jiwa_launch("--jiwa-quit")
+    if not _jiwa_pipe("quit"):
+        _jiwa_launch("--jiwa-quit")
     deadline = time.monotonic() + wait
     while time.monotonic() < deadline and _jiwa_main():
         time.sleep(0.25)

@@ -50,6 +50,7 @@ def desk(client, monkeypatch, tmp_path):
     (ff / "freefall" / "cli.py").write_text(FAKE_CLI)
     monkeypatch.setattr(agents, "jiwa_paths", lambda: (jiwa, exe))
     monkeypatch.setattr(agents, "_jiwa_main", lambda: [])
+    monkeypatch.setattr(agents, "_jiwa_pipe", lambda op, text="": False)  # never reach a real Jiwa on this PC
     monkeypatch.setattr(agents, "freefall_paths", lambda: (ff, __import__("pathlib").Path(sys.executable)))
     monkeypatch.setattr(agents, "gemini_key", lambda: "test-gemini-key")
 
@@ -108,6 +109,26 @@ def test_jiwa_runs_its_own_electron_with_an_encoded_command(client, desk, monkey
     assert client.post(f"{URL}/jiwa/close", headers=desk["h"]).json()["message"] == "Jiwa is not running."
     assert len(launched) == 2  # nothing started just to close it
     assert client.post(f"{URL}/jiwa/command", headers=desk["h"], json={"text": ""}).status_code == 422
+
+
+def test_running_jiwa_gets_commands_over_its_pipe_without_a_new_process(client, desk, monkeypatch):
+    sent, launched = [], []
+    monkeypatch.setattr(agents, "_jiwa_pipe", lambda op, text="": sent.append((op, text)) or True)
+    monkeypatch.setattr(agents, "_jiwa_main", lambda: [type("P", (), {"pid": 4242})()])
+    monkeypatch.setattr(agents.subprocess, "Popen", lambda args, **kw: launched.append(args))
+    assert client.get(f"{URL}/status", headers=desk["h"]).json()["jiwa"]["instant"] is True
+    r = client.post(f"{URL}/jiwa/command", headers=desk["h"], json={"text": "  calculator   kholo "})
+    assert r.status_code == 200, r.text
+    for action in ("listen", "stop", "settings", "open"):
+        assert client.post(f"{URL}/jiwa/{action}", headers=desk["h"]).status_code == 200
+    assert sent == [("ping", ""), ("do", "calculator kholo"), ("listen", ""), ("stop", ""), ("settings", ""),
+                    ("open", "")]
+    assert launched == []  # the running Jiwa took every command; no second Electron was started
+
+
+def test_jiwa_pipe_is_windows_only_and_fails_closed(monkeypatch):
+    monkeypatch.setattr(agents, "WIN", False)
+    assert agents._jiwa_pipe("ping") is False
 
 
 def test_jiwa_not_installed(client, desk, tmp_path, monkeypatch):

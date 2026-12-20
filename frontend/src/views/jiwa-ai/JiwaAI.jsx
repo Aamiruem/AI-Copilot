@@ -326,7 +326,7 @@ export function JiwaAI({ go }) {
               </button>
             ))}
           </div>
-          <p className="jx-mode-hint">{mode.hint}</p>
+          <p className="jx-mode-hint">{mode.hint.replaceAll('ULTRON', 'JIWA')}</p>
 
           <div className="jx-turns" ref={listRef} aria-live="polite">
             {turns.length === 0 && (

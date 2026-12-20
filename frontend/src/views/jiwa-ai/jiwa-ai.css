@@ -912,6 +912,12 @@
   .jx-chat-head {
     flex-wrap: wrap;
   }
+  .jx-chat-tools {
+    flex-basis: 100%;
+  }
+  .jx-chat-tools select {
+    flex: 1;
+  }
   .jx-agents .jx-panel-head {
     flex-wrap: wrap;
   }

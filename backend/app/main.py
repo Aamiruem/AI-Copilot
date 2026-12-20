@@ -142,8 +142,12 @@ app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=li
             docs_url=None if settings.environment == "production" else "/docs",
             redoc_url=None)
 
-app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=False,
-                allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization"])
+# In development any local dev server may call the API, whatever port Vite picked (5173, 5174, ...). No cookies are
+# used (allow_credentials=False) and signed-in calls need the Bearer token, which other origins cannot read.
+LOCAL_DEV_ORIGINS = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$" if settings.environment != "production" else None
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_origin_regex=LOCAL_DEV_ORIGINS,
+                   allow_credentials=False, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                   allow_headers=["Content-Type", "Authorization"])
 
 
 @app.middleware("http")

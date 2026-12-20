@@ -138,3 +138,26 @@ async def test_weather_can_be_disabled(monkeypatch):
     monkeypatch.setattr(settings, "weather_enabled", False)
     with pytest.raises(ToolError):
         await weather.get_weather(None, "Pune")
+
+
+def test_built_in_guides_fill_the_blog_and_posts_can_replace_them(client, db):
+    from app import site_guides
+    slugs = {p["slug"] for p in client.get("/api/site/posts?page_size=50").json()["items"]}
+    assert {g["slug"] for g in site_guides.GUIDES} <= slugs
+    guide = client.get("/api/site/posts/connect-a-free-gemini-key").json()
+    assert guide["guide"] and guide["cover"] and "AI Models" in guide["body"]
+    assert client.get("/api/site/posts?tag=voice").json()["total"] >= 1
+    assert client.get("/api/site/posts?q=Ollama").json()["total"] >= 1
+    a = admin(client, db)
+    h = a["headers"]
+    text = "Our own version of the Gemini guide, written for this team. " * 3
+    post = client.post("/api/admin/posts", headers=h, json={"title": "Gemini draft", "body": text}).json()
+    pub = client.put(f"/api/admin/posts/{post['id']}", headers=h, json={
+        "title": "Connect a free Gemini key", "slug": "connect-a-free-gemini-key", "body": text,
+        "status": "published"})
+    assert pub.status_code == 200
+    mine = client.get("/api/site/posts/connect-a-free-gemini-key").json()
+    assert "guide" not in mine and "Our own version" in mine["body"]
+    listed = [p for p in client.get("/api/site/posts?page_size=50").json()["items"]
+              if p["slug"] == "connect-a-free-gemini-key"]
+    assert len(listed) == 1 and "guide" not in listed[0]

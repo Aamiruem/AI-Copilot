@@ -198,7 +198,7 @@ export async function consumeOAuthRedirect() {
   const hash = window.location.hash.replace(/^#/, '')
   if (!/(^|&)oauth_(ticket|error)=/.test(hash)) return null
   const params = new URLSearchParams(hash)
-  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
   if (params.get('oauth_error')) return { error: params.get('oauth_error') }
   const data = await request('/api/auth/oauth/exchange', {
     method: 'POST',

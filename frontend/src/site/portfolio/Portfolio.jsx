@@ -76,9 +76,9 @@ export function goTo(href) {
   const here = window.location.pathname.replace(/\/+$/, '') || '/'
   if (here === path) {
     if (query) {
-      window.history.replaceState(null, '', `${path}?${query}${hash ? `#${hash}` : ''}`)
+      window.history.replaceState(window.history.state, '', `${path}?${query}${hash ? `#${hash}` : ''}`)
       window.dispatchEvent(new Event('pf:query'))
-    } else if (hash) window.history.replaceState(null, '', `${path}${window.location.search}#${hash}`)
+    } else if (hash) window.history.replaceState(window.history.state, '', `${path}${window.location.search}#${hash}`)
     if (hash) requestAnimationFrame(() => scrollToId(hash))
     return
   }
@@ -464,7 +464,7 @@ function Explore() {
     const qs = p.toString()
     const url = `/projects${qs ? `?${qs}` : ''}${window.location.hash}`
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`)
-      window.history.replaceState(null, '', url)
+      window.history.replaceState(window.history.state, '', url)
     setLimit(PAGE)
   }, [filters])
   const set = (k) => (v) => setFilters((f) => ({ ...f, [k]: v }))

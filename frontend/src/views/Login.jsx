@@ -133,7 +133,8 @@ export function Login({ initialMode = 'login' }) {
     setMode(next)
     // keep the address bar in step with the form (without remounting it)
     const url = { login: '/login', register: '/register', forgot: '/forgot-password' }[next]
-    if (url && !isDesktop && window.location.pathname !== url) window.history.replaceState(null, '', url)
+    if (url && !isDesktop && window.location.pathname !== url)
+      window.history.replaceState(window.history.state, '', url)
   }
 
   function needCode(verification, from) {

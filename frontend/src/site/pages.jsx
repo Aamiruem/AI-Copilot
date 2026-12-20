@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   BarChart3,
-  BookOpen,
   Bot,
   BrainCircuit,
   Briefcase,
@@ -17,7 +16,6 @@ import {
   Loader2,
   Lock,
   Mail,
-  Search,
   Send,
   Server,
   ShieldCheck,
@@ -26,7 +24,6 @@ import {
   Workflow,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Markdown } from '../components/Markdown'
 import { ResponsiveImage } from '../components/Media'
 import { api } from '../lib/api'
 import { BRAND } from '../lib/brand'
@@ -34,7 +31,11 @@ import { IMAGES } from '../lib/images'
 import { HUES } from '../lib/pages'
 import { Link } from '../lib/router'
 import { breadcrumbLd, useSeo } from '../lib/seo'
-import { Breadcrumbs } from './PublicSite'
+import { DocLayout, PageTop, crumbs } from './common'
+
+export { BlogPage, BlogPostPage } from './blog'
+export { NotFoundPage } from './common'
+export { DocsPage } from './docs'
 
 function useFacts() {
   const [facts, setFacts] = useState(null)
@@ -44,17 +45,6 @@ function useFacts() {
       .catch(() => setFacts(null))
   }, [])
   return facts
-}
-
-function PageTop({ eyebrow, title, sub, crumbs }) {
-  return (
-    <section className="site-wrap site-pagetop">
-      {crumbs && <Breadcrumbs items={crumbs} />}
-      <div className="eyebrow">{eyebrow}</div>
-      <h1>{title}</h1>
-      {sub && <p className="lead">{sub}</p>}
-    </section>
-  )
 }
 
 function Tile({ icon: Icon, hue, title, children }) {
@@ -68,11 +58,6 @@ function Tile({ icon: Icon, hue, title, children }) {
     </article>
   )
 }
-
-const crumbs = (name, path) => [
-  { name: 'Home', path: '/' },
-  { name, path },
-]
 
 // ----------------------------------------------------------------------------- home
 export function HomePage({ user }) {
@@ -471,226 +456,6 @@ export function AboutPage() {
 }
 
 // ----------------------------------------------------------------------------- blog
-export function BlogPage() {
-  const [q, setQ] = useState('')
-  const [tag, setTag] = useState('')
-  const [page, setPage] = useState(1)
-  const [data, setData] = useState(null)
-  const [error, setError] = useState('')
-  useSeo({
-    title: 'Blog',
-    description: `Guides, tutorials and product updates from ${BRAND.name}: multi-agent AI, local models with Ollama, automation workflows, voice assistants and more.`,
-    path: '/blog',
-    jsonLd: breadcrumbLd(crumbs('Blog', '/blog')),
-  })
-  useEffect(() => {
-    const t = setTimeout(() => {
-      api(`/api/site/posts?q=${encodeURIComponent(q)}&tag=${encodeURIComponent(tag)}&page=${page}`, { auth: false })
-        .then((d) => {
-          setData(d)
-          setError('')
-        })
-        .catch((e) => setError(e.message))
-    }, 250)
-    return () => clearTimeout(t)
-  }, [q, tag, page])
-  return (
-    <>
-      <PageTop eyebrow="Blog" title="Guides and updates" crumbs={crumbs('Blog', '/blog')} />
-      <section className="site-wrap stack">
-        <div className="row">
-          <label className="search-row" style={{ flex: 1, maxWidth: 420 }}>
-            <Search size={16} aria-hidden="true" />
-            <input
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value)
-                setPage(1)
-              }}
-              placeholder="Search articles"
-              aria-label="Search articles"
-            />
-          </label>
-          {tag && (
-            <button className="btn ghost sm" onClick={() => setTag('')}>
-              Tag: {tag} ✕
-            </button>
-          )}
-        </div>
-        {error && <div className="alert">{error}</div>}
-        {!data ? (
-          <div className="skeleton" style={{ height: 160 }} />
-        ) : data.items.length === 0 ? (
-          <p className="muted">No articles match.</p>
-        ) : (
-          <div className="site-grid-3">
-            {data.items.map((p) => (
-              <article key={p.slug} className="site-card post-card">
-                <div className="row" style={{ gap: 6 }}>
-                  {p.tags.map((t) => (
-                    <button key={t} className="chip tiny" onClick={() => setTag(t)}>
-                      {t}
-                    </button>
-                  ))}
-                </div>
-                <h2>
-                  <Link to={`/blog/${p.slug}`}>{p.title}</Link>
-                </h2>
-                <p className="muted">{p.summary}</p>
-                <small className="muted">
-                  {p.published_at && new Date(p.published_at).toLocaleDateString()} · {p.reading_minutes} min read
-                </small>
-              </article>
-            ))}
-          </div>
-        )}
-        {data && data.pages > 1 && (
-          <nav className="row" aria-label="Pages">
-            <button className="btn ghost sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              Previous
-            </button>
-            <span className="muted small">
-              Page {data.page} of {data.pages}
-            </span>
-            <button className="btn ghost sm" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>
-              Next
-            </button>
-          </nav>
-        )}
-      </section>
-    </>
-  )
-}
-
-export function BlogPostPage({ slug }) {
-  const [post, setPost] = useState(null)
-  const [missing, setMissing] = useState(false)
-  useEffect(() => {
-    setPost(null)
-    setMissing(false)
-    api(`/api/site/posts/${slug}`, { auth: false })
-      .then(setPost)
-      .catch(() => setMissing(true))
-  }, [slug])
-  useSeo({
-    title: post?.title || (missing ? 'Article not found' : 'Blog'),
-    description: post?.summary,
-    path: `/blog/${slug}`,
-    noindex: missing,
-    jsonLd: post
-      ? {
-          '@context': 'https://schema.org',
-          '@type': 'BlogPosting',
-          headline: post.title,
-          description: post.summary,
-          datePublished: post.published_at,
-          dateModified: post.updated_at,
-          author: { '@type': 'Organization', name: post.author || BRAND.name },
-          keywords: post.tags.join(', '),
-        }
-      : undefined,
-  })
-  if (missing) return <NotFoundPage />
-  if (!post)
-    return (
-      <div className="site-wrap site-pagetop">
-        <Loader2 className="spin" />
-      </div>
-    )
-  return (
-    <article className="site-wrap site-article">
-      <Breadcrumbs
-        items={[
-          { name: 'Home', path: '/' },
-          { name: 'Blog', path: '/blog' },
-          { name: post.title, path: `/blog/${slug}` },
-        ]}
-      />
-      <h1>{post.title}</h1>
-      <p className="muted small">
-        {post.author} · {post.published_at && new Date(post.published_at).toLocaleDateString()} · {post.reading_minutes}{' '}
-        min read
-      </p>
-      <Markdown text={post.body} />
-      <p>
-        <Link to="/blog">← All articles</Link>
-      </p>
-    </article>
-  )
-}
-
-// ----------------------------------------------------------------------------- docs
-const DOCS = `## Quick start
-
-1. Install **Python 3.11+** and **Node.js 20+**.
-2. Windows: \`powershell -ExecutionPolicy Bypass -File .\\start-dev.ps1\` — macOS/Linux: \`./start-dev.sh\`.
-3. Open the web app and create the first account. It becomes the **Super Admin**.
-
-## Connect a language model
-
-Without a model the app runs in demo mode. Set \`LLM_PROVIDER\`, \`LLM_BASE_URL\`, \`LLM_API_KEY\` and \`LLM_MODEL\` in
-\`backend/.env\`. A free local model works through Ollama (\`LLM_BASE_URL=http://localhost:11434/v1\`).
-
-## Using the agents
-
-Describe your problem in **AI Chat**. The orchestrator may ask a few questions, then plans the work and shows every
-step live in the trace panel. Pick a specific agent from the menu when you know which specialist you need.
-
-## Approvals
-
-Running code, deleting files, sending email and other risky actions pause in **Approvals**. Approving runs exactly
-the action shown; rejecting discards it. Everything is recorded in the activity log.
-
-## Knowledge base
-
-Upload PDF, Word, Excel, CSV, text, Markdown or HTML. Use **Ask your knowledge base** for cited answers, with
-optional Web Search, Thinking and Deep Search.
-
-## Automation
-
-**Automation → Workflows** runs agent steps manually, every N minutes or daily. Steps can run in parallel and pause
-for your approval. Templates are included.
-
-## Customer support
-
-Add customers with recorded consent, check messages or receive events from your systems, and resolve cases with
-evidence. Test the voice agent in your browser; connect Twilio for real calls.
-
-## ML Studio
-
-Train a model on a built-in published dataset or your own CSV, read its test-set metrics and baseline, make
-explained predictions and keep a history of versions and predictions.
-
-## API
-
-The REST API is documented with OpenAPI at \`/docs\` on the API server (development mode). Every endpoint except the
-public website requires a bearer token from \`POST /api/auth/login\`.
-
-## Security
-
-Argon2 password hashing, rotating refresh tokens, two-step verification, Google sign-in, five roles, per-user data
-isolation, encrypted secrets, rate limits, SSRF protection and a full audit log.`
-
-export function DocsPage() {
-  useSeo({
-    title: 'Documentation',
-    description: `Install ${BRAND.name}, connect a model and learn the agents, approvals, knowledge base, automation, support and ML studio.`,
-    path: '/docs',
-    jsonLd: breadcrumbLd(crumbs('Documentation', '/docs')),
-  })
-  return (
-    <>
-      <PageTop eyebrow="Documentation" title="Get started and go further" crumbs={crumbs('Documentation', '/docs')} />
-      <article className="site-wrap site-article">
-        <Markdown text={DOCS} />
-        <p className="muted small">
-          <BookOpen size={14} /> The full guide is in the README of the source repository.
-        </p>
-      </article>
-    </>
-  )
-}
-
 // ----------------------------------------------------------------------------- contact
 export function ContactPage() {
   const [form, setForm] = useState({ name: '', email: '', company: '', topic: 'general', message: '', website: '' })
@@ -828,8 +593,22 @@ function Legal({ title, path, description, children }) {
   useSeo({ title, description, path, jsonLd: breadcrumbLd(crumbs(title, path)) })
   return (
     <>
-      <PageTop eyebrow="Legal" title={title} crumbs={crumbs(title, path)} />
-      <article className="site-wrap site-article">{children}</article>
+      <PageTop eyebrow="Legal" title={title} sub={description} crumbs={crumbs(title, path)} />
+      <DocLayout
+        watch={path}
+        rail={
+          <div className="rail-card accent">
+            <Mail size={20} aria-hidden="true" />
+            <h4>Questions about this page?</h4>
+            <p>Write to us and a person, not a bot, will answer within one working day.</p>
+            <Link to="/contact" className="btn ghost sm">
+              Contact us
+            </Link>
+          </div>
+        }
+      >
+        <div className="legal">{children}</div>
+      </DocLayout>
     </>
   )
 }
@@ -903,27 +682,5 @@ export function TermsPage() {
         We may update these terms and will show the new version here. Questions: <Link to="/contact">contact us</Link>.
       </p>
     </Legal>
-  )
-}
-
-export function NotFoundPage() {
-  useSeo({ title: 'Page not found', path: window.location.pathname, noindex: true })
-  return (
-    <section className="site-wrap site-pagetop notfound">
-      <div className="eyebrow">Error 404</div>
-      <h1>This page doesn&apos;t exist</h1>
-      <p className="lead">The link may be old or mistyped.</p>
-      <div className="row">
-        <Link to="/" className="btn primary">
-          Go home
-        </Link>
-        <Link to="/docs" className="btn ghost">
-          Documentation
-        </Link>
-        <Link to="/contact" className="btn ghost">
-          <Mail size={16} /> Report a broken link
-        </Link>
-      </div>
-    </section>
   )
 }

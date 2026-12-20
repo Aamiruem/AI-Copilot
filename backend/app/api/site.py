@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import site_guides
 from ..agents import AGENTS
 from ..config import settings
 from ..db import get_db
@@ -60,18 +61,26 @@ def public_posts(q: str = Query(default="", max_length=100), tag: str = Query(de
         query = query.filter(BlogPost.title.ilike(like) | BlogPost.summary.ilike(like) | BlogPost.body.ilike(like))
     if tag.strip():
         query = query.filter(BlogPost.tags.ilike(f"%{tag.strip().lower()}%"))
-    total = query.count()
-    rows = query.order_by(BlogPost.published_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
-    return {"items": [post_dict(p, full=False) for p in rows], "total": total, "page": page,
+    rows = query.order_by(BlogPost.published_at.desc()).limit(500).all()
+    taken = {p.slug for p in db.query(BlogPost.slug).filter(BlogPost.status == "published")}
+    items = [post_dict(p, full=False) for p in rows]
+    items += [site_guides.guide_dict(g, full=False) for g in site_guides.GUIDES
+              if g["slug"] not in taken and site_guides.matches(g, q, tag)]
+    items.sort(key=lambda d: d["published_at"] or "", reverse=True)
+    total = len(items)
+    return {"items": items[(page - 1) * page_size:page * page_size], "total": total, "page": page,
             "pages": max(1, -(-total // page_size))}
 
 
 @router.get("/site/posts/{slug}")
 def public_post(slug: str, db: Session = Depends(get_db)):
     p = db.query(BlogPost).filter(BlogPost.slug == slug, BlogPost.status == "published").first()
-    if p is None:
+    if p is not None:
+        return post_dict(p)
+    g = site_guides.find(slug)
+    if g is None:
         raise HTTPException(404, "Post not found")
-    return post_dict(p)
+    return site_guides.guide_dict(g)
 
 
 class ContactIn(BaseModel):

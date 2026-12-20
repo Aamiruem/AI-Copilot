@@ -1,8 +1,8 @@
-import { ArrowRight, ChevronRight, Menu, Moon, Sun, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronRight, Menu, Moon, Sun, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Logo } from '../components/Logo'
 import { BRAND } from '../lib/brand'
-import { Link, navigate, usePath } from '../lib/router'
+import { Link, goBack, navigate, usePath } from '../lib/router'
 import { getTheme, onThemeChange, setThemeMode } from '../lib/theme'
 import {
   AboutPage,
@@ -18,6 +18,7 @@ import {
   SolutionsPage,
   TermsPage,
 } from './pages'
+import './reading.css'
 
 export const NAV = [
   ['/features', 'Features'],
@@ -28,6 +29,21 @@ export const NAV = [
   ['/docs', 'Docs'],
   ['/about', 'About'],
   ['/contact', 'Contact'],
+]
+
+/** The reading order behind the Previous / Next links at the foot of every page. */
+export const PAGE_ORDER = [
+  ['/', 'Home', 'What the workspace does and who it is for'],
+  ['/features', 'Features', 'Every capability, from agents to approvals'],
+  ['/solutions', 'AI solutions', 'Ready-made setups for your industry'],
+  ['/pricing', 'Pricing', 'Free to host yourself, with optional support'],
+  ['/projects', 'Projects', 'Real projects built with these tools'],
+  ['/blog', 'Blog', 'Step-by-step guides and product news'],
+  ['/docs', 'Docs', 'Install, connect a model and learn each part'],
+  ['/about', 'About', 'Why we build it and how we work'],
+  ['/contact', 'Contact', 'Questions, demos and support'],
+  ['/privacy', 'Privacy policy', 'What we collect and how we protect it'],
+  ['/terms', 'Terms and conditions', 'The rules for using the service'],
 ]
 
 const ROUTES = {
@@ -105,6 +121,7 @@ export function PublicSite({ user }) {
       </header>
       <main id="main" className="site-main">
         {post ? <BlogPostPage slug={post[1]} /> : <Page user={user} />}
+        {!post && <SitePager path={path} />}
       </main>
       <footer className="site-footer">
         <div className="site-wrap site-footer-grid">
@@ -140,18 +157,57 @@ export function PublicSite({ user }) {
   )
 }
 
-/** Visible breadcrumb trail (its JSON-LD is added by each page's useSeo call). */
+/** Back button plus the visible breadcrumb trail (its JSON-LD is added by each page's useSeo call). Back returns to
+ * the page you came from, or to the parent page when this one was opened directly. */
 export function Breadcrumbs({ items }) {
+  const parent = items.length > 1 ? items[items.length - 2] : { path: '/', name: 'Home' }
   return (
-    <nav className="breadcrumbs" aria-label="Breadcrumb">
-      <ol>
-        {items.map((it, i) => (
-          <li key={it.path}>
-            {i < items.length - 1 ? <Link to={it.path}>{it.name}</Link> : <span aria-current="page">{it.name}</span>}
-            {i < items.length - 1 && <ChevronRight size={13} aria-hidden="true" />}
-          </li>
-        ))}
-      </ol>
+    <div className="crumb-row">
+      <button type="button" className="crumb-back" onClick={() => goBack(parent.path)} aria-label="Go back">
+        <ArrowLeft size={15} aria-hidden="true" /> Back
+      </button>
+      <nav className="breadcrumbs" aria-label="Breadcrumb">
+        <ol>
+          {items.map((it, i) => (
+            <li key={it.path}>
+              {i < items.length - 1 ? <Link to={it.path}>{it.name}</Link> : <span aria-current="page">{it.name}</span>}
+              {i < items.length - 1 && <ChevronRight size={13} aria-hidden="true" />}
+            </li>
+          ))}
+        </ol>
+      </nav>
+    </div>
+  )
+}
+
+/** Previous / Next page links at the foot of every public page, in the PAGE_ORDER reading order. */
+export function SitePager({ path }) {
+  const i = PAGE_ORDER.findIndex(([to]) => to === path)
+  if (i < 0) return null
+  const prev = PAGE_ORDER[i - 1]
+  const next = PAGE_ORDER[i + 1]
+  return (
+    <nav className="site-wrap site-pager" aria-label="Previous and next page">
+      {prev ? (
+        <Link to={prev[0]} className="site-pager-link">
+          <small>
+            <ArrowLeft size={13} aria-hidden="true" /> Previous page
+          </small>
+          <b>{prev[1]}</b>
+          <span>{prev[2]}</span>
+        </Link>
+      ) : (
+        <span />
+      )}
+      {next && (
+        <Link to={next[0]} className="site-pager-link next">
+          <small>
+            Next page <ArrowRight size={13} aria-hidden="true" />
+          </small>
+          <b>{next[1]}</b>
+          <span>{next[2]}</span>
+        </Link>
+      )}
     </nav>
   )
 }

@@ -15,7 +15,7 @@ import {
   Target,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link } from '../../lib/router'
+import { Link, goBack } from '../../lib/router'
 import { useSeo } from '../../lib/seo'
 import { PROFILE, PROJECTS, categoryLabel } from './data'
 import { Thumb } from './covers'
@@ -86,7 +86,10 @@ export function ProjectPage({ project: p }) {
 
   return (
     <article className="pf-detail">
-      <div className="pf-wrap">
+      <div className="pf-wrap pf-crumb-row">
+        <button type="button" className="pf-back" onClick={() => goBack('/projects#explore')} aria-label="Go back">
+          <ArrowLeft size={15} aria-hidden="true" /> Back
+        </button>
         <nav className="pf-crumbs" aria-label="Breadcrumb">
           <Link to="/projects">Projects</Link>
           <ChevronRight size={13} aria-hidden="true" />

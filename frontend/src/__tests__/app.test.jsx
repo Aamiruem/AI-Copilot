@@ -36,6 +36,50 @@ describe('router', () => {
 })
 
 describe('public website', () => {
+  it('Back goes to the parent page when the page was opened directly, and the pager links the next page', async () => {
+    mockFetch({})
+    window.history.replaceState(null, '', '/docs')
+    render(<PublicSite user={null} />)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Get started and go further')
+    const pager = screen.getByRole('navigation', { name: 'Previous and next page' })
+    expect(pager).toHaveTextContent('Blog')
+    expect(pager).toHaveTextContent('About')
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('Back returns to the page you came from', async () => {
+    mockFetch({})
+    window.history.replaceState(null, '', '/features')
+    render(<PublicSite user={null} />)
+    fireEvent.click(screen.getByRole('link', { name: /Next page.*AI solutions/ }))
+    expect(window.location.pathname).toBe('/solutions')
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/features'))
+  })
+
+  it('blog explains a failed load and loads the articles on Try again', async () => {
+    let calls = 0
+    const post = {
+      slug: 'hello',
+      title: 'Hello guide',
+      summary: 'A short guide.',
+      tags: ['voice'],
+      reading_minutes: 2,
+      published_at: '2026-12-01T09:00:00+00:00',
+      cover: 'voiceAssistant',
+    }
+    mockFetch({
+      'GET /api/site/posts': () =>
+        ++calls === 1 ? [422, { detail: 'busy' }] : [200, { items: [post], total: 1, page: 1, pages: 1 }],
+    })
+    window.history.replaceState(null, '', '/blog')
+    render(<PublicSite user={null} />)
+    expect(await screen.findByText('The articles could not be loaded')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Try again/ }))
+    expect(await screen.findByRole('link', { name: 'Hello guide' })).toHaveAttribute('href', '/blog/hello')
+  })
+
   it('shows a 404 page for unknown addresses', () => {
     mockFetch({ 'GET /api/site/facts': () => [200, { agents: 27, tools: 30, languages: ['English', 'Hindi'] }] })
     window.history.replaceState(null, '', '/no-such-page')

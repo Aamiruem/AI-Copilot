@@ -88,7 +88,7 @@ body.pf-noscroll {
   overflow: hidden;
 }
 .pf-wrap {
-  width: min(1200px, 100% - 40px);
+  width: calc(100% - clamp(32px, 6vw, 112px)); /* full width: no empty bands left and right on wide screens */
   margin-inline: auto;
 }
 .pf-skip {
@@ -1573,6 +1573,36 @@ body.pf-noscroll {
 /* ------------------------------------------------------------------ details page */
 .pf-detail {
   padding-top: 24px;
+}
+.pf-crumb-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.pf-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px 7px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--pf-line-2);
+  background: transparent;
+  color: var(--pf-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+.pf-back:hover {
+  color: var(--pf-blue-2);
+  border-color: var(--pf-blue-2);
+  transform: translateX(-2px);
 }
 .pf-crumbs {
   display: flex;

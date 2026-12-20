@@ -1,5 +1,6 @@
-import { Check, Monitor, Moon, Orbit, Sun } from 'lucide-react'
+import { Check, LayoutDashboard, Monitor, Moon, Orbit, Sun } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { setClean, useClean } from '../lib/layout'
 import { getTheme, onThemeChange, setThemeMode } from '../lib/theme'
 
 const OPTIONS = [
@@ -10,10 +11,11 @@ const OPTIONS = [
 ]
 const ICON = { light: Sun, dark: Moon, jarvis: Orbit, system: Monitor }
 
-/** Top-bar theme menu: Light / Dark / JARVIS holographic / Auto. The choice is remembered per browser. */
+/** Top-bar theme menu: Light / Dark / JARVIS holographic / Auto, and Clean layout. Remembered per browser. */
 export function ThemeMenu() {
   const [theme, setTheme] = useState(getTheme())
   const [open, setOpen] = useState(false)
+  const clean = useClean()
   const ref = useRef(null)
   useEffect(() => onThemeChange(setTheme), [])
   useEffect(() => {
@@ -58,6 +60,17 @@ export function ThemeMenu() {
               {theme.mode === id && <Check size={14} className="tick" />}
             </button>
           ))}
+          <div className="theme-sep" role="separator" />
+          <button
+            role="menuitemcheckbox"
+            aria-checked={clean}
+            className={clean ? 'on' : ''}
+            title="Show only pinned and recent pages, a quiet top bar and no explainer cards"
+            onClick={() => setClean(!clean)}
+          >
+            <LayoutDashboard size={15} /> Clean layout
+            {clean && <Check size={14} className="tick" />}
+          </button>
         </div>
       )}
     </div>

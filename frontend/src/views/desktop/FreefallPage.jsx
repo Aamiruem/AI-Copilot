@@ -11,6 +11,7 @@ import {
   useDeskStatus,
 } from '../../lib/desktopAgents'
 import { toast } from '../../lib/toast'
+import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { DeskGate, KeyLine } from './DeskGate'
 import './desktop.css'
 import './freefall-look.css'
@@ -25,6 +26,15 @@ const STATUS = {
   done: ['Done', 'done'],
   failed: ['Failed', 'err'],
   stopped: ['Stopped', 'err'],
+  elsewhere: ['Busy in another window', 'work'],
+}
+
+function sttLang() {
+  try {
+    return localStorage.getItem('life.sttLang') || 'en-IN'
+  } catch {
+    return 'en-IN'
+  }
 }
 
 function readMode() {
@@ -83,6 +93,22 @@ export function FreefallPage({ go }) {
 
   const access = status?.access
   const ff = status?.freefall
+  const startRef = useRef(null)
+  // The microphone is the browser's own speech recognition (English, Hindi and Hinglish, here and on the online
+  // site): the words become a typed task. Freefall's own microphone only understands English command words and
+  // listens until it hears one, so it is used only where the browser cannot listen.
+  const ear = useVoiceCommand({
+    onCommand: (said) => {
+      const text = said?.trim()
+      if (text) {
+        setTask(text)
+        void startRef.current?.(false, text)
+      }
+    },
+    wakeWord: '',
+    lang: sttLang(),
+  })
+  const hearing = ear.listening || ear.pushing
 
   const merge = useCallback((view, reset = false) => {
     if (!view) return
@@ -145,10 +171,10 @@ export function FreefallPage({ go }) {
     }
   }
 
-  const start = (voice) =>
+  const start = (voice, text = task.trim()) =>
     act(
       voice ? 'voice' : 'run',
-      () => freefallRun({ task: voice ? '' : task.trim(), live, voice }),
+      () => freefallRun({ task: voice ? '' : text, live, voice }),
       (r) => {
         merge(r, true)
         if (!voice) setTask('')
@@ -156,6 +182,12 @@ export function FreefallPage({ go }) {
         void refresh()
       },
     )
+  startRef.current = start
+  const speak = () => {
+    if (!ear.sttSupported) return void start(true)
+    if (hearing) ear.stopListening()
+    else ear.listenOnce()
+  }
   const answer = (yes) =>
     act(
       yes ? 'yes' : 'no',
@@ -164,7 +196,8 @@ export function FreefallPage({ go }) {
     )
   const stop = () =>
     act('stop', freefallStop, (r) => {
-      merge(r)
+      if (r?.lines) merge(r)
+      else if (r?.stopped_elsewhere) toast.ok('Stopped the task started from the other window. Freefall is ready.')
       void refresh()
     })
   const recheck = () =>
@@ -175,7 +208,8 @@ export function FreefallPage({ go }) {
 
   const waiting = Boolean(run?.confirm)
   const steps = useMemo(() => toSteps(lines, running, waiting), [lines, running, waiting])
-  const state = !run ? 'idle' : waiting ? 'waiting' : run.state
+  const elsewhere = Boolean(ff?.elsewhere) && !running
+  const state = elsewhere ? 'elsewhere' : !run ? 'idle' : waiting ? 'waiting' : run.state
   const [statusText, statusClass] = STATUS[state] || STATUS.idle
   const elapsed = run ? Math.max(0, (run.ended || (running ? now : run.started)) - run.started) : 0
   const left = waiting ? Math.max(0, Math.ceil(CONFIRM_SECONDS - (now - run.confirm.at))) : 0
@@ -226,31 +260,47 @@ export function FreefallPage({ go }) {
             >
               <button
                 type="button"
-                className="ff-mic"
-                onClick={() => void start(true)}
-                disabled={running || !!busy || !ff.key}
-                title="Say the task"
-                aria-label="Speak task"
+                className={`ff-mic ${hearing ? 'on' : ''}`}
+                onClick={speak}
+                disabled={running || elsewhere || !!busy || !ff.key}
+                title={
+                  hearing ? 'Listening: say the task, or click to stop' : 'Say the task (English, Hindi or Hinglish)'
+                }
+                aria-label={hearing ? 'Stop listening' : 'Speak task'}
+                aria-pressed={hearing}
               >
                 {busy === 'voice' ? <Loader2 size={18} className="spin" /> : <Mic size={18} />}
               </button>
               <input
-                value={task}
+                value={hearing && ear.interim ? ear.interim : task}
                 onChange={(e) => setTask(e.target.value)}
-                placeholder="Ask Freefall to do something"
+                placeholder={hearing ? 'Listening… say the task' : 'Ask Freefall to do something'}
                 aria-label="Task for Freefall"
                 maxLength={2000}
                 disabled={running}
               />
               <button
                 className="ff-go"
-                disabled={!task.trim() || running || !!busy || !ff.key}
+                disabled={!task.trim() || running || elsewhere || !!busy || !ff.key}
                 aria-label="Start"
                 title="Start (Enter)"
               >
                 {busy === 'run' ? <Loader2 size={15} className="spin" /> : 'Start'}
               </button>
             </form>
+
+            {ear.error && <p className="ff-modehint ff-warn">{ear.error}</p>}
+            {elsewhere && (
+              <div className="ff-elsewhere" role="status">
+                <p>
+                  Freefall is still working on a task started from another Autopilot window (or the online site), so a
+                  new task cannot start yet.
+                </p>
+                <button type="button" onClick={stop} disabled={!!busy}>
+                  {busy === 'stop' ? <Loader2 size={14} className="spin" /> : <X size={14} />} Stop that task
+                </button>
+              </div>
+            )}
 
             <div className="ff-seg" role="radiogroup" aria-label="Mode">
               <button

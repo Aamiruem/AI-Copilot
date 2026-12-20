@@ -163,6 +163,52 @@
   background: none;
   color: var(--ff-orange);
 }
+.ff-mic.on {
+  background: var(--ff-orange);
+  color: #fff;
+  animation: ff-hear 1.2s ease-in-out infinite;
+}
+@keyframes ff-hear {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--ff-orange) 22%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ff-mic.on {
+    animation: none;
+  }
+}
+.ff-pop .ff-warn {
+  color: var(--ff-red);
+}
+.ff-elsewhere {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ff-amber) 45%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ff-amber) 10%, transparent);
+}
+.ff-elsewhere p {
+  margin: 0;
+  flex: 1;
+  font-size: 14px;
+  color: var(--ff-ink);
+}
+.ff-elsewhere button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 7px 12px;
+  border: 1px solid var(--ff-red);
+  border-radius: 9px;
+  background: none;
+  color: var(--ff-red);
+  font-weight: 600;
+  cursor: pointer;
+}
 .ff-go {
   padding: 7px 14px;
   border: 1px solid var(--ff-line);

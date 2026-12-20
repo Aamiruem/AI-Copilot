@@ -53,6 +53,7 @@ MODEL_TTL = 6 * 3600
 MAX_LINES = 1500
 MAX_HISTORY = 15
 CONFIRM_SECONDS = 60  # Freefall counts an unanswered confirmation as No after 60 s
+VOICE_WAIT = 60  # Freefall's own microphone listens until it hears a command; give up after this long
 SECRET_ENV = re.compile(r"KEY|SECRET|TOKEN|PASSW|CREDENTIAL|DATABASE_URL|DSN", re.I)
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 STAMP = re.compile(r"^\[\s*(\d+\.\d+)\]\s?")
@@ -379,15 +380,50 @@ def _pump(run: Run) -> None:
         _history.appendleft(run.summary())
 
 
-def _other_run(py: Path) -> bool:
-    """A Freefall run this process did not start (the local app and the PC bridge are separate processes)."""
+def _other_runs(py: Path) -> list[psutil.Process]:
+    """Freefall runs this process did not start (the local app and the PC bridge are separate processes)."""
     target = os.path.normcase(str(py))
+    own = _run.proc.pid if _run and _run.proc and _run.running else None
+    found = []
     for p in psutil.process_iter(["exe", "cmdline"]):
         cmd = p.info.get("cmdline") or []
         exe = p.info.get("exe") or (cmd[0] if cmd else "")
-        if exe and os.path.normcase(exe) == target and "freefall.cli" in cmd and "run" in cmd:
-            return True
-    return False
+        if exe and os.path.normcase(exe) == target and "freefall.cli" in cmd and "run" in cmd and p.pid != own:
+            found.append(p)
+    return found
+
+
+def _other_run(py: Path) -> bool:
+    return bool(_other_runs(py))
+
+
+def _kill_tree(pid: int) -> None:
+    try:
+        proc = psutil.Process(pid)
+        for child in proc.children(recursive=True):
+            child.kill()
+        proc.kill()
+    except psutil.Error:
+        pass
+
+
+def _heard_task(run: Run) -> bool:
+    with run.lock:
+        return any("voice intent:" in ln["text"] for ln in run.lines)
+
+
+def _voice_watch(run: Run, wait: float | None = None) -> None:
+    """Freefall's microphone has no end: it listens until it hears something it takes as a command (its offline
+    check only knows English command words). End a run that heard no task, so it never blocks the next one."""
+    wait = VOICE_WAIT if wait is None else wait
+    deadline = run.started + wait
+    while run.running and time.time() < deadline:
+        if _heard_task(run):
+            return
+        time.sleep(1)
+    if run.running and not _heard_task(run):
+        _end(run, f"› No task heard in {int(wait)} s, so Freefall stopped listening. Type the task, or use the "
+                  "microphone and start with a command word (open, search, type...).")
 
 
 def freefall_status() -> dict:
@@ -396,7 +432,9 @@ def freefall_status() -> dict:
     run = _run
     return {"installed": installed, "dir": str(root), "key": bool(gemini_key()),
             "planner": _models["planner"] or None, "stt": _models["stt"] or None,
-            "running": bool(run and run.running), "run": run.summary() if run else None, "history": list(_history)}
+            "running": bool(run and run.running), "run": run.summary() if run else None, "history": list(_history),
+            # a run the other Autopilot process (local app or PC bridge) started: shown so it can be stopped here
+            "elsewhere": installed and not (run and run.running) and _other_run(py)}
 
 
 def freefall_start(task: str, live: bool, voice: bool, planner: str, stt: str, key: str) -> dict:
@@ -426,6 +464,8 @@ def freefall_start(task: str, live: bool, voice: bool, planner: str, stt: str, k
             raise AgentError(f"Freefall could not start: {exc.strerror or exc}", 500) from exc
         _run = run
     threading.Thread(target=_pump, args=(run,), name="freefall-output", daemon=True).start()
+    if voice:
+        threading.Thread(target=_voice_watch, args=(run,), name="freefall-voice-watch", daemon=True).start()
     return run.view()
 
 
@@ -476,23 +516,28 @@ def release_input() -> list[str]:
     return sorted(set(released))
 
 
-def freefall_stop() -> dict:
-    run = _run
-    if not run or not run.running:
-        raise AgentError("Freefall is not running.", 409)
+def _end(run: Run, note: str) -> None:
     run.stopped = True
-    try:
-        proc = psutil.Process(run.proc.pid)
-        for child in proc.children(recursive=True):
-            child.kill()
-        proc.kill()
-    except psutil.Error:
-        pass
+    _kill_tree(run.proc.pid)
     try:
         run.proc.wait(timeout=10)
     except subprocess.TimeoutExpired:
         pass
     released = release_input()
     with run.lock:
-        run.add("› Stopped from Autopilot." + (f" Released: {', '.join(released)}." if released else ""))
+        run.add(note + (f" Released: {', '.join(released)}." if released else ""))
+
+
+def freefall_stop() -> dict:
+    run = _run
+    if not run or not run.running:
+        others = _other_runs(freefall_paths()[1])
+        if not others:
+            raise AgentError("Freefall is not running.", 409)
+        for p in others:  # started from the other Autopilot process: stop it from here too
+            _kill_tree(p.pid)
+        psutil.wait_procs(others, timeout=10)
+        released = release_input()
+        return {"stopped_elsewhere": len(others), "released": released}
+    _end(run, "› Stopped from Autopilot.")
     return run.view()

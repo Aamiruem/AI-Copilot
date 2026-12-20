@@ -23,6 +23,12 @@ FAKE_CLI = textwrap.dedent('''
     print("[  0.001] args: " + " ".join(a for a in args if not a.startswith("--text=")))
     print("[  0.002] key=" + ("yes" if os.environ.get("GEMINI_API_KEY") == "test-gemini-key" else "no")
           + " jwt=" + ("leaked" if "JWT_SECRET" in os.environ else "hidden"))
+    if "--voice" in args:
+        print("[  0.020] voice: microphone -> VAD -> gemini:test")
+        if os.environ.get("FAKE_HEAR"):
+            print("[  0.500] voice intent: 'open notepad'")
+        else:
+            time.sleep(60)  # Freefall's microphone: listens until it hears a command
     task = next((a[7:] for a in args if a.startswith("--text=")), "")
     print("[  0.010] task: " + task)
     if task == "wait":
@@ -181,6 +187,41 @@ def test_freefall_live_flag_stop_and_key_required(client, desk, monkeypatch):
     monkeypatch.setattr(agents, "gemini_key", lambda: "")
     r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "open notepad"})
     assert r.status_code == 409 and "AI Models" in r.json()["detail"]
+
+
+def test_voice_run_that_hears_no_task_stops_listening(client, desk, monkeypatch):
+    monkeypatch.setattr(agents, "VOICE_WAIT", 1.5)
+    r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"voice": True})
+    assert r.status_code == 200 and r.json()["voice"] is True
+    run = wait_for(lambda: (v := client.get(f"{URL}/freefall/run", headers=desk["h"]).json()["run"])["state"]
+                   != "running" and any("No task heard" in ln["text"] for ln in v["lines"]) and v, timeout=20)
+    assert run["state"] == "stopped"
+    # a run that hears its task keeps going (here: to the confirmation)
+    monkeypatch.setenv("FAKE_HEAR", "1")
+    client.post(f"{URL}/freefall/run", headers=desk["h"], json={"voice": True})
+    wait_for(lambda: client.get(f"{URL}/freefall/run", headers=desk["h"]).json()["run"]["confirm"], timeout=20)
+    __import__("time").sleep(2)
+    assert client.get(f"{URL}/freefall/run", headers=desk["h"]).json()["run"]["state"] == "running"
+
+
+def test_stop_reaches_a_run_the_other_autopilot_process_started(client, desk):
+    import subprocess
+
+    ff = agents.freefall_paths()[0]
+    other = subprocess.Popen([sys.executable, "-u", "-m", "freefall.cli", "run", "--text=wait"], cwd=str(ff),
+                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        assert wait_for(lambda: client.get(f"{URL}/status", headers=desk["h"]).json()["freefall"]["elsewhere"],
+                        timeout=20)
+        r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "open notepad"})
+        assert r.status_code == 409 and "another Autopilot window" in r.json()["detail"]
+        out = client.post(f"{URL}/freefall/stop", headers=desk["h"])
+        assert out.status_code == 200 and out.json()["stopped_elsewhere"] == 1
+        assert other.wait(timeout=10) is not None
+        assert client.get(f"{URL}/status", headers=desk["h"]).json()["freefall"]["elsewhere"] is False
+    finally:
+        if other.poll() is None:
+            other.kill()
 
 
 def test_gemini_key_and_child_env(monkeypatch):

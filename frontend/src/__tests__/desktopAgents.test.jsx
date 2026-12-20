@@ -198,6 +198,78 @@ describe('Freefall page', () => {
     expect(api).toHaveBeenCalledWith('/api/desktop-agents/freefall/stop', expect.objectContaining({ method: 'POST' }))
   })
 
+  it('shows a task stuck in another Autopilot window and stops it from here', async () => {
+    let busy = true
+    route({
+      'GET /api/desktop-agents/status': () => status({ freefall: { ...FF, elsewhere: busy, history: [] } }),
+      'GET /api/desktop-agents/freefall/run': { run: null },
+      'POST /api/desktop-agents/freefall/stop': () => {
+        busy = false
+        return { stopped_elsewhere: 1, released: [] }
+      },
+    })
+    render(<FreefallPage go={vi.fn()} />)
+    expect(await screen.findByText('Busy in another window')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Stop that task/ })))
+    expect(api).toHaveBeenCalledWith('/api/desktop-agents/freefall/stop', expect.objectContaining({ method: 'POST' }))
+    expect(await screen.findByText('Ready')).toBeInTheDocument()
+  })
+
+  it('hears the task through the browser microphone and starts it as text', async () => {
+    let rec
+    class FakeRecognition {
+      constructor() {
+        rec = this
+      }
+      start() {
+        setTimeout(() => this.onstart?.(), 0)
+      }
+      stop() {
+        this.onend?.()
+      }
+      abort() {
+        this.onend?.()
+      }
+    }
+    window.webkitSpeechRecognition = FakeRecognition
+    try {
+      route({
+        'GET /api/desktop-agents/status': status(),
+        'GET /api/desktop-agents/freefall/run': { run: null },
+        'POST /api/desktop-agents/freefall/run': (url, opts) => ({
+          id: 'v1',
+          task: opts.json.task,
+          live: false,
+          state: 'done',
+          result: 'ok',
+          started: Date.now() / 1000,
+          ended: Date.now() / 1000,
+          last: 0,
+          lines: [],
+          confirm: null,
+        }),
+      })
+      render(<FreefallPage go={vi.fn()} />)
+      await screen.findByText('Ready')
+      await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Speak task' })))
+      await waitFor(() => expect(rec).toBeTruthy())
+      const result = Object.assign([{ transcript: 'notepad kholo', confidence: 0.9 }], { isFinal: true })
+      await act(async () => {
+        rec.onresult?.({ resultIndex: 0, results: [result] })
+        rec.onend?.()
+      })
+      await waitFor(() =>
+        expect(api).toHaveBeenCalledWith(
+          '/api/desktop-agents/freefall/run',
+          expect.objectContaining({ json: { task: 'notepad kholo', live: true, voice: false } }),
+        ),
+      )
+    } finally {
+      delete window.webkitSpeechRecognition
+    }
+  })
+
   it('points to AI Models when no Gemini key is connected', async () => {
     const go = vi.fn()
     route({

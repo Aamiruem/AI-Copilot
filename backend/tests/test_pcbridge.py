@@ -54,7 +54,9 @@ def test_backend_and_bridge_do_not_double_sample(monkeypatch):
                                                    "tx_kbps": 0.0, "gpu": None, "battery": None, "top_app": "x"})
     monkeypatch.setattr(pcinfo.settings, "jarvis_pc_sample_seconds", 60)
     with SessionLocal() as db:
-        before = db.query(PcSample).count()
+        db.query(PcSample).delete()  # a reading another test took moments ago would count as the first one
+        db.commit()
+        before = 0
         pcinfo.record_sample(db)
         pcinfo.record_sample(db)  # the second process, a moment later
         assert db.query(PcSample).count() == before + 1

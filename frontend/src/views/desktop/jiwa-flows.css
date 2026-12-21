@@ -80,8 +80,8 @@
   flex-wrap: wrap;
   gap: 10px 18px;
 }
-.jf-editor h3 {
-  margin-top: 24px;
+.jw-section .jf-editor h3 {
+  margin: 26px 0 8px;
 }
 .jf-days {
   display: flex;
@@ -179,17 +179,17 @@
   padding: 0;
   list-style: none;
 }
-.jf-runs li {
+.jf-runs > li {
   border: 1px solid var(--jw-line);
   border-radius: 14px;
 }
-.jw-win .jf-runs li > button {
+.jw-win .jf-runs > li > button {
   width: 100%;
   border: 0;
   border-radius: 14px;
   text-align: left;
 }
-.jf-runs li > button > span {
+.jf-runs > li > button > span {
   flex: 1;
   min-width: 0;
 }

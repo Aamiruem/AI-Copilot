@@ -780,8 +780,10 @@ function Shell({ user, setUser }) {
 
         {health === 'offline' && (
           <div className="banner">
-            Cannot reach the backend. Start it with <code>python run.py</code> in backend/ (or{' '}
-            <code>start-dev.ps1</code>), or change the server URL in Settings.
+            <span>
+              Cannot reach the backend. Start it with <code>python run.py</code> in backend/ (or{' '}
+              <code>start-dev.ps1</code>), or change the server URL in Settings.
+            </span>
             <button className="btn ghost sm" onClick={() => go('settings')}>
               Settings
             </button>

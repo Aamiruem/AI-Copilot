@@ -144,3 +144,150 @@
   display: grid;
   gap: 16px;
 }
+
+/* ---- every page: use the full width and keep the header short, so the page's own work is on screen at once ---- */
+.app.clean .topbar {
+  padding: 0 clamp(12px, 1.4vw, 22px);
+}
+.app.clean .page {
+  max-width: none;
+  padding: 14px clamp(12px, 1.4vw, 22px) 28px;
+  gap: 14px;
+}
+.app.clean .page.narrow {
+  max-width: 1280px; /* forms: wide enough to fill a laptop screen, not stretched across a 4K one */
+}
+.app.clean .banner {
+  margin: 10px clamp(12px, 1.4vw, 22px) 0;
+  justify-content: flex-start;
+}
+.app.clean .banner > .btn {
+  margin-left: auto;
+}
+/* page header: icon, title, one line of description and the actions in one compact bar; the decorative orbit
+   artwork and the category eyebrow (already in the breadcrumb) are hidden */
+.app.clean .head-art {
+  display: none;
+}
+.app.clean .page-head.fancy {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px 16px;
+  border-radius: 14px;
+  gap: 8px;
+}
+.app.clean .page-head-left {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.app.clean .page-head-left .page-head-actions {
+  padding-left: 0;
+}
+.app.clean .page-head-main {
+  gap: 12px;
+}
+.app.clean .page-head.fancy .eyebrow {
+  display: none;
+}
+.app.clean .page-head.fancy h1 {
+  margin: 0 0 2px;
+  font-size: clamp(20px, 1.7vw, 25px);
+  letter-spacing: -0.4px;
+}
+.app.clean .page-head.fancy .sub {
+  max-width: 960px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.app.clean .page-head .page-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--hue) 30%, transparent);
+}
+.app.clean .page-head .page-icon svg {
+  width: 21px;
+  height: 21px;
+}
+/* pages that render straight into the content area (My Life, UltraCRM) get the same edge spacing as every other page */
+.content > :is(.lf, .crm) {
+  padding: 14px clamp(12px, 1.4vw, 22px) 28px;
+}
+/* image page heroes (Approvals, Agents, Knowledge, Automation, Support, Social, Travel): the same compact bar as the
+   other page headers; the illustration is left out */
+.app.clean .page-hero {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.app.clean :is(.page-hero-figure, .page-hero .eyebrow) {
+  display: none;
+}
+.app.clean .page-hero-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon title actions'
+    'icon sub actions';
+  column-gap: 12px;
+  align-items: center;
+}
+.app.clean .page-hero-body .page-icon {
+  grid-area: icon;
+  width: 42px;
+  height: 42px;
+  margin: 0;
+  border-radius: 12px;
+}
+.app.clean .page-hero-body .page-icon svg {
+  width: 21px;
+  height: 21px;
+}
+.app.clean .page-hero-body h1 {
+  grid-area: title;
+  margin: 0 0 2px;
+  font-size: clamp(20px, 1.7vw, 25px);
+  letter-spacing: -0.4px;
+}
+.app.clean .page-hero-body .sub {
+  grid-area: sub;
+  max-width: 960px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.app.clean .page-hero-actions {
+  grid-area: actions;
+  margin-top: 0;
+  justify-content: flex-end;
+}
+@media (max-width: 900px) {
+  .app.clean .page-hero-body {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'icon title'
+      'icon sub'
+      'actions actions';
+    row-gap: 4px;
+  }
+  .app.clean .page-hero-actions {
+    justify-content: flex-start;
+    margin-top: 8px;
+  }
+}
+/* card grids fill the row instead of leaving empty columns on the right */
+.app.clean .card-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+.app.clean .agent-grid {
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+}
+.app.clean .template-grid {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.app.clean .platform-cards {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}

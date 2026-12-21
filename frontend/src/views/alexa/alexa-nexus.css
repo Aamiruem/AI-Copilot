@@ -134,6 +134,9 @@
     background 0.2s,
     color 0.2s;
 }
+.ax-tabs .short {
+  display: none;
+}
 .ax-tabs button:hover {
   background: rgb(255 255 255 / 0.12);
 }
@@ -323,8 +326,7 @@
 .ax-field input[type='range'] {
   accent-color: var(--ax-s1);
 }
-.ax select,
-.ax input:not([type='range']):not([type='radio']):not([type='checkbox']) {
+.ax :where(select, input:not([type='range']):not([type='radio']):not([type='checkbox'])) {
   font: inherit;
   color: var(--ax-text);
   background: var(--ax-card-2);
@@ -351,10 +353,11 @@
   grid-template-columns: minmax(0, 1fr) minmax(340px, 0.95fr);
 }
 .ax-center {
+  min-width: 0;
   display: grid;
   justify-items: center;
   gap: 14px;
-  width: min(100%, 860px);
+  width: min(100%, 960px);
   justify-self: center;
 }
 .ax-orb {
@@ -367,11 +370,12 @@
   cursor: pointer;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 50% 46%, #3567f0 0 26%, transparent 60%),
-    radial-gradient(circle at 22% 66%, rgb(56 214 245 / 0.9), transparent 38%),
-    radial-gradient(circle at 74% 82%, rgb(217 70 239 / 0.85), transparent 42%),
-    radial-gradient(circle at 80% 28%, rgb(125 230 255 / 0.75), transparent 36%),
-    radial-gradient(circle at 30% 20%, rgb(244 114 182 / 0.5), transparent 40%), #4f55ee;
+  background: radial-gradient(circle at 50% 46%, #3567f0 0 22%, transparent 56%),
+    radial-gradient(circle at 18% 64%, rgb(56 214 245 / 0.95), transparent 34%),
+    radial-gradient(circle at 70% 88%, rgb(232 90 240 / 0.95), transparent 40%),
+    radial-gradient(circle at 84% 30%, rgb(125 230 255 / 0.85), transparent 32%),
+    radial-gradient(circle at 26% 16%, rgb(244 114 182 / 0.75), transparent 34%),
+    radial-gradient(circle at 50% 100%, rgb(255 255 255 / 0.4), transparent 30%), #4f55ee;
   box-shadow:
     0 0 0 2px rgb(255 255 255 / 0.7),
     0 0 34px rgb(255 255 255 / 0.45),
@@ -472,10 +476,14 @@
 .ax-wave {
   display: flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: clamp(3px, 0.4vw, 5px);
   height: 48px;
+  max-width: 100%;
+  overflow: hidden;
 }
 .ax-wave span {
+  flex: none;
   width: 5px;
   height: 6px;
   border-radius: 99px;
@@ -597,8 +605,8 @@
   background: rgb(255 255 255 / 0.12);
   color: #fff;
   border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 0.82rem;
+  padding: 6px 11px;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.2s;
@@ -867,8 +875,9 @@ button.ax-kpi:hover {
 }
 .ax-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   color: var(--ax-dim);
 }
 .ax-card-head h3 {
@@ -886,7 +895,8 @@ button.ax-kpi:hover {
 }
 .ax-legend {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 4px 14px;
   font-size: 0.8rem;
   color: var(--ax-text);
 }
@@ -1037,7 +1047,8 @@ button.ax-kpi:hover {
   white-space: nowrap;
 }
 .ax-table td.ax-cut {
-  max-width: 280px;
+  width: 100%;
+  max-width: 0; /* takes the room that is left and truncates, so the other columns always fit */
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1244,8 +1255,14 @@ button.ax-kpi:hover {
 }
 @media (max-width: 720px) {
   .ax {
-    border-radius: 0;
-    margin: -4px calc(-1 * clamp(0px, 1vw, 12px)) 0;
+    border-radius: 16px;
+  }
+  .ax-tabs .full,
+  .ax-table .ax-wide {
+    display: none;
+  }
+  .ax-tabs .short {
+    display: inline;
   }
   .ax-tabs {
     order: 3;

@@ -420,8 +420,8 @@ export function AlexaNexus({ go }) {
           {[
             ['assistant', 'Assistant', Sparkles],
             ['dashboard', 'Dashboard', LayoutDashboard],
-            ['memory', 'Memory & reminders', Brain],
-          ].map(([id, label, Icon]) => (
+            ['memory', 'Memory & reminders', Brain, 'Memory'],
+          ].map(([id, label, Icon, short]) => (
             <button
               key={id}
               type="button"
@@ -429,7 +429,8 @@ export function AlexaNexus({ go }) {
               aria-current={tab === id ? 'page' : undefined}
               onClick={() => setTab(id)}
             >
-              <Icon size={15} aria-hidden="true" /> <span>{label}</span>
+              <Icon size={15} aria-hidden="true" /> <span className={short ? 'full' : ''}>{label}</span>
+              {short && <span className="short">{short}</span>}
             </button>
           ))}
         </nav>
@@ -1134,7 +1135,7 @@ function Dashboard({ go }) {
                   <tr>
                     <th>Time</th>
                     <th>Request</th>
-                    <th>Type</th>
+                    <th className="ax-wide">Type</th>
                     <th>Result</th>
                   </tr>
                 </thead>
@@ -1143,7 +1144,7 @@ function Dashboard({ go }) {
                     <tr key={r.id}>
                       <td>{when(r.at)}</td>
                       <td className="ax-cut">{r.text}</td>
-                      <td>{KIND_LABEL[r.kind] || cap(r.kind)}</td>
+                      <td className="ax-wide">{KIND_LABEL[r.kind] || cap(r.kind)}</td>
                       <td>
                         <span className={`ax-state ${r.status}`}>
                           {r.status === 'ok' ? <CheckCircle2 size={13} /> : <XCircle size={13} />}{' '}

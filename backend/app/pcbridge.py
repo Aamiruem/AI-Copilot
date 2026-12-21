@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import get_db, init_db
 from . import desktop_agents as agents
+from .api.jiwa_flows import make_router
 from .jarvis import computer, pcinfo
 
 PORT = 8765
@@ -222,6 +223,16 @@ async def _desk(request: Request) -> dict:
     if not a["enabled"]:
         raise HTTPException(403, a["reason"])
     return await _signed_in(request)
+
+
+async def _flows_owner(request: Request) -> str:
+    email = str((await _desk(request)).get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(502, "The Autopilot server did not say who is signed in.")
+    return email
+
+
+desk.include_router(make_router(_flows_owner, _flows_owner))  # before /jiwa/{action}, which would match /jiwa/flows
 
 
 async def _call(fn, *args):

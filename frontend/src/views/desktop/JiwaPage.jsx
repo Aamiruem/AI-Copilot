@@ -1,9 +1,23 @@
-import { ArrowUp, Clock, House, Link2, Loader2, Mic, PanelTop, Power, PowerOff, Settings2, XCircle } from 'lucide-react'
+import {
+  ArrowUp,
+  Clock,
+  House,
+  Link2,
+  ListChecks,
+  Loader2,
+  Mic,
+  PanelTop,
+  Power,
+  PowerOff,
+  Settings2,
+  XCircle,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
 import { deskVia, jiwaAction, useDeskStatus } from '../../lib/desktopAgents'
 import { toast } from '../../lib/toast'
 import { DeskGate, KeyLine } from './DeskGate'
+import { JiwaFlows } from './JiwaFlows'
 import './desktop.css'
 import './jiwa-look.css'
 
@@ -18,6 +32,7 @@ const PHRASES =
   'Open Chrome · Open calculator · Notepad kholo · Scroll down · Scroll up · Show numbers · Open YouTube · What can you do?'
 const TABS = [
   ['home', 'Home', House],
+  ['flows', 'Workflows', ListChecks],
   ['voice', 'Voice', Mic],
   ['models', 'Connections', Link2],
   ['history', 'Activity', Clock],
@@ -214,6 +229,8 @@ export function JiwaPage({ go }) {
                 </footer>
               </section>
             )}
+
+            {tab === 'flows' && <JiwaFlows />}
 
             {tab === 'voice' && (
               <section className="jw-section">

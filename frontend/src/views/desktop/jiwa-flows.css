@@ -1,0 +1,202 @@
+/* Jiwa workflows tab (jf-), inside the Jiwa look (jiwa-look.css sets the --jw-* colours). */
+.jw-win select {
+  font: inherit;
+  color: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--jw-line);
+  border-radius: 10px;
+  background: var(--jw-bg);
+}
+.jw-win select:focus-visible {
+  outline: 2px solid var(--jw-accent);
+  outline-offset: 1px;
+}
+.jf-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.jf-end {
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+.jw-section .jf-head {
+  margin: 28px 0 10px;
+}
+.jw-section .jf-meta {
+  margin: 6px 0 4px;
+  font-size: 13px;
+}
+.jf-meta svg {
+  vertical-align: -2px;
+}
+.jw-win .jf-field {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  color: var(--jw-muted);
+  font-size: 13px;
+}
+.jw-win :is(.jf-editor, .jf-ask) input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--jw-line);
+  border-radius: 10px;
+  background: var(--jw-bg);
+  color: var(--jw-ink);
+  font-size: 14px;
+}
+.jw-win .jf-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--jw-muted);
+  font-size: 13px;
+}
+.jw-win .jf-editor :is(.jf-inline, .jf-row) > input {
+  width: 120px;
+}
+.jf-edit-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.jf-edit-steps > li {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--jw-line);
+  border-radius: 14px;
+}
+.jw-win .jf-edit-steps .jf-row > button {
+  padding: 7px 9px;
+}
+.jf-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.jf-editor h3 {
+  margin-top: 24px;
+}
+.jf-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.jw-win .jf-days button {
+  color: var(--jw-muted);
+}
+.jw-win .jf-days button[aria-pressed='true'] {
+  border-color: var(--jw-accent);
+  color: var(--jw-accent);
+}
+.jf-error {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid #e5566a;
+  border-radius: 12px;
+  color: var(--jw-ink);
+}
+.jw-section .jf-active {
+  border-color: var(--jw-accent);
+}
+.jf-steps {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.jf-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.jf-steps li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--jw-muted);
+}
+.jf-steps li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.jf-steps li.pending,
+.jf-steps li.skipped {
+  color: var(--jw-muted);
+}
+.jf-steps li.done > svg,
+.jf-status.done {
+  color: var(--jw-good);
+}
+.jf-steps li:is(.running, .waiting) > svg,
+.jf-status:is(.running, .waiting) {
+  color: var(--jw-accent);
+}
+.jf-steps li.failed > svg,
+.jf-status.failed {
+  color: #e5566a;
+}
+.jw-win .jf-steps small,
+.jw-win .jf-runs small,
+.jw-win .jf-templates small,
+.jw-win .jf-row > small {
+  display: block;
+  margin: 0;
+}
+.jw-win small.jf-status.done {
+  color: var(--jw-good);
+}
+.jw-win small.jf-status:is(.running, .waiting) {
+  color: var(--jw-accent);
+}
+.jw-win small.jf-status.failed {
+  color: #e5566a;
+}
+.jf-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.jw-win .jf-templates button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 16px;
+  text-align: left;
+}
+.jf-runs {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jf-runs li {
+  border: 1px solid var(--jw-line);
+  border-radius: 14px;
+}
+.jw-win .jf-runs li > button {
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  text-align: left;
+}
+.jf-runs li > button > span {
+  flex: 1;
+  min-width: 0;
+}
+.jf-runs .jf-steps {
+  margin: 4px 16px 14px;
+}
+.jw-win .jf-danger {
+  border-color: #e5566a;
+  color: #e5566a;
+}

@@ -104,6 +104,108 @@ describe('Jiwa page', () => {
   })
 })
 
+describe('Jiwa workflows', () => {
+  const step = (text, over = {}) => ({
+    kind: 'command',
+    text,
+    seconds_to_wait: 5,
+    timeout: 90,
+    retries: 0,
+    on_fail: 'stop',
+    ...over,
+  })
+  const FLOW = {
+    id: 'f1',
+    name: 'Quick note',
+    steps: [step('Notepad kholo'), step('likho {{note}}')],
+    inputs: { note: '' },
+    input_names: ['note'],
+    trigger: 'manual',
+    interval_minutes: 60,
+    daily_time: '09:00',
+    weekdays: [],
+    enabled: true,
+    next_run_at: null,
+    last_status: '',
+    runs_count: 0,
+  }
+  const TEMPLATE = { ...FLOW, id: 'music', name: 'Study music', description: 'Plays music', steps: [step('play')] }
+  const RUN = {
+    id: 'r1',
+    flow_id: 'f1',
+    name: 'Quick note',
+    reason: 'manual',
+    status: 'waiting',
+    message: '',
+    started_at: '2026-12-21T10:00:00Z',
+    steps: [
+      { ...step('Notepad kholo'), state: 'done', result: 'Done', tries: 1, seconds: 2 },
+      { ...step('Check it', { kind: 'approve' }), state: 'waiting', result: '', tries: 0, seconds: 0 },
+    ],
+  }
+  const openTab = async () => {
+    render(<JiwaPage go={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Workflows' }))
+  }
+
+  it('asks for the inputs, runs, and continues after an approval', async () => {
+    let active = null
+    route({
+      'GET /api/desktop-agents/status': status(),
+      'GET /api/desktop-agents/jiwa/flows': () => ({ flows: [FLOW], templates: [], runs: [], active }),
+      'POST /api/desktop-agents/jiwa/flows/f1/run': () => (active = RUN),
+      'POST /api/desktop-agents/jiwa/flow-runs/r1/answer': () => ((active = null), RUN),
+    })
+    await openTab()
+    fireEvent.click(await screen.findByRole('button', { name: 'Run' }))
+    fireEvent.change(screen.getByLabelText('note'), { target: { value: 'Call Asha' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+    expect(api).toHaveBeenCalledWith(
+      '/api/desktop-agents/jiwa/flows/f1/run',
+      expect.objectContaining({ json: { inputs: { note: 'Call Asha' } } }),
+    )
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(
+        '/api/desktop-agents/jiwa/flow-runs/r1/answer',
+        expect.objectContaining({ json: { yes: true } }),
+      ),
+    )
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument())
+  })
+
+  it('builds a scheduled workflow from an example and shows what the server refuses', async () => {
+    let refuse = true
+    const saved = []
+    route({
+      'GET /api/desktop-agents/status': status(),
+      'GET /api/desktop-agents/jiwa/flows': { flows: [], templates: [TEMPLATE], runs: [], active: null },
+      'POST /api/desktop-agents/jiwa/flows': (url, { json }) => {
+        if (refuse) throw new Error('Give a value for: topic.')
+        saved.push(json)
+        return { ...FLOW, ...json }
+      },
+    })
+    await openTab()
+    fireEvent.click(await screen.findByRole('button', { name: /Study music/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add wait' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move step 2 up' }))
+    fireEvent.change(screen.getByLabelText('Step 2 Command'), { target: { value: 'search {{topic}}' } })
+    fireEvent.change(screen.getByLabelText('When it runs'), { target: { value: 'daily' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sun' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save workflow' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Give a value for: topic.')
+    refuse = false
+    fireEvent.change(screen.getByLabelText('topic'), { target: { value: 'AI' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save workflow' }))
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0]).toMatchObject({ trigger: 'daily', weekdays: [0, 1, 2, 3, 4, 5], inputs: { topic: 'AI' } })
+    expect(saved[0].steps.map((s) => s.kind)).toEqual(['wait', 'command'])
+    expect(saved[0]).not.toHaveProperty('id')
+    expect(await screen.findByRole('heading', { name: 'Workflows' })).toBeInTheDocument()
+  })
+})
+
 describe('Freefall page', () => {
   it('starts a dry run, shows the steps, and asks before a risky step', async () => {
     const now = Date.now() / 1000

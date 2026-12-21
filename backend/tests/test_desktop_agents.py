@@ -56,7 +56,7 @@ def desk(client, monkeypatch, tmp_path):
     (ff / "freefall" / "cli.py").write_text(FAKE_CLI)
     monkeypatch.setattr(agents, "jiwa_paths", lambda: (jiwa, exe))
     monkeypatch.setattr(agents, "_jiwa_main", lambda: [])
-    monkeypatch.setattr(agents, "_jiwa_pipe", lambda op, text="": False)  # never reach a real Jiwa on this PC
+    monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": None)  # never reach a real Jiwa on this PC
     monkeypatch.setattr(agents, "freefall_paths", lambda: (ff, __import__("pathlib").Path(sys.executable)))
     monkeypatch.setattr(agents, "gemini_key", lambda: "test-gemini-key")
 

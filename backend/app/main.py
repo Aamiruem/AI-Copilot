@@ -120,6 +120,11 @@ async def lifespan(_app: FastAPI):
     if settings.jarvis_worker_seconds > 0:
         jarvis_worker.interval = settings.jarvis_worker_seconds
         await jarvis_worker.start()
+    from .jiwa_flows import scheduler as jiwa_flow_scheduler
+
+    if settings.jiwa_flow_seconds > 0 and settings.jarvis_allow_computer_control:
+        jiwa_flow_scheduler.interval = settings.jiwa_flow_seconds
+        await jiwa_flow_scheduler.start()
     from .jarvis.pcinfo import sampler as pc_sampler
 
     pc_sampler.interval = settings.jarvis_pc_sample_seconds
@@ -127,6 +132,7 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        await jiwa_flow_scheduler.stop()
         await jarvis_worker.stop()
         await pc_sampler.stop()
         await crm_worker.stop()

@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
     app_name: str = "Autopilot"
-    app_version: str = "2.3.9"
+    app_version: str = "2.4.0"
     environment: str = "development"  # development | production
 
     # --- Security -----------------------------------------------------------
@@ -180,6 +180,7 @@ class Settings(BaseSettings):
     # Desktop agents run from Autopilot's Jiwa and Freefall pages (only with computer control on, only for this
     # machine). Empty = the folders they were cloned to under your user folder (~/jiwa, ~/freefall).
     jiwa_dir: str = ""
+    jiwa_flow_seconds: int = 20  # checks for scheduled Jiwa workflows, on this PC only (0 = off)
     freefall_dir: str = ""
 
     # --- Creator Studio -----------------------------------------------------

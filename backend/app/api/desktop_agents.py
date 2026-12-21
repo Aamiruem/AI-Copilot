@@ -13,6 +13,7 @@ from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
 from ..security.rbac import has
 from ..services.audit import record
+from .jiwa_flows import make_router
 
 router = APIRouter(prefix="/api/desktop-agents", tags=["desktop-agents"])
 limiter = RateLimiter(40)
@@ -32,6 +33,21 @@ def _gate(request: Request, user: User) -> None:
         raise HTTPException(403, a["reason"])
     if not limiter.allow(f"desk:{user.id}"):
         raise HTTPException(429, "Too many desktop-agent actions this minute.")
+
+
+def _flows_act(request: Request, user: User = Depends(current_user)) -> str:
+    _gate(request, user)
+    return user.email
+
+
+def _flows_read(request: Request, user: User = Depends(current_user)) -> str:
+    a = _access(request, user)
+    if not a["enabled"]:
+        raise HTTPException(403, a["reason"])
+    return user.email
+
+
+router.include_router(make_router(_flows_act, _flows_read))
 
 
 async def _call(fn, *args):

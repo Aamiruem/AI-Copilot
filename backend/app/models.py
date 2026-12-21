@@ -2287,3 +2287,47 @@ class UltronLog(Base):
     status: Mapped[str] = mapped_column(String(10), default="ok")  # ok|failed|blocked|pending
     hud: Mapped[str] = mapped_column(String(12), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+# ============================================================ Jiwa workflows (the desktop app on this PC)
+class JiwaFlow(Base):
+    """Saved steps for the Jiwa desktop app. `owner` is an email, not a user id: the PC bridge serves people signed in
+    to the online site, whose ids do not exist in this PC's database."""
+
+    __tablename__ = "jiwa_flows"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner: Mapped[str] = mapped_column(String(320), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    steps: Mapped[str] = mapped_column(Text, default="[]")
+    inputs: Mapped[str] = mapped_column(Text, default="{}")  # default value of each {{input}}
+    trigger: Mapped[str] = mapped_column(String(10), default="manual")  # manual|daily|interval
+    interval_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    daily_time: Mapped[str] = mapped_column(String(5), default="09:00")  # this PC's local time
+    weekdays: Mapped[str] = mapped_column(String(40), default="[]")  # 0 = Monday; empty = every day
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_status: Mapped[str] = mapped_column(String(12), default="")
+    runs_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class JiwaFlowRun(Base):
+    """One run: its steps with their results, and the flags the runner reads (`stop`, `answer`)."""
+
+    __tablename__ = "jiwa_flow_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    flow_id: Mapped[str] = mapped_column(String(36), index=True)
+    owner: Mapped[str] = mapped_column(String(320), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    reason: Mapped[str] = mapped_column(String(10), default="manual")  # manual|schedule
+    # running|waiting|done|failed|stopped|interrupted|skipped
+    status: Mapped[str] = mapped_column(String(12), default="running", index=True)
+    message: Mapped[str] = mapped_column(String(500), default="")
+    log: Mapped[str] = mapped_column(Text, default="[]")
+    beat: Mapped[float] = mapped_column(Float, default=0.0)  # last sign of life (epoch seconds)
+    stop: Mapped[bool] = mapped_column(Boolean, default=False)
+    answer: Mapped[str] = mapped_column(String(3), default="")  # yes|no, for an approve step
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

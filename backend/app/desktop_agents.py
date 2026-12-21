@@ -126,20 +126,26 @@ def _windows_user() -> str:
     return os.environ.get("USERNAME", "")
 
 
-def _jiwa_pipe(op: str, text: str = "") -> bool:
-    """Hand a command to the running Jiwa over its named pipe: milliseconds, where starting a second Electron
-    process to deliver it takes about 6 s on this PC. False when Jiwa is not running (or is an older copy without
-    the pipe), so the caller falls back to launching it."""
+def _jiwa_talk(op: str, text: str = "") -> dict | None:
+    """Ask the running Jiwa something over its named pipe and return its answer: milliseconds, where starting a second
+    Electron process to deliver it takes about 6 s on this PC. None when Jiwa is not running (or is an older copy
+    without the pipe). "status" says what Jiwa is doing and how the last command sent this way ended."""
     if not WIN:
-        return False
+        return None
     name = r"\\.\pipe\jiwa-commands-" + re.sub(r"[^\w.-]", "_", _windows_user())
     try:
         with open(name, "r+b", buffering=0) as pipe:
             pipe.write((json.dumps({"op": op, "text": text}) + "\n").encode("utf-8"))
             reply = pipe.readline()
-        return json.loads(reply or b"{}").get("ok") is True
+        answer = json.loads(reply)
+        return answer if isinstance(answer, dict) else None
     except (OSError, ValueError):
-        return False
+        return None
+
+
+def _jiwa_pipe(op: str, text: str = "") -> bool:
+    """True when the running Jiwa took the command; False means the caller should launch it instead."""
+    return (_jiwa_talk(op, text) or {}).get("ok") is True
 
 
 def _jiwa_launch(*flags: str) -> None:

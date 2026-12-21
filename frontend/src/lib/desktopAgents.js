@@ -71,6 +71,26 @@ export async function deskStatus() {
 
 export const jiwaAction = (action, json) =>
   call(`/jiwa/${action}`, { method: 'POST', json, timeout: action === 'close' ? 20000 : 15000 })
+const flowPost = (path, json = {}) => call(`/jiwa${path}`, { method: 'POST', json })
+/** Jiwa workflows (backend app/jiwa_flows.py): saved steps Jiwa carries out one after another. */
+export const jiwaFlows = {
+  list: () => call('/jiwa/flows'),
+  save: ({ id, name, steps, inputs, trigger, interval_minutes, daily_time, weekdays, enabled }) =>
+    flowPost(id ? `/flows/${id}` : '/flows', {
+      name,
+      steps,
+      inputs,
+      trigger,
+      interval_minutes,
+      daily_time,
+      weekdays,
+      enabled,
+    }),
+  remove: (id) => flowPost(`/flows/${id}/delete`),
+  run: (id, inputs) => flowPost(`/flows/${id}/run`, { inputs }),
+  stop: (runId) => flowPost(`/flow-runs/${runId}/stop`),
+  answer: (runId, yes) => flowPost(`/flow-runs/${runId}/answer`, { yes }),
+}
 export const freefallRun = (json) => call('/freefall/run', { method: 'POST', json, timeout: 90000 })
 export const freefallView = (since = 0) => call(`/freefall/run?since=${since}`)
 export const freefallAnswer = (yes) => call('/freefall/answer', { method: 'POST', json: { yes } })

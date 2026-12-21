@@ -145,6 +145,7 @@ const Tasks = lazyView(() => import('./views/Tasks'), 'Tasks')
 const NovaAI = lazyView(() => import('./views/NovaAI'), 'NovaAI')
 const JiwaPage = lazyView(() => import('./views/desktop/JiwaPage'), 'JiwaPage')
 const JiwaAI = lazyView(() => import('./views/jiwa-ai/JiwaAI'), 'JiwaAI')
+const AlexaNexus = lazyView(() => import('./views/alexa/AlexaNexus'), 'AlexaNexus')
 const FreefallPage = lazyView(() => import('./views/desktop/FreefallPage'), 'FreefallPage')
 
 // sidebar categories open on a first visit; the rest start folded
@@ -156,6 +157,7 @@ const NAV_RECENT_KEY = 'copilot.nav.recent'
 const NAV_ALL_KEY = 'copilot.nav.all'
 const DEFAULT_PINS = [
   'home',
+  'alexa',
   'ultron',
   'jiwa-ai',
   'jarvis',
@@ -382,7 +384,6 @@ function Shell({ user, setUser }) {
   const [agent, setAgent] = useState('auto')
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [alexaOpen, setAlexaOpen] = useState(false)
   const voiceSearchSupported =
     typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
   const [searchVoice, setSearchVoice] = useState(false) // open search already listening (mic in the search pill)
@@ -736,12 +737,11 @@ function Shell({ user, setUser }) {
           </div>
           <div className="topbar-right">
             <button
-              className="alexa-top"
-              onClick={() => setAlexaOpen(true)}
-              title="Open Alexa voice assistant"
-              aria-label="Open Alexa voice assistant"
-              aria-haspopup="dialog"
-              aria-expanded={alexaOpen}
+              className={`alexa-top ${view === 'alexa' ? 'on' : ''}`}
+              onClick={() => go('alexa')}
+              title="Open Alexa"
+              aria-label="Open Alexa"
+              aria-current={view === 'alexa' ? 'page' : undefined}
             >
               <AudioLines size={16} /> <span className="lbl">ALEXA</span>
             </button>
@@ -823,6 +823,7 @@ function Shell({ user, setUser }) {
             )}
             {view === 'nova-ai' && <NovaAI go={go} health={health} />}
             {view === 'jiwa-ai' && <JiwaAI go={go} />}
+            {view === 'alexa' && <AlexaNexus go={go} />}
             {view === 'jiwa' && <JiwaPage go={go} />}
             {view === 'freefall' && <FreefallPage go={go} />}
             {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} />}
@@ -938,11 +939,10 @@ function Shell({ user, setUser }) {
       />
       <JarvisDock
         go={go}
-        alexaOpen={alexaOpen}
-        onAlexaClose={setAlexaOpen}
         noButton={['home', 'altron', 'ultron', 'jiwa', 'freefall'].includes(view)} // it would cover their content; Ctrl+J still opens the quick panel
         hidden={
-          ['jarvis', 'workspace', 'nova-ai', 'jiwa-ai', 'project', 'life'].includes(view) || view.startsWith('life-')
+          ['jarvis', 'workspace', 'nova-ai', 'jiwa-ai', 'alexa', 'project', 'life'].includes(view) ||
+          view.startsWith('life-')
         }
       />
       <BottomNav view={view} go={go} openMenu={() => setMenuOpen(true)} />

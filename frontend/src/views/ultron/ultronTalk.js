@@ -10,18 +10,19 @@ const VOICE_KEY = 'ultron.voice2'
 // clarity off: the sharpening filter that helps the deep announcer voices makes a lifelike one sound processed
 export const ULTRON_VOICE = { persona: 'gemini', warp: 0, pitch: 0, rate: 0, clarity: false }
 
-function loadOwn() {
+function loadOwn(key, defaults) {
   try {
-    return { ...ULTRON_VOICE, ...JSON.parse(localStorage.getItem(VOICE_KEY) || '{}') }
+    return { ...defaults, ...JSON.parse(localStorage.getItem(key) || '{}') }
   } catch {
-    return ULTRON_VOICE
+    return defaults
   }
 }
 
-/** JARVIS's saved volume and language with ULTRON's own voice, pace, pitch and effect on top. */
-export function useUltronVoice() {
+/** JARVIS's saved volume and language with ULTRON's own voice, pace, pitch and effect on top. Another assistant
+ *  (Alexa) passes its own storage key and default voice. */
+export function useUltronVoice(key = VOICE_KEY, defaults = ULTRON_VOICE) {
   const [base, setBase] = useState(JARVIS_DEFAULT)
-  const [own, setOwn] = useState(loadOwn)
+  const [own, setOwn] = useState(() => loadOwn(key, defaults))
   const [catalog, setCatalog] = useState(null)
   useEffect(() => {
     api('/api/jarvis/settings')
@@ -31,13 +32,16 @@ export function useUltronVoice() {
       .then((v) => v?.personas && setCatalog(v))
       .catch(() => {})
   }, [])
-  const setVoice = useCallback((patch) => {
-    setOwn((o) => {
-      const next = { ...o, ...patch }
-      localStorage.setItem(VOICE_KEY, JSON.stringify(next))
-      return next
-    })
-  }, [])
+  const setVoice = useCallback(
+    (patch) => {
+      setOwn((o) => {
+        const next = { ...o, ...patch }
+        localStorage.setItem(key, JSON.stringify(next))
+        return next
+      })
+    },
+    [key],
+  )
   const prefs = useMemo(() => {
     const merged = { ...base, ...own }
     // a server that has not been updated yet does not know the newer voices
@@ -147,5 +151,13 @@ export function useUltronTalk({ focus, setFocus, jv, aloud, onDone, endpoint = '
       if (active.current === ctl) setBusy(false)
     }
   }, [])
-  return { ask, busy, answer, setAnswer }
+  /** Cancel the request being answered (its ask() resolves with null) and stop speaking. */
+  const stop = useCallback(() => {
+    active.current?.abort()
+    active.current = null
+    setBusy(false)
+    setAnswer(null)
+    opts.current.jv?.stop()
+  }, [])
+  return { ask, busy, answer, setAnswer, stop }
 }

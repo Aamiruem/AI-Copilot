@@ -179,11 +179,11 @@ export function JarvisDock({ go, hidden, noButton = false, alexaOpen = false, on
             </button>
             <button
               className="jvd-icon"
-              title="Open the full JARVIS console"
+              title={assistant === 'alexa' ? 'Open the full Alexa page' : 'Open the full JARVIS console'}
               onClick={() => {
                 setOpen(false)
                 onAlexaClose?.(false)
-                go('jarvis')
+                go(assistant === 'alexa' ? 'alexa' : 'jarvis')
               }}
             >
               <Maximize2 size={15} />

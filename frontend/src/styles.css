@@ -3179,7 +3179,7 @@ details summary {
 /* Screens that stay dark in every theme. They get the dark values back, so shared buttons, fields, menus and text
    inside them never pick up light-theme colours. Components keep their own colours: the light theme's defaults for
    fields use :where(), which any component class overrides. */
-:root[data-theme='light'] :is(.uc, .al, .jv, .nexora, .aw, .lfx-chat, .jx) {
+:root[data-theme='light'] :is(.uc, .al, .jv, .nexora, .aw, .lfx-chat, .jx, .ax) {
   --bg: #0b1020;
   --bg-2: #0e1428;
   --card: #151d32;

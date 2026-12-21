@@ -384,6 +384,10 @@ def create_task(req: TaskCreate, user: User = Depends(current_user), db: Session
 def update_task(task_id: str, req: TaskUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     task = _owned(db, Task, task_id, user, "Task")
     if req.status:
+        if req.status == "done" and task.status != "done":
+            task.done_at = now_utc()  # counted as finished work on the dashboards
+        elif req.status != "done":
+            task.done_at = None
         task.status = req.status
     if req.title:
         task.title = req.title

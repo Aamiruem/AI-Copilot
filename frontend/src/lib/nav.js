@@ -104,6 +104,7 @@ export const NAV_CATEGORIES = [
     hue: '#22d3ee',
     icon: Sparkles,
     items: [
+      item('alexa', 'Alexa', AudioLines, 'Personal AI assistant: voice orb, reminders, memory, live dashboard'),
       item('altron', 'ALTRON', Cpu, 'Your personal AI: greets you, asks what to do, solves PC, social and Gmail tasks'),
       item('jarvis', 'JARVIS', AudioLines, 'Local-first voice assistant, briefing, research, monitors'),
       item('ultron', 'ULTRON Core', Atom, 'Command dashboard: live core, objectives, health'),

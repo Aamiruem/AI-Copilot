@@ -2,7 +2,12 @@
 
 Autopilot provides two distinct interfaces:
 
-- The **ALEXA** button opens the in-app voice assistant. It uses the existing Autopilot/JARVIS skills and app actions; microphone capture starts only when the user presses the microphone button.
+- The **ALEXA** button opens the **Alexa page** (view `alexa`, API `/api/nexus`). Alexa runs on the same engine as ULTRON and JIWA with her own persona. The page has three screens:
+  - **Assistant**: the glass orb (tap to talk), a live microphone waveform measured from the real input, text input, document upload to the knowledge base, Stop, eight modes (Chat, Voice, Research, Developer, Computer, Productivity, Learning, Documents) and the conversation.
+  - **Dashboard**: requests and finished work per day, what was asked, background tasks, live activity, system health, upcoming reminders and connected services, all counted from the account's own records (`GET /api/nexus/dashboard`).
+  - **Memory & reminders**: view, add, edit and delete memories, switch memory use on or off, and manage reminders.
+- Wake words are "Alexa", "Hey Nexus" and "Hello Nexus". Listening is push to talk until the user picks wake words or always listening in Voice settings.
+- "Remind me tomorrow at 9 AM to …" (also "at 6 pm tomorrow", "on Friday", "tonight at 8") is saved as a task with a due time and read back before Alexa confirms it. Reminders are announced (toast, voice, browser notification if allowed) while Autopilot is open on that device; there is no push service when the app is closed.
 - The **Autopilot Assistant** Echo Skill is a separate Amazon Alexa integration. It answers through the linked user's Autopilot account. Echo devices cannot open desktop apps, navigate the Autopilot UI, or perform computer-local actions; the Skill tells the user when an action needs the app.
 
 ## Enable the Echo Skill

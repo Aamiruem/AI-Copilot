@@ -83,7 +83,7 @@ def test_dashboard_counts_only_real_records(client):
     client.post("/api/nexus/command", json={"text": "Alexa"}, headers=h)
     d = client.get("/api/nexus/dashboard", params={"days": 7}, headers=h).json()
     assert d["counts"]["memories"] == 1 and d["totals"]["requests"] == 1 and d["series"][-1]["requests"] == 1
-    other = make_user(client, "other@example.com")["headers"]
+    other = make_user(client)["headers"]  # a second account (unique email: the test database is shared)
     assert client.get("/api/nexus/dashboard", headers=other).json()["counts"]["memories"] == 0
     assert client.get("/api/nexus/dashboard").status_code == 401
 

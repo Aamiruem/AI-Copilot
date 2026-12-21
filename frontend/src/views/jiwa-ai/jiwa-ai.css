@@ -2,12 +2,12 @@
    shared ULTRON result cards (deck.css) render inside this page in JIWA's colours. */
 .jx {
   --jx-bg: #05060f;
-  --jx-glass: rgb(17 14 40 / 0.62);
-  --jx-glass-2: rgb(28 22 64 / 0.5);
-  --jx-line: rgb(167 139 250 / 0.2);
+  --jx-glass: rgb(16 13 40 / 0.88);
+  --jx-glass-2: rgb(30 24 70 / 0.78);
+  --jx-line: rgb(167 139 250 / 0.22);
   --jx-line-2: rgb(96 165 250 / 0.32);
   --jx-text: #ede9fe;
-  --jx-dim: #a5a3c8;
+  --jx-dim: #b4b1d8;
   --jx-violet: #a78bfa;
   --jx-blue: #60a5fa;
   --jx-cyan: #67e8f9;
@@ -26,11 +26,20 @@
   --uc-alert-2: var(--jx-fail);
   --uc-amber: var(--jx-warn);
   display: grid;
-  gap: 18px;
+  align-content: start;
+  gap: 16px;
   color: var(--jx-text);
-  padding: 4px 0 40px;
-  background: radial-gradient(900px 520px at 85% 0%, rgb(139 92 246 / 0.14), transparent 60%),
-    radial-gradient(700px 480px at 0% 100%, rgb(59 130 246 / 0.1), transparent 60%);
+  /* JIWA paints its own deep-space canvas, so the glass panels stay crisp in the light theme too */
+  min-height: calc(100dvh - 96px);
+  padding: 14px 14px 32px;
+  border-radius: 24px;
+  border: 1px solid rgb(167 139 250 / 0.14);
+  isolation: isolate;
+  background: radial-gradient(1000px 560px at 90% -5%, rgb(139 92 246 / 0.22), transparent 60%),
+    radial-gradient(800px 520px at -5% 105%, rgb(37 99 235 / 0.18), transparent 60%),
+    radial-gradient(600px 400px at 50% 55%, rgb(34 211 238 / 0.05), transparent 70%),
+    linear-gradient(180deg, #0b0a1f 0%, #070816 100%);
+  scrollbar-color: rgb(167 139 250 / 0.45) transparent;
 }
 .jx h1,
 .jx h2 {
@@ -162,7 +171,9 @@
   border-radius: 18px;
   padding: 16px 18px;
   backdrop-filter: blur(14px);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 18px 40px -28px rgb(139 92 246 / 0.6);
   min-width: 0;
 }
 .jx-panel-head {
@@ -361,8 +372,21 @@
   gap: 6px;
   overflow-x: auto;
   margin: 14px 0 4px;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
   scrollbar-width: thin;
+  scrollbar-color: rgb(167 139 250 / 0.4) transparent;
+}
+.jx-modes::-webkit-scrollbar {
+  height: 4px;
+}
+.jx-modes::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: rgb(167 139 250 / 0.4);
+}
+.jx-modes::-webkit-scrollbar-track,
+.jx-modes::-webkit-scrollbar-button {
+  display: none;
+  background: transparent;
 }
 .jx-modes button {
   display: inline-flex;
@@ -372,7 +396,7 @@
   padding: 5px 10px;
   border-radius: 999px;
   border: 1px solid var(--jx-line);
-  background: transparent;
+  background: rgb(255 255 255 / 0.03);
   color: var(--jx-dim);
   font-size: 12px;
   cursor: pointer;
@@ -897,6 +921,11 @@
   }
 }
 @media (max-width: 700px) {
+  .jx {
+    padding: 8px 8px 24px;
+    border-radius: 18px;
+    gap: 12px;
+  }
   .jx-hero {
     min-height: 0;
   }

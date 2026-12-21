@@ -13,6 +13,7 @@ import {
   Plug,
   Search,
   SlidersHorizontal,
+  Sparkles,
   StickyNote,
   Terminal,
   WifiOff,
@@ -30,6 +31,7 @@ import { HomeHero } from './HomeHero'
 import { HomeMonitor } from './HomeMonitor'
 import { HomeNav } from './HomeNav'
 import { HomeProductivity } from './HomeProductivity'
+import { HomeSimple } from './HomeSimple'
 import { VoiceSection, useHomeVoice } from './HomeVoice'
 import { CAPABILITIES, QUICK, SECTIONS, SHORTCUTS } from './homeData'
 import {
@@ -49,7 +51,8 @@ import {
 import './home.css'
 
 const PREFS_KEY = 'jh.prefs'
-const DEFAULT_PREFS = { hidden: [], refresh: 5, compact: false, reduceMotion: false }
+// full: false = the simple home (greeting, ask box, shortcuts, two cards); true = every section below
+const DEFAULT_PREFS = { hidden: [], refresh: 5, compact: false, reduceMotion: false, full: false }
 function loadPrefs() {
   try {
     return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }
@@ -191,18 +194,11 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
     ['File manager', FolderOpen, onFiles, ''],
   ]
 
-  return (
-    <div className={`jh ${prefs.compact ? 'compact' : ''} ${prefs.reduceMotion ? 'still' : ''}`}>
-      <HomeNav
-        online={online && health !== 'offline'}
-        model={llm?.available}
-        sections={SECTIONS.filter(([id]) => shown(id))}
-        active={active}
-        onJump={scrollTo}
-        actions={actions}
-        onSettings={() => setSettingsOpen(true)}
-        onShortcuts={() => setKeysOpen(true)}
-      />
+  const composerEl = (
+    <HomeComposer ref={composer} go={go} caps={caps} agents={agents} agent={agent} setAgent={setAgent} />
+  )
+  const banners = (
+    <>
       {!online && (
         <p className="jh-offline" role="alert">
           <WifiOff size={16} aria-hidden="true" /> You are offline. Live data pauses and resumes automatically when the
@@ -215,6 +211,43 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
           loaded; actions will work again once it is back.
         </p>
       )}
+    </>
+  )
+
+  if (!prefs.full)
+    return (
+      <div className={`jh jh-simple ${prefs.reduceMotion ? 'still' : ''}`}>
+        {banners}
+        <HomeSimple
+          user={user}
+          summary={summary}
+          go={go}
+          openConversation={openConversation}
+          composer={composerEl}
+          onFull={() => setPrefs({ full: true })}
+        />
+        {dialog}
+      </div>
+    )
+
+  return (
+    <div className={`jh ${prefs.compact ? 'compact' : ''} ${prefs.reduceMotion ? 'still' : ''}`}>
+      <div className="jh-mode-row">
+        <button type="button" className="jh-btn sm" onClick={() => setPrefs({ full: false })}>
+          <Sparkles size={14} aria-hidden="true" /> Simple home
+        </button>
+      </div>
+      <HomeNav
+        online={online && health !== 'offline'}
+        model={llm?.available}
+        sections={SECTIONS.filter(([id]) => shown(id))}
+        active={active}
+        onJump={scrollTo}
+        actions={actions}
+        onSettings={() => setSettingsOpen(true)}
+        onShortcuts={() => setKeysOpen(true)}
+      />
+      {banners}
       <div className="jh-layout">
         <main className="jh-main">
           <HomeHero
@@ -228,7 +261,7 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
             summary={summary}
             agentCount={agents.length}
           />
-          <HomeComposer ref={composer} go={go} caps={caps} agents={agents} agent={agent} setAgent={setAgent} />
+          {composerEl}
 
           {shown('jh-quick') && (
             <Card id="jh-quick" title="Quick access" icon={LayoutGrid} sub="Status is checked live against this server">

@@ -1,14 +1,27 @@
 // Connect Gmail inside ALTRON: the server signs in with the app password first and stores it encrypted.
-import { ExternalLink, Loader2, Mail, Plug } from 'lucide-react'
+import { ExternalLink, Eye, EyeOff, Loader2, Mail, Plug } from 'lucide-react'
 import { useState } from 'react'
 import { api, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
 
+/** What is wrong with a typed app password, or '' when it looks right. Google shows it in four groups of four. */
+export function appPasswordProblem(value) {
+  const p = value.replace(/\s+/g, '')
+  if (!p) return ''
+  if (/[^a-z]/i.test(p))
+    return 'This looks like your normal Google password. An app password has only letters, no numbers or symbols.'
+  if (p.length !== 16) return `${p.length} of 16 letters. Your normal Google password does not work here.`
+  return ''
+}
+
 export function MailConnect({ status, onStatus }) {
   const [address, setAddress] = useState(() => currentUser()?.email || '')
   const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  const problem = appPasswordProblem(password)
 
   async function connect(e) {
     e.preventDefault()
@@ -41,7 +54,19 @@ export function MailConnect({ status, onStatus }) {
         <form onSubmit={connect}>
           <ol>
             <li>
-              Create an app password on Google's page. It needs 2-Step Verification on your Google account.
+              Turn on 2-Step Verification for this Gmail account. Skip this if it is already on.
+              <a
+                className="al-setup-link"
+                href="https://myaccount.google.com/signinoptions/twosv"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open 2-Step Verification <ExternalLink size={14} />
+              </a>
+            </li>
+            <li>
+              Create an app password: type any name, such as Autopilot, and press Create. Google shows 16 letters once.
+              Copy them.
               <a
                 className="al-setup-link"
                 href="https://myaccount.google.com/apppasswords"
@@ -52,7 +77,7 @@ export function MailConnect({ status, onStatus }) {
               </a>
             </li>
             <li>
-              Enter it here with your Gmail address.
+              Paste the 16 letters here with the same Gmail address.
               <div className="al-setup-fields">
                 <label>
                   Gmail address
@@ -67,13 +92,28 @@ export function MailConnect({ status, onStatus }) {
                 <label>
                   App password (16 letters)
                   <input
-                    type="password"
+                    type={show ? 'text' : 'password'}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="off"
+                    onChange={(e) => {
+                      setPassword(e.target.value)
+                      setError('')
+                    }}
+                    placeholder="abcd efgh ijkl mnop"
+                    autoComplete="new-password"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-describedby="al-app-password-hint"
                     required
                   />
                 </label>
+              </div>
+              <div className="al-setup-check">
+                <span id="al-app-password-hint" role="status">
+                  {problem}
+                </span>
+                <button type="button" onClick={() => setShow(!show)} aria-pressed={show}>
+                  {show ? <EyeOff size={14} /> : <Eye size={14} />} {show ? 'Hide' : 'Show'} what I typed
+                </button>
               </div>
             </li>
           </ol>
@@ -82,7 +122,7 @@ export function MailConnect({ status, onStatus }) {
               {error}
             </div>
           )}
-          <button className="al-primary" disabled={busy || !address.trim() || !password.trim()}>
+          <button className="al-primary" disabled={busy || !address.trim() || !password.trim() || !!problem}>
             {busy ? <Loader2 size={15} className="al-spin" /> : <Plug size={15} />}
             {busy ? 'Signing in to Gmail…' : 'Connect Gmail'}
           </button>

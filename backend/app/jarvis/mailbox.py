@@ -173,8 +173,8 @@ def check_login(address: str, password: str) -> None:
         _close(_imap(address, password))
     except MailError as exc:
         if isinstance(exc.__cause__, imaplib.IMAP4.error):
-            raise MailError("Gmail refused this sign-in. Use the 16-letter app password, not your normal Google "
-                            "password, and check the address.", 400) from exc
+            raise MailError("Gmail refused this sign-in. Check that the app password was created in this same Gmail "
+                            "account and is still active, or create a new app password.", 400) from exc
         raise
 
 

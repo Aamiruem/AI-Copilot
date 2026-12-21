@@ -16,11 +16,13 @@ GOOD = {"address": "someone@gmail.com", "app_password": "abcd efgh ijkl mnop"}
 
 class FakeImap:
     drafts: list = []
+    logins: list = []
 
     def __init__(self, *_a, **_k):
         pass
 
     def login(self, address, password):
+        self.logins.append(address)
         if (address, password) != ("someone@gmail.com", "abcdefghijklmnop"):
             raise imaplib.IMAP4.error("AUTHENTICATIONFAILED")
 
@@ -47,7 +49,7 @@ def gmail(monkeypatch):
     for f in mail_connection.FIELDS:
         monkeypatch.setattr(settings, f, "")
     monkeypatch.setattr(mailbox.imaplib, "IMAP4_SSL", FakeImap)
-    FakeImap.drafts = []
+    FakeImap.drafts, FakeImap.logins = [], []
     yield
     with SessionLocal() as db:
         row = db.get(SystemState, mail_connection.STATE_KEY)
@@ -64,7 +66,10 @@ def test_connect_is_checked_encrypted_private_and_survives_a_restart(client, gma
     assert client.put(URL, headers=plain, json=GOOD).status_code == 403
 
     r = client.put(URL, headers=owner, json={**GOOD, "app_password": "my-normal-password"})
-    assert r.status_code == 400 and "app password" in r.json()["detail"]
+    assert r.status_code == 400 and "not a Google app password" in r.json()["detail"]
+    assert not FakeImap.logins  # a normal password is never sent to Gmail
+    r = client.put(URL, headers=owner, json={**GOOD, "app_password": "wxyz wxyz wxyz wxyz"})
+    assert r.status_code == 400 and "Gmail refused" in r.json()["detail"]
     assert not mailbox.configured()
 
     r = client.put(URL, headers=owner, json=GOOD)

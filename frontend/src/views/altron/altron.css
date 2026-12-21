@@ -718,6 +718,30 @@
 .al-setup-fields input:focus-visible {
   outline: 2px solid var(--al-red-2);
 }
+.al-setup-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 0.88rem;
+}
+.al-setup-check span {
+  flex: 1 1 210px;
+  color: #ffb4a8;
+}
+.al-setup-check button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--al-dim);
+  font: inherit;
+  cursor: pointer;
+}
 .al-setup .al-primary {
   display: inline-flex;
   align-items: center;

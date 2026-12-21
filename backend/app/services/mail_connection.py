@@ -7,6 +7,7 @@ mailbox may read it (jarvis/mailbox.py checks the owner on every call). The pass
 from __future__ import annotations
 
 import logging
+import re
 
 from sqlalchemy.orm import Session
 
@@ -17,6 +18,7 @@ from ..security.secrets import SecretsError, decrypt_map, encrypt_map
 
 log = logging.getLogger("copilot.mail")
 STATE_KEY = "mail_connection"
+APP_PASSWORD_RX = re.compile(r"[A-Za-z]{16}")
 FIELDS = ("jarvis_mail_address", "jarvis_mail_app_password", "jarvis_mail_owners")
 _environment: dict[str, str] = {}  # the server's own values, kept while a mailbox connected in the app is in use
 
@@ -55,8 +57,10 @@ def connect(db: Session, address: str, password: str, user: User) -> None:
     if mailbox.configured() and not mailbox.may_use(user.email):
         raise mailbox.MailError("Another account has already connected a mailbox on this server.", 409)
     password = "".join(password.split())  # Google shows it in four groups
-    if not password.isascii():
-        raise mailbox.MailError("That is not a Google app password. It has 16 letters, a to z.")
+    if settings.jarvis_mail_imap_host == "imap.gmail.com" and not APP_PASSWORD_RX.fullmatch(password):
+        # do not send what is probably the normal Google password: Gmail always refuses it here
+        raise mailbox.MailError("That is not a Google app password. It has 16 letters, a to z. Your normal Google "
+                                "password does not work here.")
     mailbox.check_login(address, password)
     row = db.get(SystemState, STATE_KEY) or SystemState(key=STATE_KEY)
     row.value = dumps({"secret": encrypt_map({"address": address, "password": password, "owner": user.email})})

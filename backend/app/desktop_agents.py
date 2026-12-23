@@ -19,6 +19,7 @@ Safety model (enforced here and in api/desktop_agents.py, not in the UI):
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import codecs
 import hashlib
@@ -167,15 +168,44 @@ def jiwa_open() -> dict:
     return {"ok": True, "message": "Jiwa is opening."}
 
 
-def jiwa_command(text: str) -> dict:
-    """Run a command in Jiwa as if it was typed in its bar (Jiwa starts first if it is closed)."""
+_JIWA_ENDED = {"done", "answered", "failed", "stopped"}
+
+
+def _jiwa_follow(task_id, wait: float) -> dict | None:
+    """Watch the command Jiwa just took for up to `wait` seconds. Its instant engine finishes most commands in well
+    under a second, so the page can show the real outcome and time instead of only "sent". None while it still runs
+    (the AI path, or an app that takes Windows longer to open)."""
+    if not isinstance(task_id, int):
+        return None
+    deadline = time.monotonic() + max(0.0, wait)
+    while True:
+        task = (_jiwa_talk("status") or {}).get("task") or {}
+        if task.get("id") == task_id and task.get("state") in _JIWA_ENDED:
+            return {k: task.get(k) for k in ("state", "text", "ms", "instant")}
+        if task.get("id") not in (None, task_id) or time.monotonic() >= deadline:
+            return None
+        time.sleep(0.04)
+
+
+def jiwa_command(text: str, wait: float = 1.5) -> dict:
+    """Run a command in Jiwa as if it was typed in its bar (Jiwa starts first if it is closed), and report how it ended
+    when that takes less than `wait` seconds."""
     text = " ".join(text.split())
     if not text:
         raise AgentError("Type a command for Jiwa.", 422)
     encoded = base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii").rstrip("=")
-    if not _jiwa_pipe("do", text):
+    answer = _jiwa_talk("do", text) or {}
+    if answer.get("ok") is not True:
         _jiwa_launch(f"--jiwa-do={encoded}")
-    return {"ok": True, "message": f"Sent to Jiwa: {text}"}
+        return {"ok": True, "message": f"Sent to Jiwa: {text}", "task": None}
+    task = _jiwa_follow(answer.get("id"), wait)
+    if not task:
+        return {"ok": True, "message": f"Jiwa is working on: {text}", "task": {"state": "running"}}
+    ms = task.get("ms")
+    took = f" in {ms} ms" if isinstance(ms, int) and ms < 1000 else (f" in {ms / 1000:.1f} s" if isinstance(ms, int) else "")
+    word = {"done": "Done", "answered": "Jiwa replied", "failed": "Did not work", "stopped": "Stopped"}[task["state"]]
+    detail = f": {task['text']}" if task.get("text") and task["state"] != "done" else ""
+    return {"ok": True, "message": f"{word}{took}{detail}", "task": task}
 
 
 def jiwa_listen() -> dict:
@@ -248,11 +278,40 @@ async def _first(client: httpx.AsyncClient, key: str, names) -> tuple[str, set[i
     return "", seen
 
 
+_warming: asyncio.Task | None = None
+
+
+def models_fresh(key: str) -> bool:
+    fp = hashlib.sha256(key.encode()).hexdigest()[:16]
+    return bool(_models["fp"] == fp and time.time() - _models["at"] < MODEL_TTL and _models["planner"])
+
+
+async def _warm(key: str) -> None:
+    try:
+        await pick_models(key)
+    except Exception:  # noqa: BLE001 - a background check; the run itself reports the real error
+        pass
+
+
+def warm_models(key: str) -> None:
+    """Check the Gemini models in the background as soon as the Freefall page is open, so pressing Run does not
+    wait up to 25 s per model for that check."""
+    global _warming
+    if not key or models_fresh(key) or (_warming and not _warming.done()):
+        return
+    try:
+        _warming = asyncio.get_running_loop().create_task(_warm(key))
+    except RuntimeError:  # no event loop in this thread
+        _warming = None
+
+
 async def pick_models(key: str, refresh: bool = False) -> dict:
     """The planner and speech models this key may use, checked once and kept for MODEL_TTL."""
     fp = hashlib.sha256(key.encode()).hexdigest()[:16]
-    fresh = _models["fp"] == fp and time.time() - _models["at"] < MODEL_TTL and _models["planner"]
-    if fresh and not refresh:
+    warming = _warming
+    if not refresh and warming and not warming.done() and warming is not asyncio.current_task():
+        await asyncio.shield(warming)  # the background check is already on it
+    if models_fresh(key) and not refresh:
         return dict(_models)
     async with httpx.AsyncClient(timeout=25) as client:  # slower than this is too slow to drive a screen
         planner, seen = await _first(client, key, PLANNER_PREFS)
@@ -482,6 +541,50 @@ def freefall_start(task: str, live: bool, voice: bool, planner: str, stt: str, k
     threading.Thread(target=_pump, args=(run,), name="freefall-output", daemon=True).start()
     if voice:
         threading.Thread(target=_voice_watch, args=(run,), name="freefall-voice-watch", daemon=True).start()
+    return run.view()
+
+
+def freefall_instant(task: str, live: bool) -> dict | None:
+    """Smart route: when Jiwa's instant engine understands the whole task (open apps, type, keys, volume, sites...),
+    it is done on this PC in milliseconds instead of a ~40 s screenshot-and-plan loop. Drive hands it to Jiwa; a dry
+    run only shows the steps. None when Jiwa is not running or the task needs Freefall's vision planner."""
+    global _run
+    task = " ".join(task.split())
+    if not task:
+        return None
+    plan = _jiwa_talk("plan", task) or {}
+    steps = plan.get("steps") if plan.get("ok") and plan.get("instant") else None
+    if not steps or not isinstance(steps, list):
+        return None
+    with _lock:
+        if _run and _run.running:
+            raise AgentError("Freefall is already working on a task. Stop it first.", 409)
+        run = Run(task=task, live=live, voice=False, planner="instant (Jiwa)", stt="")
+        _run = run
+    with run.lock:
+        run.add("⚡ Instant route: every step is understood on this PC, so no screenshot or AI planning is needed.")
+        for i, step in enumerate(steps[:8], 1):
+            run.add(f"instant {i}: {step}")
+    code = 0
+    if live:
+        try:
+            out = jiwa_command(task, wait=4.0)
+            task_state = (out.get("task") or {}).get("state")
+            code = 0 if task_state in ("done", "running") else 1
+            note = out["message"]
+        except AgentError as exc:
+            code, note = 1, str(exc)
+        with run.lock:
+            run.add(f"result: {note}" if code == 0 else f"Instant route failed: {note}")
+            if code:
+                run.result = note
+    else:
+        with run.lock:
+            run.add(f"result: Would run instantly in {len(steps)} step{'s' if len(steps) != 1 else ''}. "
+                    "Press Drive to do it.")
+    run.finish(code)
+    with _lock:
+        _history.appendleft(run.summary())
     return run.view()
 
 

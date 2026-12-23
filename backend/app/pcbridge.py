@@ -257,6 +257,7 @@ class _Run(BaseModel):
     task: str = Field("", max_length=2000)
     live: bool = False
     voice: bool = False
+    instant: bool = True
 
 
 class _Answer(BaseModel):
@@ -272,6 +273,8 @@ async def desk_status(request: Request):
         jiwa, freefall = await asyncio.gather(asyncio.to_thread(agents.jiwa_status),
                                               asyncio.to_thread(agents.freefall_status))
         out |= {"jiwa": jiwa, "freefall": freefall}
+        if freefall.get("installed"):
+            agents.warm_models(agents.gemini_key())
     return out
 
 
@@ -307,6 +310,10 @@ async def desk_run(req: _Run, request: Request):
     await _desk(request)
     if not req.voice and not req.task.strip():
         raise HTTPException(422, "Describe the task for Freefall, or use voice.")
+    if req.instant and not req.voice:
+        out = await _call(agents.freefall_instant, req.task, req.live)
+        if out:
+            return out
     key = _key()
     try:
         m = await agents.pick_models(key)

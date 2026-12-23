@@ -72,6 +72,8 @@ async def status(request: Request, user: User = Depends(current_user)):
         jiwa, freefall = await asyncio.gather(asyncio.to_thread(agents.jiwa_status),
                                               asyncio.to_thread(agents.freefall_status))
         out |= {"jiwa": jiwa, "freefall": freefall}
+        if freefall.get("installed"):
+            agents.warm_models(agents.gemini_key())
     return out
 
 
@@ -130,6 +132,7 @@ class FreefallRunIn(BaseModel):
     task: str = Field("", max_length=2000)
     live: bool = False
     voice: bool = False
+    instant: bool = True  # let Jiwa's instant engine take tasks it fully understands
 
 
 class AnswerIn(BaseModel):
@@ -153,6 +156,12 @@ async def freefall_run(req: FreefallRunIn, request: Request, user: User = Depend
     _gate(request, user)
     if not req.voice and not req.task.strip():
         raise HTTPException(422, "Describe the task for Freefall, or use voice.")
+    if req.instant and not req.voice:
+        out = await _call(agents.freefall_instant, req.task, req.live)
+        if out:
+            mode = "live" if req.live else "dry run"
+            record(db, "desktop.freefall.run", f"{mode} instant: {req.task[:200]}", user.email, user.id)
+            return out
     key = _key()
     try:
         m = await agents.pick_models(key)

@@ -81,7 +81,9 @@ function toSteps(lines, running, waiting) {
   const steps = []
   for (const ln of lines) {
     let text = null
-    if (ln.kind === 'cmd') text = stepText(ln.text)
+    if (ln.text.startsWith('⚡ ')) text = 'Instant route: done on this PC, no AI planning'
+    else if (/^instant \d+: /.test(ln.text)) text = ln.text.replace(/^instant \d+: /, '')
+    else if (ln.kind === 'cmd') text = stepText(ln.text)
     else if (ln.kind === 'turn') text = 'Looked at the screen'
     else if (ln.kind === 'error') text = ln.text
     else if (ln.kind === 'say' && /^(heard|you said):/i.test(ln.text))

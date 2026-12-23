@@ -1,6 +1,7 @@
 """Desktop agents (Jiwa and Freefall pages): local-only gate, permission, fixed programs, key hand-off, confirm, stop."""
 import base64
 import sys
+import time
 import textwrap
 
 import pytest
@@ -119,17 +120,36 @@ def test_jiwa_runs_its_own_electron_with_an_encoded_command(client, desk, monkey
 
 def test_running_jiwa_gets_commands_over_its_pipe_without_a_new_process(client, desk, monkeypatch):
     sent, launched = [], []
-    monkeypatch.setattr(agents, "_jiwa_pipe", lambda op, text="": sent.append((op, text)) or True)
+
+    def talk(op, text=""):
+        if op == "status":  # the instant engine already finished it
+            return {"ok": True, "task": {"id": 7, "state": "done", "text": "Done", "ms": 140, "instant": True}}
+        sent.append((op, text))
+        return {"ok": True, "id": 7} if op == "do" else {"ok": True}
+
+    monkeypatch.setattr(agents, "_jiwa_talk", talk)
     monkeypatch.setattr(agents, "_jiwa_main", lambda: [type("P", (), {"pid": 4242})()])
     monkeypatch.setattr(agents.subprocess, "Popen", lambda args, **kw: launched.append(args))
     assert client.get(f"{URL}/status", headers=desk["h"]).json()["jiwa"]["instant"] is True
     r = client.post(f"{URL}/jiwa/command", headers=desk["h"], json={"text": "  calculator   kholo "})
     assert r.status_code == 200, r.text
+    assert r.json()["message"] == "Done in 140 ms" and r.json()["task"]["instant"] is True
     for action in ("listen", "stop", "settings", "open"):
         assert client.post(f"{URL}/jiwa/{action}", headers=desk["h"]).status_code == 200
     assert sent == [("ping", ""), ("do", "calculator kholo"), ("listen", ""), ("stop", ""), ("settings", ""),
                     ("open", "")]
     assert launched == []  # the running Jiwa took every command; no second Electron was started
+
+
+def test_jiwa_command_reports_running_when_the_ai_path_takes_longer(monkeypatch):
+    monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": {"ok": True, "id": 3} if op == "do" else
+                        {"ok": True, "task": {"id": 3, "state": "running", "text": ""}})
+    out = agents.jiwa_command("write a poem in notepad", wait=0.1)
+    assert out["task"] == {"state": "running"} and out["message"].startswith("Jiwa is working on")
+    # A newer command took over: stop watching at once.
+    monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": {"ok": True, "id": 3} if op == "do" else
+                        {"ok": True, "task": {"id": 4, "state": "running"}})
+    assert agents.jiwa_command("x", wait=5)["task"] == {"state": "running"}
 
 
 def test_jiwa_pipe_is_windows_only_and_fails_closed(monkeypatch):
@@ -248,3 +268,62 @@ def test_log_lines_are_labelled():
                      ("result", "result: done after 1 turn(s)")]
     assert [ln["kind"] for ln in run.lines][4:] == ["detail"] * 3  # the timing report is plumbing
     assert run.result == "done after 1 turn(s)" and run.partial == "partial"
+
+
+def test_freefall_hands_tasks_jiwa_understands_to_its_instant_engine(client, desk, monkeypatch):
+    sent = []
+
+    def talk(op, text=""):
+        if op == "plan":
+            return {"ok": True, "instant": text.startswith("notepad"), "steps": ["Open notepad", "Type"]}
+        if op == "status":
+            return {"ok": True, "task": {"id": 5, "state": "done", "text": "Done", "ms": 90, "instant": True}}
+        sent.append((op, text))
+        return {"ok": True, "id": 5}
+
+    monkeypatch.setattr(agents, "_jiwa_talk", talk)
+    monkeypatch.setattr(agents, "_history", __import__("collections").deque(maxlen=20))
+    # A dry run only shows the plan: nothing is sent to Jiwa and no Freefall process starts.
+    r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "notepad kholo aur hi likho"})
+    assert r.status_code == 200, r.text
+    run = r.json()
+    assert run["state"] == "done" and run["planner"] == "instant (Jiwa)" and sent == []
+    assert [ln["text"] for ln in run["lines"] if ln["text"].startswith("instant ")] == [
+        "instant 1: Open notepad", "instant 2: Type"]
+    # Drive hands it to Jiwa and reports Jiwa's result.
+    r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "notepad kholo aur hi likho", "live": True})
+    assert r.json()["state"] == "done" and "Done in 90 ms" in r.json()["lines"][-1]["text"]
+    assert sent == [("do", "notepad kholo aur hi likho")]
+    hist = client.get(f"{URL}/status", headers=desk["h"]).json()["freefall"]["history"]
+    assert len(hist) == 2
+    # Opting out, or a task Jiwa does not understand, goes to Freefall's planner as before.
+    r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "notepad kholo", "instant": False})
+    assert r.json()["planner"] == "gemini-test-flash"
+    agents.freefall_stop()
+    r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "summarise this page"})
+    assert r.json()["planner"] == "gemini-test-flash"
+
+
+def test_model_check_warms_in_the_background(monkeypatch):
+    import asyncio
+
+    calls = []
+
+    async def fake(key, refresh=False):
+        calls.append(key)
+        agents._models.update(fp=__import__("hashlib").sha256(key.encode()).hexdigest()[:16], at=time.time(),
+                              planner="p", stt="s")
+        return dict(agents._models)
+
+    monkeypatch.setattr(agents, "pick_models", fake)
+    monkeypatch.setattr(agents, "_models", {"fp": "", "at": 0.0, "planner": "", "stt": ""})
+
+    async def go():
+        agents.warm_models("k")
+        agents.warm_models("k")  # already warming: not twice
+        await agents._warming
+        agents.warm_models("k")  # fresh now: nothing to do
+
+    asyncio.run(go())
+    assert calls == ["k"]
+    agents.warm_models("")  # no key, no loop: never raises

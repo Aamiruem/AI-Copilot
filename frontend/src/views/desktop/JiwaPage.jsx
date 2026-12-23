@@ -27,9 +27,13 @@ const EXAMPLES = [
   ['Show numbers', 'show numbers'],
   ['Search YouTube', 'YouTube par AI tutorials search karo'],
   ['Open Calculator', 'Calculator kholo'],
+  ['Notepad + type', 'Notepad kholo aur Hello Jiwa likho'],
+  ['Volume 40', 'volume 40'],
+  ['Open GitHub', 'GitHub kholo'],
+  ['Show desktop', 'show desktop'],
 ]
 const PHRASES =
-  'Open Chrome · Open calculator · Notepad kholo · Scroll down · Scroll up · Show numbers · Open YouTube · What can you do?'
+  'Open Chrome · Notepad kholo aur hello likho · Volume 40 · Awaaz badhao · Mute · Agla gaana · Minimize · Show desktop · Close tab · GitHub kholo · Lock karo · Scroll down · Show numbers'
 const TABS = [
   ['home', 'Home', House],
   ['flows', 'Workflows', ListChecks],
@@ -37,6 +41,15 @@ const TABS = [
   ['models', 'Connections', Link2],
   ['history', 'Activity', Clock],
 ]
+
+// What happened to a command: Jiwa's own result and time when it finished quickly.
+function outcome(s) {
+  if (s.error) return s.error
+  const t = s.task
+  if (!t) return 'Sent'
+  if (t.state === 'running') return 'Working…'
+  return `${t.instant ? '⚡ ' : ''}${s.result || t.state}`
+}
 
 function JiwaLogo({ size = 27 }) {
   return (
@@ -70,7 +83,8 @@ export function JiwaPage({ go }) {
     try {
       const r = await jiwaAction(action, json)
       if (action === 'command') {
-        setSent((s) => [{ text: json.text, at: new Date() }, ...s].slice(0, 30))
+        setSent((s) => [{ text: json.text, at: new Date(), result: r.message, task: r.task }, ...s].slice(0, 30))
+        if (r.task?.state === 'failed' || r.task?.state === 'stopped') toast.err(r.message)
         setText('')
         setActive(true)
       } else {
@@ -222,9 +236,12 @@ export function JiwaPage({ go }) {
                   </div>
                 </div>
                 <footer className="jw-foot">
-                  <span>Jiwa asks before each step. Approve it in Jiwa’s bar at the top of the screen.</span>
+                  <span>
+                    Common commands run instantly on this PC, no AI wait. Jiwa still asks first before anything that
+                    sends, buys, moves or deletes.
+                  </span>
                   <button onClick={() => setTab('history')}>
-                    {sent[0] ? `Last: ${sent[0].text}` : 'View activity'}
+                    {sent[0] ? `Last: ${sent[0].text} · ${outcome(sent[0])}` : 'View activity'}
                   </button>
                 </footer>
               </section>
@@ -282,9 +299,9 @@ export function JiwaPage({ go }) {
                 {sent.length ? (
                   <ul className="jw-activity" aria-label="Sent to Jiwa">
                     {sent.map((s, i) => (
-                      <li key={i} className={s.error ? 'bad' : ''}>
+                      <li key={i} className={s.error || ['failed', 'stopped'].includes(s.task?.state) ? 'bad' : ''}>
                         <span>{s.text}</span>
-                        <small>{s.error || s.at.toLocaleTimeString()}</small>
+                        <small>{s.error || `${outcome(s)} · ${s.at.toLocaleTimeString()}`}</small>
                       </li>
                     ))}
                   </ul>

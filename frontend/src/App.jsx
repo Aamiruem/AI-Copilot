@@ -147,6 +147,7 @@ const JiwaPage = lazyView(() => import('./views/desktop/JiwaPage'), 'JiwaPage')
 const JiwaAI = lazyView(() => import('./views/jiwa-ai/JiwaAI'), 'JiwaAI')
 const AlexaNexus = lazyView(() => import('./views/alexa/AlexaNexus'), 'AlexaNexus')
 const FreefallPage = lazyView(() => import('./views/desktop/FreefallPage'), 'FreefallPage')
+const FreefallAI = lazyView(() => import('./views/freefall-ai/FreefallAI'), 'FreefallAI')
 
 // sidebar categories open on a first visit; the rest start folded
 const NAV_OPEN_BY_DEFAULT = ['assistants', 'life', 'overview']
@@ -828,6 +829,7 @@ function Shell({ user, setUser }) {
             {view === 'alexa' && <AlexaNexus go={go} />}
             {view === 'jiwa' && <JiwaPage go={go} />}
             {view === 'freefall' && <FreefallPage go={go} />}
+            {view === 'freefall-ai' && <FreefallAI go={go} user={user} />}
             {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} />}
             {view === 'support' && <SupportOverview go={go} openIssue={(id) => go('support-issues', id)} />}
             {view === 'support-issues' && <SupportCases issueId={supportIssue} setIssueId={setSupportIssue} go={go} />}
@@ -943,7 +945,7 @@ function Shell({ user, setUser }) {
         go={go}
         noButton={['home', 'altron', 'ultron', 'jiwa', 'freefall'].includes(view)} // it would cover their content; Ctrl+J still opens the quick panel
         hidden={
-          ['jarvis', 'workspace', 'nova-ai', 'jiwa-ai', 'alexa', 'project', 'life'].includes(view) ||
+          ['jarvis', 'workspace', 'nova-ai', 'freefall-ai', 'jiwa-ai', 'alexa', 'project', 'life'].includes(view) ||
           view.startsWith('life-')
         }
       />

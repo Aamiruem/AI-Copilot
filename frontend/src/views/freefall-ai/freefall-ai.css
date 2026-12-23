@@ -1,0 +1,533 @@
+/* Freefall AI workspace (view freefall-ai). Prefix fai-. Always dark: it paints its own canvas, so it reads the
+   same in the light theme (root class is in the always-dark list in styles.css). */
+.fai {
+  --fai-bg: #090d18;
+  --fai-side: #0b1120;
+  --fai-card: #10192a;
+  --fai-card-2: #17213a;
+  --fai-line: #202a40;
+  --fai-line-2: #303b55;
+  --fai-text: #edf1fb;
+  --fai-dim: #8e9ab4;
+  --fai-faint: #65718b;
+  --fai-violet: #9b8cff;
+  --fai-blue: #4d7cff;
+  --fai-ok: #6de0b3;
+  display: flex;
+  height: calc(100vh - 120px);
+  min-height: 560px;
+  border: 1px solid var(--fai-line);
+  border-radius: 22px;
+  overflow: hidden;
+  position: relative;
+  color: var(--fai-text);
+  background: radial-gradient(ellipse at 70% 15%, #182344 0%, #0c1222 34%, var(--fai-bg) 70%);
+  font-family:
+    'DM Sans',
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+.fai button,
+.fai input,
+.fai textarea {
+  font: inherit;
+}
+.fai button {
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- sidebar */
+.fai-side {
+  width: 270px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--fai-line);
+  background: var(--fai-side);
+  padding: 22px 15px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.fai-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font:
+    700 14px 'Space Grotesk',
+    ui-sans-serif,
+    system-ui,
+    sans-serif;
+  letter-spacing: 2px;
+}
+.fai-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--fai-violet), var(--fai-blue));
+  color: #fff;
+  font-size: 20px;
+  letter-spacing: 0;
+}
+.fai-accent {
+  color: var(--fai-violet);
+}
+.fai-icon {
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: #9ca8c0;
+  padding: 5px;
+  border-radius: 7px;
+}
+.fai-icon:hover {
+  background: #1a2440;
+  color: #fff;
+}
+.fai-close,
+.fai-menu,
+.fai-scrim {
+  display: none;
+}
+.fai-close {
+  margin-left: auto;
+}
+.fai-new {
+  margin-top: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #354365;
+  border-radius: 12px;
+  padding: 13px 14px;
+  background: #1a2440;
+  color: #fff;
+  font-weight: 700;
+  text-align: left;
+}
+.fai-new:hover {
+  background: linear-gradient(100deg, #7869ed, #4d83ed);
+  border-color: transparent;
+}
+.fai-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--fai-faint);
+  margin: 28px 8px 8px;
+}
+.fai-list {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.fai-empty,
+.fai-err {
+  font-size: 12px;
+  color: var(--fai-faint);
+  padding: 4px 8px;
+  margin: 0;
+}
+.fai-err {
+  color: #ff9caa;
+}
+.fai-chat {
+  display: flex;
+  align-items: center;
+  border-radius: 9px;
+}
+.fai-chat > button {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  text-align: left;
+  color: #aab4c9;
+  background: transparent;
+  padding: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+}
+.fai-chat:hover,
+.fai-chat.on {
+  background: #18223a;
+}
+.fai-chat:hover > button,
+.fai-chat.on > button {
+  color: #fff;
+}
+.fai-chat-tools {
+  display: none;
+  padding-right: 4px;
+}
+.fai-chat:hover .fai-chat-tools,
+.fai-chat:focus-within .fai-chat-tools {
+  display: flex;
+}
+.fai-rename input {
+  width: 100%;
+  border: 1px solid var(--fai-violet);
+  background: #0c1322;
+  color: #fff;
+  border-radius: 9px;
+  padding: 9px 10px;
+  font-size: 12.5px;
+  outline: none;
+}
+.fai-user {
+  border-top: 1px solid var(--fai-line);
+  padding-top: 15px;
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fai-avatar {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #4c477e;
+  font-weight: 700;
+}
+.fai-meta {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  font-size: 11.5px;
+}
+.fai-meta small {
+  color: #7d89a2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- workspace */
+.fai-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.fai-head {
+  height: 60px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--fai-line);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 0 26px;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #c3cbe0;
+}
+.fai-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fai-ok);
+  margin-right: 8px;
+  box-shadow: 0 0 12px var(--fai-ok);
+}
+.fai-muted {
+  color: var(--fai-dim);
+  font-size: 13px;
+}
+.fai-head .fai-muted {
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+.fai-conv {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  padding: 26px;
+  min-height: 0;
+}
+.fai-welcome {
+  width: min(700px, 100%);
+  align-self: center;
+  text-align: center;
+}
+.fai-orb {
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 20px;
+  border: 1px solid #625d9e;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #29275b, #182c51);
+  font-size: 30px;
+  color: #b6a8ff;
+  box-shadow: 0 0 60px #7766ff22;
+  animation: fai-float 5s ease-in-out infinite;
+}
+@keyframes fai-float {
+  50% {
+    transform: translateY(-6px);
+    box-shadow: 0 0 80px #7766ff44;
+  }
+}
+.fai-eyebrow {
+  font-size: 10px;
+  letter-spacing: 2.4px;
+  color: #929db8;
+  margin: 0;
+}
+.fai-welcome h1 {
+  font:
+    600 52px/1.08 'Space Grotesk',
+    ui-sans-serif,
+    system-ui,
+    sans-serif;
+  letter-spacing: -1.7px;
+  margin: 12px 0;
+  color: var(--fai-text);
+}
+.fai-gradient {
+  background: linear-gradient(90deg, #c2a6ff, #77b8ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.fai-welcome > .fai-muted {
+  font-size: 14px;
+}
+.fai-suggest {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 32px;
+}
+.fai-suggest button {
+  border: 1px solid var(--fai-line-2);
+  border-radius: 12px;
+  background: #111a2b;
+  color: #aeb9d0;
+  padding: 12px 14px;
+  font-size: 12px;
+}
+.fai-suggest button:hover {
+  border-color: var(--fai-violet);
+  color: #fff;
+}
+.fai-suggest button span {
+  color: #a99cff;
+  margin-left: 9px;
+}
+.fai-msgs {
+  width: min(820px, 100%);
+  padding: 6px 0 20px;
+}
+.fai-msg {
+  padding: 16px 20px;
+  margin-bottom: 14px;
+  border: 1px solid #26314a;
+  border-radius: 15px;
+  background: var(--fai-card);
+}
+.fai-msg.user {
+  background: var(--fai-card-2);
+}
+.fai-role {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: #a99cff;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.fai-msg p {
+  white-space: pre-wrap;
+  line-height: 1.7;
+  font-size: 14px;
+  color: #e0e6f4;
+  margin: 0;
+}
+.fai-msg :is(p, li, td, th, h1, h2, h3, h4, blockquote) {
+  color: #e0e6f4;
+}
+.fai-msg a {
+  color: #a99cff;
+}
+.fai-thinking {
+  color: #9aabcb !important;
+}
+.fai-thinking span {
+  animation: fai-blink 1.2s steps(2) infinite;
+}
+@keyframes fai-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+.fai-tools {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.fai-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--fai-line-2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fai-dim);
+  padding: 4px 9px;
+  font-size: 11px;
+}
+.fai-tools button:hover {
+  color: #fff;
+  border-color: var(--fai-violet);
+}
+
+/* ---------------------------------------------------------------- composer */
+.fai-composer {
+  width: min(820px, calc(100% - 40px));
+  margin: 0 auto 22px;
+  border: 1px solid #36425e;
+  border-radius: 17px;
+  padding: 10px 12px 12px;
+  background: #111a2a;
+  box-shadow: 0 15px 50px #0004;
+  flex-shrink: 0;
+}
+.fai-composer:focus-within {
+  border-color: #8b82ff;
+}
+.fai-modes {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-bottom: 4px;
+}
+.fai-modes button {
+  border: 1px solid var(--fai-line-2);
+  background: transparent;
+  color: var(--fai-dim);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 11px;
+}
+.fai-modes button.on {
+  background: #2a2760;
+  border-color: var(--fai-violet);
+  color: #fff;
+}
+:root .fai .fai-composer textarea {
+  width: 100%;
+  resize: none;
+  min-height: 50px;
+  max-height: 220px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  padding: 8px 4px;
+  outline: none;
+  box-shadow: none;
+  font-size: 14px;
+}
+.fai-composer textarea::placeholder {
+  color: #6f7b95;
+}
+.fai-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #74819d;
+  font-size: 10.5px;
+  padding: 4px 2px 0;
+}
+.fai-foot button {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: #8a7aff;
+  color: #fff;
+}
+.fai-foot button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.fai-toast {
+  position: absolute;
+  bottom: 130px;
+  right: 26px;
+  max-width: min(420px, calc(100% - 52px));
+  background: #542c3c;
+  color: #ffdce4;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 12px;
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .fai {
+    height: calc(100vh - 150px);
+    border-radius: 16px;
+  }
+  .fai-side {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 3;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    box-shadow: 20px 0 60px #0008;
+  }
+  .fai-side.open {
+    transform: none;
+  }
+  .fai-close,
+  .fai-menu {
+    display: inline-grid;
+  }
+  .fai-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border: 0;
+    background: #0007;
+  }
+  .fai-head {
+    padding: 0 14px;
+  }
+  .fai-conv {
+    padding: 16px;
+  }
+  .fai-welcome h1 {
+    font-size: 36px;
+  }
+  .fai-composer {
+    width: calc(100% - 20px);
+    margin-bottom: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fai-orb,
+  .fai-thinking span {
+    animation: none;
+  }
+}

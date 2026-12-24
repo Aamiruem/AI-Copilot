@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { looksLikeQuestion, matchPages, pageQuery, pageScore } from '../lib/pageMatch'
 
 const pages = [
+  { id: 'support-settings', label: 'Support settings', hint: 'Phone numbers and hours' },
   { id: 'settings', label: 'Settings', hint: 'Language, appearance and server connection' },
   { id: 'crm', label: 'UltraCRM', hint: 'WhatsApp inbox, leads, deals and tickets' },
   { id: 'knowledge', label: 'Knowledge Base', hint: 'Upload documents and ask them questions' },
@@ -28,7 +29,7 @@ describe('page search', () => {
   })
 
   it('ranks an exact name above a description match', () => {
-    expect(pageScore(pages[4], 'approvals')).toBeGreaterThan(pageScore(pages[0], 'appearance'))
+    expect(pageScore(pages[5], 'approvals')).toBeGreaterThan(pageScore(pages[1], 'appearance'))
   })
 
   it('tells a question for the AI from a page name', () => {

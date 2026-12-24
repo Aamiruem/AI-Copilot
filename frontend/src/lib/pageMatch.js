@@ -67,10 +67,17 @@ export function pageScore(page, query) {
   return 0
 }
 
+// Among equal matches the page whose name has no extra words wins: "setings" -> Settings before Support settings.
+const extra = (page, query) =>
+  Math.min(9, Math.max(0, words(String(page.label || '')).length - words(pageQuery(query)).length))
+
 /** The best pages for the query, best first. */
 export function matchPages(pages, query, limit = 4) {
   return pages
-    .map((p, i) => ({ p, i, s: pageScore(p, query) }))
+    .map((p, i) => {
+      const s = pageScore(p, query)
+      return { p, i, s: s && s - extra(p, query) }
+    })
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .slice(0, limit)

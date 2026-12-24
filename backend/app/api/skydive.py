@@ -112,7 +112,7 @@ async def health(request: Request, user: User = Depends(current_user), db: Sessi
          "detail": (f"stalled: {', '.join(stalled)}" if stalled else
                     f"{len(alive)} of {len(workers)} running") if workers else "none enabled"},
         {"id": "desktop", "name": "Desktop control", "ok": pc["enabled"],
-         "detail": "this PC" if pc["enabled"] else pc["reason"]},
+         "detail": "this PC" if pc["enabled"] else "off here (see Permissions)"},
         {"id": "jiwa", "name": "Jiwa desktop app", "ok": bool(desk and desk["running"]),
          "detail": ("running" + (" · instant commands" if desk.get("instant") else "")) if desk and desk["running"]
          else ("installed, not running" if desk and desk["installed"] else
@@ -163,7 +163,7 @@ def modules(request: Request, user: User = Depends(current_user), db: Session = 
     notes = {
         "chat": ("ready", _model() or "connect a model") if _model() else ("setup", "connect a model on AI Models"),
         "voice": ("ready", "neural voice" if voice.available() else "browser voice"),
-        "desktop": ("ready", "this PC") if pc["enabled"] else ("limited", pc["reason"]),
+        "desktop": ("ready", "this PC") if pc["enabled"] else ("limited", "off here: see Permissions"),
         "documents": ("ready", f"{docs} document{'s' if docs != 1 else ''}") if docs else ("setup", "add documents"),
         "memory": ("ready", f"{db.query(Memory).filter(Memory.user_id == user.id).count()} memories"),
         "tasks": ("ready", f"{db.query(Task).filter(Task.user_id == user.id, Task.status != 'done').count()} open"),

@@ -568,7 +568,8 @@ function PermissionsPanel({ perms, halted }) {
       </div>
       {perms && (
         <p className="sd-muted">
-          Now: STOP {halted ? 'ON' : 'off'} · PC control {perms.computer ? 'on for this PC' : perms.computer_reason}
+          Now: STOP is {halted ? 'ON' : 'off'} · PC control:{' '}
+          {perms.computer ? 'on for this PC' : `off. ${perms.computer_reason}`}
           {perms.can_stop_all ? ' · you can stop and resume all background work' : ''}
         </p>
       )}

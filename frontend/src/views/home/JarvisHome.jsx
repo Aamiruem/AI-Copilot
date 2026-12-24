@@ -19,18 +19,11 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { live } from '../../lib/live'
 import { navigate } from '../../lib/router'
 import { toast } from '../../lib/toast'
-import { HomeActivity } from './HomeActivity'
-import { HomeAgents } from './HomeAgents'
-import { HomeCommand } from './HomeCommand'
 import { HomeComposer } from './HomeComposer'
-import { HomeHero } from './HomeHero'
-import { HomeMonitor } from './HomeMonitor'
-import { HomeNav } from './HomeNav'
-import { HomeProductivity } from './HomeProductivity'
 import { HomeSimple } from './HomeSimple'
 import { VoiceSection, useHomeVoice } from './HomeVoice'
 import { CAPABILITIES, QUICK, SECTIONS, SHORTCUTS } from './homeData'
@@ -49,6 +42,16 @@ import {
   useOpener,
 } from './kit'
 import './home.css'
+
+// The full dashboard is opened on request, so its sections load only then and the simple home starts fast.
+const part = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
+const HomeActivity = part(() => import('./HomeActivity'), 'HomeActivity')
+const HomeAgents = part(() => import('./HomeAgents'), 'HomeAgents')
+const HomeCommand = part(() => import('./HomeCommand'), 'HomeCommand')
+const HomeHero = part(() => import('./HomeHero'), 'HomeHero')
+const HomeMonitor = part(() => import('./HomeMonitor'), 'HomeMonitor')
+const HomeNav = part(() => import('./HomeNav'), 'HomeNav')
+const HomeProductivity = part(() => import('./HomeProductivity'), 'HomeProductivity')
 
 const PREFS_KEY = 'jh.prefs'
 // full: false = the simple home (greeting, ask box, shortcuts, two cards); true = every section below
@@ -231,241 +234,252 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
     )
 
   return (
-    <div className={`jh ${prefs.compact ? 'compact' : ''} ${prefs.reduceMotion ? 'still' : ''}`}>
-      <div className="jh-mode-row">
-        <button type="button" className="jh-btn sm" onClick={() => setPrefs({ full: false })}>
-          <Sparkles size={14} aria-hidden="true" /> Simple home
-        </button>
-      </div>
-      <HomeNav
-        online={online && health !== 'offline'}
-        model={llm?.available}
-        sections={SECTIONS.filter(([id]) => shown(id))}
-        active={active}
-        onJump={scrollTo}
-        actions={actions}
-        onSettings={() => setSettingsOpen(true)}
-        onShortcuts={() => setKeysOpen(true)}
-      />
-      {banners}
-      <div className="jh-layout">
-        <main className="jh-main">
-          <HomeHero
-            user={user}
-            online={online}
-            backend={health}
-            llm={llm}
-            voice={voice}
-            go={go}
-            onStartChat={startChat}
-            summary={summary}
-            agentCount={agents.length}
-          />
-          {composerEl}
-
-          {shown('jh-quick') && (
-            <Card id="jh-quick" title="Quick access" icon={LayoutGrid} sub="Status is checked live against this server">
-              <ul className="jh-quick">
-                {QUICK.map((q) => {
-                  const c = capState(caps, q.cap)
-                  const [label, tone] = q.missing
-                    ? ['Not connected', 'off']
-                    : c
-                      ? c.ok
-                        ? ['Ready', 'ok']
-                        : ['Needs setup', 'warn']
-                      : q.cap && !caps
-                        ? ['Checking…', 'off']
-                        : ['Ready', 'ok']
-                  const Icon = q.icon
-                  return (
-                    <li key={q.id} className={`jh-qcard ${q.missing ? 'missing' : ''}`}>
-                      <span className="jh-qicon" aria-hidden="true">
-                        <Icon size={20} />
-                      </span>
-                      <b>{q.title}</b>
-                      <p>{q.text}</p>
-                      {c && !c.ok && <small className="jh-note">{c.setup || c.detail}</small>}
-                      <div className="jh-qfoot">
-                        <Pill tone={tone}>{label}</Pill>
-                        <button
-                          className="jh-btn sm"
-                          onClick={() => (q.missing ? onMissing(q.title, q.need) : opener(q.open, q.title))}
-                          aria-label={`Open ${q.title}`}
-                        >
-                          Open <ArrowRight size={13} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            </Card>
-          )}
-
-          {shown('jh-monitor') && <HomeMonitor refresh={prefs.refresh} feed={feed} go={go} />}
-          {shown('jh-agents') && <HomeAgents go={go} caps={caps} onMissing={onMissing} />}
-          {shown('jh-voice') && <VoiceSection voice={voice} go={go} />}
-          {shown('jh-command') && (
-            <HomeCommand
-              ref={command}
+    <Suspense fallback={<div className="jh-loading" role="status" aria-label="Loading dashboard" />}>
+      <div className={`jh ${prefs.compact ? 'compact' : ''} ${prefs.reduceMotion ? 'still' : ''}`}>
+        <div className="jh-mode-row">
+          <button type="button" className="jh-btn sm" onClick={() => setPrefs({ full: false })}>
+            <Sparkles size={14} aria-hidden="true" /> Simple home
+          </button>
+        </div>
+        <HomeNav
+          online={online && health !== 'offline'}
+          model={llm?.available}
+          sections={SECTIONS.filter(([id]) => shown(id))}
+          active={active}
+          onJump={scrollTo}
+          actions={actions}
+          onSettings={() => setSettingsOpen(true)}
+          onShortcuts={() => setKeysOpen(true)}
+        />
+        {banners}
+        <div className="jh-layout">
+          <main className="jh-main">
+            <HomeHero
+              user={user}
+              online={online}
+              backend={health}
+              llm={llm}
+              voice={voice}
               go={go}
-              confirm={confirm}
-              automations={summary?.automations}
-              onFiles={onFiles}
-              openConversation={openConversation}
-            />
-          )}
-          {shown('jh-productivity') && (
-            <HomeProductivity
-              ref={prod}
-              go={go}
-              confirm={confirm}
+              onStartChat={startChat}
               summary={summary}
-              reloadSummary={reloadSummary}
-              openConversation={openConversation}
+              agentCount={agents.length}
             />
-          )}
-          {shown('jh-activity') && (
-            <HomeActivity
-              summary={summary}
-              reload={reloadSummary}
-              go={go}
-              confirm={confirm}
-              openConversation={openConversation}
-              onFiles={onFiles}
-            />
-          )}
-          {summaryErr && !summary && (
-            <p className="jh-error" role="alert">
-              <CircleAlert size={15} aria-hidden="true" /> Could not load your activity: {summaryErr.message}
-            </p>
-          )}
+            {composerEl}
 
-          {shown('jh-capabilities') && (
-            <Card
-              id="jh-capabilities"
-              title="Capabilities"
-              icon={Zap}
-              sub="What JARVIS can do on this server, checked live"
-            >
-              <div className="jh-caps">
-                {CAPABILITIES.map((cat) => {
-                  const CatIcon = cat.icon
-                  return (
-                    <section key={cat.id} className={`jh-capcat c-${cat.id}`} aria-labelledby={`jh-cap-${cat.id}`}>
-                      <h3 id={`jh-cap-${cat.id}`}>
-                        <CatIcon size={16} aria-hidden="true" /> {cat.title}
-                      </h3>
-                      <ul>
-                        {cat.items.map(([label, it]) => {
-                          const c = capState(caps, it.cap)
-                          const ok = !it.missing && (!c || c.ok)
-                          return (
-                            <li key={label}>
-                              <button
-                                onClick={() => (it.missing ? onMissing(label, it.missing) : opener(it.go, label))}
-                                title={it.missing || (c && !c.ok ? c.setup : c?.detail) || ''}
-                              >
-                                <span>{label}</span>
-                                <Pill tone={ok ? 'ok' : it.missing ? 'off' : 'warn'}>
-                                  {it.missing ? 'Not connected' : c && !c.ok ? 'Needs setup' : 'Available'}
-                                </Pill>
-                              </button>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    </section>
-                  )
-                })}
-              </div>
-            </Card>
-          )}
-
-          <footer className="jh-footer">
-            <div className="jh-foot-brand">
-              <b>JARVIS AI</b>
-              <small className="jh-muted">Your personal AI operating system · part of {sys?.name || 'Autopilot'}</small>
-            </div>
-            <nav aria-label="About JARVIS">
-              {[
-                ['About', () => navigate('/about')],
-                ['Features', () => navigate('/features')],
-                ['Documentation', () => navigate('/docs')],
-                ['Privacy', () => navigate('/privacy')],
-                ['Terms', () => navigate('/terms')],
-                ['Help', () => go('help')],
-                ['Product tour', () => go('tour')],
-              ].map(([label, fn]) => (
-                <button key={label} className="jh-link" onClick={fn}>
-                  {label}
-                </button>
-              ))}
-            </nav>
-            <div className="jh-foot-status">
-              <Pill tone={health === 'online' ? 'ok' : health === 'checking' ? 'off' : 'bad'}>
-                {health === 'online'
-                  ? 'All systems connected'
-                  : health === 'checking'
-                    ? 'Checking…'
-                    : 'Server unreachable'}
-              </Pill>
-              <small className="jh-muted">
-                {sys ? `Version ${sys.version} · ${sys.environment}` : 'Version …'}
-                {summary?.generated_at ? ` · data ${ago(summary.generated_at)}` : ''}
-              </small>
-            </div>
-          </footer>
-        </main>
-      </div>
-
-      {filesOpen && <FileManager onClose={() => setFilesOpen(false)} summary={summary} go={go} composer={composer} />}
-      {missing && (
-        <Modal title={`${missing.label} — not connected`} icon={Plug} size="sm" onClose={() => setMissing(null)}>
-          <div className="jh-confirm">
-            <p>{missing.msg}</p>
-            <p className="jh-muted">
-              JARVIS never pretends to do this. An administrator can connect an integration from Integrations; until
-              then this feature stays off.
-            </p>
-            <div className="jh-row end">
-              <button
-                className="jh-btn"
-                onClick={() => {
-                  setMissing(null)
-                  go('integrations')
-                }}
+            {shown('jh-quick') && (
+              <Card
+                id="jh-quick"
+                title="Quick access"
+                icon={LayoutGrid}
+                sub="Status is checked live against this server"
               >
-                Open integrations
-              </button>
-              <button className="jh-btn primary" onClick={() => setMissing(null)}>
-                OK
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-      {settingsOpen && <PrefsModal prefs={prefs} setPrefs={setPrefs} onClose={() => setSettingsOpen(false)} go={go} />}
-      {keysOpen && (
-        <Modal title="Keyboard shortcuts" icon={Keyboard} size="sm" onClose={() => setKeysOpen(false)}>
-          <dl className="jh-keys">
-            {SHORTCUTS.map(([k, label]) => (
-              <div key={k}>
-                <dt>
-                  {k.split(' ').map((p) => (
-                    <kbd key={p}>{p}</kbd>
-                  ))}
-                </dt>
-                <dd>{label}</dd>
+                <ul className="jh-quick">
+                  {QUICK.map((q) => {
+                    const c = capState(caps, q.cap)
+                    const [label, tone] = q.missing
+                      ? ['Not connected', 'off']
+                      : c
+                        ? c.ok
+                          ? ['Ready', 'ok']
+                          : ['Needs setup', 'warn']
+                        : q.cap && !caps
+                          ? ['Checking…', 'off']
+                          : ['Ready', 'ok']
+                    const Icon = q.icon
+                    return (
+                      <li key={q.id} className={`jh-qcard ${q.missing ? 'missing' : ''}`}>
+                        <span className="jh-qicon" aria-hidden="true">
+                          <Icon size={20} />
+                        </span>
+                        <b>{q.title}</b>
+                        <p>{q.text}</p>
+                        {c && !c.ok && <small className="jh-note">{c.setup || c.detail}</small>}
+                        <div className="jh-qfoot">
+                          <Pill tone={tone}>{label}</Pill>
+                          <button
+                            className="jh-btn sm"
+                            onClick={() => (q.missing ? onMissing(q.title, q.need) : opener(q.open, q.title))}
+                            aria-label={`Open ${q.title}`}
+                          >
+                            Open <ArrowRight size={13} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </Card>
+            )}
+
+            {shown('jh-monitor') && <HomeMonitor refresh={prefs.refresh} feed={feed} go={go} />}
+            {shown('jh-agents') && <HomeAgents go={go} caps={caps} onMissing={onMissing} />}
+            {shown('jh-voice') && <VoiceSection voice={voice} go={go} />}
+            {shown('jh-command') && (
+              <HomeCommand
+                ref={command}
+                go={go}
+                confirm={confirm}
+                automations={summary?.automations}
+                onFiles={onFiles}
+                openConversation={openConversation}
+              />
+            )}
+            {shown('jh-productivity') && (
+              <HomeProductivity
+                ref={prod}
+                go={go}
+                confirm={confirm}
+                summary={summary}
+                reloadSummary={reloadSummary}
+                openConversation={openConversation}
+              />
+            )}
+            {shown('jh-activity') && (
+              <HomeActivity
+                summary={summary}
+                reload={reloadSummary}
+                go={go}
+                confirm={confirm}
+                openConversation={openConversation}
+                onFiles={onFiles}
+              />
+            )}
+            {summaryErr && !summary && (
+              <p className="jh-error" role="alert">
+                <CircleAlert size={15} aria-hidden="true" /> Could not load your activity: {summaryErr.message}
+              </p>
+            )}
+
+            {shown('jh-capabilities') && (
+              <Card
+                id="jh-capabilities"
+                title="Capabilities"
+                icon={Zap}
+                sub="What JARVIS can do on this server, checked live"
+              >
+                <div className="jh-caps">
+                  {CAPABILITIES.map((cat) => {
+                    const CatIcon = cat.icon
+                    return (
+                      <section key={cat.id} className={`jh-capcat c-${cat.id}`} aria-labelledby={`jh-cap-${cat.id}`}>
+                        <h3 id={`jh-cap-${cat.id}`}>
+                          <CatIcon size={16} aria-hidden="true" /> {cat.title}
+                        </h3>
+                        <ul>
+                          {cat.items.map(([label, it]) => {
+                            const c = capState(caps, it.cap)
+                            const ok = !it.missing && (!c || c.ok)
+                            return (
+                              <li key={label}>
+                                <button
+                                  onClick={() => (it.missing ? onMissing(label, it.missing) : opener(it.go, label))}
+                                  title={it.missing || (c && !c.ok ? c.setup : c?.detail) || ''}
+                                >
+                                  <span>{label}</span>
+                                  <Pill tone={ok ? 'ok' : it.missing ? 'off' : 'warn'}>
+                                    {it.missing ? 'Not connected' : c && !c.ok ? 'Needs setup' : 'Available'}
+                                  </Pill>
+                                </button>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </section>
+                    )
+                  })}
+                </div>
+              </Card>
+            )}
+
+            <footer className="jh-footer">
+              <div className="jh-foot-brand">
+                <b>JARVIS AI</b>
+                <small className="jh-muted">
+                  Your personal AI operating system · part of {sys?.name || 'Autopilot'}
+                </small>
               </div>
-            ))}
-          </dl>
-          <p className="jh-muted">Single-letter shortcuts work when you are not typing in a field.</p>
-        </Modal>
-      )}
-      {dialog}
-    </div>
+              <nav aria-label="About JARVIS">
+                {[
+                  ['About', () => navigate('/about')],
+                  ['Features', () => navigate('/features')],
+                  ['Documentation', () => navigate('/docs')],
+                  ['Privacy', () => navigate('/privacy')],
+                  ['Terms', () => navigate('/terms')],
+                  ['Help', () => go('help')],
+                  ['Product tour', () => go('tour')],
+                ].map(([label, fn]) => (
+                  <button key={label} className="jh-link" onClick={fn}>
+                    {label}
+                  </button>
+                ))}
+              </nav>
+              <div className="jh-foot-status">
+                <Pill tone={health === 'online' ? 'ok' : health === 'checking' ? 'off' : 'bad'}>
+                  {health === 'online'
+                    ? 'All systems connected'
+                    : health === 'checking'
+                      ? 'Checking…'
+                      : 'Server unreachable'}
+                </Pill>
+                <small className="jh-muted">
+                  {sys ? `Version ${sys.version} · ${sys.environment}` : 'Version …'}
+                  {summary?.generated_at ? ` · data ${ago(summary.generated_at)}` : ''}
+                </small>
+              </div>
+            </footer>
+          </main>
+        </div>
+
+        {filesOpen && <FileManager onClose={() => setFilesOpen(false)} summary={summary} go={go} composer={composer} />}
+        {missing && (
+          <Modal title={`${missing.label} — not connected`} icon={Plug} size="sm" onClose={() => setMissing(null)}>
+            <div className="jh-confirm">
+              <p>{missing.msg}</p>
+              <p className="jh-muted">
+                JARVIS never pretends to do this. An administrator can connect an integration from Integrations; until
+                then this feature stays off.
+              </p>
+              <div className="jh-row end">
+                <button
+                  className="jh-btn"
+                  onClick={() => {
+                    setMissing(null)
+                    go('integrations')
+                  }}
+                >
+                  Open integrations
+                </button>
+                <button className="jh-btn primary" onClick={() => setMissing(null)}>
+                  OK
+                </button>
+              </div>
+            </div>
+          </Modal>
+        )}
+        {settingsOpen && (
+          <PrefsModal prefs={prefs} setPrefs={setPrefs} onClose={() => setSettingsOpen(false)} go={go} />
+        )}
+        {keysOpen && (
+          <Modal title="Keyboard shortcuts" icon={Keyboard} size="sm" onClose={() => setKeysOpen(false)}>
+            <dl className="jh-keys">
+              {SHORTCUTS.map(([k, label]) => (
+                <div key={k}>
+                  <dt>
+                    {k.split(' ').map((p) => (
+                      <kbd key={p}>{p}</kbd>
+                    ))}
+                  </dt>
+                  <dd>{label}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="jh-muted">Single-letter shortcuts work when you are not typing in a field.</p>
+          </Modal>
+        )}
+        {dialog}
+      </div>
+    </Suspense>
   )
 }
 

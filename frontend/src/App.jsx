@@ -1,8 +1,6 @@
 import {
   Mic,
   AudioLines,
-  Orbit,
-  Zap,
   Compass,
   CheckCircle2,
   Loader2,
@@ -37,7 +35,6 @@ import {
 } from './lib/api'
 import { trackPage } from './lib/analytics'
 import { navigate, usePath } from './lib/router'
-import { PublicSite } from './site/PublicSite'
 
 // the projects showcase (/projects) is its own chunk, so the app and public site don't download it
 const Portfolio = lazy(() => import('./site/portfolio/Portfolio').then((m) => ({ default: m.Portfolio })))
@@ -49,11 +46,14 @@ import { ThemeMenu } from './components/ThemeMenu'
 import { readJSON, saveJSON, useClean } from './lib/layout'
 import './shell-clean.css'
 import { BottomNav } from './components/BottomNav'
-import { Home } from './views/Home'
 import { JarvisHome } from './views/home/JarvisHome'
-import { Login } from './views/Login'
-import { SharedConversation } from './views/SharedConversation'
-import { Workspace } from './views/Workspace'
+
+// Signed-in people never need the public site, the sign-in screen or a shared conversation, so those are their own
+// chunks and the app's first download stays small.
+const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
+const PublicSite = named(() => import('./site/PublicSite'), 'PublicSite')
+const Login = named(() => import('./views/Login'), 'Login')
+const SharedConversation = named(() => import('./views/SharedConversation'), 'SharedConversation')
 
 // Pages load when first opened (the app starts with a small bundle), then the rest are fetched in the background
 // while the browser is idle, so moving between pages stays instant.
@@ -62,6 +62,9 @@ function lazyView(load, name) {
   VIEW_LOADERS.push(load)
   return lazy(() => load().then((m) => ({ default: m[name] })))
 }
+// AI Chat first: it is the page most people open next, so the idle prefetch fetches it before the others.
+const Workspace = lazyView(() => import('./views/Workspace'), 'Workspace')
+const Home = lazyView(() => import('./views/Home'), 'Home')
 const Admin = lazyView(() => import('./views/Admin'), 'Admin')
 const Agents = lazyView(() => import('./views/Agents'), 'Agents')
 const Analytics = lazyView(() => import('./views/Analytics'), 'Analytics')
@@ -157,21 +160,10 @@ const NAV_COLLAPSED_KEY = 'copilot.nav.collapsed'
 const NAV_PINS_KEY = 'copilot.nav.pins'
 const NAV_RECENT_KEY = 'copilot.nav.recent'
 const NAV_ALL_KEY = 'copilot.nav.all'
-const DEFAULT_PINS = [
-  'home',
-  'alexa',
-  'ultron',
-  'jiwa-ai',
-  'skydive',
-  'jarvis',
-  'workspace',
-  'nova-ai',
-  'jiwa',
-  'freefall',
-  'jobs',
-  'approvals',
-]
-const MAX_RECENT = 4
+// A short list that fits any laptop screen: the everyday pages. Everything else is one click away in All apps,
+// in search (Ctrl K) and under Recent once you have opened it.
+const DEFAULT_PINS = ['home', 'workspace', 'alexa', 'jarvis', 'ultron', 'skydive', 'jiwa', 'approvals']
+const MAX_RECENT = 3
 
 /** After the first page is on screen, fetch the other pages one by one while the browser is idle. */
 function prefetchViews() {
@@ -223,23 +215,29 @@ function Redirect({ to }) {
 }
 
 /** Web: public site, sign-in pages and the signed-in app under /app. Desktop: straight into the app. */
-function Routes({ user, setUser }) {
+function BootSpinner() {
+  return (
+    <div className="boot" role="status">
+      <Loader2 size={22} className="spin" aria-hidden="true" />
+    </div>
+  )
+}
+
+function Routes(props) {
+  return (
+    <Suspense fallback={<BootSpinner />}>
+      <RoutesInner {...props} />
+    </Suspense>
+  )
+}
+
+function RoutesInner({ user, setUser }) {
   const path = usePath()
   // a read-only conversation someone shared (public link, no sign-in)
   if (path.startsWith('/share/')) return <SharedConversation token={decodeURIComponent(path.slice('/share/'.length))} />
   // projects showcase: public, no sign-in, on web and desktop
   if (path === '/projects' || path.startsWith('/projects/')) {
-    return (
-      <Suspense
-        fallback={
-          <div className="boot" role="status">
-            <Loader2 size={22} className="spin" aria-hidden="true" />
-          </div>
-        }
-      >
-        <Portfolio />
-      </Suspense>
-    )
+    return <Portfolio />
   }
   if (isDesktop) return user ? <Shell user={user} setUser={setUser} /> : <Login />
   if (path === '/app' || path.startsWith('/app/')) {
@@ -462,6 +460,11 @@ function Shell({ user, setUser }) {
   const [supportCall, setSupportCall] = useState(null)
   const [cyberTarget, setCyberTarget] = useState(null)
   const [historyBox, setHistoryBox] = useState(null)
+  // AI Chat loads the first time it is opened, then stays mounted so a running answer survives a page change
+  const [chatOpened, setChatOpened] = useState(view === 'workspace')
+  useEffect(() => {
+    if (view === 'workspace') setChatOpened(true)
+  }, [view])
   const go = useCallback((v, target) => {
     if (['cyber-hack', 'cyber-reports', 'cyber-devices', 'cyber-incidents'].includes(v)) setCyberTarget(target ?? null)
     if (v === 'support-issues') setSupportIssue(target ?? null)
@@ -691,14 +694,16 @@ function Shell({ user, setUser }) {
             {isDesktop && <small className="cyan-t">Desktop app</small>}
           </div>
         )}
-        <button className={`user-chip ${view === 'profile' ? 'on' : ''}`} onClick={() => go('profile')}>
-          <span className="avatar-sm">{(user.name || user.email)[0].toUpperCase()}</span>
-          <span className="user-chip-text">
-            <b>{user.name || user.email.split('@')[0]}</b>
-            <small>{user.role === 'user' ? user.email : user.role_label}</small>
-          </span>
-          <UserRound size={15} />
-        </button>
+        {!clean && (
+          <button className={`user-chip ${view === 'profile' ? 'on' : ''}`} onClick={() => go('profile')}>
+            <span className="avatar-sm">{(user.name || user.email)[0].toUpperCase()}</span>
+            <span className="user-chip-text">
+              <b>{user.name || user.email.split('@')[0]}</b>
+              <small>{user.role === 'user' ? user.email : user.role_label}</small>
+            </span>
+            <UserRound size={15} />
+          </button>
+        )}
       </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
 
@@ -746,22 +751,7 @@ function Shell({ user, setUser }) {
               aria-label="Open Alexa"
               aria-current={view === 'alexa' ? 'page' : undefined}
             >
-              <AudioLines size={16} /> <span className="lbl">ALEXA</span>
-            </button>
-            <button
-              className="jarvis-top"
-              onClick={() => go('jarvis')}
-              title="Open JARVIS (Ctrl+J for the quick panel)"
-            >
-              <Orbit size={16} /> <span className="lbl">JARVIS</span>
-            </button>
-            <button
-              className="hack-top"
-              aria-label="HACK"
-              onClick={() => go('cyber-hack')}
-              title="Open the HACK execution center"
-            >
-              <Zap size={14} /> <span className="lbl">HACK</span>
+              <AudioLines size={16} /> <span className="lbl">Alexa</span>
             </button>
             {(!clean || health !== 'online') && (
               <span className={`pill ${health}`}>
@@ -794,21 +784,25 @@ function Shell({ user, setUser }) {
         )}
 
         <div className="content">
-          <div hidden={view !== 'workspace'} className="workspace-host">
-            <Workspace
-              agents={agents}
-              agent={agent}
-              setAgent={setAgent}
-              visible={view === 'workspace'}
-              conversationToOpen={conversationToOpen}
-              onConversationOpened={() => setConversationToOpen(null)}
-              promptToSend={promptToSend}
-              draftToFill={draftToFill}
-              onPromptSent={() => setPromptToSend(null)}
-              onOpenApprovals={() => go('approvals')}
-              onRunFinished={() => void refresh()}
-            />
-          </div>
+          {chatOpened && (
+            <div hidden={view !== 'workspace'} className="workspace-host">
+              <Suspense fallback={view === 'workspace' ? <PageLoading /> : null}>
+                <Workspace
+                  agents={agents}
+                  agent={agent}
+                  setAgent={setAgent}
+                  visible={view === 'workspace'}
+                  conversationToOpen={conversationToOpen}
+                  onConversationOpened={() => setConversationToOpen(null)}
+                  promptToSend={promptToSend}
+                  draftToFill={draftToFill}
+                  onPromptSent={() => setPromptToSend(null)}
+                  onOpenApprovals={() => go('approvals')}
+                  onRunFinished={() => void refresh()}
+                />
+              </Suspense>
+            </div>
+          )}
           <Suspense fallback={<PageLoading />}>
             {view === 'home' && (
               <JarvisHome
@@ -946,7 +940,7 @@ function Shell({ user, setUser }) {
       />
       <JarvisDock
         go={go}
-        noButton={['home', 'altron', 'ultron', 'jiwa', 'freefall'].includes(view)} // it would cover their content; Ctrl+J still opens the quick panel
+        noButton={clean || ['home', 'altron', 'ultron', 'jiwa', 'freefall'].includes(view)} // it covered page content; Ctrl+J still opens the quick panel
         hidden={
           ['jarvis', 'workspace', 'nova-ai', 'freefall-ai', 'jiwa-ai', 'skydive', 'alexa', 'project', 'life'].includes(
             view,

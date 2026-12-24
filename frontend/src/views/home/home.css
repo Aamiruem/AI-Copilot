@@ -2878,3 +2878,8 @@ small.jh-muted {
     height: 46px;
   }
 }
+
+/* while the full dashboard loads (only the first time it is opened) */
+.jh-loading {
+  min-height: 60vh;
+}

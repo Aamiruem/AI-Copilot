@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { matchPages, looksLikeQuestion } from '../lib/pageMatch'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
 import { useSpeech } from '../lib/useSpeech'
@@ -112,23 +113,30 @@ export function SearchPalette({ open, listen = false, onClose, pages, go, openCo
       )
       return list
     }
-    const lower = query.toLowerCase()
-    pages
-      .filter((p) => p.label.toLowerCase().includes(lower))
-      .slice(0, 3)
-      .forEach((p) =>
-        list.push({ kind: 'page', key: `p-${p.id}`, title: p.label, sub: 'Go to page', icon: p.icon, id: p.id }),
-      )
-    for (const r of data?.results || []) {
-      list.push({ kind: 'result', key: `${r.type}-${r.id}-${r.title}`, ...r, icon: TYPE_META[r.type]?.icon || Search })
-    }
-    list.push({
+    const ask = {
       kind: 'ask',
       key: 'ask',
       title: `Ask AI: “${query}”`,
       sub: 'Answer from your records with source references',
       icon: Sparkles,
-    })
+    }
+    // a question goes to the AI first; a page name or "open …" opens the page first
+    const question = looksLikeQuestion(query)
+    if (question) list.push(ask)
+    matchPages(pages, query, question ? 2 : 4).forEach((p) =>
+      list.push({
+        kind: 'page',
+        key: `p-${p.id}`,
+        title: p.label,
+        sub: p.hint || 'Go to page',
+        icon: p.icon,
+        id: p.id,
+      }),
+    )
+    for (const r of data?.results || []) {
+      list.push({ kind: 'result', key: `${r.type}-${r.id}-${r.title}`, ...r, icon: TYPE_META[r.type]?.icon || Search })
+    }
+    if (!question) list.push(ask)
     return list
   }, [q, data, pages])
 

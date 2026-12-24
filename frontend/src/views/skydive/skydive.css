@@ -72,6 +72,160 @@
   background: linear-gradient(120deg, rgb(14 40 78 / 0.95), rgb(8 22 44 / 0.95));
   box-shadow: 0 24px 60px -30px rgb(14 165 233 / 0.55);
 }
+/* The sky behind the header */
+.sd-top {
+  position: relative;
+  overflow: hidden;
+  min-height: 150px;
+}
+.sd-top > :not(.sd-sky) {
+  position: relative;
+  z-index: 1;
+}
+.sd-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, #0b2a52 0%, #0d3a6b 45%, #11507f 72%, #0e3b63 100%);
+}
+.sd-sky::after {
+  /* keeps the text side readable */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(6 18 38 / 0.86) 0%, rgb(6 18 38 / 0.55) 45%, rgb(6 18 38 / 0.15) 100%);
+}
+.sd-sun {
+  position: absolute;
+  right: 14%;
+  top: -60px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(186 230 253 / 0.55), rgb(56 189 248 / 0.18) 45%, transparent 70%);
+  filter: blur(2px);
+}
+.sd-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 46%;
+  background: radial-gradient(120% 100% at 70% 100%, rgb(45 212 191 / 0.28), transparent 70%);
+}
+.sd-clouds {
+  position: absolute;
+  left: 0;
+  width: 200%;
+  background-repeat: repeat-x;
+  opacity: 0.8;
+  animation: sd-drift linear infinite;
+}
+.sd-clouds.c1 {
+  top: 18%;
+  height: 70px;
+  background-size: 520px 70px;
+  background-image: radial-gradient(60px 22px at 80px 40px, rgb(224 242 254 / 0.5), transparent 70%),
+    radial-gradient(90px 26px at 150px 46px, rgb(224 242 254 / 0.42), transparent 70%),
+    radial-gradient(70px 20px at 360px 30px, rgb(224 242 254 / 0.35), transparent 70%);
+  animation-duration: 90s;
+}
+.sd-clouds.c2 {
+  top: 48%;
+  height: 80px;
+  background-size: 700px 80px;
+  background-image: radial-gradient(120px 30px at 200px 44px, rgb(186 230 253 / 0.32), transparent 70%),
+    radial-gradient(80px 22px at 520px 36px, rgb(186 230 253 / 0.28), transparent 70%);
+  animation-duration: 60s;
+  opacity: 0.75;
+}
+.sd-clouds.c3 {
+  bottom: -10px;
+  height: 90px;
+  background-size: 900px 90px;
+  background-image: radial-gradient(200px 40px at 260px 60px, rgb(240 249 255 / 0.22), transparent 70%),
+    radial-gradient(160px 34px at 700px 64px, rgb(240 249 255 / 0.2), transparent 70%);
+  animation-duration: 38s;
+}
+@keyframes sd-drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Task trail */
+.sd-trail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sd-trail > li {
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--sd-line);
+  background: var(--sd-glass-2);
+}
+.sd-trail-top {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.sd-trail-top b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.sd-trail-top em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--sd-dim);
+  white-space: nowrap;
+}
+.sd-trail-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sd-sky);
+  animation: sd-pulse-dot 1s ease-in-out infinite alternate;
+}
+.st-ok > .sd-trail-top .sd-trail-dot {
+  background: var(--sd-ok);
+  animation: none;
+}
+.st-pending > .sd-trail-top .sd-trail-dot {
+  background: var(--sd-warn);
+  animation: none;
+}
+.st-failed > .sd-trail-top .sd-trail-dot {
+  background: var(--sd-fail);
+  animation: none;
+}
+@keyframes sd-pulse-dot {
+  to {
+    opacity: 0.35;
+  }
+}
+.sd-trail ul {
+  margin: 6px 0 0 18px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--sd-dim);
+  display: grid;
+  gap: 2px;
+}
+.sd-trail ul li.st-failed {
+  color: var(--sd-fail);
+}
+.sd-trail ul li.st-pending {
+  color: var(--sd-warn);
+}
+
 .sd-brand {
   display: flex;
   align-items: center;
@@ -799,6 +953,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sd-orb *,
+  .sd-clouds,
+  .sd-trail-dot,
   .sd-spin {
     animation: none !important;
   }

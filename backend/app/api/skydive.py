@@ -11,16 +11,18 @@ Nothing here installs, sends or changes anything except STOP / Resume, which use
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 
 from .. import desktop_agents
 from ..config import settings
-from ..db import get_db
+from ..db import SessionLocal, get_db
 from ..jarvis import computer, engines, vision, voice
 from ..models import Approval, Conversation, Job, KnowledgeDoc, Memory, Notification, Task, User
 from ..security.auth import current_user
@@ -256,16 +258,68 @@ def pulse(request: Request, user: User = Depends(current_user)):
     return jiwa_api.pulse(request, user)
 
 
+def _desk_route(db: Session, user: User, body: CommandIn, host: str | None) -> dict | None:
+    """Desktop work SkyDive can finish itself: when Jiwa runs on this PC and its instant engine understands EVERY
+    step ("wifi settings kholo", "open chrome and search X", "notepad kholo aur hello likho"), Jiwa does it in
+    milliseconds and the reply is the measured outcome. None means the request goes to the AI as usual: Jiwa is not
+    running, a step needs judgement, STOP is on, or this user may not drive the PC."""
+    if control.is_halted() or not has(user, "desktop.agents") or not computer.access(host)["enabled"]:
+        return None
+    text = commands.strip_wake(body.text)[:600]
+    if not text:
+        return None
+    plan = desktop_agents._jiwa_talk("plan", text) or {}
+    steps = plan.get("steps") if plan.get("ok") and plan.get("instant") else None
+    if not steps or not isinstance(steps, list):
+        return None
+    try:
+        out = desktop_agents.jiwa_command(text, wait=4.0)
+    except desktop_agents.AgentError as exc:
+        reply, status = f"I could not hand that to Jiwa: {exc}", "failed"
+    else:
+        task = out.get("task") or {}
+        state, said, ms = task.get("state"), (task.get("text") or "").strip(), task.get("ms")
+        took = (f" in {ms} ms" if ms < 1000 else f" in {ms / 1000:.1f} s") if isinstance(ms, int) else ""
+        listed = "\n".join(f"{i}. {s}" for i, s in enumerate(steps[:8], 1))
+        if state == "done":
+            reply, status = (said if said and not said.startswith("Done") else f"Done on your PC{took}."), "ok"
+            if len(steps) > 1 or not said or said.startswith("Done"):
+                reply += f"\n\n{listed}"
+        elif state == "running":
+            reply, status = f"Working on it on your PC:\n\n{listed}", "pending"
+        elif state == "stopped":
+            reply, status = "Stopped: you took over the keyboard or mouse, so Jiwa let go.", "failed"
+        else:
+            reply, status = f"That did not work on your PC{': ' + said if said else '.'}", "failed"
+    result = {"kind": "chat", "reply": reply, "status": status, "hud": "GHOST", "desktop": True,
+              "steps": steps[:8]}
+    commands._log(db, user.id, body.source, "desktop", text, reply, status, "GHOST")
+    return result
+
+
 @router.post("/command")
 async def command(body: CommandIn, request: Request, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
     _limit(user)
+    done = await asyncio.to_thread(_desk_route, db, user, body, _host(request))
+    if done:
+        return done
     return await commands.handle(db, user, body.text, _host(request), body.source, _history(body), body.focus,
                                  commands.Live(spoken=body.source == "voice", persona="skydive"))
 
 
 @router.post("/command/stream")
 async def command_stream(body: CommandIn, request: Request, user: User = Depends(current_user)):
-    """Same NDJSON stream as /api/ultron/command/stream, answered by SkyDive."""
+    """Same NDJSON stream as /api/ultron/command/stream, answered by SkyDive. Desktop work Jiwa can do instantly
+    arrives as a single "done"."""
     _limit(user)
-    return stream_reply(body, user, _host(request), "skydive")
+    host = _host(request)
+    db = SessionLocal()
+    try:
+        done = await asyncio.to_thread(_desk_route, db, db.get(User, user.id), body, host)
+    finally:
+        db.close()
+    if done:
+        line = json.dumps({"type": "done", "result": done}, default=str) + "\n"
+        return StreamingResponse(iter([line]), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache"})
+    return stream_reply(body, user, host, "skydive")

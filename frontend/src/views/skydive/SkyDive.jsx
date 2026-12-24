@@ -13,6 +13,7 @@ import {
   Gauge,
   HardDrive,
   LayoutGrid,
+  ListChecks,
   Loader2,
   Lock,
   MemoryStick,
@@ -156,9 +157,13 @@ export function SkyDive({ go }) {
       const q = raw?.trim()
       if (!q) return
       const id = `${Date.now()}`
-      setTurns((t) => [...t.slice(-30), { id, q, r: null }])
+      const started = performance.now()
+      setTurns((t) => [...t.slice(-30), { id, q, r: null, at: new Date() }])
       const r = await ask(q, source)
-      setTurns((t) => t.map((x) => (x.id === id ? { ...x, r: r || { kind: 'chat', status: 'failed', reply: '' } } : x)))
+      const ms = Math.round(performance.now() - started)
+      setTurns((t) =>
+        t.map((x) => (x.id === id ? { ...x, ms, r: r || { kind: 'chat', status: 'failed', reply: '' } } : x)),
+      )
     },
     [ask],
   )
@@ -207,6 +212,7 @@ export function SkyDive({ go }) {
   return (
     <div className="sd">
       <header className="sd-top">
+        <Sky />
         <div className="sd-brand">
           <Orb state={state} />
           <div>
@@ -393,6 +399,7 @@ export function SkyDive({ go }) {
 
         <div className="sd-side">
           <StatusPanel health={health} refresh={loadHealth} hud={hud} />
+          <TrailPanel turns={turns} busy={busy} />
           <PulsePanel />
         </div>
       </div>
@@ -432,6 +439,75 @@ export function SkyDive({ go }) {
 
       <SetupPanel />
     </div>
+  )
+}
+
+/** The header's sky: horizon glow and three cloud layers drifting at different speeds (still when motion is off). */
+function Sky() {
+  return (
+    <div className="sd-sky" aria-hidden="true">
+      <span className="sd-sun" />
+      <span className="sd-clouds c1" />
+      <span className="sd-clouds c2" />
+      <span className="sd-clouds c3" />
+      <span className="sd-horizon" />
+    </div>
+  )
+}
+
+const STATUS_LABEL = { ok: 'Done', pending: 'Needs you', failed: 'Failed', wait: 'Working' }
+const took = (ms) => (ms == null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`)
+
+/** Every request this visit, how it ended and how long it took; multi-part requests list their parts. */
+function TrailPanel({ turns, busy }) {
+  const items = turns.slice(-8).reverse()
+  const done = turns.filter((t) => t.r?.status === 'ok').length
+  return (
+    <Panel
+      icon={ListChecks}
+      title="Task trail"
+      note={turns.length ? `${done}/${turns.length} done${busy ? ' · working' : ''}` : 'This visit'}
+    >
+      {!items.length && <p className="sd-muted">Each request you give appears here with its outcome and time.</p>}
+      <ol className="sd-trail">
+        {items.map((t) => {
+          const st = t.r?.status || 'wait'
+          const parts = t.r?.parts || []
+          const steps = t.r?.steps || []
+          return (
+            <li key={t.id} className={`st-${st}`}>
+              <div className="sd-trail-top">
+                <span className="sd-trail-dot" />
+                <b title={t.q}>{t.q}</b>
+                <em>
+                  {STATUS_LABEL[st] || st}
+                  {t.ms != null && ` · ${took(t.ms)}`}
+                  {t.r?.desktop && ' · PC'}
+                </em>
+              </div>
+              {parts.length > 0 && (
+                <ul>
+                  {parts.map((p, i) => (
+                    <li key={i} className={`st-${p.status}`}>
+                      {p.q}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!parts.length && steps.length > 1 && (
+                <ul>
+                  {steps.map((x, i) => (
+                    <li key={i} className={`st-${st}`}>
+                      {x}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </Panel>
   )
 }
 

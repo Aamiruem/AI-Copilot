@@ -100,3 +100,70 @@ def test_answers_as_skydive(client, monkeypatch):
     assert wake["kind"] == "wake" and "Sir" not in wake["reply"]
     assert seen == ["skydive"] and "skydive" in brain.PERSONAS and "SKYDIVE PERSONA" in brain.ALTRON_MODES["skydive"]
     assert commands.strip_wake("skydive open chrome") == "open chrome"
+
+
+def test_desktop_work_goes_to_jiwa_when_every_step_is_instant(client, db, monkeypatch):
+    from app.config import settings
+    from app.jarvis import computer
+
+    monkeypatch.setattr(settings, "jarvis_allow_computer_control", True)
+    monkeypatch.setattr(computer, "LOOPBACK", computer.LOOPBACK | {"testclient"})
+    plans = {"wifi settings kholo": ["Open wifi settings"],
+             "open chrome and search weather": ["Search google.com in chrome"],
+             "what time is it": ["Time"]}
+    sent = []
+
+    def talk(op, text=""):
+        assert op == "plan"
+        steps = plans.get(text)
+        return {"ok": True, "instant": bool(steps), "steps": steps or []}
+
+    def command(text, wait=1.5):
+        sent.append(text)
+        said = "It's 11:50 am" if text == "what time is it" else "Done · Open wifi settings · 120 ms"
+        return {"ok": True, "message": "Done", "task": {"state": "done", "text": said, "ms": 120, "instant": True}}
+
+    async def no_ai(*a, **kw):
+        raise AssertionError("the AI must not be asked")
+
+    monkeypatch.setattr(desktop_agents, "_jiwa_talk", talk)
+    monkeypatch.setattr(desktop_agents, "jiwa_command", command)
+    h = admin(client, db)["headers"]
+    monkeypatch.setattr(brain, "ask", no_ai)
+    r = client.post("/api/skydive/command", json={"text": "Hey SkyDive, wifi settings kholo"}, headers=h).json()
+    assert r["desktop"] and r["status"] == "ok" and r["reply"].startswith("Done on your PC in 120 ms.")
+    assert "1. Open wifi settings" in r["reply"] and sent == ["wifi settings kholo"]
+    t = client.post("/api/skydive/command/stream", json={"text": "what time is it"}, headers=h)
+    done = [json.loads(x) for x in t.text.splitlines() if x.strip()]
+    assert len(done) == 1 and done[0]["result"]["reply"] == "It's 11:50 am"
+    log = client.get("/api/ultron/log", headers=h).json()["items"]
+    assert {x["kind"] for x in log} == {"desktop"}
+
+    # anything Jiwa cannot do instantly goes to the AI, and STOP turns the route off
+    seen = []
+
+    async def fake_ask(db, user, text, history, ctx=None, mode="", topic="", spoken=False, on_delta=None, **kw):
+        seen.append(text)
+        return {"reply": "ok", "lang": "en"}
+
+    monkeypatch.setattr(brain, "ask", fake_ask)
+    client.post("/api/skydive/command", json={"text": "explain recursion"}, headers=h)
+    control._halted.update({"on": True})
+    client.post("/api/skydive/command", json={"text": "wifi settings kholo"}, headers=h)
+    assert sent == ["wifi settings kholo", "what time is it"] and "explain recursion" in seen[0]
+
+
+def test_members_without_desktop_permission_never_drive_the_pc(client, monkeypatch):
+    from app.config import settings
+    from app.jarvis import computer
+
+    monkeypatch.setattr(settings, "jarvis_allow_computer_control", True)
+    monkeypatch.setattr(computer, "LOOPBACK", computer.LOOPBACK | {"testclient"})
+    monkeypatch.setattr(desktop_agents, "_jiwa_talk", lambda op, text="": (_ for _ in ()).throw(AssertionError(op)))
+
+    async def fake_ask(db, user, text, history, ctx=None, mode="", topic="", spoken=False, on_delta=None, **kw):
+        return {"reply": "ok", "lang": "en"}
+
+    monkeypatch.setattr(brain, "ask", fake_ask)
+    h = make_user(client)["headers"]
+    assert client.post("/api/skydive/command", json={"text": "notepad kholo"}, headers=h).status_code == 200

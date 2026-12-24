@@ -1,0 +1,102 @@
+"""SkyDive AI: greeting + setup report, measured health lights, modules that point at real pages, the three
+permission levels, the global STOP / Resume (admins only for platform work), and answers as persona "skydive"."""
+import json
+
+import pytest
+
+from app import desktop_agents
+from app.jarvis import brain, engines
+from app.models import User
+from app.services import control
+from app.ultron import commands
+from conftest import make_user
+
+
+@pytest.fixture(autouse=True)
+def _clear_halt():
+    control._halted.update({"on": False})
+    yield
+    control._halted.update({"on": False})
+
+
+def admin(client, db):
+    u = make_user(client)
+    row = db.get(User, u["user"]["id"])
+    row.role = "admin"
+    db.commit()
+    return u
+
+
+def test_greeting_and_report(client, monkeypatch):
+    monkeypatch.setattr(desktop_agents, "jiwa_status", lambda: (_ for _ in ()).throw(AssertionError("not local")))
+    h = make_user(client)["headers"]
+    b = client.get("/api/skydive/boot", headers=h).json()
+    assert b["greeting"].startswith("Hello, Test! SkyDive AI is online.") and "Sir" not in b["greeting"]
+    r = b["report"]
+    assert r["ok"] + r["warn"] + r["fail"] == r["total"] == sum(len(s["checks"]) for s in r["sections"])
+    assert "Desktop control" in [s["title"] for s in r["sections"]]
+    assert client.get("/api/skydive/boot", params={"check": False}, headers=h).json()["report"] is None
+    assert client.get("/api/skydive/boot").status_code == 401
+
+
+def test_health_is_measured(client, monkeypatch):
+    monkeypatch.setattr(engines, "cloud_provider", lambda model="": None)
+    monkeypatch.setattr(engines, "local_models", lambda force=False: ([], "offline"))
+    h = make_user(client)["headers"]
+    out = client.get("/api/skydive/health", headers=h).json()
+    by = {s["id"]: s for s in out["services"]}
+    assert by["database"]["ok"] and " ms" in by["database"]["detail"]
+    assert not by["ai"]["ok"] and "AI Models" in by["ai"]["detail"]
+    assert by["jiwa"]["detail"] == "on your PC only" and not by["desktop"]["ok"]
+    assert by["stop"]["ok"] and out["ok"] == sum(s["ok"] for s in out["services"])
+    assert out["counts"]["documents"] == 0 and out["where"] == "Cloud server"
+
+
+def test_modules_point_at_pages(client):
+    h = make_user(client)["headers"]
+    mods = client.get("/api/skydive/modules", headers=h).json()["modules"]
+    views = {m["id"]: m["view"] for m in mods}
+    assert views["documents"] == "knowledge" and views["desktop"] == "jiwa" and views["data"] == "ml"
+    assert len(mods) == 14 and all(m["state"] in ("ready", "setup", "limited") for m in mods)
+
+
+def test_permission_levels(client, db):
+    h = make_user(client)["headers"]
+    p = client.get("/api/skydive/permissions", headers=h).json()
+    assert [lv["id"] for lv in p["levels"]] == ["auto", "approval", "restricted"]
+    assert p["can_stop_all"] is False and p["computer"] is False
+    assert client.get("/api/skydive/permissions", headers=admin(client, db)["headers"]).json()["can_stop_all"]
+
+
+def test_stop_and_resume(client, db):
+    user = make_user(client)["headers"]
+    # a member off this PC has nothing to stop and may not halt the platform
+    assert client.post("/api/skydive/stop", json={}, headers=user).status_code == 403
+    assert not control.is_halted()
+    h = admin(client, db)["headers"]
+    out = client.post("/api/skydive/stop", json={}, headers=h).json()
+    assert out["halted"] and control.is_halted() and out["message"].startswith("Stopped: all background work")
+    by = {s["id"]: s for s in client.get("/api/skydive/health", headers=h).json()["services"]}
+    assert not by["stop"]["ok"]
+    assert client.post("/api/skydive/resume", headers=user).status_code == 403
+    assert client.post("/api/skydive/resume", headers=h).json()["on"] is False and not control.is_halted()
+
+
+def test_answers_as_skydive(client, monkeypatch):
+    seen = []
+
+    async def fake_ask(db, user, text, history, ctx=None, mode="", topic="", spoken=False, on_delta=None, **kw):
+        seen.append(mode)
+        if on_delta:
+            await on_delta("Hi!")
+        return {"reply": "Hi!", "lang": "en"}
+
+    monkeypatch.setattr(brain, "ask", fake_ask)
+    h = make_user(client)["headers"]
+    r = client.post("/api/skydive/command/stream", json={"text": "Hey SkyDive, how are you?"}, headers=h)
+    events = [json.loads(line) for line in r.text.splitlines() if line.strip()]
+    assert events[-1]["type"] == "done" and events[-1]["result"]["reply"] == "Hi!"
+    wake = client.post("/api/skydive/command", json={"text": "Hey Sky Dive"}, headers=h).json()
+    assert wake["kind"] == "wake" and "Sir" not in wake["reply"]
+    assert seen == ["skydive"] and "skydive" in brain.PERSONAS and "SKYDIVE PERSONA" in brain.ALTRON_MODES["skydive"]
+    assert commands.strip_wake("skydive open chrome") == "open chrome"

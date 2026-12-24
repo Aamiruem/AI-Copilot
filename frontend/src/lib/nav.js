@@ -93,6 +93,7 @@ import {
   Workflow,
   Wrench,
   Zap,
+  CloudSun,
 } from 'lucide-react'
 
 const item = (id, label, icon, hint, extra) => ({ id, label, icon, hint, ...extra })
@@ -110,6 +111,7 @@ export const NAV_CATEGORIES = [
       item('jarvis', 'JARVIS', AudioLines, 'Local-first voice assistant, briefing, research, monitors'),
       item('ultron', 'ULTRON Core', Atom, 'Command dashboard: live core, objectives, health'),
       item('jiwa-ai', 'JIWA AI', Orbit, 'AI operating system: setup check, voice, 12 agents, tasks, PC control'),
+      item('skydive', 'SkyDive AI', CloudSun, 'One AI, one interface: live status, every module, permissions, STOP'),
       item('workspace', 'AI Chat', MessageSquare, 'Chat with the multi-agent orchestrator'),
       item('nova-ai', 'Nova', BrainCircuit, 'Open the Nova RAG chatbot, knowledge base and specialist agents'),
       item('freefall-ai', 'Freefall AI', Wind, 'AI workspace: think, plan, code and create in your own conversations'),

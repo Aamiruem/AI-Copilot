@@ -16,6 +16,7 @@ const HEARD_AS = {
   altron: ['altron', 'ultron', 'alt ron', 'all tron', 'altran', 'aldron'],
   jarvis: ['jarvis', 'jervis'],
   jiwa: ['jiwa', 'jeeva', 'jiva', 'jeewa', 'geeva', 'jeeba'],
+  skydive: ['skydive', 'sky dive', 'sky drive', 'skydiving', 'sky die'],
   ultron: ['ultron', 'altron', 'ultran', 'altran', 'alt ron', 'all tron', 'ultra on'],
 }
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

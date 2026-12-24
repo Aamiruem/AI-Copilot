@@ -27,6 +27,7 @@ from .api.cyber_ops import router as cyber_ops_router
 from .api.desktop_agents import router as desktop_agents_router
 from .api.jiwa import router as jiwa_router
 from .api.nexus import router as nexus_router
+from .api.skydive import router as skydive_router
 from .api.creator import router as creator_router
 from .api.nexora import router as nexora_router
 from .api.jarvis import router as jarvis_router
@@ -187,6 +188,7 @@ app.include_router(cyber_ops_router)
 app.include_router(desktop_agents_router)
 app.include_router(jiwa_router)
 app.include_router(nexus_router)
+app.include_router(skydive_router)
 app.include_router(creator_router)
 app.include_router(nexora_router)
 app.include_router(jarvis_router)

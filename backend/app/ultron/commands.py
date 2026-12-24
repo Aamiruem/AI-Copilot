@@ -23,7 +23,7 @@ from ..security.secret_text import HIDDEN, looks_secret
 from ..services import control
 from . import agents, cerebro, chronos, focus, forge, genesis, matrix, system
 
-WAKE = re.compile(r"^\s*(?:hey\s+|hi\s+|ok\s+|okay\s+)?(?:ultron|altron|ultran|altran|alt ron|all tron|jiwa|jeeva|jiva|jeewa)\b"
+WAKE = re.compile(r"^\s*(?:hey\s+|hi\s+|ok\s+|okay\s+)?(?:ultron|altron|ultran|altran|alt ron|all tron|jiwa|jeeva|jiva|jeewa|sky ?dive|skydiving|sky ?drive)\b"
                   r"[\s,.:!-]*", re.I)
 
 R = {

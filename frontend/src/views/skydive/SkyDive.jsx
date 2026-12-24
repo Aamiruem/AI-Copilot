@@ -34,7 +34,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Markdown } from '../../components/Markdown'
 import { api } from '../../lib/api'
-import { jiwaAction, useDeskStatus } from '../../lib/desktopAgents'
+import { jiwaAction, jiwaInstant, useDeskStatus } from '../../lib/desktopAgents'
 import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { openClient, Result } from '../ultron/UltronDeck'
@@ -47,6 +47,13 @@ const ENDPOINT = '/api/skydive/command'
 const LISTEN_KEY = 'skydive.listen'
 const SPEAK_KEY = 'skydive.speak'
 const FOCUS_KEY = 'skydive.focus'
+const LANG_KEY = 'skydive.lang'
+const WAKE = /^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:sky ?dive|sky ?drive|skydiving)\b[\s,.:!-]*/i
+const LANGS = [
+  ['en-IN', 'English (India)'],
+  ['hi-IN', 'हिन्दी / Hinglish'],
+  ['en-US', 'English (US)'],
+]
 const ICON = { ok: CheckCircle2, warn: AlertTriangle, fail: XCircle }
 const SUGGESTIONS = [
   'Plan my day: tasks, meetings and a focus block',
@@ -90,6 +97,7 @@ export function SkyDive({ go }) {
   const speakOn = speak !== 'off'
   // Listening is never on by itself: the wake word and the open microphone are switched on by the user here.
   const [listen, setListen] = useStored(LISTEN_KEY, 'push')
+  const [lang, setLang] = useStored(LANG_KEY, localStorage.getItem('life.sttLang') || 'en-IN')
   const [turns, setTurns] = useState([])
   const [text, setText] = useState('')
   const [hud, setHud] = useState('COGNITION')
@@ -99,23 +107,48 @@ export function SkyDive({ go }) {
   const runRef = useRef(null)
   const listRef = useRef(null)
 
+  // 'ok' | 'updating' (the server does not have SkyDive yet, e.g. while a new version deploys) | 'down'
+  const [server, setServer] = useState('ok')
   const loadHealth = useCallback(
     () =>
       api('/api/skydive/health')
-        .then(setHealth)
-        .catch(() => {}),
+        .then((h) => {
+          setHealth(h)
+          setServer('ok')
+        })
+        .catch((e) => setServer(e.status === 404 ? 'updating' : 'down')),
     [],
   )
+  // Everything the page needs once; what failed is fetched again every 10 s, so a page opened during a deploy
+  // or a restart fills itself in as soon as the server answers.
+  const need = useRef({ boot: true, mods: true, perms: true })
   useEffect(() => {
-    api('/api/skydive/boot?check=false')
-      .then(setBoot)
-      .catch(() => {})
-    api('/api/skydive/modules')
-      .then((r) => setMods(r.modules))
-      .catch(() => {})
-    api('/api/skydive/permissions')
-      .then(setPerms)
-      .catch(() => {})
+    let alive = true
+    const load = () => {
+      const n = need.current
+      const get = (key, url, set) =>
+        n[key] &&
+        api(url)
+          .then((r) => {
+            if (!alive) return
+            n[key] = false
+            set(r)
+          })
+          .catch(() => {})
+      get('boot', '/api/skydive/boot?check=false', setBoot)
+      get('mods', '/api/skydive/modules', (r) => setMods(r.modules))
+      get('perms', '/api/skydive/permissions', setPerms)
+    }
+    load()
+    const id = setInterval(() => {
+      const n = need.current
+      if (n.boot || n.mods || n.perms) load()
+      else clearInterval(id)
+    }, 10000)
+    return () => {
+      alive = false
+      clearInterval(id)
+    }
   }, [])
   useEffect(() => {
     void loadHealth()
@@ -129,7 +162,9 @@ export function SkyDive({ go }) {
       else if (speakOn) void jv.speak('Yes? I am listening.') // the wake word alone
     },
     wakeWord: listen === 'wake' ? 'skydive' : '',
-    lang: localStorage.getItem('life.sttLang') || 'en-IN',
+    lang,
+    // after "Hey SkyDive" and an answer, keep talking for 10 s without the wake word
+    followUpMs: listen === 'wake' ? 10000 : 0,
     handsFree: listen !== 'push',
     paused: jv.speaking, // never obey its own voice coming back through the microphone
     minWords: listen === 'always' ? 2 : 1,
@@ -139,7 +174,11 @@ export function SkyDive({ go }) {
     isEcho: jv.isEcho,
   })
 
-  const { ask, busy, answer } = useUltronTalk({
+  const {
+    ask: talk,
+    busy,
+    answer,
+  } = useUltronTalk({
     focus,
     setFocus,
     jv,
@@ -151,6 +190,25 @@ export function SkyDive({ go }) {
       setTick((t) => t + 1)
     },
   })
+
+  // On the online site the server cannot reach this PC: desktop work Jiwa can do instantly goes through the PC
+  // bridge first, and only the rest goes to the AI. (This PC's own backend does the same thing itself.)
+  const ask = useCallback(
+    async (q, source) => {
+      if (!health?.halted) {
+        const desk = await jiwaInstant(q.replace(WAKE, '').trim() || q)
+        if (desk) {
+          const r = { kind: 'chat', hud: 'GHOST', desktop: true, ...desk }
+          setHud('GHOST')
+          if (speakOn || source === 'voice') void jv.speak(desk.reply.split('\n')[0])
+          setTick((t) => t + 1)
+          return r
+        }
+      }
+      return talk(q, source)
+    },
+    [health?.halted, jv, speakOn, talk],
+  )
 
   const run = useCallback(
     async (raw, source = 'text') => {
@@ -255,6 +313,15 @@ export function SkyDive({ go }) {
         </div>
       </header>
 
+      {server !== 'ok' && (
+        <p className={`sd-banner b-${server}`} role="status">
+          <RefreshCw size={15} className="sd-spin" aria-hidden="true" />
+          {server === 'updating'
+            ? 'The server is updating to the version with SkyDive. This page fills itself in as soon as it is ready.'
+            : 'The server is not answering right now (it may be restarting). Retrying every 15 seconds.'}
+        </p>
+      )}
+
       <div className="sd-grid">
         <section className="sd-panel sd-chat" aria-label="Talk to SkyDive">
           <div className="sd-chat-head">
@@ -268,7 +335,7 @@ export function SkyDive({ go }) {
                     : state === 'listening'
                       ? voice.interim || 'Listening…'
                       : listen === 'wake'
-                        ? 'Say “Hey SkyDive” and your request'
+                        ? 'Say “Hey SkyDive” and your request, then keep talking: no wake word for 10 s'
                         : listen === 'always'
                           ? 'Listening for your request'
                           : 'Type, or press the mic and speak'}
@@ -284,6 +351,18 @@ export function SkyDive({ go }) {
                 <option value="push">Push to talk</option>
                 <option value="wake">Wake word: Hey SkyDive</option>
                 <option value="always">Always listening</option>
+              </select>
+              <select
+                value={lang}
+                onChange={(e) => setLang(e.target.value)}
+                aria-label="Language you speak"
+                title="Language for voice input"
+              >
+                {LANGS.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
               </select>
               <button
                 type="button"

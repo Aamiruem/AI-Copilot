@@ -167,3 +167,32 @@ def test_members_without_desktop_permission_never_drive_the_pc(client, monkeypat
     monkeypatch.setattr(brain, "ask", fake_ask)
     h = make_user(client)["headers"]
     assert client.post("/api/skydive/command", json={"text": "notepad kholo"}, headers=h).status_code == 200
+
+
+def test_closed_jiwa_is_started_in_the_tray_once_a_minute(monkeypatch, tmp_path):
+    exe = tmp_path / "electron.exe"
+    exe.write_bytes(b"")
+    (tmp_path / "package.json").write_text("{}")
+    launched, up = [], {"on": False}
+    monkeypatch.setattr(desktop_agents, "WIN", True)
+    monkeypatch.setattr(desktop_agents, "jiwa_paths", lambda: (tmp_path, exe))
+    monkeypatch.setattr(desktop_agents, "_jiwa_main", lambda: [])
+    monkeypatch.setattr(desktop_agents, "_woke", {"at": -1e9})
+
+    def launch(*flags):
+        launched.append(flags)
+        up["on"] = True
+
+    def talk(op, text=""):
+        if not up["on"]:
+            return None
+        return {"ok": True} if op == "ping" else {"ok": True, "instant": True, "steps": ["Time"]}
+
+    monkeypatch.setattr(desktop_agents, "_jiwa_launch", launch)
+    monkeypatch.setattr(desktop_agents, "_jiwa_talk", talk)
+    monkeypatch.setattr(desktop_agents, "jiwa_command", lambda text, wait=1.5: {
+        "ok": True, "task": {"state": "done", "text": "It's 9:00 am", "ms": 50}})
+    out = desktop_agents.jiwa_instant("Hey SkyDive, what time is it")
+    assert launched == [("--login",)] and out["reply"] == "It's 9:00 am"
+    up["on"] = False
+    assert desktop_agents.jiwa_instant("what time is it") is None and len(launched) == 1  # not again this minute

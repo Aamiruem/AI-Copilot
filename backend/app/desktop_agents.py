@@ -208,6 +208,70 @@ def jiwa_command(text: str, wait: float = 1.5) -> dict:
     return {"ok": True, "message": f"{word}{took}{detail}", "task": task}
 
 
+_woke = {"at": 0.0}
+# "Hey SkyDive, ..." / "Jiwa, ...": the assistant's name is not part of the task
+_WAKE = re.compile(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:sky ?dive|sky ?drive|skydiving|jiwa|jeeva)\b[\s,.:!-]*", re.I)
+
+
+def _jiwa_wake(wait: float = 15.0) -> bool:
+    """Jiwa is installed but not running (closed, or the PC just started): start it in the tray, as at sign-in, and
+    wait for its command pipe. At most one try a minute, so a broken install never starts Electron again and again."""
+    if not WIN or time.monotonic() - _woke["at"] < 60:
+        return False
+    root, exe = jiwa_paths()
+    if not (exe.is_file() and (root / "package.json").is_file()) or _jiwa_main():
+        return False
+    _woke["at"] = time.monotonic()
+    try:
+        _jiwa_launch("--login")
+    except AgentError:
+        return False
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if _jiwa_pipe("ping"):
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def jiwa_instant(text: str, wait: float = 4.0) -> dict | None:
+    """Do a request on this PC when Jiwa's instant engine understands EVERY step of it ("wifi settings kholo",
+    "open chrome and search X", "notepad kholo aur hello likho"), and say how it really ended. None when Jiwa is not
+    running or a step needs judgement: the caller then asks the AI. Used by the SkyDive page through the local API
+    and, for the online site, through the PC bridge."""
+    text = _WAKE.sub("", " ".join((text or "").split()), count=1).strip()[:600]
+    if not text:
+        return None
+    plan = _jiwa_talk("plan", text)
+    if plan is None and _jiwa_wake():
+        plan = _jiwa_talk("plan", text)
+    plan = plan or {}
+    steps = plan.get("steps") if plan.get("ok") and plan.get("instant") else None
+    if not steps or not isinstance(steps, list):
+        return None
+    steps = [str(s) for s in steps[:8]]
+    try:
+        out = jiwa_command(text, wait=wait)
+    except AgentError as exc:
+        return {"reply": f"I could not hand that to Jiwa: {exc}", "status": "failed", "steps": steps}
+    task = out.get("task") or {}
+    state, said, ms = task.get("state"), (task.get("text") or "").strip(), task.get("ms")
+    took = (f" in {ms} ms" if ms < 1000 else f" in {ms / 1000:.1f} s") if isinstance(ms, int) else ""
+    listed = "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+    if state == "done":
+        plain = not said or said.startswith("Done")
+        reply = f"Done on your PC{took}." if plain else said
+        if len(steps) > 1 or plain:
+            reply += f"\n\n{listed}"
+        return {"reply": reply, "status": "ok", "steps": steps, "ms": ms}
+    if state == "running":
+        return {"reply": f"Working on it on your PC:\n\n{listed}", "status": "pending", "steps": steps}
+    if state == "stopped":
+        return {"reply": "Stopped: you took over the keyboard or mouse, so Jiwa let go.", "status": "failed",
+                "steps": steps}
+    return {"reply": f"That did not work on your PC{': ' + said if said else '.'}", "status": "failed", "steps": steps}
+
+
 def jiwa_listen() -> dict:
     if not _jiwa_pipe("listen"):
         _jiwa_launch("--jiwa-listen")

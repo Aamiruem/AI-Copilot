@@ -69,6 +69,21 @@ export async function deskStatus() {
   }
 }
 
+/**
+ * Desktop work through the PC bridge, for the online site (the hosted server cannot reach this PC). Returns the
+ * outcome when Jiwa can do every step instantly, or null: then the page asks the AI. On this PC's own backend the
+ * SkyDive API already does this itself, so it is null there too.
+ */
+export async function jiwaInstant(text) {
+  if (via !== 'bridge') return null
+  try {
+    const r = await bridge('/jiwa/instant', { method: 'POST', json: { text }, timeout: 12000 })
+    return r?.instant ? r : null
+  } catch {
+    return null // bridge down or older: the AI answers instead
+  }
+}
+
 export const jiwaAction = (action, json) =>
   call(`/jiwa/${action}`, { method: 'POST', json, timeout: action === 'close' ? 20000 : 15000 })
 const flowPost = (path, json = {}) => call(`/jiwa${path}`, { method: 'POST', json })

@@ -287,6 +287,15 @@ async def desk_jiwa_command(req: _Command, request: Request):
     return await _call(agents.jiwa_command, req.text)
 
 
+@desk.post("/jiwa/instant")
+async def desk_jiwa_instant(req: _Command, request: Request):
+    """For the online SkyDive page: do the request on this PC when Jiwa can do every step of it instantly, else
+    {"instant": false} and the page asks the AI. Registered before /jiwa/{action}, which would match it."""
+    await _desk(request)
+    out = await _call(agents.jiwa_instant, req.text)
+    return {"instant": True, **out} if out else {"instant": False}
+
+
 @desk.post("/jiwa/{action}")
 async def desk_jiwa(action: str, request: Request):
     if action not in _JIWA:

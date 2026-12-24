@@ -125,6 +125,16 @@ def test_desktop_agents_need_computer_control_and_a_checked_sign_in(monkeypatch)
         st = c.get("/bridge/desk/status", headers=good).json()
         assert st["access"]["enabled"] is True and st["access"]["bridge"] is True and st["jiwa"]["installed"]
         assert c.post("/bridge/desk/jiwa/format-disk", headers=good).status_code == 404
+        # the online SkyDive page: instant desktop work through the bridge, anything else back to the AI
+        plans = {"wifi settings kholo": ["Open wifi settings"]}
+        monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": {"ok": True, "instant": text in plans,
+                                                                       "steps": plans.get(text, [])})
+        monkeypatch.setattr(agents, "jiwa_command", lambda text, wait=1.5: {
+            "ok": True, "task": {"state": "done", "text": "Done · 1 step · 90 ms", "ms": 90}})
+        r = c.post("/bridge/desk/jiwa/instant", headers=good, json={"text": "wifi settings kholo"}).json()
+        assert r["instant"] and r["status"] == "ok" and r["reply"].startswith("Done on your PC in 90 ms.")
+        assert c.post("/bridge/desk/jiwa/instant", headers=good, json={"text": "explain recursion"}).json() == {
+            "instant": False}
         n = len(_FakeClient.calls)
         c.post("/bridge/desk/jiwa/open", headers=good)
         assert len(_FakeClient.calls) == n  # the checked sign-in is reused for two minutes

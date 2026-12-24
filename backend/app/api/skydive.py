@@ -266,35 +266,11 @@ def _desk_route(db: Session, user: User, body: CommandIn, host: str | None) -> d
     if control.is_halted() or not has(user, "desktop.agents") or not computer.access(host)["enabled"]:
         return None
     text = commands.strip_wake(body.text)[:600]
-    if not text:
+    done = desktop_agents.jiwa_instant(text) if text else None
+    if not done:
         return None
-    plan = desktop_agents._jiwa_talk("plan", text) or {}
-    steps = plan.get("steps") if plan.get("ok") and plan.get("instant") else None
-    if not steps or not isinstance(steps, list):
-        return None
-    try:
-        out = desktop_agents.jiwa_command(text, wait=4.0)
-    except desktop_agents.AgentError as exc:
-        reply, status = f"I could not hand that to Jiwa: {exc}", "failed"
-    else:
-        task = out.get("task") or {}
-        state, said, ms = task.get("state"), (task.get("text") or "").strip(), task.get("ms")
-        took = (f" in {ms} ms" if ms < 1000 else f" in {ms / 1000:.1f} s") if isinstance(ms, int) else ""
-        listed = "\n".join(f"{i}. {s}" for i, s in enumerate(steps[:8], 1))
-        if state == "done":
-            reply, status = (said if said and not said.startswith("Done") else f"Done on your PC{took}."), "ok"
-            if len(steps) > 1 or not said or said.startswith("Done"):
-                reply += f"\n\n{listed}"
-        elif state == "running":
-            reply, status = f"Working on it on your PC:\n\n{listed}", "pending"
-        elif state == "stopped":
-            reply, status = "Stopped: you took over the keyboard or mouse, so Jiwa let go.", "failed"
-        else:
-            reply, status = f"That did not work on your PC{': ' + said if said else '.'}", "failed"
-    result = {"kind": "chat", "reply": reply, "status": status, "hud": "GHOST", "desktop": True,
-              "steps": steps[:8]}
-    commands._log(db, user.id, body.source, "desktop", text, reply, status, "GHOST")
-    return result
+    commands._log(db, user.id, body.source, "desktop", text, done["reply"], done["status"], "GHOST")
+    return {"kind": "chat", "hud": "GHOST", "desktop": True, **done}
 
 
 @router.post("/command")

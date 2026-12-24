@@ -2637,14 +2637,17 @@ small.jh-muted {
   }
 }
 
-/* ---------------------------------------------------------------- simple home (default): a clean start screen */
+/* ---------------------------------------------------------------- the Autopilot home (default) */
 .jh.jh-simple {
-  background: var(--jh-bg);
   min-height: calc(100dvh - 60px);
+  background: radial-gradient(900px 420px at 50% -160px, rgb(var(--accent-rgb, 79 124 255) / 0.2), transparent 70%),
+    radial-gradient(600px 320px at 92% 8%, rgb(168 85 247 / 0.12), transparent 70%), var(--jh-bg);
 }
 :root[data-theme='light'] .jh.jh-simple {
-  --jh-bg: #ffffff;
-  background: #ffffff;
+  --jh-bg: #f6f8fc;
+  background: radial-gradient(900px 420px at 50% -160px, rgb(79 124 255 / 0.16), transparent 70%),
+    radial-gradient(600px 320px at 92% 6%, rgb(168 85 247 / 0.1), transparent 70%),
+    radial-gradient(600px 320px at 6% 30%, rgb(6 182 212 / 0.08), transparent 70%), #f6f8fc;
 }
 .jh-mode-row {
   display: flex;
@@ -2656,132 +2659,272 @@ small.jh-muted {
 .jhs {
   display: grid;
   justify-items: center;
-  gap: clamp(18px, 2.4vw, 28px);
-  width: min(100%, 980px);
+  gap: clamp(14px, 1.8vw, 20px);
+  width: min(100%, 1040px);
   margin: 0 auto;
-  padding: clamp(32px, 8vh, 88px) clamp(14px, 2vw, 24px) 40px;
+  padding: clamp(14px, 3.2vh, 34px) clamp(14px, 2vw, 24px) 28px;
 }
+
+/* logo, greeting, what Autopilot does, live status */
 .jhs-top {
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: 4px;
   text-align: center;
 }
+.jhs-mark {
+  display: grid;
+  margin-bottom: 4px;
+  border-radius: 16px;
+  box-shadow: 0 10px 28px rgb(var(--accent-rgb, 79 124 255) / 0.35);
+  animation: jhs-float 5s ease-in-out infinite;
+}
+.jhs-mark .logo-mark {
+  display: block;
+}
+/* the planned route keeps moving: Autopilot is flying it */
+.jhs-mark .logo-mark path[stroke-dasharray] {
+  animation: jhs-route 1.6s linear infinite;
+}
+@keyframes jhs-route {
+  to {
+    stroke-dashoffset: -7;
+  }
+}
+@keyframes jhs-float {
+  50% {
+    transform: translateY(-3px);
+  }
+}
 .jhs-greet {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 600;
   color: var(--jh-muted);
 }
-.jhs-greet svg {
-  color: var(--jh-blue);
-}
 .jhs-title {
   margin: 0;
-  font-size: clamp(1.9rem, 3.6vw, 2.8rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  background: linear-gradient(90deg, #4285f4, #9b72cb 45%, #d96570);
+  font-size: clamp(1.75rem, 3.2vw, 2.55rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  background: linear-gradient(92deg, var(--accent, #4f7cff), #8b5cf6 50%, #ec4899);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
+.jhs-sub {
+  margin: 2px 0 6px;
+  max-width: 720px;
+  text-wrap: balance;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--jh-muted);
+}
+.jhs-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--jh-line-2);
+  background: var(--jh-glass-2);
+  color: var(--jh-text);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.jhs-state i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.jhs-state.ok i {
+  background: #22c55e;
+  box-shadow: 0 0 0 4px rgb(34 197 94 / 0.18);
+}
+.jhs-state.warn {
+  border-color: rgb(245 158 11 / 0.45);
+  color: #b45309;
+  background: rgb(245 158 11 / 0.1);
+}
+:root:not([data-theme='light']) .jhs-state.warn {
+  color: #fbbf24;
+}
+.jhs-state.warn i {
+  background: #f59e0b;
+}
+.jhs-state.wait {
+  cursor: default;
+  color: var(--jh-muted);
+}
+:root[data-theme='light'] .jhs-state {
+  background: #fff;
+  border-color: #e2e8f0;
+}
+:root[data-theme='light'] .jhs-state.warn {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+/* the ask box */
 .jhs-ask {
   width: 100%;
 }
 .jhs-ask .jh-composer-wrap {
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 .jhs-ask .jh-composer {
-  border-radius: 28px;
+  border-radius: 24px;
   padding: 14px 16px 10px;
   background: var(--jh-glass-2);
-  border: 1px solid var(--jh-line);
-  box-shadow: 0 1px 6px rgb(32 33 36 / 0.14);
+  border: 1px solid var(--jh-line-2);
+  box-shadow: 0 8px 30px rgb(15 23 42 / 0.12);
 }
 :root[data-theme='light'] .jhs-ask .jh-composer {
   background: #fff;
-  border-color: #dfe1e5;
+  border-color: #dbe2ee;
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.06),
+    0 10px 30px rgb(79 124 255 / 0.1);
 }
-.jhs-ask .jh-composer:hover,
 .jhs-ask .jh-composer:focus-within {
-  box-shadow: 0 2px 10px rgb(32 33 36 / 0.22);
-  border-color: transparent;
+  border-color: rgb(var(--accent-rgb, 79 124 255) / 0.6);
+  box-shadow: 0 0 0 4px rgb(var(--accent-rgb, 79 124 255) / 0.14);
 }
 .jhs-ask .jh-suggest {
   justify-content: center;
+  gap: 8px;
+}
+.jhs-ask .jh-chip {
+  padding: 7px 13px;
+  font-size: 0.86rem;
+  font-weight: 550;
+  transition:
+    border-color 0.15s,
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+:root[data-theme='light'] .jhs-ask .jh-chip {
+  background: #fff;
+  border-color: #e2e8f0;
+  color: #1e293b;
+}
+.jhs-ask .jh-chip:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--c, var(--jh-blue)) 55%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--c, var(--jh-blue)) 18%, transparent);
+}
+.jh-chip-ico {
+  color: var(--c, var(--jh-blue));
+}
+/* the status pill above already says when no AI model is connected */
+.jhs-ask .jh-note {
+  display: none;
 }
 .jhs-ask .jh-suggest-links {
   width: 100%;
   justify-content: center;
 }
+
+/* the everyday apps: a coloured icon, the name and what it is for */
 .jhs-apps {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: clamp(10px, 2vw, 26px);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
 }
 .jhs-apps button {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  width: 84px;
-  padding: 6px 0;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--jh-line);
+  background: var(--jh-glass-2);
   color: var(--jh-text);
   font: inherit;
-  font-size: 0.82rem;
-  font-weight: 500;
+  text-align: left;
   cursor: pointer;
-  transition: background 0.15s;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    border-color 0.15s;
 }
-.jhs-apps button:hover {
-  background: rgb(127 127 127 / 0.08);
+:root[data-theme='light'] .jhs-apps button {
+  background: #fff;
+  border-color: #e6eaf2;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
 }
-.jhs-apps button > span {
+.jhs-apps button:hover,
+.jhs-apps button:focus-visible {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--c1) 45%, transparent);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--c1) 20%, transparent);
+}
+.jhs-ico {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  color: var(--c);
-  background: color-mix(in srgb, var(--c) 14%, transparent);
-  transition: transform 0.15s;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--c1) 35%, transparent);
 }
-.jhs-apps button:hover > span {
-  transform: scale(1.06);
+.jhs-app-text {
+  display: grid;
+  min-width: 0;
 }
+.jhs-app-text b {
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.jhs-app-text small {
+  overflow: hidden;
+  color: var(--jh-muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* recent chats and what needs you today */
 .jhs-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
   width: 100%;
 }
 .jhs-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* long one-line rows shorten instead of widening the card */
   align-content: start;
-  gap: 8px;
-  padding: 16px 16px 10px;
-  border-radius: 20px;
+  gap: 4px;
+  padding: 14px 14px 8px;
+  border-radius: 18px;
   border: 1px solid var(--jh-line);
   background: var(--jh-glass-2);
 }
 :root[data-theme='light'] .jhs-card {
   background: #fff;
-  border-color: #e3e5e8;
+  border-color: #e6eaf2;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
 }
 .jhs-card h2 {
-  margin: 0 0 2px;
-  font-size: 1rem;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px 6px;
+  font-size: 0.98rem;
+  font-weight: 650;
+}
+.jhs-card h2 svg {
+  color: var(--jh-blue);
 }
 .jhs-card ul {
   list-style: none;
@@ -2794,21 +2937,41 @@ small.jh-muted {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 10px 8px;
+  padding: 9px 8px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 11px;
   background: transparent;
   color: var(--jh-text);
   font: inherit;
+  font-size: 0.93rem;
   text-align: left;
   cursor: pointer;
 }
 .jhs-card li button:hover {
-  background: rgb(127 127 127 / 0.08);
+  background: rgb(var(--accent-rgb, 79 124 255) / 0.08);
 }
 .jhs-card li button > svg:first-child {
   flex: none;
   color: var(--jh-blue);
+}
+.jhs-card li button.warn > svg:first-child {
+  color: #f59e0b;
+}
+.jhs-card li button.tip > svg:first-child {
+  color: #eab308;
+}
+.jhs-card li button.tip em {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(234 179 8 / 0.14);
+  color: #a16207;
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 650;
+}
+:root:not([data-theme='light']) .jhs-card li button.tip em {
+  color: #facc15;
 }
 .jhs-card li span {
   flex: 1;
@@ -2822,9 +2985,40 @@ small.jh-muted {
   flex: none;
   color: var(--jh-muted);
 }
-.jhs-muted {
-  margin: 4px 0;
+.jhs-clear {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 8px;
   color: var(--jh-muted);
+  font-size: 0.93rem;
+}
+.jhs-clear svg {
+  color: #22c55e;
+}
+.jhs-muted {
+  margin: 4px 8px;
+  color: var(--jh-muted);
+}
+.jhs-rows {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+}
+.jhs-rows i {
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--jh-line), var(--jh-line-2), var(--jh-line));
+  background-size: 200% 100%;
+  animation: jhs-shine 1.2s linear infinite;
+}
+.jhs-rows i:last-child {
+  width: 60%;
+}
+@keyframes jhs-shine {
+  to {
+    background-position: -200% 0;
+  }
 }
 .jhs-link {
   justify-self: start;
@@ -2842,27 +3036,41 @@ small.jh-muted {
   cursor: pointer;
 }
 .jhs-link:hover {
-  background: rgb(66 133 244 / 0.08);
+  background: rgb(var(--accent-rgb, 79 124 255) / 0.08);
 }
 .jhs-more {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 9px 18px;
+  padding: 7px 14px;
   border-radius: 999px;
-  border: 1px solid var(--jh-line-2);
+  border: 0;
   background: transparent;
-  color: var(--jh-text);
+  color: var(--jh-muted);
   font: inherit;
+  font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
 }
 .jhs-more:hover {
+  color: var(--jh-text);
   background: rgb(127 127 127 / 0.08);
+}
+@media (max-width: 980px) {
+  .jhs-apps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 720px) {
   .jhs {
-    padding-top: 24px;
+    padding-top: 14px;
+  }
+  .jhs-mark .logo-mark {
+    width: 44px;
+    height: 44px;
+  }
+  .jhs-sub {
+    font-size: 0.92rem;
   }
   .jhs-ask .jh-suggest .jh-chip:nth-child(n + 4) {
     display: none; /* three suggestions are enough on a phone */
@@ -2871,12 +3079,24 @@ small.jh-muted {
     grid-template-columns: minmax(0, 1fr);
   }
   .jhs-apps button {
-    width: 72px;
+    padding: 10px;
+    gap: 10px;
   }
-  .jhs-apps button > span {
-    width: 46px;
-    height: 46px;
+  .jhs-ico {
+    width: 36px;
+    height: 36px;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jhs-mark,
+  .jhs-mark .logo-mark path[stroke-dasharray],
+  .jhs-rows i {
+    animation: none;
+  }
+}
+.jh.still .jhs-mark,
+.jh.still .jhs-mark .logo-mark path[stroke-dasharray] {
+  animation: none;
 }
 
 /* while the full dashboard loads (only the first time it is opened) */

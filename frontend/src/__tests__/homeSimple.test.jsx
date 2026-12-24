@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { HomeSimple } from '../views/home/HomeSimple'
+import { HomeSimple, nextStep } from '../views/home/HomeSimple'
 
 const SUMMARY = {
   conversations: [{ id: 'c1', title: 'Forward deployed engineer roadmap', updated_at: new Date().toISOString() }],
@@ -37,5 +37,36 @@ describe('simple home', () => {
     expect(screen.queryByText(/running/)).toBeNull() // nothing running: no empty row
     fireEvent.click(screen.getByRole('button', { name: /Show full dashboard/ }))
     expect(onFull).toHaveBeenCalled()
+  })
+
+  it('names Autopilot, shows whether the AI is ready and opens the page that fixes it', () => {
+    const go = vi.fn()
+    const base = { user: { name: 'A' }, summary: SUMMARY, go, composer: null, onFull: () => {} }
+    const { rerender } = render(<HomeSimple {...base} llm={{ available: true, model: 'gemini-2.5-flash' }} />)
+    expect(screen.getByRole('heading', { name: 'Tell Autopilot what to do' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Ready · gemini-2.5-flash/ })).toBeTruthy()
+    rerender(<HomeSimple {...base} llm={{ available: false }} />)
+    fireEvent.click(screen.getByRole('button', { name: /Connect an AI model/ }))
+    expect(go).toHaveBeenCalledWith('models')
+    rerender(<HomeSimple {...base} llm={null} health="offline" />)
+    expect(screen.getByRole('button', { name: /Server offline/ })).toBeTruthy()
+  })
+
+  it('suggests one useful next step and hides apps the account cannot open', () => {
+    expect(nextStep({ automations: [] })).toMatchObject({ view: 'jobs' })
+    expect(nextStep({ automations: [{ id: 1 }], documents: [] })).toMatchObject({ view: 'knowledge' })
+    expect(nextStep({ automations: [{ id: 1 }], documents: [{ id: 1 }] })).toBeNull()
+    render(
+      <HomeSimple
+        user={{ name: 'A', permissions: [] }}
+        summary={{ ...SUMMARY, tasks: { open: 0 }, approvals_pending: 0 }}
+        go={() => {}}
+        composer={null}
+        onFull={() => {}}
+      />,
+    )
+    expect(screen.getByText('You’re all caught up. Nothing is waiting for you.')).toBeTruthy()
+    expect(screen.getByText('Get a daily briefing every morning')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'AI Chat' })).toBeTruthy()
   })
 })

@@ -234,8 +234,8 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
               addFiles(pasted)
             }
           }}
-          placeholder="Ask JARVIS anything, or drop files here…"
-          aria-label="Message JARVIS"
+          placeholder="Tell Autopilot what to do, or drop files here…"
+          aria-label="Message Autopilot"
           rows={expanded ? 8 : 2}
           maxLength={20000}
         />
@@ -334,12 +334,14 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
             key={s.label}
             role="listitem"
             className="jh-chip"
+            style={s.color ? { '--c': s.color } : undefined}
             onClick={() => {
               setText(s.text)
               setMode(s.mode)
               area.current?.focus()
             }}
           >
+            {s.icon && <s.icon size={14} aria-hidden="true" className="jh-chip-ico" />}
             {s.label}
           </button>
         ))}

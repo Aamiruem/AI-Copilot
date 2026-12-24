@@ -228,6 +228,8 @@ export function JarvisHome({ go, user, health, feed, agents = [], agent, setAgen
           openConversation={openConversation}
           composer={composerEl}
           onFull={() => setPrefs({ full: true })}
+          llm={llm}
+          health={health}
         />
         {dialog}
       </div>

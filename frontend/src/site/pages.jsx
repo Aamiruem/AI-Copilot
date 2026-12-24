@@ -37,7 +37,7 @@ export { BlogPage, BlogPostPage } from './blog'
 export { NotFoundPage } from './common'
 export { DocsPage } from './docs'
 
-function useFacts() {
+export function useFacts() {
   const [facts, setFacts] = useState(null)
   useEffect(() => {
     api('/api/site/facts', { auth: false })

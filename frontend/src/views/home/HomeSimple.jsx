@@ -18,11 +18,13 @@ import {
   Workflow,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { LogoMark } from '../../components/Logo'
 import { can } from '../../lib/api'
 import { NAV_ITEM } from '../../lib/nav'
 import { greeting } from './homeData'
 import { ago } from './kit'
+
+// The Autopilot orb, the whole image with its backdrop made transparent so it sits on light and dark themes.
+const ORB = `${import.meta.env.BASE_URL}images/autopilot-orb-480.webp`
 
 // [view, name, what it is for, icon, gradient from, gradient to]
 const APPS = [
@@ -78,7 +80,7 @@ export function HomeSimple({ user, summary, go, openConversation, composer, onFu
     <div className="jhs">
       <header className="jhs-top">
         <span className="jhs-mark" aria-hidden="true">
-          <LogoMark size={54} title="" />
+          <img src={ORB} width={88} height={88} alt="" decoding="async" />
         </span>
         <p className="jhs-greet">
           {greeting(now)}

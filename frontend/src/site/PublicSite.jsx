@@ -19,6 +19,7 @@ import {
   TermsPage,
 } from './pages'
 import './reading.css'
+import { Landing } from './landing/Landing'
 
 export const NAV = [
   ['/features', 'Features'],
@@ -68,6 +69,8 @@ export function PublicSite({ user }) {
   useEffect(() => setMenu(false), [path])
   const post = path.match(/^\/blog\/([a-z0-9-]+)$/)
   const Page = post ? null : ROUTES[path] || NotFoundPage
+  // the homepage has its own navigation, footer and dark design
+  if (path === '/') return <Landing user={user} />
 
   return (
     <div className="site">

@@ -1254,10 +1254,10 @@ small.jh-muted {
 .jhs {
   display: grid;
   justify-items: center;
-  gap: clamp(14px, 1.8vw, 20px);
-  width: min(100%, 1040px);
-  margin: 0 auto;
-  padding: clamp(14px, 3.2vh, 34px) clamp(14px, 2vw, 24px) 28px;
+  gap: 14px;
+  width: 100%;
+  margin: 0;
+  padding: 14px 16px 16px;
 }
 
 /* the hero: greeting, what Autopilot does, live status, the orb and five live counts */
@@ -1761,7 +1761,8 @@ small.jh-muted {
 }
 @media (max-width: 720px) {
   .jhs {
-    padding-top: 14px;
+    gap: 12px;
+    padding: 10px;
   }
   .jhs-hero {
     grid-template-columns: minmax(0, 1fr);

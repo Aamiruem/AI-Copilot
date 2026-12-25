@@ -191,10 +191,13 @@ class OpenAICompatibleProvider:
     available = True
     supports_streaming = True
 
-    def __init__(self, base_url: str, api_key: str, model: str):
+    def __init__(self, base_url: str, api_key: str, model: str, effort: str = ""):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
+        self.effort = effort  # reasoning_effort, sent only by the strong-model provider
+        # the strong model gets its own circuit breaker, so its rate limits never block the everyday model
+        self.label = f"Model endpoint {self.base_url}" + (f" [{model}]" if effort else "")
 
     @property
     def _is_gemini(self) -> bool:
@@ -234,6 +237,8 @@ class OpenAICompatibleProvider:
             "temperature": settings.llm_temperature,
             "max_tokens": settings.llm_max_tokens,
         }
+        if self.effort:
+            body["reasoning_effort"] = self.effort
         if tools:
             body["tools"] = [{"type": "function", "function": t} for t in tools]
         headers = {"Content-Type": "application/json"}
@@ -250,7 +255,7 @@ class OpenAICompatibleProvider:
         usage: dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0}
         try:
             async for event in stream_events(f"{self.base_url}/chat/completions", headers, body,
-                                             f"Model endpoint {self.base_url}"):
+                                             self.label):
                 if event.get("usage"):
                     usage = {"prompt_tokens": int(event["usage"].get("prompt_tokens") or 0),
                              "completion_tokens": int(event["usage"].get("completion_tokens") or 0)}
@@ -284,7 +289,7 @@ class OpenAICompatibleProvider:
 
     async def complete(self, messages, tools=None) -> LLMResult:
         body, headers = self._request(messages, tools)
-        data = await post_json(f"{self.base_url}/chat/completions", headers, body, f"Model endpoint {self.base_url}")
+        data = await post_json(f"{self.base_url}/chat/completions", headers, body, self.label)
         try:
             msg = data["choices"][0]["message"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -476,8 +481,44 @@ def _build(provider: str, base_url: str, api_key: str, model: str) -> LLMProvide
     return DemoProvider()
 
 
+STRONG_GEMINI = "gemini-3.5-flash"  # the strongest Gemini model a free AI Studio key answers reliably (2026-12)
+_EFFORTS = {"none", "low", "medium", "high"}
+
+
+def strong_model() -> str:
+    """The model for hard requests, or "" when there is none (no routing then)."""
+    name = settings.llm_model_strong.strip()
+    if name.lower() in {"off", "none", "false", "0"}:
+        return ""
+    if not name and "generativelanguage.googleapis.com" in settings.llm_base_url \
+            and settings.llm_provider.lower().strip() in {"openai", "openai-compatible"}:
+        name = STRONG_GEMINI
+    return "" if name == settings.llm_model else name
+
+
+def _strong(model: str) -> LLMProvider:
+    """The strong model with extended thinking; when it fails, the everyday model (and its fallback) answers."""
+    everyday = get_provider()
+    if not everyday.available:
+        return everyday
+    provider = settings.llm_provider.lower().strip()
+    if provider == "anthropic":
+        primary: LLMProvider = _build(provider, settings.llm_base_url, settings.llm_api_key, model)
+    else:
+        effort = settings.llm_strong_reasoning_effort.strip().lower()
+        gemini = "generativelanguage.googleapis.com" in settings.llm_base_url
+        primary = OpenAICompatibleProvider(settings.llm_base_url, settings.llm_api_key, model,
+                                           effort=effort if gemini and effort in _EFFORTS else "")
+        if not primary.effort:  # still a separate breaker for the strong model
+            primary.label = f"Model endpoint {primary.base_url} [{model}]"
+    return FallbackProvider(primary, everyday)
+
+
 def get_provider(model: str | None = None) -> LLMProvider:
-    """The configured provider; `model` overrides the model name (per-agent model selection)."""
+    """The configured provider; `model` overrides the model name (per-agent model selection). Asking for the strong
+    model (strong_model()) gives it extended thinking, its own circuit breaker and the everyday model as fallback."""
+    if model and model != settings.llm_model and model == strong_model():
+        return _strong(model)
     primary = _build(settings.llm_provider, settings.llm_base_url, settings.llm_api_key, model or settings.llm_model)
     if primary.available and settings.llm_fallback_provider and settings.llm_fallback_model:
         fallback = _build(settings.llm_fallback_provider, settings.llm_fallback_base_url or settings.llm_base_url,

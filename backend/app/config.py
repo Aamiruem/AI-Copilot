@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     llm_fallback_base_url: str = ""
     llm_fallback_api_key: str = ""
     llm_fallback_model: str = ""
+    # Strong model for hard requests (complex reasoning, code, maths, long multi-step work). Simple chat stays on
+    # LLM_MODEL, which is faster. Empty = automatic: gemini-3.5-flash on Gemini, otherwise no routing. "off" disables.
+    # When the strong model is busy or over its limit, the request falls back to LLM_MODEL (then LLM_FALLBACK_MODEL).
+    llm_model_strong: str = ""
+    llm_strong_reasoning_effort: str = "high"  # Gemini "thinking" budget on the strong model: none|low|medium|high
+    llm_smart_routing: bool = True  # pick the strong model by itself when the AI Chat user has not chosen a model
     # Cost estimate per 1K tokens in your currency (0 = not tracked). Check your provider's current pricing.
     llm_cost_input_per_1k: float = 0.0
     llm_cost_output_per_1k: float = 0.0

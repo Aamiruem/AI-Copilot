@@ -12,6 +12,7 @@ import httpx
 
 from ..config import settings
 from ..llm import get_provider
+from ..llm.providers import strong_model
 
 _CACHE: dict[str, tuple[float, list[str]]] = {}
 TTL = 60.0
@@ -53,6 +54,8 @@ def kind_of(name: str, source: str) -> str:
     """Which group the chat's model selector shows a model under. Names only: nothing is fetched or guessed beyond
     the models the server actually offers. vision | reasoning | fast | local | advanced | custom"""
     n = name.lower()
+    if source == "strong":
+        return "reasoning"
     if any(k in n for k in _VISION):
         return "vision"
     if any(k in n for k in _REASONING):
@@ -75,6 +78,8 @@ async def listing() -> dict:
     seen[settings.llm_model] = "default"
     if settings.llm_fallback_model and settings.llm_fallback_provider.lower() == settings.llm_provider.lower():
         seen.setdefault(settings.llm_fallback_model, "fallback")
+    if strong := strong_model():
+        seen.setdefault(strong, "strong")
     for name in settings.llm_model_choices.split(","):
         if name.strip():
             seen.setdefault(name.strip(), "configured")

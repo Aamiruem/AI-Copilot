@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import SessionLocal
-from ..llm import LLMError, LLMProvider, LLMResult, ToolCall
+from ..llm import LLMError, LLMProvider, LLMResult, ToolCall, routing
 from ..models import AgentConfig, AgentMessage, Memory, MessageFeedback, dumps
 from ..security.policy import agent_may_use, needs_approval
 from ..services import approvals as approval_service
@@ -196,12 +196,22 @@ def memory_block(memories: list[str]) -> str:
             + "\n".join(f"- {m}" for m in memories))
 
 
+# Appended to every specialist and the synthesiser: what a good answer looks like, whatever the topic.
+ANSWER_QUALITY = (
+    "How to answer well: lead with the direct answer, then the reasoning that supports it. Work through the problem "
+    "step by step before you write, and check facts, numbers and code before giving them. Be specific: exact steps, "
+    "commands, figures and examples rather than generalities. When something is uncertain or needs facts you do not "
+    "have, say so plainly instead of guessing. Keep the answer as short as the question allows.")
+
+
 class Orchestrator:
     def __init__(self, provider: LLMProvider, db: Session, emit: Emit, *, run_id: str, conversation_id: str | None,
                  user_id: str | None = None, provider_factory: ProviderFactory | None = None,
                  session_factory: Callable[[], Session] = SessionLocal, language: str | None = None,
-                 on_token: TokenSink | None = None, roster: Roster | None = None):
+                 on_token: TokenSink | None = None, roster: Roster | None = None, auto_route: bool = False):
         self.provider = provider
+        # auto_route: hard requests go to the strong model (llm/routing.py); off when the user picked a model
+        self.auto_route = auto_route
         self.roster = roster
         self.agents: dict[str, AgentSpec] = roster.agents if roster else AGENTS
         self.hub = roster.lead if roster else "orchestrator"  # who delegates, reviews and synthesises
@@ -236,7 +246,7 @@ class Orchestrator:
 
     def guidance(self) -> str:
         """Per-user instructions appended to every specialist and the synthesiser."""
-        parts = []
+        parts = [ANSWER_QUALITY]
         if self.memories:
             parts.append(memory_block(self.memories))
         if self.feedback:
@@ -260,13 +270,25 @@ class Orchestrator:
         """The model this agent's steps run on ("" in demo mode), without building a provider."""
         if not getattr(self.provider, "available", False):
             return ""
-        return (self._model_override(agent) if self.provider_factory else "") or getattr(self.provider, "model", "")
+        return ((self._model_override(agent) if self.provider_factory else "") or self._routed_model(agent.id)
+                or getattr(self.provider, "model", ""))
+
+    def _routed_model(self, agent_id: str = "") -> str:
+        """The strong model when smart routing picks it for this request, else ""."""
+        if not self.auto_route or not self.provider_factory or not getattr(self.provider, "available", False):
+            return ""
+        return routing.route(self.understanding, agent_id)[0]
 
     def provider_for(self, agent: AgentSpec) -> LLMProvider:
-        model = self._model_override(agent)
+        model = self._model_override(agent) or self._routed_model(agent.id)
         if model and self.provider_factory:
             return self.provider_factory(model)
         return self.provider
+
+    def lead_provider(self) -> LLMProvider:
+        """The provider for the final synthesis: the strong model for hard requests."""
+        model = self._routed_model()
+        return self.provider_factory(model) if model and self.provider_factory else self.provider
 
     async def complete(self, provider: LLMProvider, messages: list[dict], tools: list[dict] | None = None,
                        stream: bool = False) -> LLMResult:
@@ -317,6 +339,11 @@ class Orchestrator:
         if alert:
             u["urgency"] = "emergency"
         await self.emit("understanding", {k: u.get(k) for k in ("intent", "domain", "urgency", "complexity")})
+        if self.auto_route and getattr(self.provider, "available", False):
+            first = plan[0]["agent"] if plan else ""
+            strong, why = routing.route(u, first)
+            await self.emit("model_route", {"model": strong or getattr(self.provider, "model", ""),
+                                            "strong": bool(strong), "reason": why})
 
         await self.emit("phase", {"phase": "clarify", "questions": len(u.get("clarify") or [])})
         if allow_clarify and u.get("clarify"):
@@ -639,7 +666,7 @@ class Orchestrator:
             if guidance := self.guidance():
                 system += "\n\n" + guidance
             try:
-                reply = await self.complete(self.provider, [
+                reply = await self.complete(self.lead_provider(), [
                     {"role": "system", "content": system},
                     {"role": "user", "content": f"User request:\n{original}\n\nSpecialist outputs:\n{joined}{qa}"},
                 ], stream=True)

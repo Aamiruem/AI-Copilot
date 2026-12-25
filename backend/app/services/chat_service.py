@@ -138,7 +138,7 @@ async def execute_chat(db: Session, req: ChatRequest, user_id: str | None, sink:
     orchestrator = Orchestrator(provider, db, emit, run_id=run.id, conversation_id=conv.id, user_id=user_id,
                                 provider_factory=(lambda _m: provider) if chosen else get_provider,
                                 language=req.language,
-                                on_token=on_token if sink else None, roster=roster)
+                                on_token=on_token if sink else None, roster=roster, auto_route=not chosen)
     try:
         outcome = await orchestrator.run(task_text, req.agent, history, allow_clarify=allow_clarify)
     except asyncio.CancelledError:

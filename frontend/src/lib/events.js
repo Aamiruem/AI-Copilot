@@ -48,6 +48,11 @@ export function describeEvent(e) {
       }
     case 'understanding':
       return { text: `Understood: ${d.domain} · ${d.urgency} urgency · ${d.complexity}`, tone: 'violet' }
+    case 'model_route':
+      return {
+        text: `Model: ${d.model}${d.strong ? ' · strong model, extended thinking' : ' · fast model'}`,
+        tone: d.strong ? 'violet' : 'blue',
+      }
     case 'clarify':
       return { text: `Asked ${d.questions?.length || 0} clarifying question(s)`, tone: 'amber' }
     case 'analysis':
@@ -100,6 +105,8 @@ export function reduceTrace(t, e) {
       return { ...t, phase: d.phase }
     case 'understanding':
       return { ...t, understanding: d }
+    case 'model_route':
+      return { ...t, model: d.model || t.model, strongModel: Boolean(d.strong) }
     case 'clarify':
       return { ...t, questions: d.questions || [] }
     case 'analysis':

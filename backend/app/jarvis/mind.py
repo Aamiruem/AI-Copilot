@@ -56,8 +56,14 @@ def tier_for(text: str, category: str, complex_task: bool, mode: str = "", visio
 
 
 def model_for(tier: str) -> str:
-    """The configured model for a tier, or "" to use the main model."""
-    return (getattr(settings, f"jarvis_model_{tier}", "") or "").strip()
+    """The configured model for a tier, or "" to use the main model. Reasoning and coding fall back to the strong
+    model (LLM_MODEL_STRONG, automatic on Gemini) when no JARVIS_MODEL_* is set for them."""
+    configured = (getattr(settings, f"jarvis_model_{tier}", "") or "").strip()
+    if not configured and tier in ("reasoning", "coding") and settings.llm_smart_routing:
+        from ..llm.providers import strong_model
+
+        configured = strong_model()
+    return configured
 
 
 def tier_table() -> list[dict]:

@@ -1,0 +1,75 @@
+// How to get each platform's token, step by step, and a check that catches a password (or other wrong value) typed
+// into a token field before it is sent anywhere.
+
+/** [step text, optional link] per platform. Links go to the platform's own developer tools. */
+export const SETUP_STEPS = {
+  bluesky: [
+    ['In Bluesky open Settings › Privacy and security › App passwords.', 'https://bsky.app/settings/app-passwords'],
+    ['Add an app password, name it “Autopilot” and copy it. It looks like xxxx-xxxx-xxxx-xxxx.'],
+    ['Enter your handle (for example name.bsky.social) and that app password here, never your main password.'],
+  ],
+  linkedin: [
+    [
+      'Create an app in the LinkedIn developer portal (it asks for a LinkedIn company page to link to).',
+      'https://www.linkedin.com/developers/apps/new',
+    ],
+    ['In the app’s Products tab add “Share on LinkedIn” and “Sign In with LinkedIn using OpenID Connect”.'],
+    [
+      'Open the OAuth token generator, pick your app, tick openid, profile and w_member_social, sign in and copy the access token.',
+      'https://www.linkedin.com/developers/tools/oauth/token-generator',
+    ],
+    ['Paste that token here. It is a long code (hundreds of characters) and lasts 60 days, then use “New token”.'],
+  ],
+  facebook: [
+    ['Create a Business app in Meta for Developers.', 'https://developers.facebook.com/apps'],
+    [
+      'Open Graph API Explorer, pick your app, add pages_manage_posts and pages_read_engagement, then Generate Access Token.',
+      'https://developers.facebook.com/tools/explorer/',
+    ],
+    ['In “User or Page” choose your Page to get the Page access token, and copy it.'],
+    ['Page ID: run me/accounts in the explorer, or see your Page › About › Page transparency.'],
+  ],
+  instagram: [
+    ['Your Instagram account must be professional (Business or Creator) and linked to a Facebook Page.'],
+    [
+      'In Graph API Explorer add instagram_basic, instagram_content_publish and pages_show_list, then Generate Access Token.',
+      'https://developers.facebook.com/tools/explorer/',
+    ],
+    ['Run me/accounts?fields=instagram_business_account and copy the id shown there as the account ID.'],
+  ],
+  threads: [
+    ['Create a Meta app with the Threads use case.', 'https://developers.facebook.com/apps'],
+    ['Add yourself as a Threads tester, then accept the invite in Threads › Settings › Account › Website permissions.'],
+    ['Generate a user token with threads_basic and threads_content_publish in the app’s Threads settings.'],
+    ['Your Threads user ID is the id returned by GET /me with that token.'],
+  ],
+  x: [
+    ['Create a project and app in the X developer portal.', 'https://developer.x.com/en/portal/dashboard'],
+    ['Under User authentication settings turn on OAuth 2.0 with Read and write permission.'],
+    ['Get an OAuth 2.0 user access token with the scopes listed above and paste it here.'],
+    ['X limits posting on its free API plan, so check your plan if posts are refused.'],
+  ],
+  pinterest: [
+    ['Create an app in the Pinterest developer portal.', 'https://developers.pinterest.com/apps/'],
+    ['Generate an access token with pins:write, boards:read and user_accounts:read.'],
+    ['Board ID: list your boards with GET /v5/boards and copy the board’s id.'],
+  ],
+}
+
+const ID_KEYS = new Set(['page_id', 'ig_user_id', 'threads_user_id', 'board_id', 'organization_id'])
+
+/** A plain-language problem with one field's value, or '' when it looks right. Empty optional fields are fine. */
+export function fieldProblem(key, value) {
+  const v = (value || '').trim()
+  if (!v) return ''
+  if (key === 'app_password')
+    return /^[a-z0-9]{4}(-[a-z0-9]{4}){3}$/i.test(v)
+      ? ''
+      : 'Use an app password from Bluesky settings (it looks like xxxx-xxxx-xxxx-xxxx), not your main password.'
+  if (key.endsWith('token'))
+    return v.length < 40 || /\s|@/.test(v)
+      ? 'This is not an access token. Tokens are long codes (usually 100+ characters) made with the developer tool in the steps below. Never enter your account password here.'
+      : ''
+  if (ID_KEYS.has(key)) return /^\d+$/.test(v) ? '' : 'This should be a number (the ID only, not a name or a link).'
+  return ''
+}

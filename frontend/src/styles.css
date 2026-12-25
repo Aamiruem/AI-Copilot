@@ -7404,6 +7404,42 @@ button.media-card.pick:hover {
 .platform-card .kv {
   grid-template-columns: 92px 1fr;
 }
+/* connect form: why a value is wrong, and how to get the right one */
+.sa-field-err {
+  display: block;
+  margin-top: 4px;
+  color: #dc2626;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+:root:not([data-theme='light']) .sa-field-err {
+  color: #f87171;
+}
+.sa-steps {
+  padding: 10px 14px;
+  border: 1px solid var(--line, rgb(127 127 127 / 0.25));
+  border-radius: 12px;
+  background: rgb(79 124 255 / 0.06);
+  font-size: 13.5px;
+}
+.sa-steps summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.sa-steps ol {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 2px;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+.sa-steps a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
 /* analytics bars: one series per chart, one axis */
 .sbars-fig {

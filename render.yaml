@@ -59,6 +59,10 @@ services:
         value: openai
       - key: LLM_FALLBACK_MODEL
         value: gemini-3.5-flash-lite
+      # smart routing: complex, coding and maths requests go to this stronger model with extended thinking;
+      # simple chat stays on LLM_MODEL (faster). "off" disables it.
+      - key: LLM_MODEL_STRONG
+        value: gemini-3.5-flash
       - key: EMBEDDING_MODEL
         value: gemini-embedding-001
       - key: SEARCH_PROVIDER

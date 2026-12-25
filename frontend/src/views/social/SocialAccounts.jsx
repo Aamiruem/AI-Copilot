@@ -4,6 +4,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { Modal, PlatformMark, PlatformName, fmtDate, useSocialRef } from './shared'
+import { SETUP_STEPS, fieldProblem } from './tokenSetup'
 
 /** Connect accounts with tokens from each platform's developer portal. Tokens are encrypted and never shown again. */
 export function SocialAccounts() {
@@ -180,8 +181,14 @@ function ConnectForm({ platform, account, onClose, onDone }) {
   const [label, setLabel] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [touched, setTouched] = useState({})
+  const problems = Object.fromEntries((platform?.connect || []).map((f) => [f.key, fieldProblem(f.key, values[f.key])]))
   const submit = async (e) => {
     e.preventDefault()
+    if (Object.values(problems).some(Boolean)) {
+      setTouched(Object.fromEntries(Object.keys(problems).map((k) => [k, true])))
+      return // nothing is sent while a field holds the wrong kind of value (for example a password)
+    }
     setBusy(true)
     setError('')
     try {
@@ -207,6 +214,7 @@ function ConnectForm({ platform, account, onClose, onDone }) {
     }
   }
   if (!platform) return null
+  const steps = SETUP_STEPS[platform.id]
   return (
     <Modal title={account ? `New token for ${account.handle}` : `Connect ${platform.name}`} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
@@ -217,21 +225,49 @@ function ConnectForm({ platform, account, onClose, onDone }) {
             <input value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
         )}
-        {platform.connect.map((f) => (
-          <label key={f.key} className="field">
-            {f.label}
-            <input
-              type={f.secret ? 'password' : 'text'}
-              autoComplete="off"
-              value={values[f.key] || ''}
-              onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-              required={!f.label.toLowerCase().includes('optional') && !account}
-            />
-          </label>
-        ))}
+        {platform.connect.map((f) => {
+          const problem = touched[f.key] && problems[f.key]
+          return (
+            <label key={f.key} className="field">
+              {f.label}
+              <input
+                type={f.secret ? 'password' : 'text'}
+                autoComplete={f.secret ? 'new-password' : 'off'}
+                value={values[f.key] || ''}
+                onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                onBlur={() => setTouched((t) => ({ ...t, [f.key]: true }))}
+                required={!f.label.toLowerCase().includes('optional') && !account}
+                aria-invalid={problem ? 'true' : undefined}
+                aria-describedby={problem ? `sa-err-${f.key}` : undefined}
+              />
+              {problem && (
+                <small id={`sa-err-${f.key}`} className="sa-field-err" role="alert">
+                  {problem}
+                </small>
+              )}
+            </label>
+          )
+        })}
+        {steps && (
+          <details className="sa-steps" open>
+            <summary>How to get these, step by step</summary>
+            <ol>
+              {steps.map(([text, link]) => (
+                <li key={text}>
+                  {text}{' '}
+                  {link && (
+                    <a href={link} target="_blank" rel="noreferrer">
+                      Open <ExternalLink size={12} aria-hidden="true" />
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
         {platform.docs && (
           <p className="small">
-            Where to get these:{' '}
+            More detail:{' '}
             <a href={platform.docs} target="_blank" rel="noreferrer">
               {platform.name} developer documentation
             </a>

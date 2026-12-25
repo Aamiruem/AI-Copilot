@@ -4,13 +4,25 @@ import { useState } from 'react'
 import { api, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
 
-/** What is wrong with a typed app password, or '' when it looks right. Google shows it in four groups of four. */
-export function appPasswordProblem(value) {
+/**
+ * What is wrong with a typed app password, or '' when it looks right. Google shows it once, as 16 lowercase letters
+ * in four groups of four ("abcd efgh ijkl mnop"), so capitals, digits or the name from the email address mean it is
+ * the normal Google password, which Gmail always refuses here.
+ */
+export function appPasswordProblem(value, address = '') {
   const p = value.replace(/\s+/g, '')
   if (!p) return ''
   if (/[^a-z]/i.test(p))
     return 'This looks like your normal Google password. An app password has only letters, no numbers or symbols.'
   if (p.length !== 16) return `${p.length} of 16 letters. Your normal Google password does not work here.`
+  const name = address
+    .split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z]/g, '')
+  if (name.length >= 6 && (name.includes(p.toLowerCase().slice(0, 8)) || p.toLowerCase().includes(name.slice(0, 8))))
+    return 'This matches the name in your email address, so it is not an app password. Create one with the link above.'
+  if (/[A-Z]/.test(p))
+    return 'Google shows app passwords in small letters, like abcd efgh ijkl mnop. This looks like your normal password.'
   return ''
 }
 
@@ -21,7 +33,7 @@ export function MailConnect({ status, onStatus }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const problem = appPasswordProblem(password)
+  const problem = appPasswordProblem(password, address)
 
   async function connect(e) {
     e.preventDefault()

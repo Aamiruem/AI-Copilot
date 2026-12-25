@@ -20,7 +20,7 @@ export const DEFAULTS = {
   accent: 'violet', // see CHAT_ACCENTS
   fontSize: 'md', // sm | md | lg
   density: 'comfortable', // comfortable | compact
-  showSuggestions: true, // starting-point cards on a new chat
+  startingPoints: false, // starting-point cards on a new chat (off: a new chat shows only what is needed)
   detectObjects: true, // on-device object detection for attached photos
   micId: '', // microphone for recordings ('' = the system default)
 }

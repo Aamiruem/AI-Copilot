@@ -171,7 +171,11 @@ describe('model selector', () => {
 describe('welcome screen', () => {
   it('feature and suggestion cards start the matching prompt and mode', () => {
     const onStart = vi.fn()
-    render(<WelcomeScreen name="Asha" onStart={onStart} recent={[]} onOpenConversation={() => {}} />)
+    const { rerender } = render(
+      <WelcomeScreen name="Asha" onStart={onStart} recent={[]} onOpenConversation={() => {}} />,
+    )
+    expect(screen.queryByText('What would you like to do?')).toBeNull() // starting points are off by default
+    rerender(<WelcomeScreen name="Asha" onStart={onStart} recent={[]} onOpenConversation={() => {}} showSuggestions />)
     expect(screen.getByText('How can I help you today?', { exact: false })).toBeInTheDocument()
     fireEvent.click(screen.getByText('Write code'))
     expect(onStart).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: 'Build a Python application.' }))

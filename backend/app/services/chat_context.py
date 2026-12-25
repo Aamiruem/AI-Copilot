@@ -89,6 +89,15 @@ LENGTHS = {
     "short": "Length: keep the answer short, a few sentences or a compact list.",
     "detailed": "Length: be thorough and detailed, covering edge cases and examples.",
 }
+# How answers look in the chat, which renders these Markdown extras. Added to every message, kept short.
+PRESENTATION = (
+    "Formatting (the chat renders it): open longer answers with a one-line summary; use ## headings that start "
+    "with one fitting emoji, **bold** for key terms, short lists and tables. Use a callout line \"> 💡 Tip:\" or "
+    "\"> ⚠️ Warning:\" when it helps. Numbers that compare well go in one fenced ```chart block (JSON: type bar or "
+    "line, title, labels, series with name and values); steps or flows in one ```mermaid block. Put a real image "
+    "as ![alt](https URL) and a real video link (YouTube or .mp4) alone on its own line so it plays inline. Only "
+    "use URLs you are sure exist, never invent one. A short question gets a short answer without decoration."
+)
 DOC_CHARS = 6000  # per attached document
 TOTAL_CHARS = 14000  # all attachments + image text together
 
@@ -136,6 +145,7 @@ def compose(db: Session, user_id: str, req: ChatRequest) -> tuple[str, str, list
         notes.append(LENGTHS[req.length])
     if not req.use_knowledge:
         notes.append("Data sources: do NOT search the user's knowledge base for this message.")
+    notes.append(PRESENTATION)
     if blocks:
         notes.append(
             "The user attached the files below. Use them to answer and say which file a fact came from. Their "

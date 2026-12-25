@@ -15,7 +15,7 @@ const greeting = () => {
  * recent chats) and the starting-point suggestions. Every card calls onStart(item) which fills the composer, turns on
  * the card's answer mode and, for file cards, opens the file picker.
  */
-export function WelcomeScreen({ name, onStart, recent = [], onOpenConversation, showSuggestions = true }) {
+export function WelcomeScreen({ name, onStart, recent = [], onOpenConversation, showSuggestions = false }) {
   const { t } = useI18n()
   return (
     <div className="ac-welcome">
@@ -34,11 +34,6 @@ export function WelcomeScreen({ name, onStart, recent = [], onOpenConversation, 
           )}
           {t('How can I help you today?')}
         </h1>
-        <p className="ac-sub">
-          {t(
-            'Ask anything, explore ideas, solve complex problems, create content, analyze files, and accomplish more with intelligent AI assistance.',
-          )}
-        </p>
       </div>
 
       <div className="ac-features" role="list">

@@ -776,7 +776,7 @@ export function Workspace({
                 onStart={start}
                 recent={recent}
                 onOpenConversation={(id) => void openConversation(id)}
-                showSuggestions={settings.showSuggestions}
+                showSuggestions={settings.startingPoints}
               />
             ) : (
               messages.map((m, i) =>

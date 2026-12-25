@@ -206,7 +206,7 @@ export function ChatSettings({
                 'Message density',
               )}
               <h3>Layout</h3>
-              {toggle('showSuggestions', 'Show starting points on a new chat')}
+              {toggle('startingPoints', 'Show starting points on a new chat')}
               {toggle('trace', 'Show the live agent trace', 'Plans, agents and tools as they run (wide screens)')}
             </>
           )}

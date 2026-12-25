@@ -294,15 +294,22 @@ export function Altron({ go }) {
         })
       })
       .catch(() => set('mic', { state: 'warn', detail: 'device list blocked' }))
-    const pc = api('/api/jarvis/computer/status')
-      .then((s) => {
+    const pc = Promise.all([api('/api/jarvis/computer/status'), bridge])
+      .then(([s, b]) => {
         if (!live) return
         setPcStatus(s)
         set(
           'pc',
           s.enabled
             ? { state: 'ok', detail: `${s.apps.length} apps, files, diagnosis` }
-            : { state: 'warn', detail: s.local ? 'switched off' : 'works only on your PC' },
+            : {
+                state: 'warn',
+                detail: s.local
+                  ? 'switched off'
+                  : b?.enabled
+                    ? 'PC bridge connected (read-only here); open on this PC to control apps'
+                    : 'works only on your PC',
+              },
         )
       })
       .catch(() => set('pc', { state: 'warn', detail: 'unavailable' }))

@@ -699,6 +699,23 @@
   color: var(--text);
   border-radius: 0 10px 10px 0;
 }
+.md-video {
+  margin: 10px 0;
+  max-width: 720px;
+}
+.md-video iframe,
+.md-video video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 14px;
+  background: #000;
+}
+.md-video figcaption {
+  margin-top: 6px;
+  font-size: 0.85em;
+}
 .md blockquote > :last-child {
   margin-bottom: 0;
 }

@@ -405,7 +405,10 @@ function renderBlocks(src) {
   let para = []
   let quote = null
   const flushPara = () => {
-    if (para.length) out.push(<p key={out.length}>{inline(para.join('\n'))}</p>)
+    if (para.length) {
+      const video = para.length === 1 && videoOf(para[0])
+      out.push(video ? <Video key={out.length} {...video} /> : <p key={out.length}>{inline(para.join('\n'))}</p>)
+    }
     para = []
   }
   const flushList = () => {
@@ -592,6 +595,45 @@ const INLINE = new RegExp(
   'g',
 )
 const safeHref = (href) => (/^(https?:|mailto:)/i.test(href) ? href : undefined)
+
+// A paragraph that is only a video link (bare, or [title](url)) plays in the answer: YouTube through its
+// privacy-enhanced player, direct .mp4 / .webm files in a <video>. Anything else stays a normal link.
+const YT = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/i
+export function videoOf(line) {
+  const t = line.trim()
+  const m = /^\[([^\]]+)\]\((https?:[^)\s]+)\)$/.exec(t)
+  const url = m ? m[2] : /^https?:\/\/\S+$/.test(t) ? t : ''
+  if (!url) return null
+  const yt = YT.exec(url)
+  if (yt) return { youtube: yt[1], title: m?.[1] || 'Video', url }
+  if (/^https:\/\/\S+\.(mp4|webm)(\?\S*)?$/i.test(url)) return { file: url, title: m?.[1] || 'Video', url }
+  return null
+}
+
+function Video({ youtube, file, title, url }) {
+  return (
+    <figure className="md-video">
+      {youtube ? (
+        <iframe
+          src={`https://www.youtube-nocookie.com/embed/${youtube}`}
+          title={title}
+          loading="lazy"
+          allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+          referrerPolicy="strict-origin-when-cross-origin"
+          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+          allowFullScreen
+        />
+      ) : (
+        <video src={file} controls preload="metadata" />
+      )}
+      <figcaption>
+        <a href={url} target="_blank" rel="noreferrer noopener">
+          {title}
+        </a>
+      </figcaption>
+    </figure>
+  )
+}
 
 export function inline(text) {
   const nodes = []

@@ -117,3 +117,10 @@ def test_new_modes_reach_the_task(client, db):
         assert chat_context.MODES[mode] in task
     r = client.post("/api/chat", headers=u["headers"], json={"message": "x", "mode": "nonsense"})
     assert r.status_code == 422
+
+
+def test_every_message_gets_the_formatting_guide(client, db):
+    u = make_user(client)
+    task = chat_context.compose(db, u["user"]["id"], ChatRequest(message="Compare iPhone and Pixel sales"))[0]
+    assert task.startswith("Compare iPhone and Pixel sales")
+    assert chat_context.PRESENTATION in task and "```chart" in task and "never invent" in task

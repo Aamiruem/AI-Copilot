@@ -1,20 +1,22 @@
-// The Autopilot home (default): the logo, one line on what Autopilot does, one ask box, the everyday apps and two
-// short cards. "Today" only lists what needs you, plus at most one useful next step, so the first screen stays
-// small. Everything else (monitoring, agents, command center, activity) is one click away in the full dashboard.
+// The Autopilot home: a colourful hero (greeting, what Autopilot does, live status, the orb and five live counts),
+// one ask box, the everyday apps and two short cards. "Up next" lists only what needs you, plus at most one useful
+// next step. Agents, automation, tasks and the rest each have their own page, so nothing else is on this screen.
 import {
   AudioLines,
   BellRing,
   BookOpen,
+  Bot,
   ChevronRight,
   Clock3,
   CloudSun,
-  LayoutDashboard,
   Lightbulb,
   ListChecks,
   MessageSquare,
+  MessagesSquare,
   MonitorSmartphone,
   Orbit,
   ShieldCheck,
+  Sparkles,
   Workflow,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -38,30 +40,35 @@ const APPS = [
   ['knowledge', 'Knowledge', 'Answers from your files', BookOpen, '#d97706', '#eab308'],
 ]
 
-export function HomeSimple({ user, summary, go, openConversation, composer, onFull, llm, health }) {
+const allowed = (user, id) => {
+  const need = NAV_ITEM[id]?.permission
+  return !need || !user?.permissions || can(user, need)
+}
+
+export function HomeSimple({ user, summary, go, openConversation, composer, llm, health, agentCount = 0 }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60000)
     return () => clearInterval(id)
   }, [])
   const first = (user?.name || user?.email?.split('@')[0] || '').split(' ')[0]
-  const apps = APPS.filter(([id]) => {
-    const need = NAV_ITEM[id]?.permission
-    return !need || !user?.permissions || can(user, need)
-  })
+  const apps = APPS.filter(([id]) => allowed(user, id))
   const jobs = summary?.jobs?.counts || {}
   const running = (jobs.running || 0) + (jobs.queued || 0)
+  const approvals = summary?.approvals_pending || 0
   const nextFlow = (summary?.automations || [])
     .filter((w) => w.enabled && w.next_run_at)
     .sort((a, b) => new Date(a.next_run_at) - new Date(b.next_run_at))[0]
+  // [label, value, icon, page, colour from, colour to]; a count waits for the summary, agents are known already
+  const stats = [
+    ['AI agents', agentCount, Bot, 'agent-control', '#6366f1', '#a855f7'],
+    ['Open tasks', summary?.tasks?.open, ListChecks, 'tasks', '#16a34a', '#22c55e'],
+    ['Running now', summary ? running : undefined, Workflow, 'jobs', '#f97316', '#fb923c'],
+    ['Approvals', summary ? approvals : undefined, ShieldCheck, 'approvals', '#f59e0b', '#ef4444'],
+    ['Chats this week', summary?.stats?.conversations_week, MessagesSquare, 'workspace', '#0ea5e9', '#3b82f6'],
+  ].filter(([, , , id]) => allowed(user, id))
   const today = [
-    summary?.approvals_pending
-      ? [ShieldCheck, `${summary.approvals_pending} waiting for your approval`, 'approvals', 'warn']
-      : null,
-    summary?.tasks?.open
-      ? [ListChecks, `${summary.tasks.open} open task${summary.tasks.open === 1 ? '' : 's'}`, 'tasks']
-      : null,
-    running ? [Workflow, `${running} task${running === 1 ? '' : 's'} running`, 'jobs'] : null,
+    approvals ? [ShieldCheck, `${approvals} waiting for your approval`, 'approvals', 'warn'] : null,
     summary?.notifications_unread
       ? [
           BellRing,
@@ -72,41 +79,67 @@ export function HomeSimple({ user, summary, go, openConversation, composer, onFu
     nextFlow ? [Clock3, `${nextFlow.name} · ${inTime(nextFlow.next_run_at)}`, 'jobs'] : null,
   ].filter(Boolean)
   const tip = nextStep(summary)
+  const caughtUp = !approvals && !running && !summary?.tasks?.open
   const convs = (summary?.conversations || []).slice(0, 4)
   const offline = health === 'offline'
   const ready = !offline && llm?.available
 
   return (
     <div className="jhs">
-      <header className="jhs-top">
+      <header className="jhs-hero">
+        <div className="jhs-hero-text">
+          <p className="jhs-greet">
+            <span className="jhs-hello">
+              <Sparkles size={14} aria-hidden="true" />
+              {greeting(now)}
+              {first ? `, ${first}` : ''}
+            </span>
+            <time dateTime={now.toISOString().slice(0, 10)}>
+              {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+            </time>
+          </p>
+          <h1 className="jhs-title">Tell Autopilot what to do</h1>
+          <p className="jhs-sub">
+            It plans the steps, runs them with your AI agents and asks you before anything risky.
+          </p>
+          {llm || offline ? (
+            <button
+              type="button"
+              className={`jhs-state ${ready ? 'ok' : 'warn'}`}
+              onClick={() => go(offline ? 'settings' : 'models')}
+              title={ready ? 'AI models' : 'Open the page that fixes this'}
+            >
+              <i aria-hidden="true" />
+              {offline
+                ? 'Server offline · check the connection'
+                : ready
+                  ? `Ready · ${llm.model || llm.provider || 'AI model connected'}`
+                  : 'Connect an AI model to get real answers'}
+            </button>
+          ) : (
+            <span className="jhs-state wait">
+              <i aria-hidden="true" /> Checking…
+            </span>
+          )}
+        </div>
         <span className="jhs-mark" aria-hidden="true">
-          <img src={ORB} width={88} height={88} alt="" decoding="async" />
+          <i className="jhs-ring" />
+          <i className="jhs-ring two" />
+          <img src={ORB} width={170} height={170} alt="" decoding="async" />
         </span>
-        <p className="jhs-greet">
-          {greeting(now)}
-          {first ? `, ${first}` : ''}
-        </p>
-        <h1 className="jhs-title">Tell Autopilot what to do</h1>
-        <p className="jhs-sub">It plans the steps, runs them with your AI agents and asks you before anything risky.</p>
-        {llm || offline ? (
-          <button
-            type="button"
-            className={`jhs-state ${ready ? 'ok' : 'warn'}`}
-            onClick={() => go(offline ? 'settings' : 'models')}
-            title={ready ? 'AI models' : 'Open the page that fixes this'}
-          >
-            <i aria-hidden="true" />
-            {offline
-              ? 'Server offline · check the connection'
-              : ready
-                ? `Ready · ${llm.model || llm.provider || 'AI model connected'}`
-                : 'Connect an AI model to get real answers'}
-          </button>
-        ) : (
-          <span className="jhs-state wait">
-            <i aria-hidden="true" /> Checking…
-          </span>
-        )}
+        <ul className="jhs-stats" aria-label="At a glance">
+          {stats.map(([label, value, Icon, view, c1, c2]) => (
+            <li key={label}>
+              <button type="button" onClick={() => go(view)} style={{ '--c1': c1, '--c2': c2 }}>
+                <span className="jhs-stat-ico" aria-hidden="true">
+                  <Icon size={18} strokeWidth={2.2} />
+                </span>
+                <b>{value ?? '–'}</b>
+                <small>{label}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
       </header>
 
       <div className="jhs-ask">{composer}</div>
@@ -153,7 +186,7 @@ export function HomeSimple({ user, summary, go, openConversation, composer, onFu
 
         <section className="jhs-card" aria-labelledby="jhs-today">
           <h2 id="jhs-today">
-            <Clock3 size={16} aria-hidden="true" /> Today
+            <Clock3 size={16} aria-hidden="true" /> Up next
           </h2>
           {!summary ? (
             <Rows />
@@ -161,7 +194,8 @@ export function HomeSimple({ user, summary, go, openConversation, composer, onFu
             <ul>
               {today.length === 0 && (
                 <li className="jhs-clear">
-                  <ShieldCheck size={16} aria-hidden="true" /> You’re all caught up. Nothing is waiting for you.
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  {caughtUp ? 'You’re all caught up. Nothing is waiting for you.' : 'Nothing else needs you right now.'}
                 </li>
               )}
               {today.map(([Icon, text, view, tone]) => (
@@ -189,10 +223,6 @@ export function HomeSimple({ user, summary, go, openConversation, composer, onFu
           </button>
         </section>
       </div>
-
-      <button type="button" className="jhs-more" onClick={onFull}>
-        <LayoutDashboard size={15} aria-hidden="true" /> Show full dashboard
-      </button>
     </div>
   )
 }

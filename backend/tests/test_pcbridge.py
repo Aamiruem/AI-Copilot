@@ -143,3 +143,36 @@ def test_desktop_agents_need_computer_control_and_a_checked_sign_in(monkeypatch)
         monkeypatch.setattr(_FakeClient, "permissions", ["users.view"])
         r = c.post("/bridge/desk/jiwa/open", headers=good)
         assert r.status_code == 403 and "role" in r.json()["detail"]
+
+
+def test_computer_control_for_the_online_site_needs_a_checked_sign_in(monkeypatch):
+    from app.config import settings
+    from app.jarvis import computer
+
+    monkeypatch.setattr(pcbridge.httpx, "AsyncClient", _FakeClient)
+    monkeypatch.setattr(pcbridge, "_sessions", {})
+    monkeypatch.setattr(_FakeClient, "permissions", ["desktop.agents"])
+    monkeypatch.setattr(computer, "LOOPBACK", computer.LOOPBACK | {"testclient"})
+    monkeypatch.setattr(settings, "jarvis_allow_computer_control", True)
+    opened = []
+    monkeypatch.setattr(computer, "launch", lambda app_id: opened.append(app_id) or app_id)
+    monkeypatch.setattr(computer, "list_folder", lambda key: {"folder": key, "total": 0, "items": []})
+    monkeypatch.setattr(computer, "diagnose", lambda: {"top_cpu": [], "disks": []})
+    good = {"Origin": APP, "Authorization": "Bearer good-token-0123456789",
+            "X-Autopilot-Api": "https://aamir-ai-api.onrender.com"}
+    with client(monkeypatch) as c:
+        assert c.post("/bridge/desk/computer/launch", headers={"Origin": APP}, json={"app": "notepad"}
+                      ).status_code == 401
+        assert c.post("/bridge/desk/computer/launch", headers={**good, "Origin": "https://evil.example"},
+                      json={"app": "notepad"}).status_code == 403
+        st = c.get("/bridge/desk/computer/status", headers=good).json()
+        assert st["enabled"] is True and st["bridge"] is True and "notepad" in st["apps"]
+        assert c.post("/bridge/desk/computer/launch", headers=good, json={"app": "notepad"}).json()["ok"]
+        assert opened == ["notepad"]
+        assert c.post("/bridge/desk/computer/launch", headers=good, json={"app": "rm -rf"}).status_code == 422
+        assert c.get("/bridge/desk/computer/files?folder=downloads", headers=good).json()["folder"] == "downloads"
+        assert c.get("/bridge/desk/computer/files?folder=windows", headers=good).status_code == 422
+        assert c.get("/bridge/desk/computer/diagnose", headers=good).status_code == 200
+        monkeypatch.setattr(settings, "jarvis_allow_computer_control", False)
+        r = c.post("/bridge/desk/computer/launch", headers=good, json={"app": "notepad"})
+        assert r.status_code == 403 and "JARVIS_ALLOW_COMPUTER_CONTROL" in r.json()["detail"]

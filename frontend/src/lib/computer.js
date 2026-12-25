@@ -1,7 +1,13 @@
 // JARVIS computer control (roadmap phase 5) — client side of /api/jarvis/computer/*.
 // The backend enforces every rule (opt-in flag, this-machine-only, allow-listed apps, Downloads-only moves with
 // undo); these helpers only call it and turn the results into short spoken-friendly sentences.
+// On the online site the server cannot reach this PC, so computerStatus() switches to the Autopilot PC bridge on this
+// computer (127.0.0.1:8765, /bridge/desk/computer/*), which checks the sign-in with the online server first.
 import { api } from './api'
+import { bridge } from './desktopAgents'
+
+let viaBridge = false
+const pc = (path, opts) => (viaBridge ? bridge(`/computer${path}`, opts) : api(`/api/jarvis/computer${path}`, opts))
 
 const FOLDER = { downloads: 'Downloads', documents: 'Documents', desktop: 'Desktop' }
 
@@ -12,11 +18,28 @@ export function size(n) {
   return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${u[i]}`
 }
 
-export const computerStatus = () => api('/api/jarvis/computer/status')
-export const launchOnPc = (app) => api('/api/jarvis/computer/launch', { method: 'POST', json: { app } })
+/** Computer-control status. When the server is not on this PC, the PC bridge is used if it is running here. */
+export async function computerStatus() {
+  const s = await api('/api/jarvis/computer/status')
+  if (s.enabled || s.local) {
+    viaBridge = false
+    return s
+  }
+  try {
+    const b = await bridge('/computer/status', { timeout: 4000 })
+    viaBridge = Boolean(b?.enabled)
+    return b?.enabled ? b : { ...s, bridgeReason: b?.reason || '' }
+  } catch (e) {
+    viaBridge = false
+    return { ...s, bridgeReason: e.status ? e.message : '' }
+  }
+}
+export const pcViaBridge = () => viaBridge
+export const launchOnPc = (app) => pc('/launch', { method: 'POST', json: { app } })
+export const diagnosePc = () => pc('/diagnose', { timeout: 30000 })
 
 export async function describeFolder(folder) {
-  const r = await api(`/api/jarvis/computer/files?folder=${encodeURIComponent(folder)}`)
+  const r = await pc(`/files?folder=${encodeURIComponent(folder)}`)
   const name = FOLDER[folder] || folder
   if (!r.total) return { text: `Your ${name} folder is empty.`, items: [] }
   return {
@@ -32,7 +55,7 @@ export async function describeFolder(folder) {
 }
 
 export async function searchFiles(q) {
-  const r = await api(`/api/jarvis/computer/search?q=${encodeURIComponent(q)}`)
+  const r = await pc(`/search?q=${encodeURIComponent(q)}`)
   if (!r.results.length) return { text: `No files matching “${q}” in Downloads, Documents or Desktop.`, items: [] }
   return {
     text: `Found ${r.results.length}${r.truncated ? '+' : ''} match${r.results.length === 1 ? '' : 'es'} for “${q}”:`,
@@ -44,7 +67,7 @@ export async function searchFiles(q) {
 }
 
 export async function planOrganize() {
-  const p = await api('/api/jarvis/computer/organize/plan', { method: 'POST' })
+  const p = await pc('/organize/plan', { method: 'POST' })
   if (!p.count)
     return { plan: p, text: 'Your Downloads folder is already tidy: there are no loose files I know how to sort.' }
   const groups = Object.entries(p.groups)
@@ -64,7 +87,7 @@ export async function planOrganize() {
 }
 
 export async function applyOrganize(id) {
-  const r = await api(`/api/jarvis/computer/organize/${id}/apply`, { method: 'POST' })
+  const r = await pc(`/organize/${id}/apply`, { method: 'POST' })
   const failed = r.failed.length
     ? ` ${r.failed.length} could not be moved (${r.failed
         .slice(0, 3)
@@ -75,7 +98,7 @@ export async function applyOrganize(id) {
 }
 
 export async function undoOrganize(id) {
-  const r = await api(`/api/jarvis/computer/organize/${id}/undo`, { method: 'POST' })
+  const r = await pc(`/organize/${id}/undo`, { method: 'POST' })
   return `Undone. ${r.restored} file${r.restored === 1 ? '' : 's'} back in Downloads${
     r.failed.length ? `; ${r.failed.length} could not be restored` : ''
   }.`

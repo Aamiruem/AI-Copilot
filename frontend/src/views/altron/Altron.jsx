@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, currentUser } from '../../lib/api'
-import { describeFolder, launchOnPc, searchFiles } from '../../lib/computer'
+import { computerStatus, describeFolder, diagnosePc, launchOnPc, pcViaBridge, searchFiles } from '../../lib/computer'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
@@ -294,21 +294,25 @@ export function Altron({ go }) {
         })
       })
       .catch(() => set('mic', { state: 'warn', detail: 'device list blocked' }))
-    const pc = Promise.all([api('/api/jarvis/computer/status'), bridge])
+    const pc = Promise.all([computerStatus(), bridge])
       .then(([s, b]) => {
         if (!live) return
         setPcStatus(s)
         set(
           'pc',
           s.enabled
-            ? { state: 'ok', detail: `${s.apps.length} apps, files, diagnosis` }
+            ? {
+                state: 'ok',
+                detail: `${s.apps.length} apps, files, diagnosis${pcViaBridge() ? ' (through the PC bridge)' : ''}`,
+              }
             : {
                 state: 'warn',
                 detail: s.local
                   ? 'switched off'
-                  : b?.enabled
-                    ? 'PC bridge connected (read-only here); open on this PC to control apps'
-                    : 'works only on your PC',
+                  : s.bridgeReason ||
+                    (b?.enabled
+                      ? 'PC bridge needs an update: restart it on this PC'
+                      : 'start the PC bridge on this PC'),
               },
         )
       })
@@ -379,7 +383,7 @@ export function Altron({ go }) {
     if (topic === 'pc' || topic === 'network') {
       if (pcStatus?.enabled) {
         try {
-          ev.diag = await api('/api/jarvis/computer/diagnose')
+          ev.diag = await diagnosePc()
           notes.push(`measured CPU ${ev.diag.cpu}%, memory ${ev.diag.mem.percent}%, ${ev.diag.processes} programs`)
         } catch (e) {
           notes.push(`diagnosis failed: ${e.message}`)

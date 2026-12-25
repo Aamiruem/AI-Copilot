@@ -13,7 +13,8 @@ export const deskVia = () => via
 
 class BridgeDown extends Error {}
 
-async function bridge(path, { method = 'GET', json, timeout = 15000 } = {}, retry = true) {
+/** Call the PC bridge's signed-in routes (/bridge/desk/*); the bridge checks the sign-in with this page's server. */
+export async function bridge(path, { method = 'GET', json, timeout = 15000 } = {}, retry = true) {
   const token = await freshAccessToken()
   let res
   try {

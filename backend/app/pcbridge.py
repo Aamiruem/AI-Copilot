@@ -9,7 +9,7 @@ It also lets the hosted site run the desktop agents (Jiwa and Freefall, app/desk
 
 Safety model:
 - PC Intelligence is read-only: it only calls the read functions of jarvis.pcinfo.
-- Desktop agents (/bridge/desk/*) act on this PC, so they need more: computer control switched on in backend/.env
+- Desktop agents and computer control (/bridge/desk/*) act on this PC, so they need more: computer control switched on in backend/.env
   (JARVIS_ALLOW_COMPUTER_CONTROL=true), and a signed-in Autopilot session whose role holds desktop.agents. The page
   sends its access token and its API address; the address must be one of PC_BRIDGE_APIS, and that server's
   /api/auth/me must accept the token and list the permission. Answers are cached for two minutes.
@@ -28,6 +28,8 @@ import time
 from contextlib import asynccontextmanager
 
 import httpx
+from typing import Literal
+
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -39,6 +41,7 @@ from .db import get_db, init_db
 from . import desktop_agents as agents
 from .api.jiwa_flows import make_router
 from .jarvis import computer, pcinfo
+from .security.rate_limit import RateLimiter
 
 PORT = 8765
 DEFAULT_ORIGINS = (
@@ -347,6 +350,76 @@ async def desk_answer(req: _Answer, request: Request):
 async def desk_stop(request: Request):
     await _desk(request)
     return await _call(agents.freefall_stop)
+
+
+# ------------------------------------------------------------------ computer control for the hosted site
+# The same actions as /api/jarvis/computer/* (open an allow-listed app, list or search Downloads/Documents/Desktop,
+# tidy Downloads with undo, "why is my PC slow"), for a page signed in to the online server. Same gate as Jiwa.
+computer_limiter = RateLimiter(30)
+
+
+async def _pc(request: Request) -> dict:
+    user = await _desk(request)
+    if not computer_limiter.allow(f"bridge-pc:{user.get('id') or user.get('email')}"):
+        raise HTTPException(429, "Too many computer actions this minute.")
+    return user
+
+
+async def _pc_run(fn, *args):
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except computer.ControlError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
+class _Launch(BaseModel):
+    app: str = Field(min_length=2, max_length=40, pattern=r"^[a-z]+$")
+
+
+@desk.get("/computer/status")
+async def desk_computer_status(request: Request):
+    await _signed_in(request)
+    a = _desk_access(request)
+    folders = {k: str(v) for k, v in computer.roots().items()} if a["enabled"] else {}
+    return {**a, "folders": folders, "apps": sorted(computer.APPS["win32"])}
+
+
+@desk.post("/computer/launch")
+async def desk_computer_launch(req: _Launch, request: Request):
+    await _pc(request)
+    await _pc_run(computer.launch, req.app)
+    return {"ok": True, "app": req.app}
+
+
+@desk.get("/computer/files")
+async def desk_computer_files(request: Request, folder: Literal["downloads", "documents", "desktop"] = "downloads"):
+    await _pc(request)
+    return await _pc_run(computer.list_folder, folder)
+
+
+@desk.get("/computer/search")
+async def desk_computer_search(request: Request, q: str = Query(min_length=2, max_length=100)):
+    await _pc(request)
+    return await _pc_run(computer.search, q)
+
+
+@desk.post("/computer/organize/plan")
+async def desk_computer_plan(request: Request):
+    user = await _pc(request)
+    return await _pc_run(computer.plan_organize, str(user.get("id") or user.get("email")), "downloads")
+
+
+@desk.post("/computer/organize/{plan_id}/{action}")
+async def desk_computer_organize(plan_id: str, action: Literal["apply", "undo"], request: Request):
+    user = await _pc(request)
+    fn = computer.apply_organize if action == "apply" else computer.undo_organize
+    return await _pc_run(fn, str(user.get("id") or user.get("email")), plan_id)
+
+
+@desk.get("/computer/diagnose")
+async def desk_computer_diagnose(request: Request):
+    await _pc(request)
+    return await _pc_run(computer.diagnose)
 
 
 app.include_router(desk)

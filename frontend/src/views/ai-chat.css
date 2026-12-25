@@ -1623,25 +1623,62 @@
   font-size: 12.5px;
   color: var(--ac-muted);
 }
+.ac-msg.user .ac-msg-col.is-editing {
+  flex: 0 1 760px;
+  max-width: min(100%, 760px);
+  align-items: stretch;
+}
 .ac-bubble.editing {
-  width: min(640px, 100%);
+  width: 100%;
+  max-width: none;
+  padding: 12px;
   white-space: normal;
 }
 .ac-bubble.editing textarea {
+  display: block;
+  box-sizing: border-box;
   width: 100%;
-  border: 0;
+  min-height: 64px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ac-border-2);
+  border-radius: 12px;
   outline: 0;
-  resize: vertical;
-  background: transparent;
+  resize: none;
+  overflow-y: hidden;
+  background: var(--ac-surface, rgb(255 255 255 / 0.04));
   color: var(--ac-text);
   font: inherit;
+  font-size: 15px;
   line-height: 1.6;
+  box-shadow: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.ac-bubble.editing textarea:focus {
+  border-color: var(--ac-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ac-accent) 22%, transparent);
+}
+:root[data-theme='light'] .ac-bubble.editing textarea {
+  background: #ffffff;
 }
 .ac-edit-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  margin-top: 8px;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ac-edit-hint {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--ac-muted);
+}
+@media (max-width: 600px) {
+  .ac-edit-hint {
+    display: none;
+  }
 }
 .ac-user-media {
   display: flex;

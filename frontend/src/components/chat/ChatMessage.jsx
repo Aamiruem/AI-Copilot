@@ -20,7 +20,7 @@ import {
   ThumbsUp,
   Volume2,
 } from 'lucide-react'
-import { memo, useCallback, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { agentColor } from '../../lib/agents'
 import { BRAND } from '../../lib/brand'
@@ -43,6 +43,50 @@ async function copyText(text, t) {
   }
 }
 
+/** Grows the edit box with its text (up to 60% of the screen, then it scrolls) and puts the cursor at the end. */
+function EditBox({ value, onChange, onCancel, onSubmit }) {
+  const box = useRef(null)
+  const first = useRef(true)
+  const fit = useCallback(() => {
+    const el = box.current
+    if (!el) return
+    el.style.height = 'auto'
+    const max = Math.round(window.innerHeight * 0.6)
+    el.style.height = `${Math.min(el.scrollHeight + 2, max)}px`
+    el.style.overflowY = el.scrollHeight + 2 > max ? 'auto' : 'hidden'
+  }, [])
+  useEffect(() => {
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [fit])
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    fit()
+    if (first.current) {
+      first.current = false
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    }
+  }, [value, fit])
+  return (
+    <textarea
+      ref={box}
+      value={value}
+      rows={2}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label="Edit your message"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onCancel()
+        else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault()
+          onSubmit()
+        }
+      }}
+    />
+  )
+}
+
 /** The user's message: attachments, text, time, copy and (for the last one) edit-and-resend. */
 export const UserMessage = memo(function UserMessage({ m, canEdit, onEdit, onZoom, initial }) {
   const { t } = useI18n()
@@ -52,7 +96,7 @@ export const UserMessage = memo(function UserMessage({ m, canEdit, onEdit, onZoo
   const [text, attachedNote] = m.content.split('\n\n📎 Attached:')
   return (
     <div className="ac-msg user">
-      <div className="ac-msg-col">
+      <div className={`ac-msg-col${editing ? ' is-editing' : ''}`}>
         {m.media?.length > 0 && (
           <div className="ac-user-media">
             {m.media.map((x, i) =>
@@ -73,19 +117,23 @@ export const UserMessage = memo(function UserMessage({ m, canEdit, onEdit, onZoo
             className="ac-bubble editing"
             onSubmit={(e) => {
               e.preventDefault()
+              if (!draft.trim()) return
               setEditing(false)
               onEdit(draft)
             }}
           >
-            <textarea
+            <EditBox
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              aria-label="Edit your message"
-              autoFocus
-              rows={Math.min(8, draft.split('\n').length + 1)}
-              onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}
+              onChange={setDraft}
+              onCancel={() => setEditing(false)}
+              onSubmit={() => {
+                if (!draft.trim()) return
+                setEditing(false)
+                onEdit(draft)
+              }}
             />
             <div className="ac-edit-actions">
+              <span className="ac-edit-hint">Ctrl + Enter to resend · Esc to cancel</span>
               <button type="button" className="ac-btn ghost sm" onClick={() => setEditing(false)}>
                 Cancel
               </button>

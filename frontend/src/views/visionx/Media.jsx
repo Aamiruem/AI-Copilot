@@ -421,9 +421,7 @@ export function VideoScan({ prefs, detector, model, onSaved }) {
                 if (!saved) save()
               }}
               onSeeked={() => loop.S.current.tracker.reset()}
-              onError={() =>
-                toast.err('This browser cannot play this video. Convert it to MP4 (H.264) and try again.')
-              }
+              onError={() => toast.err('This browser cannot play this video. Convert it to MP4 (H.264) and try again.')}
             />
             <canvas ref={canvas} />
           </div>

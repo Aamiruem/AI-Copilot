@@ -1002,7 +1002,58 @@
   padding: 10px 14px 14px;
   background: #041f4a;
 }
+/* the console alone, sized to one 1080p screen: header folds into a corner button, the big parts shrink a little */
 .jv-hud.jv-hud-full .jv-mf {
+  margin-top: 0;
+}
+.jv-hud.jv-hud-full .jv-cd-head {
+  display: block;
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.jv-hud.jv-hud-full .jv-cd-head > :not(.jv-cd-full) {
+  display: none;
+}
+.jv-hud.jv-hud-full .jv-cd-full {
+  position: fixed;
+  top: 14px;
+  right: 22px;
+  z-index: 3;
+  padding: 4px 10px;
+  font-size: 0.66rem;
+}
+.jv-hud.jv-hud-full .jv-mf-reactor {
+  max-width: 370px;
+}
+.jv-hud.jv-hud-full .jv-mf-vbars {
+  min-height: 220px;
+}
+.jv-hud.jv-hud-full .jv-mf-radar-disc {
+  max-width: 130px;
+}
+.jv-hud.jv-hud-full .jv-mf-freq-bars {
+  height: 104px;
+}
+.jv-hud.jv-hud-full .jv-mf-levels {
+  gap: 2px;
+}
+.jv-hud.jv-hud-full .jv-mf-read {
+  gap: 6px;
+}
+.jv-hud.jv-hud-full .jv-mf-stations li span,
+.jv-hud.jv-hud-full .jv-mf-stations li button {
+  padding: 4px;
+}
+.jv-hud.jv-hud-full .jv-mf-temps > div {
+  height: 64px;
+}
+.jv-hud.jv-hud-full .jv-mf-body,
+.jv-hud.jv-hud-full .jv-mf-comms,
+.jv-hud.jv-hud-full .jv-mf-bottom,
+.jv-hud.jv-hud-full .jv-mf-dock {
   margin-top: 8px;
 }
 .jv-cd-full {
@@ -1044,6 +1095,12 @@
   }
   .jv-mf-dock-keys:first-child {
     order: -1;
+  }
+  .jv-mf-dock .jv-mf-ticker {
+    order: 1;
+  }
+  .jv-mf-dock-keys:last-child {
+    order: 2;
   }
   .jv-mf-top {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

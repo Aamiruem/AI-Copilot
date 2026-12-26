@@ -62,6 +62,7 @@ def test_records_checks_reviews_stats_and_csv_are_per_user(client):
     assert client.get("/api/visionx/records", headers=b["headers"]).json()["total"] == 0
     assert client.get("/api/visionx/records?label=cup", headers=a["headers"]).json()["total"] == 1
     assert client.get("/api/visionx/records?label=dog", headers=a["headers"]).json()["total"] == 0
+    assert client.get("/api/visionx/records?label=c_p", headers=a["headers"]).json()["total"] == 0  # no LIKE wildcards
 
     bad = {"name": "x", "frames": [[]], "expected": []}
     assert client.post("/api/visionx/checks", json=bad, headers=a["headers"]).status_code == 422

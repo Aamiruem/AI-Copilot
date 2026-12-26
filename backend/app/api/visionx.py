@@ -162,8 +162,9 @@ def list_records(source: str = "", label: str = "", q: str = "", days: int = Que
         stmt = stmt.where(VisionRecord.source == source)
     if q.strip():
         stmt = stmt.where(VisionRecord.name.ilike(f"%{q.strip()[:80]}%"))
-    if label.strip():
-        stmt = stmt.where(VisionRecord.counts.like(f'%"{label.strip()[:40]}"%'))
+    if label.strip():  # counts is JSON {"label": n}; escape LIKE wildcards so "_" and "%" match literally
+        safe = label.strip()[:40].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        stmt = stmt.where(VisionRecord.counts.like(f'%"{safe}"%', escape="\\"))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(stmt.order_by(VisionRecord.created_at.desc()).offset(offset).limit(limit)).all()
     return {"total": total, "items": [record_dict(r) for r in rows]}

@@ -65,6 +65,7 @@ import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard,
 import { BOARD_TABS, LiveBoard } from './LiveBoards'
 import { unclear } from './listenSettings'
 import './controls.css'
+import { JarvisBrand, JarvisTabs } from './JarvisHead'
 
 // artwork that has no 800px copy in /images
 const NO_SMALL = new Set(['life-robot'])
@@ -608,15 +609,19 @@ export function Jarvis({ go }) {
   return (
     <div className="jv" onPointerDown={jv.unlock}>
       <header className="jv-head">
-        <div className="jv-brand">
-          <span className="jv-logo" aria-hidden="true">
-            <Orbit size={22} />
-          </span>
-          <div>
-            <h1>JARVIS</h1>
-            <small>Your intelligent assistant · voice, PC, research and memory</small>
-          </div>
-        </div>
+        <JarvisBrand
+          state={
+            jv.speaking
+              ? 'speaking'
+              : status.busy
+                ? 'thinking'
+                : status.listening
+                  ? 'listening'
+                  : phase === 'error'
+                    ? 'error'
+                    : 'idle'
+          }
+        />
         <div className="jv-hchips">
           {system && !system.model_available ? (
             <button
@@ -634,10 +639,6 @@ export function Jarvis({ go }) {
               {system ? system.model : 'Checking model'}
             </span>
           )}
-          <span className="jv-hchip">
-            <AudioLines size={13} aria-hidden="true" />
-            {prefs.engine === 'neural' ? 'Neural voice' : 'Browser voice'}
-          </span>
           <button
             type="button"
             className={`jv-hchip mic ${status.blocked ? 'warn' : status.handsFree ? 'on' : ''}`}
@@ -676,23 +677,7 @@ export function Jarvis({ go }) {
           </button>
         </div>
       </header>
-      <nav className="jv-tabs" role="tablist" aria-label="JARVIS tools">
-        {TABS.map(([id, label, Icon, hue]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            className={`jv-tab ${tab === id ? 'on' : ''}`}
-            style={{ '--h': hue }}
-            onClick={() => setTab(id)}
-          >
-            <span className="jv-ti" aria-hidden="true">
-              <Icon size={14} />
-            </span>
-            {label}
-          </button>
-        ))}
-      </nav>
+      <JarvisTabs tabs={TABS} tab={tab} setTab={setTab} />
       {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
       {greeting && (
         <GreetingCard

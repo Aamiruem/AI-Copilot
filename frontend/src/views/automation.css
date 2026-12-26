@@ -198,6 +198,7 @@ button.au-chip.off:hover {
 /* automation card */
 .au-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* long one-line text is cut with … instead of widening the card */
   gap: 10px;
   padding: 14px;
   border-radius: 16px;

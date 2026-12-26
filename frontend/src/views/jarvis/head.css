@@ -318,3 +318,18 @@
     animation: none;
   }
 }
+
+/* ---- Dashboard on the Mainframe layout: the page header already names JARVIS, so its own header is one slim row */
+.jv .jv-cd-head.slim {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas: 'pill view actions';
+  gap: 10px 14px;
+}
+@media (max-width: 720px) {
+  .jv .jv-cd-head.slim {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'pill pill'
+      'view actions';
+  }
+}

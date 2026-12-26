@@ -342,23 +342,27 @@ export function CommandCenter({
     >
       <div className="jv-hud-scan" aria-hidden="true" />
 
-      <header className="jv-hud-head jv-cd-head">
+      <header className={`jv-hud-head jv-cd-head ${view === 'mainframe' ? 'slim' : ''}`}>
         <span className={`jv-cd-sys-pill ${halted ? 'crit' : degraded.length ? 'warn' : 'ok'}`}>
           System status <b>{halted ? 'EMERGENCY STOP' : degraded.length ? 'DEGRADED' : 'OPTIMAL'}</b>
         </span>
-        <div className="jv-hud-title">
-          <h2>J.A.R.V.I.S</h2>
-          <p>
-            {greetingFor(now)}
-            {first ? `, ${first}` : ''} · <b className={`st ${state}`}>{STATE_LABEL[state] || state}</b>
-          </p>
-        </div>
-        <div className="jv-cd-clock" aria-live="off">
-          <small>
-            {clock.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </small>
-          <b>{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</b>
-        </div>
+        {view !== 'mainframe' && (
+          <>
+            <div className="jv-hud-title">
+              <h2>J.A.R.V.I.S</h2>
+              <p>
+                {greetingFor(now)}
+                {first ? `, ${first}` : ''} · <b className={`st ${state}`}>{STATE_LABEL[state] || state}</b>
+              </p>
+            </div>
+            <div className="jv-cd-clock" aria-live="off">
+              <small>
+                {clock.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              </small>
+              <b>{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</b>
+            </div>
+          </>
+        )}
         <div className="jv-cd-view" role="tablist" aria-label="Dashboard layout">
           {[
             ['mainframe', 'Mainframe'],

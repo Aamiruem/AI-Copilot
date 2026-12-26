@@ -184,7 +184,7 @@ function CoreDashboard({ go, switcher, openDeck }) {
   }, [])
   useEffect(() => {
     void loadHud()
-    const t = setInterval(loadHud, 4000)
+    const t = setInterval(() => !document.hidden && loadHud(), 4000)
     return () => clearInterval(t)
   }, [loadHud])
   const loadSignals = useCallback(async () => {
@@ -234,7 +234,7 @@ function CoreDashboard({ go, switcher, openDeck }) {
   }, [])
   useEffect(() => {
     loadAgents()
-    const t = setInterval(loadAgents, 20000)
+    const t = setInterval(() => !document.hidden && loadAgents(), 20000)
     return () => clearInterval(t)
   }, [loadAgents])
   useEffect(() => {
@@ -242,7 +242,7 @@ function CoreDashboard({ go, switcher, openDeck }) {
     api('/health')
       .then((h) => setVersion(h.version || ''))
       .catch(() => {})
-    const t = setInterval(loadSignals, 15000)
+    const t = setInterval(() => !document.hidden && loadSignals(), 15000)
     return () => clearInterval(t)
   }, [loadSignals])
 

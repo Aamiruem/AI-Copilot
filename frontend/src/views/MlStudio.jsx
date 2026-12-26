@@ -32,7 +32,7 @@ export function MlStudio() {
   }, [load])
   useEffect(() => {
     if (!models.some((m) => m.status === 'training')) return undefined
-    const t = setInterval(load, 2500)
+    const t = setInterval(() => !document.hidden && load(), 2500)
     return () => clearInterval(t)
   }, [models, load])
 
@@ -316,7 +316,7 @@ function ModelDetail({ id, onChanged, onDeleted, onOpen }) {
   }, [load])
   useEffect(() => {
     if (m?.status !== 'training') return undefined
-    const t = setInterval(load, 2500)
+    const t = setInterval(() => !document.hidden && load(), 2500)
     return () => clearInterval(t)
   }, [m?.status, load])
 

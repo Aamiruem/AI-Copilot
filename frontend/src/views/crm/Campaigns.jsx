@@ -239,7 +239,7 @@ export function Campaigns() {
   )
   useEffect(() => {
     void load()
-    const t = setInterval(() => void load(), 20000)
+    const t = setInterval(() => !document.hidden && void load(), 20000)
     return () => clearInterval(t)
   }, [load])
   return (

@@ -189,7 +189,7 @@ export function UltronAutomation({ go, onView }) {
     loadHub()
     loadJobs()
     loadHealth()
-    const t = setInterval(loadHealth, 15000)
+    const t = setInterval(() => !document.hidden && loadHealth(), 15000)
     const off = live.on('job', () => loadJobs())
     return () => {
       clearInterval(t)
@@ -199,7 +199,7 @@ export function UltronAutomation({ go, onView }) {
   const working = (jobs || []).some((j) => ['queued', 'running'].includes(j.status))
   useEffect(() => {
     if (!working) return undefined
-    const t = setInterval(loadJobs, 4000)
+    const t = setInterval(() => !document.hidden && loadJobs(), 4000)
     return () => clearInterval(t)
   }, [working, loadJobs])
 

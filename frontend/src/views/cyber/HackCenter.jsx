@@ -516,7 +516,7 @@ function Console({ id, onRetry, go }) {
   }, [id, load])
   useEffect(() => {
     if (!a || !ACTIVE.includes(a.status)) return
-    const t = setInterval(load, 5000) // fallback if the WebSocket is down
+    const t = setInterval(() => !document.hidden && load(), 5000) // fallback if the WebSocket is down
     return () => clearInterval(t)
   }, [a?.status, load]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

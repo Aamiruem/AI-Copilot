@@ -317,3 +317,11 @@
 .app.clean .platform-cards {
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 }
+
+/* phones: page banners keep their title and one-line description, the picture beside them goes (it pushed the
+   page's real content below the fold) */
+@media (max-width: 720px) {
+  .app.clean .jv .jv-hero-art {
+    display: none;
+  }
+}

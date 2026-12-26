@@ -107,7 +107,7 @@ export function AgentNetwork({ go }) {
   }, [days])
   useEffect(() => {
     void load()
-    const t = setInterval(load, 15000)
+    const t = setInterval(() => !document.hidden && load(), 15000)
     return () => clearInterval(t)
   }, [load])
 

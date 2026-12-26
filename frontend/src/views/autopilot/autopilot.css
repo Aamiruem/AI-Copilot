@@ -2959,6 +2959,10 @@
   gap: 10px;
   align-items: center;
 }
+.ap-setup-body > *,
+.ap-env {
+  min-width: 0;
+}
 .ap-env {
   position: relative;
 }

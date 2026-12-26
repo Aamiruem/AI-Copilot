@@ -111,7 +111,7 @@ function Thread({ id, reloadList, openCustomer, setContext }) {
   )
   useEffect(() => {
     void load()
-    const timer = setInterval(() => void load(), 15000)
+    const timer = setInterval(() => !document.hidden && void load(), 15000)
     return () => clearInterval(timer)
   }, [load])
 
@@ -314,7 +314,7 @@ export function Inbox({ initial, openCustomer, setContext }) {
   }, [filter, q])
   useEffect(() => {
     void load()
-    const timer = setInterval(() => void load(), 15000)
+    const timer = setInterval(() => !document.hidden && void load(), 15000)
     return () => clearInterval(timer)
   }, [load])
 

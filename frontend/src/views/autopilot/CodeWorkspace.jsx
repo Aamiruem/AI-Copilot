@@ -58,7 +58,7 @@ export function CodeWorkspace({ project, reload }) {
   const running = isRunning(p)
   useEffect(() => {
     if (!running) return undefined
-    const t = setInterval(loadFiles, 3000)
+    const t = setInterval(() => !document.hidden && loadFiles(), 3000)
     return () => clearInterval(t)
   }, [running, loadFiles])
 

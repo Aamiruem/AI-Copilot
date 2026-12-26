@@ -29,7 +29,7 @@ export function Agents({ pickAgent, isAdmin, canEditModel = isAdmin }) {
     api('/api/tools')
       .then(setTools)
       .catch(() => {})
-    const t = setInterval(load, 8000)
+    const t = setInterval(() => !document.hidden && load(), 8000)
     const off = live.on('job', load)
     return () => {
       clearInterval(t)

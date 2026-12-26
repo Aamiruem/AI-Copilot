@@ -674,7 +674,7 @@ function PulsePanel() {
         .then((x) => alive && setP(x))
         .catch(() => {})
     load()
-    const id = setInterval(load, 5000)
+    const id = setInterval(() => !document.hidden && load(), 5000)
     return () => {
       alive = false
       clearInterval(id)

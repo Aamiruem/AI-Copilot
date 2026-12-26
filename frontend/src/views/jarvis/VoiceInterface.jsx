@@ -40,7 +40,7 @@ export function VoiceInterface({ jv, prefs, updatePrefs, status, phase, transcri
         .then((h) => live && setHost(h.host))
         .catch(() => {})
     pull()
-    const t = setInterval(pull, 5000)
+    const t = setInterval(() => !document.hidden && pull(), 5000)
     return () => {
       live = false
       clearInterval(t)

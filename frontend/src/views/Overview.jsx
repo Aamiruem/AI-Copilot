@@ -36,7 +36,7 @@ export function Overview({ agents, system, go, pickAgent, user, pending = 0 }) {
         })
         .catch((e) => alive && setErr(e.message))
     load()
-    const t = setInterval(load, 5000)
+    const t = setInterval(() => !document.hidden && load(), 5000)
     return () => {
       alive = false
       clearInterval(t)

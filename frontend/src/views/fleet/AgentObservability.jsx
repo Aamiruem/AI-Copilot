@@ -77,7 +77,7 @@ export function AgentObservability({ go }) {
   )
   useEffect(() => {
     load()
-    const t = setInterval(load, 5000)
+    const t = setInterval(() => !document.hidden && load(), 5000)
     return () => clearInterval(t)
   }, [load])
 

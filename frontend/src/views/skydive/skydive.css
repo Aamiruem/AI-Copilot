@@ -496,7 +496,10 @@
 }
 .sd-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 .sd select,
 .sd input {

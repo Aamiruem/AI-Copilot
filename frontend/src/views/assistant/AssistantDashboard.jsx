@@ -47,7 +47,7 @@ export function AssistantDashboard({ go }) {
   useEffect(() => {
     load()
     const off = live.on('support_call', load)
-    const t = setInterval(load, 15000)
+    const t = setInterval(() => !document.hidden && load(), 15000)
     return () => {
       off()
       clearInterval(t)

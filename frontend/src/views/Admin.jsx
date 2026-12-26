@@ -51,7 +51,7 @@ export function Admin({ me }) {
 
   useEffect(() => {
     load()
-    const t = setInterval(load, 10000)
+    const t = setInterval(() => !document.hidden && load(), 10000)
     return () => clearInterval(t)
   }, [load])
 

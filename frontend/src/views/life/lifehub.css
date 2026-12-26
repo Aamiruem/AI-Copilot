@@ -1524,6 +1524,15 @@
   }
 }
 @media (max-width: 720px) {
+  .lfx-chat {
+    padding: 18px 14px;
+  }
+  .lfx-chat-head h1 {
+    overflow-wrap: anywhere;
+  }
+  .lfx-bubble {
+    min-width: 0;
+  }
   .lfx-stage {
     display: flex;
     flex-wrap: wrap;

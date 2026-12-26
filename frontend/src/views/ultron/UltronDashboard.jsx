@@ -147,7 +147,7 @@ export function UltronDashboard({ go, onView, switcher, here = 'dashboard', onHe
     api('/api/jobs-stats')
       .then(setStats)
       .catch(() => {})
-    const t = setInterval(loadHealth, 15000)
+    const t = setInterval(() => !document.hidden && loadHealth(), 15000)
     return () => clearInterval(t)
   }, [loadHealth, loadHub])
 

@@ -79,7 +79,7 @@ export function CallCenter({ callId, setCallId }) {
   useEffect(() => {
     load()
     const off = live.on('support_call', load)
-    const t = setInterval(load, 5000) // durations tick while calls are live
+    const t = setInterval(() => !document.hidden && load(), 5000) // durations tick while calls are live
     return () => {
       off()
       clearInterval(t)

@@ -30,6 +30,7 @@ import './deck.css'
 
 const DeckResult = lazy(() => import('./UltronDeck').then((m) => ({ default: m.Result })))
 const UltronDeck = lazy(() => import('./UltronDeck').then((m) => ({ default: m.UltronDeck })))
+const UltronAutomation = lazy(() => import('./UltronAutomation').then((m) => ({ default: m.UltronAutomation })))
 
 const pct = (n) => `${Math.round(Number(n) || 0)}%`
 const gb = (b) => `${((Number(b) || 0) / 1024 ** 3).toFixed(1)} GB`
@@ -69,6 +70,7 @@ export function UltronCore({ go }) {
       {[
         ['core', 'Core'],
         ['deck', 'Command deck'],
+        ['automation', 'AI Automation'],
       ].map(([id, label]) => (
         <button
           key={id}
@@ -83,6 +85,7 @@ export function UltronCore({ go }) {
     </div>
   )
   if (view === 'core') return <CoreDashboard go={go} switcher={switcher} openDeck={() => setView('deck')} />
+  const auto = view === 'automation'
   return (
     <div className="uc uc-deckwrap command-suite-engine">
       <header className="uc-top">
@@ -90,13 +93,13 @@ export function UltronCore({ go }) {
           <ReactorMark />
           <div>
             <h1>ULTRON</h1>
-            <span>Command deck · say “Ultron, …”</span>
+            <span>{auto ? 'AI Automation · one request, many agents' : 'Command deck · say “Ultron, …”'}</span>
           </div>
         </div>
         {switcher}
       </header>
-      <Suspense fallback={<div className="uc-empty">Loading the command deck…</div>}>
-        <UltronDeck go={go} />
+      <Suspense fallback={<div className="uc-empty">Loading…</div>}>
+        {auto ? <UltronAutomation go={go} /> : <UltronDeck go={go} />}
       </Suspense>
     </div>
   )

@@ -16,7 +16,7 @@ from ..models import UltronLog, UltronMacro, User, iso
 from ..security.auth import current_user
 from ..security.rate_limit import chat_limiter
 from ..services.audit import record
-from ..ultron import agents, boot, cerebro, chronos, commands, focus, forge, genesis, matrix, system
+from ..ultron import agents, automation, boot, cerebro, chronos, commands, focus, forge, genesis, matrix, system
 
 logger = logging.getLogger("copilot.ultron")
 router = APIRouter(prefix="/api/ultron", tags=["ultron"])
@@ -68,6 +68,57 @@ def agents_view(request: Request, user: User = Depends(current_user), db: Sessio
     """The ten agents with the state measured now, and the start-up line built from it."""
     r = agents.roster(db, user, _host(request))
     return {**r, "greeting": agents.activation(r)}
+
+
+# ------------------------------------------------------------------------------------------- AI Automation
+@router.get("/automation")
+def automation_hub(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The fifteen automation agents with their measured state, and ready-made jobs."""
+    from ..security.rbac import has
+
+    return {**automation.hub(db, user, _host(request)), "can_stop": has(user, "system.control")}
+
+
+class JobIn(BaseModel):
+    text: str = Field(min_length=3, max_length=4000)
+
+
+@router.post("/automation/run", status_code=201)
+def automation_run(req: JobIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """One job for the Central Orchestrator: it plans the steps, picks the agents, runs independent steps at the same
+    time and writes the final report. Risky tools still stop for approval."""
+    from ..fleet import service as fleet
+    from ..fleet.catalog import LEAD
+
+    _limit(user)
+    try:
+        job = fleet.submit(db, user.id, agent_id=LEAD, prompt=req.text, title=req.text)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    record(db, "ultron.automation", req.text[:300], actor=user.email, user_id=user.id)
+    return fleet.task_dict(job)
+
+
+@router.get("/automation/jobs")
+def automation_jobs(limit: int = Query(default=8, ge=1, le=30), user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    """Recent orchestrator jobs (newest first) with plan, agents, status, duration and the final report."""
+    from ..fleet import service as fleet
+    from ..fleet.catalog import BY_ID, LEAD
+    from ..models import Job, Run
+
+    jobs = (db.query(Job).filter(Job.user_id == user.id, Job.agent == LEAD)
+            .order_by(Job.created_at.desc()).limit(limit).all())
+    run_ids = [j.run_id for j in jobs if j.run_id]
+    runs = {r.id: r for r in db.query(Run).filter(Run.id.in_(run_ids))} if run_ids else {}
+    out = []
+    for j in jobs:
+        d = fleet.task_dict(j, runs.get(j.run_id))
+        d["plan"] = [{**s, "agent_name": BY_ID[s["agent"]].name if s.get("agent") in BY_ID else s.get("agent", "")}
+                     for s in d["plan"] if isinstance(s, dict)]
+        d["run_agents"] = [BY_ID[a].name if a in BY_ID else a for a in d["run_agents"]]
+        out.append(d)
+    return out
 
 
 class CommandIn(BaseModel):

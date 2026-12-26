@@ -92,8 +92,13 @@ export function UltronCore({ go }) {
         <UltronDashboard go={go} onView={setView} switcher={switcher} />
       </Suspense>
     )
+  if (view === 'automation')
+    return (
+      <Suspense fallback={<div className="uc-empty">Loading ULTRON…</div>}>
+        <UltronAutomation go={go} onView={setView} switcher={switcher} />
+      </Suspense>
+    )
   if (view === 'core') return <CoreDashboard go={go} switcher={switcher} openDeck={() => setView('deck')} />
-  const auto = view === 'automation'
   return (
     <div className="uc uc-deckwrap command-suite-engine">
       <header className="uc-top">
@@ -101,13 +106,13 @@ export function UltronCore({ go }) {
           <ReactorMark />
           <div>
             <h1>ULTRON</h1>
-            <span>{auto ? 'AI Automation · one request, many agents' : 'Command deck · say “Ultron, …”'}</span>
+            <span>Command deck · say “Ultron, …”</span>
           </div>
         </div>
         {switcher}
       </header>
       <Suspense fallback={<div className="uc-empty">Loading…</div>}>
-        {auto ? <UltronAutomation go={go} onView={setView} /> : <UltronDeck go={go} />}
+        <UltronDeck go={go} />
       </Suspense>
     </div>
   )

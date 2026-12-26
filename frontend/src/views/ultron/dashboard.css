@@ -702,6 +702,65 @@
   height: 100%;
   object-fit: cover;
 }
+.udb-av.you {
+  display: grid;
+  place-items: center;
+  border-color: var(--udb-blue);
+  background: linear-gradient(180deg, #1e3a8a, #0f172a);
+  font-weight: 800;
+  color: #fff;
+}
+
+/* AI Automation: its console sits under the dashboard grid, in the same blue glass */
+.udb .ua-console {
+  --ua-panel: var(--udb-panel);
+  --ua-line: var(--udb-edge);
+  --ua-line-2: var(--udb-edge-2);
+  --ua-text: var(--udb-text);
+  --ua-dim: var(--udb-dim);
+  scroll-margin-top: 80px;
+}
+.ua-console-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--udb-edge);
+  background: var(--udb-panel);
+  box-shadow: 0 0 18px -8px rgba(59, 130, 246, 0.55);
+}
+.ua-console-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.ua-console-head h2 svg {
+  color: var(--udb-cyan);
+}
+.ua-console-head h2 span {
+  color: var(--udb-red);
+}
+.ua-console-head p {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+  color: var(--udb-dim);
+  font-size: 0.9rem;
+}
+.ua-console-head .ua-core-state {
+  position: static;
+}
+.ua-console-head .ua-core-state.engaged {
+  border-color: var(--udb-cyan);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+}
 .udb-input {
   display: flex;
   gap: 6px;

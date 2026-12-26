@@ -42,13 +42,14 @@ import { api, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
 import { useSpeech } from '../../lib/useSpeech'
 import './dashboard.css'
-import { SystemRings } from './UltronAutomation'
+import { SystemRings } from './SystemRings'
 import { sfx } from './ultronSfx'
 import { useUltronTalk, useUltronVoice } from './ultronTalk'
 
-// section menu: [label, icon, where] — 'deck' / 'automation' / 'core' switch ULTRON's own views, others open pages
+// section menu: [label, icon, where] — ULTRON's own views switch tabs, others open pages
+const VIEWS = ['dashboard', 'deck', 'automation', 'core']
 const MENU = [
-  ['Home', Home, null],
+  ['Home', Home, 'dashboard'],
   ['Voice Control', Mic, 'deck'],
   ['Automation', Workflow, 'automation'],
   ['PC Control', Monitor, 'jiwa'],
@@ -97,7 +98,11 @@ function useClock() {
   return clockParts(now)
 }
 
-export function UltronDashboard({ go, onView, switcher }) {
+/**
+ * `here` is the ULTRON view this dashboard sits in ('dashboard' or 'automation'); a link to that view calls `onHere`
+ * (AI Automation scrolls to its console). `children` render under the grid, inside the same frame.
+ */
+export function UltronDashboard({ go, onView, switcher, here = 'dashboard', onHere, onHalt, children }) {
   const clock = useClock()
   const user = currentUser()
   const first = (user?.name || user?.email || 'there').split(/[\s@]/)[0]
@@ -189,7 +194,8 @@ export function UltronDashboard({ go, onView, switcher }) {
 
   const act = (where) => {
     if (!where) return
-    if (['deck', 'automation', 'core'].includes(where)) onView?.(where)
+    if (where === here) onHere?.()
+    else if (VIEWS.includes(where)) onView?.(where)
     else go?.(where)
   }
   const lockPc = () => {
@@ -212,6 +218,7 @@ export function UltronDashboard({ go, onView, switcher }) {
         })
       halted ? sfx.engage() : sfx.alarm()
       await Promise.all([loadHub(), loadHealth()])
+      onHalt?.()
     } catch (e) {
       toast.err(e.message)
     } finally {
@@ -289,7 +296,12 @@ export function UltronDashboard({ go, onView, switcher }) {
         <aside className="udb-side">
           <nav aria-label="ULTRON sections">
             {MENU.map(([label, Icon, where]) => (
-              <button key={label} className={where ? '' : 'on'} onClick={() => act(where)}>
+              <button
+                key={label}
+                className={where === here ? 'on' : ''}
+                aria-current={where === here ? 'page' : undefined}
+                onClick={() => act(where)}
+              >
                 <Icon size={17} /> {label}
               </button>
             ))}
@@ -397,7 +409,7 @@ export function UltronDashboard({ go, onView, switcher }) {
               <button style={{ '--h': '#22c55e' }} onClick={() => send('status report')}>
                 <Gauge size={26} /> Status report
               </button>
-              <button style={{ '--h': '#ef4444' }} onClick={() => onView?.('automation')}>
+              <button style={{ '--h': '#ef4444' }} onClick={() => act('automation')}>
                 <Workflow size={26} /> Automations
               </button>
               <button style={{ '--h': '#3b82f6' }} onClick={() => go?.('settings')}>
@@ -428,6 +440,11 @@ export function UltronDashboard({ go, onView, switcher }) {
                     </span>
                   )}
                   <p>{m.text}</p>
+                  {m.who === 'you' && (
+                    <span className="udb-av you" aria-hidden="true">
+                      {first.charAt(0).toUpperCase()}
+                    </span>
+                  )}
                 </div>
               ))}
               {talk.busy && (
@@ -506,7 +523,7 @@ export function UltronDashboard({ go, onView, switcher }) {
                   </li>
                 ))}
               </ul>
-              <button className="udb-manage" onClick={() => onView?.('automation')}>
+              <button className="udb-manage" onClick={() => act('automation')}>
                 Manage <ArrowRight size={14} />
               </button>
             </section>
@@ -591,6 +608,7 @@ export function UltronDashboard({ go, onView, switcher }) {
           </div>
         </main>
       </div>
+      {children}
     </div>
   )
 }

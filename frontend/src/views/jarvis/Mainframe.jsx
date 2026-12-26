@@ -579,7 +579,12 @@ export function Mainframe({
                     <span className={station === label ? 'act' : ''}>
                       [ {station === label ? 'active' : 'standby'} ]
                     </span>
-                    <button type="button" onClick={() => run(label, cmd)} title={`Say “${cmd}”`}>
+                    <button
+                      type="button"
+                      className={station === label ? 'act' : ''}
+                      onClick={() => run(label, cmd)}
+                      title={`Say “${cmd}”`}
+                    >
                       {label}
                     </button>
                   </li>

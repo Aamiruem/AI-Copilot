@@ -225,7 +225,7 @@
 /* ------------------------------------------------ body */
 .jv-mf-body {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1.05fr) minmax(0, 2.1fr) minmax(0, 0.95fr) 64px;
+  grid-template-columns: 112px minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 0.95fr) 64px;
   grid-template-areas:
     'read io core status ctl'
     'read comm core stat ctl';
@@ -469,8 +469,9 @@
 /* reactor + rows */
 .jv-mf-core {
   display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(280px, 1.5fr) minmax(0, 0.85fr);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 1.35fr) minmax(0, 1fr);
+  align-items: start;
+  padding-top: 6px;
   gap: 8px;
   min-width: 0;
 }
@@ -540,6 +541,7 @@
   text-overflow: ellipsis;
 }
 .jv-mf-dial {
+  align-self: center;
   display: grid;
   justify-items: center;
   gap: 4px;
@@ -887,6 +889,16 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+.jv-mf-stations li span,
+.jv-mf-stations li button {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.jv-mf-stations li button.act {
+  background: var(--mf-cyan);
+  color: #04203f;
+}
 .jv-mf-stations li button:hover {
   background: rgba(62, 240, 138, 0.3);
   color: #fff;
@@ -1079,7 +1091,7 @@
   margin: 0;
   border-radius: 0;
   overflow: auto;
-  padding: 10px 14px 14px;
+  padding: 6px 14px 6px;
   background: #041f4a;
 }
 /* the console alone, sized to one 1080p screen: header folds into a corner button, the big parts shrink a little */
@@ -1164,6 +1176,14 @@
 }
 
 /* ------------------------------------------------ responsive (own width) */
+@container jvmf (max-width: 1640px) {
+  .jv-mf-stations li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .jv-mf-stations li span {
+    display: none;
+  }
+}
 @container jvmf (max-width: 1300px) {
   .jv-mf-dock {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

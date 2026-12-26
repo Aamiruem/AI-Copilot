@@ -827,7 +827,7 @@ function Shell({ user, setUser }) {
             {view === 'jiwa' && <JiwaPage go={go} />}
             {view === 'freefall' && <FreefallPage go={go} />}
             {view === 'freefall-ai' && <FreefallAI go={go} user={user} />}
-            {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} />}
+            {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} go={go} />}
             {view === 'support' && <SupportOverview go={go} openIssue={(id) => go('support-issues', id)} />}
             {view === 'support-issues' && <SupportCases issueId={supportIssue} setIssueId={setSupportIssue} go={go} />}
             {view === 'support-customers' && <SupportCustomers openIssue={(id) => go('support-issues', id)} />}

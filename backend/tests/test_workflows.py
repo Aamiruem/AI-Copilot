@@ -59,6 +59,28 @@ def test_validation_and_isolation(client, user):
                            ).status_code == 201
 
 
+def test_recommended_automations_are_ready_and_set_up_in_one_click(client):
+    user = make_user(client)
+    templates = {t["id"]: t for t in client.get("/api/workflow-templates", headers=user["headers"]).json()}
+    starter = [t for t in templates.values() if t["starter"]]
+    assert {t["id"] for t in starter} == {"daily-briefing", "tech-news", "evening-wrap", "weekly-review"}
+    assert all(t["ready"] for t in starter)  # no [BLANKS] to fill in
+    assert templates["tech-news"]["needs"] == ["model", "web"] and templates["daily-briefing"]["needs"] == ["model"]
+    assert templates["market-report"]["ready"] is False and "web" in templates["market-report"]["needs"]
+    assert "email" in templates["email-campaign"]["needs"]
+
+    r = client.post("/api/workflows/starter", headers=user["headers"], json={"utc_offset_minutes": 330}).json()
+    assert len(r["created"]) == 4 and r["skipped"] == []
+    mine = client.get("/api/workflows", headers=user["headers"]).json()
+    briefing = next(w for w in mine if w["name"] == "Daily briefing")
+    assert briefing["trigger"] == "daily" and briefing["daily_time"] == "08:30" and briefing["enabled"]
+    assert briefing["next_run_at"]
+    again = client.post("/api/workflows/starter", headers=user["headers"], json={"utc_offset_minutes": 330}).json()
+    assert again["created"] == [] and len(again["skipped"]) == 4  # never doubled
+    other = make_user(client)
+    assert client.get("/api/workflows", headers=other["headers"]).json() == []
+
+
 def test_run_chains_steps_runs_parallel_and_sends_one_report(client, user):
     wf = client.post("/api/workflows", headers=user["headers"], json=wf_body()).json()
     run = client.post(f"/api/workflows/{wf['id']}/run", headers=user["headers"]).json()

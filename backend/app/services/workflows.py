@@ -236,7 +236,8 @@ scheduler = Scheduler()
 
 
 # ----------------------------------------------------------------- templates
-TEMPLATES = [
+# Ready-to-run automations (no blanks to fill in). "Set up recommended automations" creates these in one click.
+STARTER = [
     {"id": "daily-briefing", "name": "Daily briefing", "trigger": "daily", "daily_time": "08:30",
      "description": "Every morning: your open reminders, today's priorities and a short plan for the day.",
      "steps": [{"title": "Collect open tasks", "agent": "scheduling",
@@ -244,6 +245,28 @@ TEMPLATES = [
                {"title": "Write the briefing", "agent": "scheduling",
                 "prompt": "Write a short daily briefing: overdue items first, today's top 3 priorities, and a "
                           "time-blocked plan. Keep it under 200 words."}]},
+    {"id": "tech-news", "name": "Morning AI & tech news", "trigger": "daily", "daily_time": "09:00",
+     "description": "The five most important AI and technology stories of the last 24 hours, with sources.",
+     "steps": [{"title": "Find today's stories", "agent": "research",
+                "prompt": "Search the web for the most important AI and technology news from the last 24 hours. "
+                          "Pick the five that matter most. For each: a one-line headline, two sentences on why it "
+                          "matters, and the source URL you actually read. Never invent a story or a link."}]},
+    {"id": "evening-wrap", "name": "Evening wrap-up", "trigger": "daily", "daily_time": "20:00",
+     "description": "Every evening: what got done today, what is still open and the three things for tomorrow.",
+     "steps": [{"title": "Review the day", "agent": "scheduling",
+                "prompt": "Check the current date, list my tasks and write a short evening wrap-up: what was "
+                          "completed today, what is overdue, and the three most important things for tomorrow. "
+                          "Under 150 words. Do not create or complete any task."}]},
+    {"id": "weekly-review", "name": "Weekly review", "trigger": "interval", "interval_minutes": 10080,
+     "description": "Once a week: progress, overdue items and a simple plan for the week ahead.",
+     "steps": [{"title": "Look back", "agent": "scheduling",
+                "prompt": "Check the current date and list my tasks. Summarise the past week: what was finished, "
+                          "what slipped and any pattern worth noticing."},
+               {"title": "Plan the week", "agent": "scheduling",
+                "prompt": "Write a plan for the coming week: the top five priorities in order, one per day, and "
+                          "anything that should be dropped. Keep it practical and under 200 words."}]},
+]
+TEMPLATES = [
     {"id": "market-report", "name": "Weekly market research report", "trigger": "interval",
      "interval_minutes": 10080,
      "description": "Research, competitor analysis and a written report, every week.",
@@ -286,3 +309,24 @@ TEMPLATES = [
                {"title": "Review the ranking", "agent": "email", "checkpoint": True,
                 "prompt": "Draft a short, personalised follow-up email for each hot lead and save them as drafts."}]},
 ]
+
+# What each automation needs connected before it can do its job, by the tools its agents use.
+NEEDS_BY_AGENT = {"research": ["web"], "business": ["web"], "seo": ["web"], "content": ["web"], "browser": ["web"],
+                  "email": ["email"]}
+
+
+def labelled(templates: list[dict]) -> list[dict]:
+    """Templates with `ready` (no [BLANKS] to fill in), `needs` (model, web, email) and `starter`."""
+    starter = {t["id"] for t in STARTER}
+    out = []
+    for t in templates:
+        needs = ["model"]
+        for step in t["steps"]:
+            needs += [n for n in NEEDS_BY_AGENT.get(step.get("agent", ""), []) if n not in needs]
+        ready = not any("[" in step["prompt"] for step in t["steps"])
+        out.append({**t, "ready": ready, "needs": needs, "starter": t["id"] in starter})
+    return out
+
+
+def all_templates() -> list[dict]:
+    return labelled(STARTER + TEMPLATES)

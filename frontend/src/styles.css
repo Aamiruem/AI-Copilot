@@ -5329,6 +5329,105 @@ button.brand-logo:hover .logo-mark {
 }
 
 /* workflows */
+/* automation page: live connections, one-click recommended automations, template labels */
+.wf-conn {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+.wf-conn-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: rgb(var(--surface-rgb) / 0.5);
+}
+.wf-conn-item > i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.wf-conn-item.ok > i {
+  background: #22c55e;
+  box-shadow: 0 0 0 4px rgb(34 197 94 / 0.16);
+}
+.wf-conn-item.off > i {
+  background: #f59e0b;
+  box-shadow: 0 0 0 4px rgb(245 158 11 / 0.16);
+}
+.wf-conn-item > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.wf-conn-item b {
+  font-size: 13.5px;
+}
+.wf-conn-item small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wf-starter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-color: rgb(var(--accent-rgb) / 0.45);
+  background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.1), rgb(168 85 247 / 0.08));
+}
+.wf-starter h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+.wf-starter ul {
+  display: grid;
+  gap: 3px;
+  margin: 0 0 6px;
+  padding-left: 18px;
+  font-size: 13.5px;
+}
+.wf-starter p {
+  margin: 0;
+}
+.wf-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.wf-tags em {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+.wf-tags em.ok {
+  border-color: rgb(34 197 94 / 0.45);
+  color: #16a34a;
+}
+.wf-tags em.fill {
+  border-color: rgb(234 179 8 / 0.5);
+  color: #a16207;
+}
+.wf-tags em.off {
+  border-color: rgb(245 158 11 / 0.55);
+  color: #b45309;
+}
 .template-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

@@ -6,7 +6,7 @@ import { Jobs } from './Jobs'
 import { Workflows } from './Workflows'
 
 /** Automation center: workflows (trigger -> agent steps -> approvals -> report) and the background task queue. */
-export function Automation({ agents, openConversation }) {
+export function Automation({ agents, openConversation, go }) {
   const [tab, setTab] = useState('workflows')
   return (
     <div className="page command-suite">
@@ -36,7 +36,7 @@ export function Automation({ agents, openConversation }) {
         </button>
       </div>
       {tab === 'workflows' ? (
-        <Workflows agents={agents} />
+        <Workflows agents={agents} go={go} />
       ) : (
         <Jobs agents={agents} openConversation={openConversation} />
       )}

@@ -13,6 +13,7 @@ import {
   Play,
   Plus,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Workflow as WorkflowIcon,
   X,
@@ -36,10 +37,39 @@ const RUN_LABEL = {
 const blankStep = () => ({ title: '', prompt: '', agent: 'auto', checkpoint: false, parallel: false })
 const offset = () => -new Date().getTimezoneOffset()
 
+// What automations can use, checked live: [key, name, page that connects it, shown when connected, when not]
+const CONNECTIONS = [
+  ['model', 'AI model', 'models', 'Connected', 'Connect a model so automations can think'],
+  ['web', 'Web search', null, 'Ready', 'Not set up on this server'],
+  ['email', 'Gmail', 'altron', 'Connected', 'Connect to draft and send email'],
+  ['social', 'Social accounts', 'social-accounts', 'Connected', 'Connect to publish posts'],
+  ['mcp', 'Business apps (MCP)', 'mcp', 'Connected', 'Connect CRM, ERP or other tools'],
+]
+const NEED_LABEL = { model: 'AI model', web: 'Web search', email: 'Gmail' }
+
+/** Live connection status for the automation page. Each value is true, false or null while checking. */
+export async function loadConnections() {
+  const [caps, mail, social, mcp] = await Promise.all([
+    api('/api/chat/capabilities').catch(() => null),
+    api('/api/jarvis/mail/status').catch(() => null),
+    api('/api/social/accounts').catch(() => null),
+    api('/api/mcp/servers').catch(() => null),
+  ])
+  return {
+    model: caps ? Boolean(caps.model?.available) : null,
+    web: caps ? Boolean(caps.tools?.web_search?.available) : null,
+    email: mail ? Boolean(mail.enabled) : null,
+    social: social ? social.length > 0 : null,
+    mcp: mcp ? mcp.length > 0 : null,
+    counts: { social: social?.length || 0, mcp: mcp?.length || 0 },
+  }
+}
+
 function triggerText(w) {
   if (w.trigger === 'manual') return 'Manual — run it when you want'
   if (w.trigger === 'daily') return `Every day at ${w.daily_time}`
   const m = w.interval_minutes
+  if (m === 10080) return 'Every week'
   return m % 1440 === 0
     ? `Every ${m / 1440 === 1 ? 'day' : `${m / 1440} days`}`
     : m % 60 === 0
@@ -48,9 +78,10 @@ function triggerText(w) {
 }
 
 /** Automation workflows: trigger → agent steps (sequential / parallel) → approval checkpoints → report. */
-export function Workflows({ agents }) {
+export function Workflows({ agents, go }) {
   const [items, setItems] = useState(null)
   const [templates, setTemplates] = useState([])
+  const [conn, setConn] = useState({})
   const [editing, setEditing] = useState(null) // null | draft object
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -69,6 +100,7 @@ export function Workflows({ agents }) {
     api('/api/workflow-templates')
       .then(setTemplates)
       .catch(() => {})
+    loadConnections().then(setConn)
     const off = live.on('job', (e) => e.data?.workflow_id && load())
     return off
   }, [load])
@@ -82,6 +114,19 @@ export function Workflows({ agents }) {
       else await api('/api/workflows', { method: 'POST', json: body })
       toast.ok(editing.id ? 'Workflow updated' : 'Workflow created')
       setEditing(null)
+      load()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function setupStarter() {
+    setBusy('starter')
+    try {
+      const r = await api('/api/workflows/starter', { method: 'POST', json: { utc_offset_minutes: offset() } })
+      toast.ok(r.created.length ? `Set up: ${r.created.join(', ')}` : 'Your recommended automations are already set up')
       load()
     } catch (e) {
       setError(e.message)
@@ -178,6 +223,57 @@ export function Workflows({ agents }) {
         </button>
       </div>
 
+      <section className="wf-conn" aria-label="Connections">
+        {CONNECTIONS.map(([key, label, view, okText, offText]) => {
+          const ok = conn[key]
+          const count = conn.counts?.[key]
+          return (
+            <div key={key} className={`wf-conn-item ${ok ? 'ok' : ok === false ? 'off' : 'wait'}`}>
+              <i aria-hidden="true" />
+              <span>
+                <b>{label}</b>
+                <small>{ok == null ? 'Checking…' : ok ? (count ? `${count} connected` : okText) : offText}</small>
+              </span>
+              {ok === false && view && go && (
+                <button className="btn sm" onClick={() => go(view)}>
+                  Connect
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </section>
+
+      {(() => {
+        const have = new Set((items || []).map((w) => w.name))
+        const missing = templates.filter((t) => t.starter && !have.has(t.name))
+        if (!items || !missing.length) return null
+        return (
+          <section className="panel wf-starter">
+            <div>
+              <h3>
+                <Sparkles size={16} /> Recommended automations, ready to run
+              </h3>
+              <ul>
+                {missing.map((t) => (
+                  <li key={t.id}>
+                    <b>{t.name}</b> · {triggerText(t)}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small">
+                They run on their own, send the result to your notifications, and never send, buy or delete anything.
+                Pause or edit any of them later.
+              </p>
+            </div>
+            <button className="btn primary" onClick={setupStarter} disabled={busy === 'starter'}>
+              {busy === 'starter' ? <Loader2 size={15} className="spin" /> : <Zap size={15} />} Set up{' '}
+              {missing.length === templates.filter((t) => t.starter).length ? 'all' : missing.length}
+            </button>
+          </section>
+        )
+      })()}
+
       {templates.length > 0 && (
         <div>
           <h4 className="trace-h">Start from a template</h4>
@@ -202,8 +298,19 @@ export function Workflows({ agents }) {
                 <b>{t.name}</b>
                 <span>{t.description}</span>
                 <small className="muted">
-                  {t.steps.length} steps{t.steps.some((s) => s.checkpoint) ? ' · approval checkpoint' : ''}
+                  {t.steps.length} {t.steps.length === 1 ? 'step' : 'steps'}
+                  {t.steps.some((s) => s.checkpoint) ? ' · approval checkpoint' : ''}
                 </small>
+                <span className="wf-tags">
+                  <em className={t.ready ? 'ok' : 'fill'}>{t.ready ? 'Ready to run' : 'Fill in the blanks'}</em>
+                  {(t.needs || [])
+                    .filter((n) => n !== 'model')
+                    .map((n) => (
+                      <em key={n} className={conn[n] === false ? 'off' : ''}>
+                        {conn[n] === false ? `Needs ${NEED_LABEL[n]}` : NEED_LABEL[n]}
+                      </em>
+                    ))}
+                </span>
               </button>
             ))}
           </div>

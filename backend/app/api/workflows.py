@@ -61,7 +61,35 @@ def _with_runs(db: Session, wf: Workflow, limit: int = 3) -> dict:
 
 @router.get("/workflow-templates")
 def templates(user: User = Depends(current_user)):
-    return wf_service.TEMPLATES
+    return wf_service.all_templates()
+
+
+class StarterIn(BaseModel):
+    utc_offset_minutes: int = Field(default=0, ge=-14 * 60, le=14 * 60)  # the browser's, so 08:30 is local time
+
+
+@router.post("/workflows/starter")
+def create_starter(req: StarterIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Create the recommended ready-to-run automations this user does not have yet (matched by name)."""
+    have = {name for (name,) in db.query(Workflow.name).filter(Workflow.user_id == user.id)}
+    count = len(have)
+    created, skipped = [], []
+    for t in wf_service.STARTER:
+        if t["name"] in have or count >= MAX_WORKFLOWS:
+            skipped.append(t["name"])
+            continue
+        body = WorkflowIn(name=t["name"], description=t["description"], trigger=t["trigger"],
+                          interval_minutes=t.get("interval_minutes", 1440), daily_time=t.get("daily_time", "09:00"),
+                          utc_offset_minutes=req.utc_offset_minutes, steps=[StepIn(**s) for s in t["steps"]])
+        wf = Workflow(user_id=user.id, name="")
+        _apply(wf, body)
+        db.add(wf)
+        created.append(t["name"])
+        count += 1
+    db.commit()
+    if created:
+        record(db, "workflow.starter", ", ".join(created), actor=user.email, user_id=user.id)
+    return {"created": created, "skipped": skipped}
 
 
 @router.get("/workflows")

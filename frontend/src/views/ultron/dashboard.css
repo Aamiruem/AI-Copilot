@@ -13,6 +13,7 @@
   /* the layout follows the dashboard's own width (the app sidebar takes part of the window) */
   container: udb / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 14px;
   border-radius: 18px;
@@ -147,6 +148,9 @@
 .udb-switch {
   display: flex;
   justify-content: flex-end;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 /* body: menu + main grid */
@@ -409,8 +413,13 @@
   height: 100%;
   object-fit: cover;
   object-position: 40% 20%;
-  -webkit-mask-image: radial-gradient(75% 75% at 50% 45%, #000 60%, transparent 100%);
-  mask-image: radial-gradient(75% 75% at 50% 45%, #000 60%, transparent 100%);
+  /* fade every edge of the photo into the panel */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent),
+    linear-gradient(180deg, transparent, #000 8%, #000 72%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent),
+    linear-gradient(180deg, transparent, #000 8%, #000 72%, transparent);
+  mask-composite: intersect;
   animation: udb-float 6s ease-in-out infinite;
 }
 .udb-eyes {
@@ -880,6 +889,14 @@
   .udb-bottom {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .udb-bottom .udb-banner {
+    grid-column: span 2;
+  }
+  .udb-robot {
+    left: 4%;
+    width: 58%;
+    height: 86%;
+  }
 }
 @container udb (max-width: 1000px) {
   .udb-body {
@@ -918,18 +935,26 @@
   .udb-bottom {
     grid-template-columns: minmax(0, 1fr);
   }
+  .udb-bottom .udb-banner {
+    grid-column: auto;
+  }
   .udb-hero {
-    min-height: 560px;
+    min-height: 0;
   }
   .udb-robot {
+    position: relative;
     left: 0;
     width: 100%;
-    height: 62%;
+    height: auto;
+    aspect-ratio: 1;
   }
   .udb-title {
-    position: static;
+    position: relative;
+    right: auto;
+    top: auto;
     width: auto;
-    padding: 58% 16px 0;
+    margin-top: -14%;
+    padding: 0 16px;
     text-align: left;
   }
   .udb-title ul {

@@ -1,28 +1,29 @@
 /* ULTRON Core (.uc-*): black metal panels, crimson neon, dark in every theme. */
 .uc {
-  /* professional midnight palette: navy glass panels, indigo accent; rose only for real alerts */
-  --uc-bg: #070b16;
-  --uc-panel: rgba(15, 23, 42, 0.78);
-  --uc-line: rgba(99, 102, 241, 0.26);
+  /* ULTRON palette: graphite black metal, red neon for ULTRON himself, cyan for live data */
+  --uc-bg: #060609;
+  --uc-panel: rgba(17, 17, 23, 0.82);
+  --uc-line: rgba(239, 68, 68, 0.26);
   --uc-line-2: rgba(148, 163, 184, 0.14);
-  --uc-text: #e2e8f0;
-  --uc-dim: #94a3b8;
-  --uc-accent: #6366f1;
-  --uc-accent-rgb: 99 102 241;
-  --uc-accent-2: #a5b4fc;
+  --uc-text: #e5e7eb;
+  --uc-dim: #9ca3af;
+  --uc-accent: #ef4444;
+  --uc-accent-rgb: 239 68 68;
+  --uc-accent-2: #fca5a5;
+  --uc-cyan: #38bdf8;
   --uc-alert: #f43f5e;
   --uc-alert-2: #fb7185;
-  --uc-brand: #f43f5e; /* the ULTRON mark */
+  --uc-brand: #ef4444; /* the ULTRON mark */
   --uc-red: var(--uc-alert);
   --uc-red-2: var(--uc-alert-2);
   --uc-amber: #fbbf24;
   position: relative;
   overflow: hidden;
   color: var(--uc-text);
-  background: radial-gradient(1100px 520px at 0% 0%, rgba(99, 102, 241, 0.16), transparent 60%),
-    radial-gradient(900px 480px at 100% 100%, rgba(20, 184, 166, 0.1), transparent 60%),
-    radial-gradient(700px 360px at 100% 0%, rgba(139, 92, 246, 0.1), transparent 60%),
-    linear-gradient(180deg, #0b1224, var(--uc-bg));
+  background: radial-gradient(1100px 520px at 0% 0%, rgba(239, 68, 68, 0.14), transparent 60%),
+    radial-gradient(900px 480px at 100% 100%, rgba(56, 189, 248, 0.08), transparent 60%),
+    radial-gradient(700px 360px at 100% 0%, rgba(185, 28, 28, 0.1), transparent 60%),
+    linear-gradient(180deg, #0f0f14, var(--uc-bg));
   border: 1px solid var(--uc-line-2);
   border-radius: 18px;
   padding: 18px;
@@ -35,7 +36,7 @@
   pointer-events: none;
   background:
     linear-gradient(90deg, var(--uc-accent), #14b8a6 30%, transparent 55%) top left / 100% 2px no-repeat,
-    linear-gradient(270deg, #8b5cf6, transparent 40%) bottom right / 100% 1px no-repeat;
+    linear-gradient(270deg, var(--uc-cyan), transparent 40%) bottom right / 100% 1px no-repeat;
   opacity: 0.8;
 }
 .uc-top {
@@ -309,7 +310,7 @@
 .uc-track i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #3730a3, var(--uc-accent));
+  background: linear-gradient(90deg, #7f1d1d, var(--uc-accent));
   box-shadow: 0 0 8px rgb(var(--uc-accent-rgb) / 0.7);
   transition: width 0.6s ease;
 }

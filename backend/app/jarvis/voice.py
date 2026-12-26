@@ -30,6 +30,9 @@ PERSONAS: dict[str, dict] = {
               "about": "Casual, sincere American voice that sounds like a person, not an announcer."},
     "professional": {"label": "JARVIS Professional", "voice": "en-GB-RyanNeural", "rate": 0, "pitch": -2,
                      "about": "Sophisticated British delivery, measured and precise."},
+    # original robotic voice: deep, slow and even; the browser adds ULTRON's metallic effect (warp) on top
+    "ultron": {"label": "ULTRON (original metallic)", "voice": "en-US-ChristopherNeural", "rate": -8, "pitch": -12,
+               "about": "Deep, slow, machine-cold voice. ULTRON pages add the metallic effect on top."},
     "deep": {"label": "JARVIS Deep", "voice": "en-US-ChristopherNeural", "rate": -6, "pitch": -14,
              "about": "Deep, powerful male voice with weight in every word."},
     "natural": {"label": "JARVIS Natural", "voice": "en-IN-PrabhatNeural", "rate": 0, "pitch": 0,

@@ -6,9 +6,10 @@ import { isHinglish, speakable, useJarvisVoice } from '../../lib/jarvisVoice'
 import { toast } from '../../lib/toast'
 
 const JARVIS_DEFAULT = { engine: 'neural', persona: 'human', lang: 'auto', volume: 100, boost: 'loud' }
-const VOICE_KEY = 'ultron.voice2'
-// clarity off: the sharpening filter that helps the deep announcer voices makes a lifelike one sound processed
-export const ULTRON_VOICE = { persona: 'gemini', warp: 0, pitch: 0, rate: 0, clarity: false }
+const VOICE_KEY = 'ultron.voice3'
+// ULTRON's own original voice: a deep, slow neural voice through the metallic warp (bass, saturation, combs, ring
+// modulator). Clarity stays on so the words are clear under the effect.
+export const ULTRON_VOICE = { persona: 'ultron', warp: 0.6, pitch: 0, rate: 0, clarity: true }
 
 function loadOwn(key, defaults) {
   try {

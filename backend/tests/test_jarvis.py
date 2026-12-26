@@ -329,8 +329,9 @@ def test_voice_settings_round_trip_and_validation(client):
     bad = client.put("/api/jarvis/settings", headers=u["headers"], json={"voice": {**v, "volume": 150}})
     assert bad.status_code == 422
     vs = client.get("/api/jarvis/voices", headers=u["headers"]).json()
-    assert [p["id"] for p in vs["personas"]] == ["gemini", "gemini_female", "human", "professional", "deep", "natural", "command",
-                                                 "calm", "friendly", "energetic", "executive", "instructor", "news"]
+    assert [p["id"] for p in vs["personas"]] == ["gemini", "gemini_female", "human", "professional", "ultron", "deep",
+                                                 "natural", "command", "calm", "friendly", "energetic", "executive",
+                                                 "instructor", "news"]
 
 
 def test_tts_returns_audio_or_503_for_browser_fallback(client, monkeypatch):

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/api', () => ({ api: vi.fn() }))
 
 import { api } from '../lib/api'
-import { UltronAutomation, waves } from '../views/ultron/UltronAutomation'
+import { UltronAutomation, blockerOf, ringWord, waves } from '../views/ultron/UltronAutomation'
 
 afterEach(() => vi.mocked(api).mockReset())
 
@@ -32,7 +32,22 @@ const HUB = {
   model: 'gemini-3.5-flash',
   halted: false,
   can_stop: true,
-  recipes: [{ id: 'research', title: 'Research report', icon: 'search', prompt: 'Research the topic and report.' }],
+  recipes: [
+    {
+      id: 'research',
+      title: 'Research report',
+      icon: 'search',
+      prompt: 'Research the topic and report.',
+      agents: ['research', 'text'],
+    },
+    {
+      id: 'emails',
+      title: 'Summarise emails',
+      icon: 'mail',
+      prompt: 'Summarise my emails.',
+      agents: ['email', 'text'],
+    },
+  ],
 }
 const JOB = {
   id: 'j1',
@@ -76,7 +91,30 @@ describe('waves', () => {
   })
 })
 
+describe('helpers', () => {
+  it('finds the agent a ready-made job cannot run without', () => {
+    expect(blockerOf(HUB.recipes[1], HUB.agents).name).toBe('Email Agent')
+    expect(blockerOf(HUB.recipes[0], HUB.agents)).toBeUndefined()
+  })
+  it('names the load of a system ring', () => {
+    expect([ringWord(18), ringWord(80), ringWord(95)]).toEqual(['Good', 'Busy', 'High'])
+  })
+})
+
 describe('UltronAutomation', () => {
+  it('does not run a job whose agent is not connected and shows the fix', async () => {
+    const calls = route([])
+    const go = vi.fn()
+    render(<UltronAutomation go={go} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Summarise emails/ }))
+    expect(screen.getByLabelText('Job for ULTRON').value).toBe('')
+    const note = screen.getByRole('status')
+    expect(note.textContent).toContain('needs the Email Agent')
+    fireEvent.click(within(note).getByRole('button', { name: 'Fix' }))
+    expect(go).toHaveBeenCalledWith('altron')
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+
   it('shows measured agent states with their fix and opens the right page', async () => {
     route()
     const go = vi.fn()

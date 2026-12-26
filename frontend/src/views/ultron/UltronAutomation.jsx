@@ -6,7 +6,9 @@ import {
   BarChart3,
   CalendarClock,
   Check,
+  CheckCircle2,
   ChevronDown,
+  CircleDashed,
   Clapperboard,
   Code2,
   FileText,
@@ -29,6 +31,8 @@ import {
   Send,
   ShieldCheck,
   Sun,
+  Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -37,6 +41,8 @@ import { api } from '../../lib/api'
 import { live } from '../../lib/live'
 import { toast } from '../../lib/toast'
 import './automation-hub.css'
+import { setSound, sfx, soundOn } from './ultronSfx'
+import { useUltronVoice } from './ultronTalk'
 
 const AGENT_LOOK = {
   voice: [Mic, '#f43f5e'],
@@ -99,13 +105,57 @@ const ago = (iso) => {
   return new Date(iso).toLocaleDateString()
 }
 
+const LINES = {
+  en: {
+    run: 'Understood. Planning the task now.',
+    done: 'Task complete. The report is ready.',
+    fail: 'The task did not finish. The details are on your screen.',
+    stop: 'Emergency stop engaged. All agents are halted.',
+    resume: 'Systems back online.',
+  },
+  hi: {
+    run: 'समझ गया। काम की योजना बना रहा हूँ।',
+    done: 'काम पूरा हुआ। रिपोर्ट तैयार है।',
+    fail: 'काम पूरा नहीं हो सका। जानकारी स्क्रीन पर है।',
+    stop: 'इमरजेंसी स्टॉप चालू। सभी एजेंट रुक गए हैं।',
+    resume: 'सिस्टम फिर से ऑनलाइन है।',
+  },
+}
+const CAPABILITIES = [
+  ['voice', 'Voice control'],
+  ['scheduling', 'Smart automation'],
+  ['research', 'Web research'],
+  ['computer', 'PC control'],
+]
+const BLOCKING = ['offline', 'halted']
+
+/** The agent a ready-made job cannot run without, when that agent is not connected. */
+export function blockerOf(recipe, agents) {
+  return (recipe.agents || []).map((id) => agents.find((a) => a.id === id)).find((a) => a && BLOCKING.includes(a.state))
+}
+
 export function UltronAutomation({ go }) {
   const [hub, setHub] = useState(null)
   const [jobs, setJobs] = useState(null)
+  const [health, setHealth] = useState(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(null)
+  const [need, setNeed] = useState(null)
+  const [lang, setLang] = useState(() => localStorage.getItem('ultron.auto.lang') || 'en-IN')
+  const [sound, setSoundState] = useState(soundOn)
   const box = useRef(null)
+  const seen = useRef(null)
+  const { jv } = useUltronVoice()
+
+  const say = useCallback(
+    (key) => {
+      if (!soundOn()) return
+      const hindi = lang === 'hi-IN'
+      void jv.speak(LINES[hindi ? 'hi' : 'en'][key], hindi ? { lang: 'hi-IN' } : undefined)
+    },
+    [jv, lang],
+  )
 
   const loadHub = useCallback(
     () =>
@@ -121,11 +171,24 @@ export function UltronAutomation({ go }) {
         .catch(() => setJobs((j) => j || [])),
     [],
   )
+  const loadHealth = useCallback(
+    () =>
+      api('/api/control/health')
+        .then(setHealth)
+        .catch(() => {}),
+    [],
+  )
   useEffect(() => {
     loadHub()
     loadJobs()
-    return live.on('job', () => loadJobs())
-  }, [loadHub, loadJobs])
+    loadHealth()
+    const t = setInterval(loadHealth, 15000)
+    const off = live.on('job', () => loadJobs())
+    return () => {
+      clearInterval(t)
+      off?.()
+    }
+  }, [loadHub, loadJobs, loadHealth])
   const working = (jobs || []).some((j) => ['queued', 'running'].includes(j.status))
   useEffect(() => {
     if (!working) return undefined
@@ -133,13 +196,35 @@ export function UltronAutomation({ go }) {
     return () => clearInterval(t)
   }, [working, loadJobs])
 
+  // a job that was working and has now finished: chime (or buzz) and say so, once
+  useEffect(() => {
+    if (!jobs) return
+    const before = seen.current
+    seen.current = Object.fromEntries(jobs.map((j) => [j.id, j.status]))
+    if (!before) return
+    const ended = jobs.find(
+      (j) => ['queued', 'running'].includes(before[j.id]) && !['queued', 'running'].includes(j.status),
+    )
+    if (!ended) return
+    if (ended.status === 'completed') {
+      sfx.complete()
+      say('done')
+    } else {
+      sfx.fail()
+      say('fail')
+    }
+  }, [jobs, say])
+
+  const agents = hub?.agents || []
   const run = async (value = text) => {
     const job = value.trim()
     if (job.length < 3) return box.current?.focus()
     setBusy('run')
+    setNeed(null)
     try {
       const out = await api('/api/ultron/automation/run', { method: 'POST', json: { text: job } })
-      toast.ok('ULTRON is on it. Watch the plan below.')
+      sfx.engage()
+      say('run')
       setText('')
       setOpen(out.id)
       loadJobs()
@@ -148,6 +233,17 @@ export function UltronAutomation({ go }) {
     } finally {
       setBusy('')
     }
+  }
+  const pick = (r) => {
+    sfx.tick()
+    const blocker = blockerOf(r, agents)
+    if (blocker) {
+      setNeed({ recipe: r, agent: blocker })
+      return
+    }
+    setNeed(null)
+    setText(r.prompt)
+    box.current?.focus()
   }
 
   const stop = async () => {
@@ -158,9 +254,11 @@ export function UltronAutomation({ go }) {
         method: 'POST',
         json: { reason: 'Emergency stop from ULTRON AI Automation' },
       })
-      toast.ok('Emergency stop on. Every agent has stopped.')
+      sfx.alarm()
+      say('stop')
       loadHub()
       loadJobs()
+      loadHealth()
     } catch (e) {
       toast.err(e)
     } finally {
@@ -171,22 +269,46 @@ export function UltronAutomation({ go }) {
     setBusy('stop')
     try {
       await api('/api/control/resume', { method: 'POST' })
-      toast.ok('Operations resumed.')
+      sfx.engage()
+      say('resume')
       loadHub()
+      loadHealth()
     } catch (e) {
       toast.err(e)
     } finally {
       setBusy('')
     }
   }
+  const toggleSound = () => {
+    const next = !sound
+    setSound(next)
+    setSoundState(next)
+    if (next) sfx.tick()
+    else jv.stop?.()
+  }
 
-  const agents = hub?.agents || []
+  const state = hub?.halted ? 'halted' : working || busy === 'run' ? 'engaged' : 'standby'
+  const byId = Object.fromEntries(agents.map((a) => [a.id, a]))
   return (
-    <div className="ua">
+    <div className={`ua ua-${state}`}>
       <section className="ua-hero">
-        <div className="ua-hero-text">
-          <h2>AI Automation</h2>
-          <p>Ask once. ULTRON plans the steps, picks the agents, runs what it can at the same time and reports back.</p>
+        <div className="ua-hero-left">
+          <h2>
+            ULTRON <span>AI</span>
+          </h2>
+          <p className="ua-tag">Think · Act · Automate</p>
+          <ul className="ua-caps">
+            {CAPABILITIES.map(([id, label]) => {
+              const a = byId[id]
+              const ok = a?.state === 'online'
+              return (
+                <li key={id} className={ok ? 'ok' : 'off'}>
+                  {ok ? <CheckCircle2 size={16} /> : <CircleDashed size={16} />} {label}
+                  {!ok && a && <small>{a.state === 'halted' ? 'stopped' : 'needs setup'}</small>}
+                </li>
+              )
+            })}
+          </ul>
           {hub && (
             <div className="ua-meter" aria-label={`${hub.ready} of ${hub.total} agents ready`}>
               <div className="ua-meter-bar">
@@ -200,16 +322,44 @@ export function UltronAutomation({ go }) {
             </div>
           )}
         </div>
-        {hub?.can_stop &&
-          (hub.halted ? (
-            <button className="ua-resume" onClick={resume} disabled={busy === 'stop'}>
-              <Play size={16} /> Resume operations
+
+        <div className="ua-core" aria-hidden="true">
+          <span className="ua-ring r1" />
+          <span className="ua-ring r2" />
+          <span className="ua-ring r3" />
+          <span className="ua-face">
+            <img src="/images/ultron-sentinel-640.webp" alt="" />
+            <i className="ua-scan" />
+          </span>
+          <b className="ua-core-state">
+            {state === 'halted' ? 'HALTED' : state === 'engaged' ? 'ENGAGED' : 'STANDING BY'}
+          </b>
+        </div>
+
+        <div className="ua-hero-right">
+          <div className="ua-sys-head">
+            <h3>System status</h3>
+            <button
+              className={`ua-icon${sound ? ' on' : ''}`}
+              onClick={toggleSound}
+              aria-label={sound ? 'Turn ULTRON sound and voice off' : 'Turn ULTRON sound and voice on'}
+              title={sound ? 'Sound and voice on' : 'Sound and voice off'}
+            >
+              {sound ? <Volume2 size={15} /> : <VolumeX size={15} />}
             </button>
-          ) : (
-            <button className="ua-stop" onClick={stop} disabled={busy === 'stop'}>
-              <OctagonX size={18} /> STOP
-            </button>
-          ))}
+          </div>
+          <SystemRings health={health} />
+          {hub?.can_stop &&
+            (hub.halted ? (
+              <button className="ua-resume" onClick={resume} disabled={busy === 'stop'}>
+                <Play size={16} /> Resume operations
+              </button>
+            ) : (
+              <button className="ua-stop" onClick={stop} disabled={busy === 'stop'}>
+                <OctagonX size={18} /> STOP
+              </button>
+            ))}
+        </div>
       </section>
 
       <section className="ua-command">
@@ -234,7 +384,14 @@ export function UltronAutomation({ go }) {
             placeholder="Tell ULTRON what to do. For example: “Research the best CRM for a small shop and write a report”"
             aria-label="Job for ULTRON"
           />
-          <Dictate onText={(t) => setText((old) => (old ? `${old} ${t}` : t))} />
+          <Dictate
+            lang={lang}
+            setLang={(l) => {
+              setLang(l)
+              localStorage.setItem('ultron.auto.lang', l)
+            }}
+            onText={(t) => setText((old) => (old ? `${old} ${t}` : t))}
+          />
           <button type="submit" className="ua-run" disabled={busy === 'run' || hub?.halted}>
             {busy === 'run' ? <Loader2 size={17} className="spin" /> : <Send size={17} />} Run
           </button>
@@ -243,19 +400,31 @@ export function UltronAutomation({ go }) {
           <div className="ua-recipes">
             {hub.recipes.map((r) => {
               const Icon = RECIPE_ICON[r.icon] || Play
+              const blocked = blockerOf(r, agents)
               return (
                 <button
                   key={r.id}
-                  onClick={() => {
-                    setText(r.prompt)
-                    box.current?.focus()
-                  }}
-                  title={r.prompt}
+                  className={blocked ? 'need' : ''}
+                  onClick={() => pick(r)}
+                  title={blocked ? `Needs the ${blocked.name}` : r.prompt}
                 >
                   <Icon size={14} /> {r.title}
                 </button>
               )
             })}
+          </div>
+        )}
+        {need && (
+          <div className="ua-need" role="status">
+            <CircleDashed size={15} />
+            <span>
+              <b>{need.recipe.title}</b> needs the {need.agent.name}. {need.agent.fix}
+            </span>
+            {go && (
+              <button className="ua-open" onClick={() => go(need.agent.view)}>
+                Fix
+              </button>
+            )}
           </div>
         )}
         <p className="ua-fine">
@@ -295,10 +464,10 @@ export function UltronAutomation({ go }) {
             <div className="ua-skel" />
           ) : (
             <ul className="ua-agents">
-              {agents.map((a) => {
-                const [Icon, hue] = AGENT_LOOK[a.id] || [ShieldCheck, '#6366f1']
+              {agents.map((a, i) => {
+                const [Icon, hue] = AGENT_LOOK[a.id] || [ShieldCheck, '#ef4444']
                 return (
-                  <li key={a.id} className={`ua-agent ${a.state}`} style={{ '--ua-hue': hue }}>
+                  <li key={a.id} className={`ua-agent ${a.state}`} style={{ '--ua-hue': hue, '--ua-i': i }}>
                     <span className="ua-agent-ic">
                       <Icon size={17} />
                     </span>
@@ -321,6 +490,57 @@ export function UltronAutomation({ go }) {
           )}
         </section>
       </div>
+    </div>
+  )
+}
+
+/** CPU, memory and disk of the server as three rings, measured by /api/control/health. */
+function SystemRings({ health }) {
+  const r = health?.resources
+  if (!health) return <div className="ua-skel ua-rings-skel" />
+  if (!r?.available) return <p className="ua-empty">{r?.reason || 'Server metrics are not available here.'}</p>
+  const up = health.uptime_seconds || 0
+  return (
+    <>
+      <div className="ua-rings">
+        <Ring label="CPU" value={r.cpu_percent} />
+        <Ring label="RAM" value={r.memory_percent} />
+        <Ring label="Disk" value={r.disk_percent} />
+      </div>
+      <p className="ua-uptime">
+        Up {Math.floor(up / 3600)} h {Math.floor((up % 3600) / 60)} min
+        {health.database?.ok ? ` · database ${health.database.latency_ms} ms` : ' · database error'}
+      </p>
+    </>
+  )
+}
+
+export function ringWord(v) {
+  return v >= 90 ? 'High' : v >= 75 ? 'Busy' : 'Good'
+}
+
+function Ring({ label, value }) {
+  const v = Math.max(0, Math.min(100, Number(value) || 0))
+  const C = 2 * Math.PI * 34
+  const tone = v >= 90 ? 'bad' : v >= 75 ? 'warn' : 'ok'
+  return (
+    <div
+      className={`ua-ring-g ${tone}`}
+      role="meter"
+      aria-label={label}
+      aria-valuenow={v}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <svg viewBox="0 0 80 80">
+        <circle cx="40" cy="40" r="34" className="track" />
+        <circle cx="40" cy="40" r="34" className="val" strokeDasharray={`${(v / 100) * C} ${C}`} />
+      </svg>
+      <span>
+        <small>{label}</small>
+        <b>{Math.round(v)}%</b>
+        <em>{ringWord(v)}</em>
+      </span>
     </div>
   )
 }
@@ -385,9 +605,8 @@ function Job({ job, open, toggle }) {
 }
 
 /** Dictation in English or Hindi with the browser's speech recognition (nothing is recorded or uploaded by us). */
-function Dictate({ onText }) {
+function Dictate({ onText, lang, setLang }) {
   const [on, setOn] = useState(false)
-  const [lang, setLang] = useState(() => localStorage.getItem('ultron.auto.lang') || 'en-IN')
   const rec = useRef(null)
   const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
   useEffect(() => () => rec.current?.abort?.(), [])
@@ -417,14 +636,7 @@ function Dictate({ onText }) {
       >
         {on ? <MicOff size={17} /> : <Mic size={17} />}
       </button>
-      <select
-        value={lang}
-        onChange={(e) => {
-          setLang(e.target.value)
-          localStorage.setItem('ultron.auto.lang', e.target.value)
-        }}
-        aria-label="Dictation language"
-      >
+      <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Dictation language">
         <option value="en-IN">EN</option>
         <option value="hi-IN">हिं</option>
       </select>

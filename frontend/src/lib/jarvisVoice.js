@@ -16,6 +16,7 @@ const TARGET_RMS = 0.12 // ≈ -18 dBFS speech loudness before the master volume
 const PERSONA_PROSODY = {
   professional: { rate: 0, pitch: -2 },
   deep: { rate: -6, pitch: -14 },
+  ultron: { rate: -8, pitch: -12 },
   natural: { rate: 0, pitch: 0 },
   command: { rate: 4, pitch: -6 },
   calm: { rate: -10, pitch: -4 },
@@ -217,7 +218,8 @@ export function useJarvisVoice(prefs) {
     const analyser = ctx.createAnalyser()
     analyser.fftSize = 1024
     // ULTRON deep-vocal warp (parallel wet branch, silent unless prefs.warp > 0):
-    // sub-bass shelf -> soft saturation -> two short feedback combs (metallic resonance) mixed under the dry voice
+    // sub-bass shelf -> soft saturation -> two short feedback combs (metallic resonance) -> a slow ring modulator
+    // (machine buzz) mixed under the dry voice
     const dry = ctx.createGain()
     const wet = ctx.createGain()
     wet.gain.value = 0
@@ -226,6 +228,13 @@ export function useJarvisVoice(prefs) {
     const shaper = ctx.createWaveShaper()
     shaper.curve = warpCurve(10)
     shaper.oversample = '2x'
+    const ring = ctx.createGain()
+    const ringDepth = ctx.createGain()
+    ringDepth.gain.value = 0
+    const ringOsc = Object.assign(ctx.createOscillator(), { type: 'sine' })
+    ringOsc.frequency.value = 46
+    ringOsc.connect(ringDepth).connect(ring.gain)
+    ringOsc.start()
     hp.connect(presence).connect(air)
     air.connect(dry).connect(master)
     air.connect(bass).connect(shaper).connect(wet)
@@ -236,12 +245,13 @@ export function useJarvisVoice(prefs) {
       fb.gain.value = 0.38
       shaper.connect(d)
       d.connect(fb).connect(d)
-      d.connect(wet)
+      d.connect(ring)
     }
+    ring.connect(wet)
     wet.connect(master)
     master.connect(comp).connect(limiter).connect(analyser)
     analyser.connect(ctx.destination)
-    audio.current = { ctx, hp, presence, air, dry, wet, bass, master, comp, limiter, analyser }
+    audio.current = { ctx, hp, presence, air, dry, wet, bass, ringDepth, master, comp, limiter, analyser }
     return audio.current
   }, [])
 
@@ -255,6 +265,7 @@ export function useJarvisVoice(prefs) {
     a.dry.gain.setTargetAtTime(1 - 0.35 * warp, t, 0.03)
     a.wet.gain.setTargetAtTime(0.55 * warp, t, 0.03)
     a.bass.gain.setTargetAtTime(9 * warp, t, 0.03)
+    a.ringDepth.gain.setTargetAtTime(0.7 * warp, t, 0.03)
     a.master.gain.setTargetAtTime(muted ? 0 : (volume / 100) * (BOOST[boost] || 1), t, 0.03)
     a.hp.frequency.setTargetAtTime(clarity ? 90 : 20, t, 0.03)
     a.presence.gain.setTargetAtTime(clarity ? 4.5 : 0, t, 0.03)

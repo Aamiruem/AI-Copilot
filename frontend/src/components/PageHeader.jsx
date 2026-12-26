@@ -3,6 +3,7 @@ import { useI18n } from '../lib/i18n'
 import { live } from '../lib/live'
 import { CATEGORY_OF, NAV_ITEM, pageHue } from '../lib/nav'
 import { PAGES } from '../lib/pages'
+import { AppMark } from './AppMark'
 
 /** Coloured icon tile for a page (used in headers and heroes). */
 export function PageIcon({ id, size = 26 }) {
@@ -10,8 +11,8 @@ export function PageIcon({ id, size = 26 }) {
   if (!page) return null
   const Icon = NAV_ITEM[id]?.icon || page.icon
   return (
-    <span className="page-icon" style={{ '--hue': pageHue(id, page.hue) }} aria-hidden="true">
-      <Icon size={size} />
+    <span className="page-icon has-mark" style={{ '--hue': pageHue(id, page.hue) }} aria-hidden="true">
+      <AppMark id={id} Icon={Icon} size={Math.round(size * 2.15)} />
     </span>
   )
 }

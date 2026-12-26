@@ -21,6 +21,7 @@ import { matchPages, looksLikeQuestion } from '../lib/pageMatch'
 import { api } from '../lib/api'
 import { timeAgo } from '../lib/agents'
 import { useSpeech } from '../lib/useSpeech'
+import { AppMark } from './AppMark'
 
 const RECENT_KEY = 'copilot.recentSearches'
 const TYPE_META = {
@@ -251,7 +252,7 @@ export function SearchPalette({ open, listen = false, onClose, pages, go, openCo
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(item)}
                 >
-                  <Icon size={16} />
+                  {item.kind === 'page' ? <AppMark id={item.id} Icon={Icon} size={24} /> : <Icon size={16} />}
                   <span className="grow">
                     <b>{item.title}</b>
                     {(item.snippet || item.sub) && <small>{item.snippet || item.sub}</small>}

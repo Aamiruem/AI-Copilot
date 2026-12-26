@@ -40,6 +40,7 @@ import { navigate, usePath } from './lib/router'
 const Portfolio = lazy(() => import('./site/portfolio/Portfolio').then((m) => ({ default: m.Portfolio })))
 import { BRAND } from './lib/brand'
 import { CATEGORY_OF, NAV_CATEGORIES } from './lib/nav'
+import { AppMark } from './components/AppMark'
 import { useI18n } from './lib/i18n'
 import { live } from './lib/live'
 import { ThemeMenu } from './components/ThemeMenu'
@@ -587,8 +588,8 @@ function Shell({ user, setUser }) {
           title={hint}
           onClick={() => go(id)}
         >
-          <span className="nav-ico" aria-hidden="true">
-            <Icon size={17} />
+          <span className="nav-ico has-mark" aria-hidden="true">
+            <AppMark id={id} Icon={Icon} size={where === 'pin' || where === 'recent' ? 32 : 28} />
           </span>{' '}
           <span>{label}</span>
           {soon && <em className="soon">{t('Soon')}</em>}

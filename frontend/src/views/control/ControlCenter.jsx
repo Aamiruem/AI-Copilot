@@ -1,14 +1,18 @@
 import {
-  AlertOctagon,
+  Activity,
+  AlertTriangle,
   Bot,
+  Clock,
+  Cpu,
   Loader2,
   Play,
   Plus,
-  Power,
   RefreshCw,
   Save,
+  Server,
   Trash2,
   Workflow as WorkflowIcon,
+  Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
@@ -16,7 +20,9 @@ import { api } from '../../lib/api'
 import { live } from '../../lib/live'
 import { toast } from '../../lib/toast'
 import { Modal } from '../social/shared'
-import { Gauge, JobRow, WorkerList, fmtTime } from './shared'
+import { Execution } from './Execution'
+import { Gauge, WorkerList, fmtTime } from './shared'
+import './control.css'
 
 const TABS = [
   ['execution', 'Execution'],
@@ -26,9 +32,11 @@ const TABS = [
 ]
 
 /** Manage the whole AI system: tasks, agents, automations, health, limits and the emergency stop. */
-export function ControlCenter({ go, user, initialTab }) {
+export function ControlCenter({ go, user, initialTab, openConversation }) {
   const [tab, setTab] = useState(initialTab || 'execution')
+  const [filter, setFilter] = useState('all')
   const [health, setHealth] = useState(null)
+  const [stats, setStats] = useState(null)
   const loadHealth = useCallback(
     () =>
       api('/api/control/health')
@@ -36,22 +44,34 @@ export function ControlCenter({ go, user, initialTab }) {
         .catch((e) => toast.err(e)),
     [],
   )
+  const loadStats = useCallback(
+    () =>
+      api('/api/jobs-stats')
+        .then(setStats)
+        .catch(() => {}),
+    [],
+  )
   useEffect(() => {
     loadHealth()
-    const t = setInterval(loadHealth, 15000)
-    return () => clearInterval(t)
-  }, [loadHealth])
+    loadStats()
+    const t = setInterval(() => {
+      loadHealth()
+      loadStats()
+    }, 15000)
+    const off = live.on('job', loadStats)
+    return () => {
+      clearInterval(t)
+      off?.()
+    }
+  }, [loadHealth, loadStats])
+  const show = (f) => {
+    setFilter(f)
+    setTab('execution')
+  }
   return (
-    <div className="page command-suite">
+    <div className="page command-suite ctl">
       <PageHeader id="control" />
-      {health?.halt?.on && (
-        <div className="banner static danger-banner">
-          <AlertOctagon size={16} />
-          <span>
-            Emergency stop is ON since {fmtTime(health.halt.at)} by {health.halt.by}: {health.halt.reason}
-          </span>
-        </div>
-      )}
+      <StatusStrip health={health} stats={stats} go={go} show={show} />
       <div className="tabbar" role="tablist">
         {TABS.map(([id, label]) => (
           <button
@@ -65,7 +85,17 @@ export function ControlCenter({ go, user, initialTab }) {
           </button>
         ))}
       </div>
-      {tab === 'execution' && <Execution health={health} onHealth={loadHealth} />}
+      {tab === 'execution' && (
+        <Execution
+          stats={stats}
+          onChanged={loadStats}
+          openConversation={openConversation}
+          filter={filter}
+          setFilter={setFilter}
+          health={health}
+          onHealth={loadHealth}
+        />
+      )}
       {tab === 'agents' && <Agents user={user} />}
       {tab === 'automations' && <Automations go={go} />}
       {tab === 'system' && <System health={health} onHealth={loadHealth} go={go} />}
@@ -73,136 +103,94 @@ export function ControlCenter({ go, user, initialTab }) {
   )
 }
 
-function Execution({ health, onHealth }) {
-  const [jobs, setJobs] = useState(null)
-  const [filter, setFilter] = useState('')
-  const [busy, setBusy] = useState('')
-  const [reason, setReason] = useState('')
-  const load = useCallback(() => {
-    api(`/api/jobs?limit=200${filter ? `&status=${filter}` : ''}`)
-      .then(setJobs)
-      .catch((e) => toast.err(e))
-  }, [filter])
-  useEffect(() => {
-    load()
-    return live.on('job', load)
-  }, [load])
-  const bulk = async (op) => {
-    setBusy(op)
-    try {
-      const r = await api('/api/control/tasks/bulk', { method: 'POST', json: { op } })
-      toast.ok(`${op.replace('_', ' ')}: ${r.affected} task(s)`)
-      load()
-    } catch (e) {
-      toast.err(e)
-    } finally {
-      setBusy('')
-    }
-  }
-  const halt = async (on) => {
-    setBusy('halt')
-    try {
-      if (on)
-        await api('/api/control/emergency-stop', {
-          method: 'POST',
-          json: { reason: reason || 'Emergency stop from the Control Center' },
-        })
-      else await api('/api/control/resume', { method: 'POST' })
-      toast.ok(on ? 'Emergency stop activated' : 'Operations resumed')
-      onHealth()
-      load()
-    } catch (e) {
-      toast.err(e)
-    } finally {
-      setBusy('')
-    }
-  }
-  const counts = (jobs || []).reduce((a, j) => ({ ...a, [j.status]: (a[j.status] || 0) + 1 }), {})
+/** One line that answers "is everything OK?": system, AI model, workers and the queue. Each tile leads somewhere. */
+export function StatusStrip({ health, stats, go, show }) {
+  if (!health) return <div className="ctl-strip skeleton" style={{ height: 64 }} />
+  const by = stats?.by_status || {}
+  const workers = (health.workers || []).filter((w) => w.state !== 'disabled')
+  const up = workers.filter((w) => w.state === 'running').length
+  const halted = health.halt?.on
+  const sys = halted
+    ? ['bad', 'Emergency stop', `on since ${fmtTime(health.halt.at)}`]
+    : health.status === 'ok'
+      ? [
+          'ok',
+          'Healthy',
+          `up ${Math.floor(health.uptime_seconds / 3600)} h ${Math.floor((health.uptime_seconds % 3600) / 60)} min`,
+        ]
+      : ['warn', 'Degraded', health.database?.ok ? 'check the System tab' : 'database error']
+  const waiting = (by.queued || 0) + (by.paused || 0)
+  const tiles = [
+    { tone: sys[0], label: 'System', value: sys[1], detail: sys[2], icon: Activity },
+    health.llm?.available
+      ? { tone: 'ok', label: 'AI model', value: health.llm.model, detail: health.llm.provider, icon: Cpu }
+      : {
+          tone: 'warn',
+          label: 'AI model',
+          value: 'Not set',
+          detail: 'Tap to connect',
+          icon: Cpu,
+          on: () => go('models'),
+        },
+    {
+      tone: up === workers.length ? 'ok' : 'warn',
+      label: 'Workers',
+      value: `${up} of ${workers.length} running`,
+      detail: up === workers.length ? 'all on' : 'see System tab',
+      icon: Server,
+    },
+    {
+      tone: by.running ? 'live' : 'idle',
+      label: 'Running now',
+      value: by.running || 0,
+      detail: 'tasks',
+      icon: Zap,
+      on: () => show('active'),
+    },
+    {
+      tone: waiting ? 'live' : 'idle',
+      label: 'Waiting',
+      value: waiting,
+      detail: 'queued or paused',
+      icon: Clock,
+      on: () => show('active'),
+    },
+    {
+      tone: by.failed ? 'bad' : 'idle',
+      label: 'Failed',
+      value: by.failed || 0,
+      detail: by.failed ? 'tap to review' : 'nothing failed',
+      icon: AlertTriangle,
+      on: () => show('failed'),
+    },
+  ]
   return (
-    <>
-      <section className="panel stack">
-        <h3>Your task queue</h3>
-        <div className="row wrap" style={{ gap: 8 }}>
-          {[
-            ['pause_all', 'Pause all queued'],
-            ['resume_all', 'Resume all paused'],
-            ['retry_failed', 'Retry all failed'],
-            ['cancel_all', 'Stop & cancel all'],
-          ].map(([op, label]) => (
-            <button
-              key={op}
-              className={`btn ${op === 'cancel_all' ? 'danger' : ''}`}
-              disabled={!!busy}
-              onClick={() => bulk(op)}
-            >
-              {busy === op && <Loader2 size={15} className="spin" />} {label}
-            </button>
-          ))}
-        </div>
-        <div className="seg" role="group" aria-label="Filter">
-          {['', 'running', 'queued', 'paused', 'completed', 'failed', 'cancelled'].map((s) => (
-            <button
-              key={s || 'all'}
-              className={filter === s ? 'on' : ''}
-              aria-pressed={filter === s}
-              onClick={() => setFilter(s)}
-            >
-              {s || 'all'}
-              {!filter && s && counts[s] ? ` (${counts[s]})` : ''}
-            </button>
-          ))}
-        </div>
-        {!jobs ? (
-          <div className="skeleton" style={{ height: 120 }} />
-        ) : jobs.length === 0 ? (
-          <p className="muted">No tasks. Use the Command Center or Automation to start one.</p>
+    <div className="ctl-strip" role="list">
+      {tiles.map((t) => {
+        const Icon = t.icon
+        const inner = (
+          <>
+            <span className="ctl-tile-ic">
+              <Icon size={16} />
+            </span>
+            <span className="ctl-tile-text">
+              <small>{t.label}</small>
+              <b>{t.value}</b>
+              <em>{t.detail}</em>
+            </span>
+          </>
+        )
+        return t.on ? (
+          <button key={t.label} role="listitem" className={`ctl-tile t-${t.tone}`} onClick={t.on}>
+            {inner}
+          </button>
         ) : (
-          <ul className="plain job-list">
-            {jobs.map((j) => (
-              <JobRow key={j.id} job={j} onChanged={load} />
-            ))}
-          </ul>
-        )}
-      </section>
-      <section className="panel stack emergency">
-        <h3>
-          <Power size={16} /> Emergency shutdown
-        </h3>
-        <p className="small">
-          Stops every running background task for all users, keeps queued work queued, and blocks the task queue,
-          workflow scheduler, support worker and social publisher until resumed. It stays on after a server restart.
-        </p>
-        {health?.can_control ? (
-          health.halt?.on ? (
-            <button
-              className="btn primary"
-              style={{ alignSelf: 'flex-start' }}
-              disabled={busy === 'halt'}
-              onClick={() => halt(false)}
-            >
-              {busy === 'halt' ? <Loader2 size={15} className="spin" /> : <Play size={15} />} Resume operations
-            </button>
-          ) : (
-            <div className="row wrap" style={{ gap: 8 }}>
-              <input
-                aria-label="Reason"
-                placeholder="Reason (recorded in the audit log)"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                style={{ flex: 1, minWidth: 220 }}
-              />
-              <button className="btn danger" disabled={busy === 'halt'} onClick={() => halt(true)}>
-                {busy === 'halt' ? <Loader2 size={15} className="spin" /> : <AlertOctagon size={15} />} Emergency stop
-              </button>
-            </div>
-          )
-        ) : (
-          <p className="muted small">
-            Only administrators can use the emergency stop. You can stop all of your own tasks above.
-          </p>
-        )}
-      </section>
-    </>
+          <div key={t.label} role="listitem" className={`ctl-tile t-${t.tone}`}>
+            {inner}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -510,7 +498,8 @@ function Automations({ go }) {
                       ? `daily at ${w.daily_time}`
                       : `every ${w.interval_minutes} min`}
                   {' · '}
-                  {w.steps.length} step(s) · next {fmtTime(w.next_run_at)} · last {fmtTime(w.last_run_at)}
+                  {w.steps.length} {w.steps.length === 1 ? 'step' : 'steps'} · next {fmtTime(w.next_run_at)} · last{' '}
+                  {fmtTime(w.last_run_at)}
                 </small>
               </span>
               <span className="row" style={{ gap: 6 }}>

@@ -332,7 +332,7 @@ export const PAGES = {
     hue: HUES.indigo,
     eyebrow: 'Operations',
     title: 'Control Center',
-    sub: 'Manage tasks, agents, automations and system health — with real start, pause, resume, stop, retry, restart and an emergency stop.',
+    sub: 'Every task, agent and automation in one place, with health checks and an emergency stop.',
     cards: [
       {
         icon: Wand2,

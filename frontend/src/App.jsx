@@ -859,7 +859,9 @@ function Shell({ user, setUser }) {
             )}
             {view === 'builder' && <ControlCenter key="builder" go={go} user={user} initialTab="agents" />}
             {view === 'command' && <CommandCenter go={go} openConversation={openConversation} />}
-            {view === 'control' && <ControlCenter key="control" go={go} user={user} />}
+            {view === 'control' && (
+              <ControlCenter key="control" go={go} user={user} openConversation={openConversation} />
+            )}
             {view === 'approvals' && <Approvals onChange={() => void refresh()} />}
             {view === 'tasks' && <Tasks />}
             {view === 'knowledge' && <Knowledge />}

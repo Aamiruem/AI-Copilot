@@ -535,4 +535,14 @@
   .ua-job-head small {
     display: none;
   }
+  .ua-recipes {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -14px;
+    padding: 0 14px 2px;
+  }
+  .ua-recipes button {
+    flex: none;
+  }
 }

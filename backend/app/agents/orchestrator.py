@@ -202,6 +202,16 @@ ANSWER_QUALITY = (
     "step by step before you write, and check facts, numbers and code before giving them. Be specific: exact steps, "
     "commands, figures and examples rather than generalities. When something is uncertain or needs facts you do not "
     "have, say so plainly instead of guessing. Keep the answer as short as the question allows.")
+# How answers look in the chat, which renders these Markdown extras. In the answer instructions of chat runs only, so
+# the agent router (which reads the task) never sees words like "video" or "chart" from it.
+ANSWER_FORMAT = (
+    "Formatting (the chat renders it): open longer answers with a one-line summary; use ## headings that start "
+    "with one fitting emoji, **bold** for key terms, short lists and tables. Use a callout line \"> 💡 Tip:\" or "
+    "\"> ⚠️ Warning:\" when it helps. Numbers that compare well go in one fenced ```chart block (JSON: type bar or "
+    "line, title, labels, series with name and values); steps or flows in one ```mermaid block. Put a real image "
+    "as ![alt](https URL) and a real video link (YouTube or .mp4) alone on its own line so it plays inline. Only "
+    "use URLs you are sure exist, never invent one. A short question gets a short answer without decoration."
+)
 
 
 class Orchestrator:
@@ -246,7 +256,7 @@ class Orchestrator:
 
     def guidance(self) -> str:
         """Per-user instructions appended to every specialist and the synthesiser."""
-        parts = [ANSWER_QUALITY]
+        parts = [ANSWER_QUALITY, ANSWER_FORMAT] if self.conversation_id else [ANSWER_QUALITY]
         if self.memories:
             parts.append(memory_block(self.memories))
         if self.feedback:

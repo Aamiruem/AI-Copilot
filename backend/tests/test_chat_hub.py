@@ -119,8 +119,15 @@ def test_new_modes_reach_the_task(client, db):
     assert r.status_code == 422
 
 
-def test_every_message_gets_the_formatting_guide(client, db):
+
+def test_chat_answers_get_the_formatting_guide_but_the_router_does_not(client, db):
+    from app.agents import orchestrator as orch
+    from app.llm.providers import DemoProvider
+
     u = make_user(client)
-    task = chat_context.compose(db, u["user"]["id"], ChatRequest(message="Compare iPhone and Pixel sales"))[0]
-    assert task.startswith("Compare iPhone and Pixel sales")
-    assert chat_context.PRESENTATION in task and "```chart" in task and "never invent" in task
+    task = chat_context.compose(db, u["user"]["id"], ChatRequest(message="Debug this python script for me"))[0]
+    assert task == "Debug this python script for me"  # routing keywords come from the user's words only
+    chat = orch.Orchestrator(DemoProvider(), db, lambda *a, **k: None, run_id="r", conversation_id="c1")
+    other = orch.Orchestrator(DemoProvider(), db, lambda *a, **k: None, run_id="r", conversation_id=None)
+    assert orch.ANSWER_FORMAT in chat.guidance() and "```chart" in orch.ANSWER_FORMAT
+    assert orch.ANSWER_FORMAT not in other.guidance()

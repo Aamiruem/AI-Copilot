@@ -721,6 +721,7 @@ export function Jarvis({ go }) {
           go={go}
           openTab={setTab}
           onConnect={() => setConnectOpen(true)}
+          setWakeNeeded={(on) => bridge.current.setWakeNeeded?.(on)}
         />
       )}
       <TabBanner tab={tab} />
@@ -966,6 +967,25 @@ function Console({
       return next
     })
   }, [])
+  // wake word: off (default) = open mic, every clear phrase is a command; on = only phrases that start with "Jarvis"
+  const [wakeNeeded, setWakeNeededState] = useState(() => {
+    try {
+      return localStorage.getItem('jarvis.wake') === 'on'
+    } catch {
+      return false
+    }
+  })
+  const setWakeNeeded = useCallback((on) => {
+    setWakeNeededState(on)
+    try {
+      localStorage.setItem('jarvis.wake', on ? 'on' : 'off')
+    } catch {
+      /* storage unavailable */
+    }
+  }, [])
+  const [ignored, setIgnored] = useState('') // last phrase heard without the wake word
+  const queueRef = useRef([]) // commands said or typed while JARVIS was still busy: they run next, in order
+  const [queued, setQueued] = useState(0)
   const [clapWake, setClapWake] = useState(() => {
     try {
       return localStorage.getItem('jarvis.clapWake') === '1'
@@ -990,13 +1010,15 @@ function Console({
       }
       sendRef.current?.(cmd)
     },
-    wakeWord: prefs.wake_word || 'jarvis',
+    wakeWord: wakeNeeded ? prefs.wake_word || 'jarvis' : '',
+    name: prefs.wake_word || 'jarvis', // saying the name always interrupts JARVIS, also with an open mic
+    onIgnored: setIgnored,
     exactWake: prefs.wake_match === 'exact',
     lang: prefs.lang === 'auto' ? 'en-IN' : prefs.lang,
     handsFree: handsFree && visible,
     onBargeIn: prefs.interrupt === false ? undefined : jv.stop,
     isEcho: jv.isEcho, // its own voice through the speakers is never the user (nor the wake word)
-    paused: jv.speaking || busy, // never act on JARVIS's own voice; reopen the follow-up window after it
+    paused: jv.speaking, // never act on JARVIS's own voice (while it only thinks, new commands queue up)
     followUpMs: 8000, // "Hey JARVIS" once, then keep talking: no wake word until 8 s of silence
   })
   // Clap to wake (from JARVIS-MARK5): a double clap starts one push-to-talk turn. Paused while JARVIS talks or works.
@@ -1025,8 +1047,35 @@ function Console({
       busy,
       handsFree,
       interim: voice.interim,
+      wakeNeeded,
+      wakeWord: wakeLabel(prefs.wake_word),
+      ignored,
+      queued,
     })
-  }, [voice.listening, voice.pushing, voice.blocked, voice.error, busy, handsFree, voice.interim, onStatus])
+  }, [
+    voice.listening,
+    voice.pushing,
+    voice.blocked,
+    voice.error,
+    busy,
+    handsFree,
+    voice.interim,
+    wakeNeeded,
+    prefs.wake_word,
+    ignored,
+    queued,
+    onStatus,
+  ])
+  // run the next queued command as soon as the current one has finished
+  useEffect(() => {
+    if (busy || !queueRef.current.length) return undefined
+    const t = setTimeout(() => {
+      const next = queueRef.current.shift()
+      setQueued(queueRef.current.length)
+      if (next) sendRef.current?.(next)
+    }, 60)
+    return () => clearTimeout(t)
+  }, [busy])
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
   }, [msgs.length])
@@ -1306,8 +1355,11 @@ function Console({
       listen: () => voice.listenOnce(),
       send: (q) => sendRef.current?.(q),
       setHandsFree,
+      setWakeNeeded,
       engage: (ms) => voice.engage(ms),
       stop: () => {
+        queueRef.current = []
+        setQueued(0)
         abortRef.current?.abort()
         voice.stopListening()
         setHandsFreeState(false) // Stop silences this visit only; the saved mic choice stays
@@ -1317,7 +1369,18 @@ function Console({
 
   const send = async (value = text) => {
     const q = value.trim()
-    if (!q || busy) return
+    if (!q) return
+    if (busy) {
+      // never drop a command: it runs right after the current one
+      if (queueRef.current.length < 5) {
+        queueRef.current.push(q)
+        setQueued(queueRef.current.length)
+        setText('')
+        toast.ok(`Queued: ${q}`)
+      } else toast.err('Five commands are already waiting. Let JARVIS finish, or press Stop.')
+      return
+    }
+    setIgnored('')
     setText('')
     showPhase(null)
     clearTimeout(phaseTimer.current)
@@ -1443,7 +1506,13 @@ function Console({
         <div className="jv-core-wrap">
           <Core state={state} onClick={voice.listenOnce} />
           <div className="jv-core-state" style={{ color: STATE_COLOR[state] || 'var(--jv-cyan)' }}>
-            {state === 'idle' ? (handsFree ? `say “${wakeLabel(prefs.wake_word)}”` : 'online') : state}
+            {state === 'idle'
+              ? handsFree
+                ? wakeNeeded
+                  ? `say “${wakeLabel(prefs.wake_word)}”`
+                  : 'listening · just speak'
+                : 'online'
+              : state}
           </div>
           <div className="jv-interim">{voice.interim}</div>
           <Waveform jv={jv} height={46} />

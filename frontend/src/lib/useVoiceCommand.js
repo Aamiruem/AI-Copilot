@@ -57,6 +57,7 @@ export function useVoiceCommand({
   followUpMs = 0,
   exactWake = false, // wake-word sensitivity: true = only the exact name, false = also its common mishearings
   name = '', // the assistant's name: saying it interrupts, also with an open microphone (no wake word)
+  onIgnored, // (text) a clear phrase was heard but not acted on because it did not start with the wake word
   isUser, // (text) => true when the user is clearly talking over the assistant: interrupt and listen
   isEcho, // (text) => true when the microphone heard the assistant's own voice: never an interruption or a command
 }) {
@@ -77,7 +78,7 @@ export function useVoiceCommand({
   const bargeRef = useRef(onBargeIn) // e.g. stop JARVIS's neural voice when the user starts talking
   bargeRef.current = onBargeIn
   const opts = useRef({})
-  opts.current = { wakeWord, handsFree, minWords, followUpMs, exactWake, isEcho, isUser, name }
+  opts.current = { wakeWord, handsFree, minWords, followUpMs, exactWake, isEcho, isUser, name, onIgnored }
   const barged = useRef(false) // the user interrupted: what they are saying now is a command, not an echo
   const convoUntil = useRef(0) // follow-up window: phrases before this time need no wake word
   const engaged = useRef(false) // the user spoke to the assistant; reopen the window when it finishes
@@ -180,7 +181,9 @@ export function useVoiceCommand({
               convoUntil.current = Date.now() + opts.current.followUpMs
             }
             if (cmd && cmd.trim()) cbRef.current(cmd.trim(), 'voice', conf)
-            else if (cmd === ' ') cbRef.current('', 'voice') // wake word alone: "I'm listening"
+            else if (cmd === ' ')
+              cbRef.current('', 'voice') // wake word alone: "I'm listening"
+            else if (cmd === null) opts.current.onIgnored?.(finalText.trim()) // never silently: say why
           } else {
             cbRef.current(finalText.trim(), 'voice', conf)
           }

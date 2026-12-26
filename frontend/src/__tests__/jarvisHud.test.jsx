@@ -10,6 +10,7 @@ vi.mock('../lib/toast', () => ({ toast: { ok: vi.fn(), err: vi.fn() } }))
 
 import { api } from '../lib/api'
 import { CommandCenter, hudStats } from '../views/jarvis/CommandCenter'
+import { feedItems, llmProviders, missionItems } from '../views/jarvis/CoreDeck'
 
 afterEach(() => vi.mocked(api).mockReset())
 
@@ -81,5 +82,94 @@ describe('JARVIS Command Center', () => {
     expect(openTab).toHaveBeenCalledWith('doctor')
     fireEvent.click(quick.getByRole('button', { name: /Approvals/ }))
     expect(go).toHaveBeenCalledWith('approvals')
+  })
+
+  it('lays out the AI core deck from real data and switches the wake word', async () => {
+    const INSIGHTS = {
+      memory: { memories: 3380, documents: 4, chunks: 9, open_tasks: 1, done_tasks: 0, monitors: 0 },
+      agents: [
+        {
+          id: 'research',
+          name: 'Research Agent',
+          about: 'x',
+          requests: 3,
+          spark: [0, 1, 0, 2, 0, 0, 1],
+          status: 'healthy',
+        },
+        { id: 'coding', name: 'Coding Agent', about: 'x', requests: 0, spark: [0, 0, 0, 0, 0, 0, 0], status: 'idle' },
+      ],
+      alerts: [{ level: 'warn', title: '2 tasks are overdue', body: 'Review the board', action: 'tasks' }],
+    }
+    const soon = new Date(Date.now() + 42 * 60000).toISOString()
+    vi.mocked(api).mockImplementation((path) => {
+      if (path === '/api/jarvis/insights') return Promise.resolve(INSIGHTS)
+      if (path === '/api/tasks')
+        return Promise.resolve([{ id: 'k1', title: 'Daily standup', status: 'open', due: soon }])
+      if (path === '/api/chat/models')
+        return Promise.resolve({
+          provider: 'gemini',
+          default: 'gemini-2.5-flash',
+          models: [{ id: 'gemini-2.5-flash', source: 'default' }],
+        })
+      if (path === '/health') return Promise.resolve({ version: '2.4.2' })
+      return Promise.resolve(HUD)
+    })
+    const go = vi.fn()
+    const setWakeNeeded = vi.fn()
+    render(
+      <CommandCenter
+        jv={{ speaking: false, speak: vi.fn() }}
+        status={{ state: 'idle', handsFree: true, wakeNeeded: true, wakeWord: 'Jarvis', ignored: 'open youtube' }}
+        lastExchange={null}
+        send={vi.fn()}
+        listen={vi.fn()}
+        go={go}
+        openTab={vi.fn()}
+        onConnect={vi.fn()}
+        setWakeNeeded={setWakeNeeded}
+      />,
+    )
+    expect(await screen.findByText('3,380 stored')).toBeInTheDocument()
+    expect(await screen.findByText('Daily standup')).toBeInTheDocument()
+    expect(screen.getByText(/^In 4[12]m$/)).toBeInTheDocument()
+    expect(screen.getByText('Research Agent')).toBeInTheDocument()
+    expect(screen.getAllByText('1 connected')).toHaveLength(2) // core overview and LLM status
+    expect(screen.getByText(/Heard “open youtube”/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '2 tasks are overdue' }))
+    expect(go).toHaveBeenCalledWith('tasks')
+    fireEvent.click(screen.getByRole('button', { name: 'Open mic' }))
+    expect(setWakeNeeded).toHaveBeenCalledWith(false)
+  })
+
+  it('reports model providers honestly and sorts the mission timeline', () => {
+    const p = Object.fromEntries(
+      llmProviders(
+        { provider: 'gemini', models: [{ id: 'gemini-2.5-flash', source: 'default' }] },
+        { local: { ok: false } },
+      ).map((x) => [x.id, x.on]),
+    )
+    expect(p).toMatchObject({ gemini: true, openai: false, claude: false, ollama: false })
+    expect(llmProviders(null, { local: { ok: true, models: ['qwen2.5'] } }).find((x) => x.id === 'ollama').on).toBe(
+      true,
+    )
+    const now = new Date('2026-12-26T10:00:00')
+    const m = missionItems(
+      [
+        { id: 'a', title: 'Later', status: 'open', due: '2026-12-26T15:00:00' },
+        { id: 'b', title: 'Late', status: 'open', due: '2026-12-26T09:00:00' },
+        { id: 'c', title: 'Done', status: 'done', due: '2026-12-26T11:00:00' },
+        { id: 'd', title: 'No time', status: 'open', due: '' },
+      ],
+      now,
+    )
+    expect(m.map((x) => [x.title, x.when])).toEqual([
+      ['Late', 'Overdue'],
+      ['Later', 'In 5h 0m'],
+    ])
+    const f = feedItems(
+      { ...HUD, approvals: 1, halt: { on: false } },
+      { alerts: [{ level: 'warn', title: 'x', body: '' }] },
+    )
+    expect(f.map((x) => x.tag)).toEqual(['WARN', 'WARN', 'LIVE'])
   })
 })

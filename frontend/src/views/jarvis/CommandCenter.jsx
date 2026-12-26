@@ -6,27 +6,21 @@ import {
   Activity,
   AlertTriangle,
   BadgeCheck,
-  Battery,
-  BatteryCharging,
   Bell,
   CheckCircle2,
   Cloud,
   Cpu,
-  HardDrive,
   LayoutDashboard,
   ListChecks,
   Loader2,
-  MemoryStick,
   MessageSquare,
   Mic,
-  Network,
   OctagonX,
   Pause,
   Play,
   RotateCcw,
   Send,
   Server,
-  ShieldCheck,
   Sparkles,
   Stethoscope,
   Timer,
@@ -35,12 +29,27 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TaskList } from './TaskList'
+import {
+  ActiveAgents,
+  CoreGlobe,
+  CoreOverview,
+  LiveFeed,
+  LlmStatus,
+  MemoryInsights,
+  MissionTimeline,
+  QuickCommands,
+  SystemMonitor,
+  VoiceBar,
+  feedItems,
+  llmProviders,
+  missionItems,
+} from './CoreDeck'
+import './coreDeck.css'
 import { BrainTrace } from './BrainTrace'
 import { api, can, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
 
 const POLL_MS = 2500
-const HISTORY = 48
 const CHIPS = [
   { label: 'System status', send: 'System status' },
   { label: 'Weather', send: 'Weather' },
@@ -60,94 +69,10 @@ function bytes(n) {
   }
   return `${n.toFixed(n >= 100 || i === 0 ? 0 : 1)} ${u[i]}`
 }
-function duration(s) {
-  const d = Math.floor(s / 86400)
-  const h = Math.floor((s % 86400) / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
-}
 function ago(iso) {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000)
   return s < 60 ? `${Math.round(s)}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`
 }
-const level = (p) => (p >= 90 ? 'crit' : p >= 70 ? 'warn' : 'ok')
-
-function Spark({ data, max = 100 }) {
-  if (data.length < 2) return <svg className="jv-hud-spark" viewBox="0 0 100 24" />
-  const pts = data.map((v, i) => `${(i / (HISTORY - 1)) * 100},${24 - (Math.min(v, max) / max) * 22}`).join(' ')
-  return (
-    <svg className="jv-hud-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={`0,24 ${pts} ${((data.length - 1) / (HISTORY - 1)) * 100},24`} className="fill" />
-      <polyline points={pts} className="line" />
-    </svg>
-  )
-}
-
-function Bar({ icon: Icon, label, pct, detail }) {
-  return (
-    <div className="jv-hud-bar">
-      <div className="jv-hud-bar-h">
-        <Icon size={13} /> {label}
-        <span className="sp" />
-        <b>{Math.round(pct)}%</b>
-      </div>
-      <div className={`jv-hud-track ${level(pct)}`}>
-        <i style={{ width: `${Math.min(100, pct)}%` }} />
-      </div>
-      {detail && <small>{detail}</small>}
-    </div>
-  )
-}
-
-/** The arc reactor: rings rotate, the inner arcs show CPU and memory, the core pulses with JARVIS's state. */
-function Reactor({ state, cpu, mem, onClick }) {
-  const arc = (r, pct) => {
-    const c = 2 * Math.PI * r
-    return { strokeDasharray: `${(Math.min(100, pct) / 100) * c} ${c}` }
-  }
-  const now = new Date()
-  return (
-    <button className={`jv-hud-reactor ${state}`} onClick={onClick} aria-label={`JARVIS is ${state}. Talk to JARVIS`}>
-      <svg viewBox="0 0 400 400" aria-hidden="true">
-        <defs>
-          <radialGradient id="jvHudCore">
-            <stop offset="0%" stopColor="#e9fbff" />
-            <stop offset="35%" stopColor="var(--hud-c)" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="var(--hud-c)" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <g className="spin slow">
-          <circle cx="200" cy="200" r="192" className="ticks" />
-        </g>
-        <g className="spin rev">
-          {[0, 90, 180, 270].map((a) => (
-            <path key={a} d="M 200 30 A 170 170 0 0 1 320 80" className="seg" transform={`rotate(${a} 200 200)`} />
-          ))}
-        </g>
-        <circle cx="200" cy="200" r="152" className="thin" />
-        <circle cx="200" cy="200" r="138" className="track" />
-        <circle cx="200" cy="200" r="138" className="val cpu" style={arc(138, cpu)} transform="rotate(-90 200 200)" />
-        <circle cx="200" cy="200" r="124" className="track" />
-        <circle cx="200" cy="200" r="124" className="val mem" style={arc(124, mem)} transform="rotate(-90 200 200)" />
-        <g className="spin">
-          <circle cx="200" cy="200" r="104" className="dash" />
-        </g>
-        <circle cx="200" cy="200" r="92" fill="url(#jvHudCore)" className="glow" />
-        <circle cx="200" cy="200" r="58" className="core" />
-        <text x="200" y="192" className="t1">
-          {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        </text>
-        <text x="200" y="218" className="t2">
-          {state.toUpperCase()}
-        </text>
-      </svg>
-      <span className="jv-hud-reactor-legend">
-        <i className="cpu" /> CPU {Math.round(cpu)}% <i className="mem" /> RAM {Math.round(mem)}%
-      </span>
-    </button>
-  )
-}
-
 function Panel({ title, icon: Icon, children, right, className = '' }) {
   return (
     <section className={`jv-hud-panel ${className}`}>
@@ -214,11 +139,10 @@ export function hudStats(hud, alerts) {
   ]
 }
 
-export function CommandCenter({ jv, status, lastExchange, send, listen, go, openTab, onConnect }) {
+export function CommandCenter({ jv, status, lastExchange, send, listen, go, openTab, onConnect, setWakeNeeded }) {
   const [hud, setHud] = useState(null)
   const [error, setError] = useState('')
   const [text, setText] = useState('')
-  const [hist, setHist] = useState({ cpu: [], net: [] })
   const [acting, setActing] = useState('')
   const prevNet = useRef(null)
   const inputRef = useRef(null)
@@ -238,7 +162,6 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
       h.host.netRate = rate
       setHud(h)
       setError('')
-      setHist((x) => ({ cpu: [...x.cpu, h.host.cpu].slice(-HISTORY), net: [...x.net, rate].slice(-HISTORY) }))
     } catch (e) {
       setError(e.message)
     }
@@ -248,9 +171,40 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
     const id = setInterval(() => document.visibilityState === 'visible' && load(), POLL_MS)
     return () => clearInterval(id)
   }, [load])
+  // slower sources: agents + memory (insights), the owner's tasks with times, the configured models, the version
+  const [insights, setInsights] = useState(null)
+  const [tasks, setTasks] = useState(null)
+  const [models, setModels] = useState(null)
+  const [version, setVersion] = useState('')
+  const [clock, setClock] = useState(() => new Date())
+  const loadSlow = useCallback(() => {
+    api('/api/jarvis/insights')
+      .then((x) => setInsights(x && x.memory ? x : null))
+      .catch(() => {})
+    api('/api/tasks')
+      .then((x) => setTasks(Array.isArray(x) ? x : []))
+      .catch(() => setTasks([]))
+  }, [])
   useEffect(() => {
-    if (lastExchange) void load() // a command may have created tasks or traces
-  }, [lastExchange, load])
+    loadSlow()
+    api('/api/chat/models')
+      .then((x) => setModels(x && Array.isArray(x.models) ? x : null))
+      .catch(() => {})
+    api('/health')
+      .then((x) => setVersion(typeof x?.version === 'string' ? x.version : ''))
+      .catch(() => {})
+    const slow = setInterval(() => document.visibilityState === 'visible' && loadSlow(), 30000)
+    const tick = setInterval(() => setClock(new Date()), 1000)
+    return () => {
+      clearInterval(slow)
+      clearInterval(tick)
+    }
+  }, [loadSlow])
+  useEffect(() => {
+    if (!lastExchange) return
+    void load() // a command may have created tasks or traces
+    loadSlow()
+  }, [lastExchange, load, loadSlow])
 
   const state =
     status.state && status.state !== 'idle'
@@ -265,9 +219,9 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
   const submit = (e) => {
     e?.preventDefault()
     const q = text.trim()
-    if (!q || status.busy) return
+    if (!q) return
     setText('')
-    send(q)
+    send(q) // while JARVIS is busy the console queues it
   }
   const chip = (c) => {
     if (c.send) return send(c.send)
@@ -329,22 +283,31 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
     },
   ]
 
+  const providers = llmProviders(models, hud?.engines)
+  const fill = (t) => {
+    setText(t)
+    inputRef.current?.focus()
+  }
   return (
-    <div className="jv-hud">
+    <div className={`jv-hud jv-cd jv-cd-${state}`}>
       <div className="jv-hud-scan" aria-hidden="true" />
 
-      <header className="jv-hud-head">
-        <span className={`jv-hud-state ${state}`} aria-hidden="true">
-          <Sparkles size={18} />
+      <header className="jv-hud-head jv-cd-head">
+        <span className={`jv-cd-sys-pill ${halted ? 'crit' : degraded.length ? 'warn' : 'ok'}`}>
+          System status <b>{halted ? 'EMERGENCY STOP' : degraded.length ? 'DEGRADED' : 'OPTIMAL'}</b>
         </span>
         <div className="jv-hud-title">
           <h2>Command Center</h2>
           <p>
             {greetingFor(now)}
-            {first ? `, ${first}` : ''} ·{' '}
-            {now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })} ·{' '}
-            <b className={`st ${state}`}>{STATE_LABEL[state] || state}</b>
+            {first ? `, ${first}` : ''} · <b className={`st ${state}`}>{STATE_LABEL[state] || state}</b>
           </p>
+        </div>
+        <div className="jv-cd-clock" aria-live="off">
+          <small>
+            {clock.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+          </small>
+          <b>{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</b>
         </div>
         <nav className="jv-hud-actions" aria-label="Quick actions">
           {actions.map((a) => (
@@ -370,112 +333,21 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
           </div>
         ))}
       </div>
+      {error && (
+        <p className="jv-hud-pill crit" title={error}>
+          <AlertTriangle size={12} /> Telemetry offline: {error}
+        </p>
+      )}
+      {hud && !hud.engines.cloud.ok && !hud.engines.local.ok && (
+        <button type="button" className="jv-hud-pill warn" onClick={onConnect} title={hud.engines.cloud.setup}>
+          <Sparkles size={12} /> No AI model: connect one so JARVIS can answer more than instant skills
+        </button>
+      )}
 
-      <div className="jv-hud-top">
-        {hud?.engines.local.hosted && !hud.engines.local.ok ? (
-          <span
-            className="jv-hud-pill muted"
-            title="The online server has no local engine; local models run only when Autopilot runs on your PC."
-          >
-            <Cpu size={12} /> Local · on your PC only
-          </span>
-        ) : (
-          <span className={`jv-hud-pill ${hud?.engines.local.ok ? 'ok' : 'off'}`}>
-            <Cpu size={12} /> Local {hud?.engines.local.ok ? hud.engines.local.models[0] || 'ready' : 'offline'}
-          </span>
-        )}
-        {hud && !hud.engines.cloud.ok ? (
-          <button type="button" className="jv-hud-pill warn" onClick={onConnect} title={hud.engines.cloud.setup}>
-            <Sparkles size={12} /> Connect AI model
-          </button>
-        ) : (
-          <span className={`jv-hud-pill ${hud?.engines.cloud.ok ? 'ok' : 'off'}`}>
-            <Sparkles size={12} /> Cloud {hud?.engines.cloud.ok ? hud.engines.cloud.model || 'ready' : '…'}
-          </span>
-        )}
-        <span className={`jv-hud-pill ${halted ? 'crit' : 'ok'}`}>
-          <ShieldCheck size={12} /> {halted ? 'EMERGENCY STOP' : 'Systems nominal'}
-        </span>
-        {error && (
-          <span className="jv-hud-pill crit" title={error}>
-            <AlertTriangle size={12} /> Telemetry offline
-          </span>
-        )}
-        <span className="sp" />
-        {h && (
-          <span className="jv-hud-meta">
-            {h.os} · up {duration(h.uptime_s)} · {h.processes} processes
-          </span>
-        )}
-      </div>
-
-      <div className="jv-hud-stage">
-        {/* ---------------- left wing: telemetry */}
-        <div className="jv-hud-wing left">
-          <Panel title="System" icon={Activity} right={<small className="jv-dim">API host</small>}>
-            {h ? (
-              <>
-                <Bar icon={Cpu} label="CPU" pct={h.cpu} />
-                <Spark data={hist.cpu} />
-                <div className="jv-hud-cores" title="Per-core load">
-                  {h.cores.map((c, i) => (
-                    <i key={i} className={level(c)} style={{ height: `${Math.max(6, c)}%` }} />
-                  ))}
-                </div>
-                <Bar
-                  icon={MemoryStick}
-                  label="Memory"
-                  pct={h.mem.percent}
-                  detail={`${bytes(h.mem.used)} of ${bytes(h.mem.total)}`}
-                />
-                <Bar
-                  icon={HardDrive}
-                  label="Disk"
-                  pct={h.disk.percent}
-                  detail={`${bytes(h.disk.used)} of ${bytes(h.disk.total)}`}
-                />
-                <div className="jv-hud-bar">
-                  <div className="jv-hud-bar-h">
-                    <Network size={13} /> Network
-                    <span className="sp" />
-                    <b>{bytes(h.netRate)}/s</b>
-                  </div>
-                  <Spark data={hist.net} max={Math.max(1024, ...hist.net)} />
-                </div>
-                {h.battery && (
-                  <div className="jv-hud-bar-h">
-                    {h.battery.plugged ? <BatteryCharging size={13} /> : <Battery size={13} />} Battery
-                    <span className="sp" />
-                    <b>
-                      {h.battery.percent}% {h.battery.plugged ? '· charging' : ''}
-                    </b>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="jv-hud-empty">
-                <Loader2 size={16} className="jv-spin" /> Connecting to telemetry…
-              </div>
-            )}
-          </Panel>
-          {hud?.workers?.length > 0 && (
-            <Panel title="Services" icon={Server}>
-              <ul className="jv-hud-svcs">
-                {hud.workers.map((w) => (
-                  <li key={w.name} className={`s-${w.state.replace(' ', '-')}`} title={w.last_error || ''}>
-                    <i aria-hidden="true" />
-                    <span>{w.label}</span>
-                    <small>{w.state}</small>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
-        </div>
-
-        {/* ---------------- center: reactor + command */}
-        <div className="jv-hud-center">
-          <Reactor state={state} cpu={h?.cpu || 0} mem={h?.mem.percent || 0} onClick={listen} />
+      <div className="jv-cd-grid">
+        <CoreOverview hud={hud} insights={insights} status={status} providers={providers} jv={jv} />
+        <div className="jv-cd-center">
+          <CoreGlobe state={state} cpu={h?.cpu || 0} mem={h?.mem.percent || 0} version={version} onClick={listen} />
           <form className="jv-hud-cmd" onSubmit={submit}>
             <button type="button" className={`jv-hud-mic ${status.listening ? 'on' : ''}`} onClick={listen}>
               <Mic size={16} />
@@ -488,13 +360,13 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
               placeholder="Command JARVIS — e.g. “open YouTube, weather in Delhi and research fusion power”"
               aria-label="Command"
             />
-            <button type="submit" disabled={!text.trim() || status.busy} aria-label="Send">
+            <button type="submit" disabled={!text.trim()} aria-label="Send">
               {status.busy ? <Loader2 size={16} className="jv-spin" /> : <Send size={16} />}
             </button>
           </form>
           <div className="jv-hud-chips">
             {CHIPS.map((c) => (
-              <button key={c.label} onClick={() => chip(c)} disabled={status.busy && !c.fill}>
+              <button key={c.label} onClick={() => chip(c)}>
                 {c.label}
               </button>
             ))}
@@ -514,9 +386,21 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
             </div>
           )}
         </div>
+        <LiveFeed items={feedItems(hud, insights)} go={go} openTab={openTab} onConnect={onConnect} />
+        <ActiveAgents agents={insights?.agents} openTab={openTab} />
+        <MissionTimeline
+          items={tasks ? missionItems(tasks, clock) : null}
+          go={go}
+          onAdd={() => fill('Remind me to ')}
+        />
+        <QuickCommands listen={listen} fill={fill} go={go} openTab={openTab} />
+        <SystemMonitor host={h} netRate={h?.netRate || 0} fmt={bytes} />
+        <MemoryInsights insights={insights} hud={hud} go={go} />
+        <LlmStatus providers={providers} go={go} />
+      </div>
 
-        {/* ---------------- right wing: tasks, activity, alerts */}
-        <div className="jv-hud-wing right">
+      <div className="jv-cd-ops">
+        <div className="jv-cd-opsrow">
           <Panel
             title="Task command center"
             icon={ListChecks}
@@ -639,8 +523,23 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
               </button>
             )}
           </Panel>
+          {hud?.workers?.length > 0 && (
+            <Panel title="Services" icon={Server}>
+              <ul className="jv-hud-svcs">
+                {hud.workers.map((w) => (
+                  <li key={w.name} className={`s-${w.state.replace(' ', '-')}`} title={w.last_error || ''}>
+                    <i aria-hidden="true" />
+                    <span>{w.label}</span>
+                    <small>{w.state}</small>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
         </div>
       </div>
+
+      <VoiceBar state={state} status={status} listen={listen} openTab={openTab} setWakeNeeded={setWakeNeeded} />
     </div>
   )
 }

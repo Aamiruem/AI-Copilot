@@ -70,6 +70,19 @@ describe('open-mic voice commands', () => {
     expect(onCommand).toHaveBeenCalledWith('status report', 'voice', 1)
   })
 
+  it('says which phrase it heard but did not act on in wake-word mode', () => {
+    window.SpeechRecognition = FakeRecognition
+    const onCommand = vi.fn()
+    const onIgnored = vi.fn()
+    renderHook(() => useVoiceCommand({ onCommand, onIgnored, wakeWord: 'jarvis', handsFree: true }))
+    hear('open youtube')
+    expect(onCommand).not.toHaveBeenCalled()
+    expect(onIgnored).toHaveBeenCalledWith('open youtube')
+    hear('jarvis open youtube')
+    expect(onCommand).toHaveBeenCalledWith('open youtube', 'voice', 1)
+    expect(onIgnored).toHaveBeenCalledTimes(1)
+  })
+
   it('after the wake word, follow-up phrases need no wake word until a quiet gap', () => {
     vi.useFakeTimers()
     window.SpeechRecognition = FakeRecognition

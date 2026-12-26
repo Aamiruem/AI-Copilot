@@ -1,20 +1,30 @@
 import {
   ArrowDown,
   Bell,
+  CalendarCheck,
   CalendarClock,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   GitFork,
+  Headphones,
   Loader2,
+  Mail,
+  Moon,
+  Newspaper,
   Pause,
   Pencil,
   Play,
   Plus,
+  Search,
   ShieldCheck,
   Sparkles,
+  Sun,
+  Target,
   Trash2,
+  TrendingUp,
   Workflow as WorkflowIcon,
   X,
   XCircle,
@@ -25,6 +35,7 @@ import { api } from '../lib/api'
 import { agentColor, agentIcon, timeAgo } from '../lib/agents'
 import { live } from '../lib/live'
 import { toast } from '../lib/toast'
+import './automation.css'
 
 const STEP_TONE = { completed: 'green', running: 'cyan', queued: 'blue', paused: 'amber', failed: 'red', cancelled: '' }
 const RUN_LABEL = {
@@ -77,11 +88,14 @@ function triggerText(w) {
       : `Every ${m} minutes`
 }
 
+// Last loaded data: coming back to the page shows it at once while fresh data loads in the background.
+const cache = { items: null, templates: [], conn: {} }
+
 /** Automation workflows: trigger → agent steps (sequential / parallel) → approval checkpoints → report. */
 export function Workflows({ agents, go }) {
-  const [items, setItems] = useState(null)
-  const [templates, setTemplates] = useState([])
-  const [conn, setConn] = useState({})
+  const [items, setItems] = useState(cache.items)
+  const [templates, setTemplates] = useState(cache.templates)
+  const [conn, setConn] = useState(cache.conn)
   const [editing, setEditing] = useState(null) // null | draft object
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -90,6 +104,7 @@ export function Workflows({ agents, go }) {
   const load = useCallback(() => {
     api('/api/workflows')
       .then((w) => {
+        cache.items = w
         setItems(w)
         setError('')
       })
@@ -98,9 +113,15 @@ export function Workflows({ agents, go }) {
   useEffect(() => {
     load()
     api('/api/workflow-templates')
-      .then(setTemplates)
+      .then((t) => {
+        cache.templates = t
+        setTemplates(t)
+      })
       .catch(() => {})
-    loadConnections().then(setConn)
+    loadConnections().then((c) => {
+      cache.conn = c
+      setConn(c)
+    })
     const off = live.on('job', (e) => e.data?.workflow_id && load())
     return off
   }, [load])
@@ -195,226 +216,330 @@ export function Workflows({ agents, go }) {
     )
   }
 
+  const newWorkflow = () =>
+    setEditing({
+      name: '',
+      description: '',
+      trigger: 'manual',
+      interval_minutes: 1440,
+      daily_time: '09:00',
+      notify: true,
+      enabled: true,
+      steps: [blankStep()],
+    })
+  const fromTemplate = (t) =>
+    setEditing({
+      name: t.name,
+      description: t.description,
+      trigger: t.trigger,
+      interval_minutes: t.interval_minutes || 1440,
+      daily_time: t.daily_time || '09:00',
+      notify: true,
+      enabled: true,
+      steps: t.steps.map((s) => ({ ...blankStep(), ...s })),
+    })
+
+  const list = items || []
+  const have = new Set(list.map((w) => w.name))
+  const starters = templates.filter((t) => t.starter)
+  const missing = items ? starters.filter((t) => !have.has(t.name)) : []
+  const more = templates.filter((t) => !t.starter)
+  const active = list.filter((w) => w.enabled)
+  const next = active.filter((w) => w.next_run_at).sort((a, b) => a.next_run_at.localeCompare(b.next_run_at))[0]
+  const waiting = list.reduce((n, w) => n + w.runs.filter((r) => r.status === 'waiting_approval').length, 0)
+
   return (
-    <div className="stack">
+    <div className="au">
       {error && <div className="alert">{error}</div>}
-      <div className="row between">
-        <p className="muted" style={{ margin: 0 }}>
-          A workflow runs agent steps on a schedule or on demand. Steps can run in parallel, pause for your approval,
-          and end with a report in your notifications. Connect CRM, ERP or email systems on the MCP Servers page and the
-          Automation agent can use them.
-        </p>
-        <button
-          className="btn primary"
-          onClick={() =>
-            setEditing({
-              name: '',
-              description: '',
-              trigger: 'manual',
-              interval_minutes: 1440,
-              daily_time: '09:00',
-              notify: true,
-              enabled: true,
-              steps: [blankStep()],
-            })
-          }
-        >
-          <Plus size={15} /> New workflow
+
+      <div className="au-bar">
+        <div className="au-summary">
+          <span className="au-num">
+            <b>{active.length}</b> active
+          </span>
+          {list.length > active.length && (
+            <span className="au-num">
+              <b>{list.length - active.length}</b> paused
+            </span>
+          )}
+          {next && (
+            <span className="au-num">
+              <Clock size={14} /> Next: <b>{next.name}</b> {whenText(next.next_run_at)}
+            </span>
+          )}
+          {waiting > 0 && (
+            <span className="au-num warn">
+              <ShieldCheck size={14} /> <b>{waiting}</b> waiting for your approval
+            </span>
+          )}
+        </div>
+        <button className="btn primary" onClick={newWorkflow}>
+          <Plus size={15} /> New automation
         </button>
       </div>
 
-      <section className="wf-conn" aria-label="Connections">
-        {CONNECTIONS.map(([key, label, view, okText, offText]) => {
+      <div className="au-conn" aria-label="Connections">
+        {CONNECTIONS.map(([key, label, view, , offText]) => {
           const ok = conn[key]
-          const count = conn.counts?.[key]
-          return (
-            <div key={key} className={`wf-conn-item ${ok ? 'ok' : ok === false ? 'off' : 'wait'}`}>
-              <i aria-hidden="true" />
-              <span>
-                <b>{label}</b>
-                <small>{ok == null ? 'Checking…' : ok ? (count ? `${count} connected` : okText) : offText}</small>
+          if (ok == null)
+            return (
+              <span key={key} className="au-chip wait">
+                <Loader2 size={13} className="spin" /> {label}
               </span>
-              {ok === false && view && go && (
-                <button className="btn sm" onClick={() => go(view)}>
-                  Connect
-                </button>
-              )}
-            </div>
+            )
+          if (ok)
+            return (
+              <span key={key} className="au-chip ok" title={`${label} is ready`}>
+                <Check size={13} /> {label}
+                {conn.counts?.[key] ? ` (${conn.counts[key]})` : ''}
+              </span>
+            )
+          return view && go ? (
+            <button key={key} className="au-chip off" title={offText} onClick={() => go(view)}>
+              <Plus size={13} /> Connect {label}
+            </button>
+          ) : (
+            <span key={key} className="au-chip off" title={offText}>
+              {label} off
+            </span>
           )
         })}
-      </section>
+      </div>
 
-      {(() => {
-        const have = new Set((items || []).map((w) => w.name))
-        const missing = templates.filter((t) => t.starter && !have.has(t.name))
-        if (!items || !missing.length) return null
-        return (
-          <section className="panel wf-starter">
+      {missing.length > 0 && (
+        <section className="au-reco">
+          <header>
             <div>
               <h3>
-                <Sparkles size={16} /> Recommended automations, ready to run
+                <Sparkles size={17} /> Recommended for you
               </h3>
-              <ul>
-                {missing.map((t) => (
-                  <li key={t.id}>
-                    <b>{t.name}</b> · {triggerText(t)}
-                  </li>
-                ))}
-              </ul>
-              <p className="muted small">
-                They run on their own, send the result to your notifications, and never send, buy or delete anything.
-                Pause or edit any of them later.
-              </p>
+              <p>Ready to run. Results arrive in your notifications; nothing is sent, bought or deleted.</p>
             </div>
             <button className="btn primary" onClick={setupStarter} disabled={busy === 'starter'}>
               {busy === 'starter' ? <Loader2 size={15} className="spin" /> : <Zap size={15} />} Set up{' '}
-              {missing.length === templates.filter((t) => t.starter).length ? 'all' : missing.length}
+              {missing.length === starters.length ? 'all' : missing.length}
             </button>
-          </section>
-        )
-      })()}
+          </header>
+          <div className="au-reco-grid">
+            {missing.map((t) => {
+              const { icon: Icon, hue } = lookOf(t)
+              return (
+                <div key={t.id} className="au-mini" style={{ '--au-hue': hue }}>
+                  <span className="au-ic">
+                    <Icon size={18} />
+                  </span>
+                  <div>
+                    <b>{t.name}</b>
+                    <small>{triggerText(t)}</small>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
-      {templates.length > 0 && (
-        <div>
-          <h4 className="trace-h">Start from a template</h4>
-          <div className="template-grid">
-            {templates.map((t) => (
-              <button
-                key={t.id}
-                className="template"
-                onClick={() =>
-                  setEditing({
-                    name: t.name,
-                    description: t.description,
-                    trigger: t.trigger,
-                    interval_minutes: t.interval_minutes || 1440,
-                    daily_time: t.daily_time || '09:00',
-                    notify: true,
-                    enabled: true,
-                    steps: t.steps.map((s) => ({ ...blankStep(), ...s })),
-                  })
-                }
-              >
-                <b>{t.name}</b>
-                <span>{t.description}</span>
-                <small className="muted">
-                  {t.steps.length} {t.steps.length === 1 ? 'step' : 'steps'}
-                  {t.steps.some((s) => s.checkpoint) ? ' · approval checkpoint' : ''}
-                </small>
-                <span className="wf-tags">
-                  <em className={t.ready ? 'ok' : 'fill'}>{t.ready ? 'Ready to run' : 'Fill in the blanks'}</em>
-                  {(t.needs || [])
-                    .filter((n) => n !== 'model')
-                    .map((n) => (
-                      <em key={n} className={conn[n] === false ? 'off' : ''}>
-                        {conn[n] === false ? `Needs ${NEED_LABEL[n]}` : NEED_LABEL[n]}
-                      </em>
-                    ))}
-                </span>
-              </button>
+      <section className="au-section">
+        <h4 className="au-h">My automations {items && <em>{list.length}</em>}</h4>
+        {items === null ? (
+          <div className="skeleton" style={{ height: 120 }} />
+        ) : list.length === 0 ? (
+          <p className="au-empty">
+            <WorkflowIcon size={18} /> Nothing set up yet. Use Recommended above, or pick one below.
+          </p>
+        ) : (
+          <div className="au-grid">
+            {list.map((w) => (
+              <AutomationCard
+                key={w.id}
+                w={w}
+                busy={busy === w.id}
+                confirming={confirmDelete === w.id}
+                onRun={() => void run(w)}
+                onToggle={() => void toggle(w)}
+                onEdit={() => setEditing({ ...w })}
+                onAskDelete={() => setConfirmDelete(w.id)}
+                onKeep={() => setConfirmDelete(null)}
+                onDelete={() => void remove(w)}
+                onStep={stepAction}
+              />
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </section>
 
-      {items === null ? (
-        <div className="skeleton" style={{ height: 120 }} />
-      ) : items.length === 0 ? (
-        <div className="empty-state">
-          <WorkflowIcon size={28} />
-          <p>No workflows yet. Pick a template above or create one.</p>
-        </div>
-      ) : (
-        items.map((w) => (
-          <article key={w.id} className={`panel stack workflow-card ${w.enabled ? '' : 'off'}`}>
-            <div className="panel-head">
-              <div>
-                <h3>{w.name}</h3>
-                <p className="muted small" style={{ margin: 0 }}>
-                  <CalendarClock size={12} /> {triggerText(w)}
-                  {w.enabled && w.next_run_at && ` · next ${new Date(w.next_run_at).toLocaleString()}`}
-                  {!w.enabled && ' · paused'} · {w.runs_count} run(s)
-                </p>
-              </div>
-              <div className="row" style={{ gap: 6 }}>
-                <button className="btn primary sm" onClick={() => void run(w)} disabled={busy === w.id}>
-                  {busy === w.id ? <Loader2 size={14} className="spin" /> : <Play size={14} />} Run now
-                </button>
-                <button
-                  className="btn ghost sm"
-                  onClick={() => void toggle(w)}
-                  title={w.enabled ? 'Pause the schedule' : 'Resume the schedule'}
-                >
-                  {w.enabled ? <Pause size={14} /> : <Zap size={14} />} {w.enabled ? 'Pause' : 'Enable'}
-                </button>
-                <button className="icon-btn" aria-label={`Edit ${w.name}`} onClick={() => setEditing({ ...w })}>
-                  <Pencil size={15} />
-                </button>
-                {confirmDelete === w.id ? (
-                  <>
-                    <button className="btn danger sm" onClick={() => void remove(w)}>
-                      Delete
-                    </button>
-                    <button className="icon-btn" aria-label="Keep" onClick={() => setConfirmDelete(null)}>
-                      <X size={15} />
-                    </button>
-                  </>
-                ) : (
-                  <button className="icon-btn" aria-label={`Delete ${w.name}`} onClick={() => setConfirmDelete(w.id)}>
-                    <Trash2 size={15} />
-                  </button>
-                )}
-              </div>
-            </div>
-            {w.description && (
-              <p className="muted" style={{ margin: 0 }}>
-                {w.description}
-              </p>
-            )}
-            <FlowPreview steps={w.steps} trigger={triggerText(w)} notify={w.notify} />
-            {w.runs.length > 0 && (
-              <div>
-                <h4 className="trace-h">Recent runs</h4>
-                {w.runs.map((r) => (
-                  <div key={r.run_id} className="run-row">
-                    <span
-                      className={`chip tiny ${r.status === 'completed' ? 'green' : r.status === 'failed' ? 'red' : r.status === 'waiting_approval' ? 'amber' : 'cyan'}`}
-                    >
-                      {RUN_LABEL[r.status] || r.status}
-                    </span>
-                    <small className="muted">{timeAgo(r.started_at)}</small>
-                    <div className="run-steps">
-                      {r.steps.map((s) => (
-                        <span
-                          key={s.job_id}
-                          className={`chip tiny ${STEP_TONE[s.status] || ''}`}
-                          title={s.error || s.result || s.status}
-                        >
-                          {s.status === 'running' && <Loader2 size={10} className="spin" />}
-                          {s.status === 'completed' && <Check size={10} />}
-                          {s.status === 'failed' && <XCircle size={10} />}
-                          {s.status === 'paused' && <ShieldCheck size={10} />} {s.title}
-                          {s.status === 'paused' && (
-                            <>
-                              <button className="link-btn" onClick={() => void stepAction(s.job_id, 'resume')}>
-                                Approve
-                              </button>
-                              <button className="link-btn red-t" onClick={() => void stepAction(s.job_id, 'cancel')}>
-                                Stop
-                              </button>
-                            </>
-                          )}
-                        </span>
+      {more.length > 0 && (
+        <section className="au-section">
+          <h4 className="au-h">More automations</h4>
+          <div className="au-grid tpl">
+            {more.map((t) => {
+              const { icon: Icon, hue } = lookOf(t)
+              return (
+                <button key={t.id} className="au-tpl" style={{ '--au-hue': hue }} onClick={() => fromTemplate(t)}>
+                  <span className="au-ic">
+                    <Icon size={18} />
+                  </span>
+                  <b>{t.name}</b>
+                  <span className="au-tpl-desc">{t.description}</span>
+                  <span className="wf-tags">
+                    <em className={t.ready ? 'ok' : 'fill'}>{t.ready ? 'Ready to run' : 'Fill in the blanks'}</em>
+                    {t.steps.some((s) => s.checkpoint) && <em>Asks your approval</em>}
+                    {(t.needs || [])
+                      .filter((n) => n !== 'model')
+                      .map((n) => (
+                        <em key={n} className={conn[n] === false ? 'off' : ''}>
+                          {conn[n] === false ? `Needs ${NEED_LABEL[n]}` : NEED_LABEL[n]}
+                        </em>
                       ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </article>
-        ))
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
       )}
     </div>
+  )
+}
+
+// A picture for each automation: by its template, else by its first step's agent.
+const LOOKS = {
+  'daily-briefing': [Sun, '#f59e0b'],
+  'tech-news': [Newspaper, '#3b82f6'],
+  'evening-wrap': [Moon, '#8b5cf6'],
+  'weekly-review': [CalendarCheck, '#10b981'],
+  'market-report': [TrendingUp, '#0ea5e9'],
+  'email-campaign': [Mail, '#ef4444'],
+  'support-followup': [Headphones, '#14b8a6'],
+  'seo-monitor': [Search, '#6366f1'],
+  'lead-qualification': [Target, '#ec4899'],
+}
+const BY_NAME = {
+  'Daily briefing': 'daily-briefing',
+  'Morning AI & tech news': 'tech-news',
+  'Evening wrap-up': 'evening-wrap',
+  'Weekly review': 'weekly-review',
+}
+function lookOf(x) {
+  const key = LOOKS[x.id] ? x.id : BY_NAME[x.name]
+  if (key) return { icon: LOOKS[key][0], hue: LOOKS[key][1] }
+  const agent = x.steps?.[0]?.agent || 'auto'
+  return { icon: agentIcon(agent), hue: agentColor(agent) || '#6366f1' }
+}
+
+/** "today 20:00", "tomorrow 08:30", or "Mon 29 Dec 09:00". */
+export function whenText(iso, now = new Date()) {
+  const d = new Date(iso)
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((day(d) - day(now)) / 86400000)
+  if (diff === 0) return `today ${time}`
+  if (diff === 1) return `tomorrow ${time}`
+  return `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`
+}
+
+function AutomationCard({ w, busy, confirming, onRun, onToggle, onEdit, onAskDelete, onKeep, onDelete, onStep }) {
+  const { icon: Icon, hue } = lookOf(w)
+  const last = w.runs[0]
+  return (
+    <article className={`au-card${w.enabled ? '' : ' off'}`} style={{ '--au-hue': hue }}>
+      <div className="au-card-top">
+        <span className="au-ic">
+          <Icon size={20} />
+        </span>
+        <div className="au-card-title">
+          <h3>{w.name}</h3>
+          <p>
+            <CalendarClock size={12} /> {triggerText(w)}
+            {w.enabled && w.next_run_at && <> · next {whenText(w.next_run_at)}</>}
+          </p>
+        </div>
+        <span className={`au-state ${w.enabled ? 'on' : ''}`}>{w.enabled ? 'Active' : 'Paused'}</span>
+      </div>
+      {w.description && <p className="au-desc">{w.description}</p>}
+      <div className="au-steps" aria-label="Steps">
+        {w.steps.map((s, i) => {
+          const SIcon = agentIcon(s.agent)
+          return (
+            <span key={i} className="au-step-wrap">
+              {i > 0 && <ChevronRight size={12} className="au-arrow" aria-hidden="true" />}
+              <span className={`au-step${s.checkpoint ? ' gate' : ''}`} title={s.prompt}>
+                {s.checkpoint ? <ShieldCheck size={12} /> : <SIcon size={12} style={{ color: agentColor(s.agent) }} />}
+                {s.title || 'Step'}
+                {s.parallel && i > 0 && <GitFork size={11} aria-label="runs in parallel" />}
+              </span>
+            </span>
+          )
+        })}
+        {w.notify && (
+          <span className="au-step-wrap">
+            <ChevronRight size={12} className="au-arrow" aria-hidden="true" />
+            <span className="au-step report">
+              <Bell size={12} /> Report
+            </span>
+          </span>
+        )}
+      </div>
+      {last && (
+        <div className="au-last">
+          <span
+            className={`chip tiny ${last.status === 'completed' ? 'green' : last.status === 'failed' ? 'red' : last.status === 'waiting_approval' ? 'amber' : 'cyan'}`}
+          >
+            {RUN_LABEL[last.status] || last.status}
+          </span>
+          <small className="muted">
+            last run {timeAgo(last.started_at)} · {w.runs_count} run{w.runs_count === 1 ? '' : 's'}
+          </small>
+          {last.steps
+            .filter((st) => st.status === 'paused' || st.status === 'failed')
+            .map((st) => (
+              <span key={st.job_id} className={`chip tiny ${STEP_TONE[st.status] || ''}`} title={st.error || st.status}>
+                {st.status === 'failed' ? <XCircle size={10} /> : <ShieldCheck size={10} />} {st.title}
+                {st.status === 'paused' && (
+                  <>
+                    <button className="link-btn" onClick={() => void onStep(st.job_id, 'resume')}>
+                      Approve
+                    </button>
+                    <button className="link-btn red-t" onClick={() => void onStep(st.job_id, 'cancel')}>
+                      Stop
+                    </button>
+                  </>
+                )}
+              </span>
+            ))}
+        </div>
+      )}
+      <div className="au-actions">
+        <button className="btn primary sm" onClick={onRun} disabled={busy}>
+          {busy ? <Loader2 size={14} className="spin" /> : <Play size={14} />} Run now
+        </button>
+        <button
+          className="btn ghost sm"
+          onClick={onToggle}
+          title={w.enabled ? 'Pause the schedule' : 'Resume the schedule'}
+        >
+          {w.enabled ? <Pause size={14} /> : <Zap size={14} />} {w.enabled ? 'Pause' : 'Resume'}
+        </button>
+        <span className="au-spacer" />
+        <button className="icon-btn" aria-label={`Edit ${w.name}`} onClick={onEdit}>
+          <Pencil size={15} />
+        </button>
+        {confirming ? (
+          <>
+            <button className="btn danger sm" onClick={onDelete}>
+              Delete
+            </button>
+            <button className="icon-btn" aria-label="Keep" onClick={onKeep}>
+              <X size={15} />
+            </button>
+          </>
+        ) : (
+          <button className="icon-btn" aria-label={`Delete ${w.name}`} onClick={onAskDelete}>
+            <Trash2 size={15} />
+          </button>
+        )}
+      </div>
+    </article>
   )
 }
 

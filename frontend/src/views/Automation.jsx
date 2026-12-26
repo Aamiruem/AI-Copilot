@@ -15,7 +15,7 @@ export function Automation({ agents, openConversation, go }) {
         image={IMAGES.automationPlatform}
         eyebrow="AI automation platform"
         title="Automation center"
-        sub="Workflows with triggers, parallel agent steps, approval checkpoints and reports, plus every background task with live status."
+        sub="Automations that run on their own and report to your notifications."
       />
       <div className="tabbar" role="tablist">
         <button
@@ -24,7 +24,7 @@ export function Automation({ agents, openConversation, go }) {
           className={tab === 'workflows' ? 'on' : ''}
           onClick={() => setTab('workflows')}
         >
-          <Workflow size={14} /> Workflows
+          <Workflow size={14} /> Automations
         </button>
         <button
           role="tab"

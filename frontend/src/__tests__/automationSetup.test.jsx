@@ -64,7 +64,7 @@ vi.mock('../lib/api', async (orig) => ({
   }),
 }))
 
-const { Workflows } = await import('../views/Workflows')
+const { Workflows, whenText } = await import('../views/Workflows')
 
 describe('automation setup', () => {
   beforeEach(() => {
@@ -77,13 +77,14 @@ describe('automation setup', () => {
     render(<Workflows agents={[]} go={go} />)
     const setup = await screen.findByRole('button', { name: /Set up all/ })
     expect(screen.getByText('Every day at 08:30', { exact: false })).toBeTruthy()
-    // Gmail is not connected: its Connect button opens the page that connects it, and the email template says so
-    await screen.findByText('Connect to draft and send email')
-    fireEvent.click(screen.getAllByRole('button', { name: 'Connect' })[0])
+    // Gmail is not connected: its button opens the page that connects it; ready connections show as ready
+    fireEvent.click(await screen.findByRole('button', { name: /Connect Gmail/ }))
     expect(go).toHaveBeenCalledWith('altron')
+    expect(screen.getByTitle('AI model is ready')).toBeTruthy()
+    // starters are not repeated as templates; other templates say what they need
     expect(screen.getByText('Needs Gmail')).toBeTruthy()
-    expect(screen.getAllByText('Ready to run').length).toBe(2)
     expect(screen.getByText('Fill in the blanks')).toBeTruthy()
+    expect(screen.queryByText('Ready to run')).toBeNull()
 
     fireEvent.click(setup)
     await waitFor(() =>
@@ -93,5 +94,14 @@ describe('automation setup', () => {
     expect(opts.json.utc_offset_minutes).toBe(-new Date().getTimezoneOffset())
     await waitFor(() => expect(screen.queryByRole('button', { name: /Set up all/ })).toBeNull())
     expect(screen.getAllByText('Daily briefing').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Recommended for you')).toBeNull()
+    expect(screen.getAllByText('Active').length).toBe(2)
+  })
+
+  it('says when the next run is in plain words', () => {
+    const now = new Date(2026, 11, 26, 10, 0)
+    expect(whenText(new Date(2026, 11, 26, 20, 0).toISOString(), now)).toMatch(/^today /)
+    expect(whenText(new Date(2026, 11, 27, 8, 30).toISOString(), now)).toMatch(/^tomorrow /)
+    expect(whenText(new Date(2026, 11, 29, 9, 0).toISOString(), now)).not.toMatch(/today|tomorrow/)
   })
 })

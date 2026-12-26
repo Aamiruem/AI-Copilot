@@ -173,6 +173,12 @@ export const NAV_CATEGORIES = [
       item('projects', 'My Projects', FolderKanban, 'Projects, progress, code, builds and versions'),
       item('builder', 'Agent Builder', Wand2, 'Create custom agents with roles and tools'),
       item('ml', 'ML Studio', FlaskConical, 'Train, evaluate and use machine-learning models'),
+      item(
+        'visionx',
+        'VisionX AI',
+        ScanEye,
+        'Detect, track, count and verify objects from cameras, pictures and videos',
+      ),
     ],
   },
   {

@@ -2331,3 +2331,59 @@ class JiwaFlowRun(Base):
     answer: Mapped[str] = mapped_column(String(3), default="")  # yes|no, for an approve step
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ============================================================ VisionX (object detection, tracking, verification)
+class VisionRecord(Base):
+    """One detection result: a still image, a video, or a camera session. Detection runs in the browser; this row is
+    what it found. A snapshot is only kept when the user turned that on (privacy), and is a small JPEG data URL."""
+
+    __tablename__ = "vision_records"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    source: Mapped[str] = mapped_column(String(10), default="image")  # image | video | camera
+    name: Mapped[str] = mapped_column(String(160), default="")
+    model: Mapped[str] = mapped_column(String(40), default="")
+    objects: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{label, score, box: [x, y, w, h], id?}]
+    counts: Mapped[str] = mapped_column(Text, default="{}")  # JSON {label: n} (unique tracked objects for video/camera)
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    avg_confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    detect_ms: Mapped[float] = mapped_column(Float, default=0.0)  # measured time per detection
+    fps: Mapped[float] = mapped_column(Float, default=0.0)  # measured, 0 for still images
+    frames: Mapped[int] = mapped_column(Integer, default=1)
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    snapshot: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class VisionCheck(Base):
+    """A verification decision. The server works out the status from the evidence (counts per frame, similarity to a
+    reference, image quality), so the reasons are explainable; a person can then confirm or overrule it."""
+
+    __tablename__ = "vision_checks"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    name: Mapped[str] = mapped_column(String(160), default="")
+    source: Mapped[str] = mapped_column(String(10), default="image")
+    expected: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{label, min, max}]
+    strict: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(14), default="NEEDS_REVIEW", index=True)  # VERIFIED|NOT_VERIFIED|NEEDS_REVIEW
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    reasons: Mapped[str] = mapped_column(Text, default="[]")  # JSON [{level: pass|review|fail, text}]
+    evidence: Mapped[str] = mapped_column(Text, default="{}")  # JSON summary: frames, per-label stats, quality, similarity
+    review: Mapped[str] = mapped_column(String(10), default="")  # '' | approved | rejected
+    review_note: Mapped[str] = mapped_column(String(500), default="")
+    reviewed_by: Mapped[str] = mapped_column(String(320), default="")
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class VisionSettings(Base):
+    """Per-user VisionX settings: how long results are kept and whether snapshots are stored at all."""
+
+    __tablename__ = "vision_settings"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    retention_days: Mapped[int] = mapped_column(Integer, default=30)
+    keep_snapshots: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)

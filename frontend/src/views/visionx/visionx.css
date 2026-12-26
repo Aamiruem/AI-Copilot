@@ -1,0 +1,1398 @@
+/* VisionX AI: a computer-vision control room. Prefix vx-. Dark by default (deep navy, cyan accent); the light theme
+   gets its own token values below, so the page follows the app's theme switch. */
+.vx {
+  --vx-bg: linear-gradient(180deg, #08111f 0%, #050b16 100%);
+  --vx-panel: rgb(13 24 42 / 0.94);
+  --vx-panel-2: rgb(19 33 56 / 0.9);
+  --vx-line: rgb(80 170 255 / 0.16);
+  --vx-line-2: rgb(80 170 255 / 0.32);
+  --vx-text: #e7f1ff;
+  --vx-dim: #93a7c3;
+  --vx-accent: #22b8f0;
+  --vx-accent-2: #7dd3fc;
+  --vx-accent-ink: #04121f;
+  --vx-ok: #34d399;
+  --vx-warn: #fbbf24;
+  --vx-bad: #fb7185;
+  --vx-field: rgb(6 14 28 / 0.8);
+  --vx-media: #02060d;
+  --vx-glow: rgb(34 184 240 / 0.18);
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: calc(100dvh - 96px);
+  padding: 14px 16px 28px;
+  border-radius: 20px;
+  border: 1px solid var(--vx-line);
+  color: var(--vx-text);
+  background: radial-gradient(900px 420px at 90% -10%, var(--vx-glow), transparent 60%), var(--vx-bg);
+}
+:root[data-theme='light'] .vx {
+  --vx-bg: linear-gradient(180deg, #f6f9fd 0%, #eef3fa 100%);
+  --vx-panel: #ffffff;
+  --vx-panel-2: #f3f7fc;
+  --vx-line: rgb(30 64 120 / 0.12);
+  --vx-line-2: rgb(30 64 120 / 0.24);
+  --vx-text: #0f1b2d;
+  --vx-dim: #536379;
+  --vx-accent: #0b84c6;
+  --vx-accent-2: #0369a1;
+  --vx-accent-ink: #ffffff;
+  --vx-ok: #0f9f6e;
+  --vx-warn: #b97900;
+  --vx-bad: #d33a55;
+  --vx-field: #ffffff;
+  --vx-media: #0b1220;
+  --vx-glow: rgb(11 132 198 / 0.1);
+}
+.vx :where(input, select, textarea) {
+  font: inherit;
+  color: var(--vx-text);
+  background: var(--vx-field);
+  border: 1px solid var(--vx-line-2);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+.vx :where(input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--vx-accent);
+  padding: 0;
+}
+.vx :where(input[type='range']) {
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--vx-accent);
+}
+.vx .muted,
+.vx-fine {
+  color: var(--vx-dim);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+/* ---------------------------------------------------------------- header + tabs */
+.vx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.vx-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.vx-logo {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--vx-accent-ink);
+  background: linear-gradient(135deg, #22d3ee, #3b82f6 60%, #8b5cf6);
+  box-shadow: 0 6px 20px rgb(34 184 240 / 0.35);
+}
+.vx-brand h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: 0.02em;
+}
+.vx-brand h1 em {
+  font-style: normal;
+  color: var(--vx-accent);
+}
+.vx-brand p {
+  margin: 2px 0 0;
+  color: var(--vx-dim);
+  font-size: 0.85rem;
+}
+.vx-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.vx-conf-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel);
+  font-size: 0.82rem;
+  color: var(--vx-dim);
+  white-space: nowrap;
+}
+.vx-conf-slider input {
+  width: 130px;
+}
+.vx-pill-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel);
+  font-size: 0.82rem;
+  color: var(--vx-dim);
+}
+.vx-pill-status i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vx-dim);
+}
+.vx-pill-status.ok {
+  color: var(--vx-text);
+}
+.vx-pill-status.ok i {
+  background: var(--vx-ok);
+  box-shadow: 0 0 0 4px rgb(52 211 153 / 0.2);
+}
+.vx-pill-status.bad {
+  color: var(--vx-bad);
+  cursor: pointer;
+}
+.vx-spin {
+  animation: vx-spin 1s linear infinite;
+}
+@keyframes vx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.vx-tabs {
+  display: flex;
+  flex-direction: row; /* the app's global nav rule stacks items in a column */
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.vx-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--vx-dim);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vx-tabs button:hover {
+  color: var(--vx-text);
+}
+.vx-tabs button.on {
+  color: var(--vx-accent-ink);
+  background: var(--vx-accent);
+}
+.vx-body,
+.vx-body > div {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- building blocks */
+.vx-panel {
+  min-width: 0;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel);
+}
+.vx-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.vx-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.95rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vx-panel h3 svg {
+  color: var(--vx-accent);
+  flex: none;
+}
+.vx-span {
+  grid-column: 1 / -1;
+}
+.vx-grid-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.vx-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.vx-side {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.vx-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.vx-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.vx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--vx-line-2);
+  background: var(--vx-panel-2);
+  color: var(--vx-text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vx-btn:hover:not(:disabled) {
+  border-color: var(--vx-accent);
+}
+.vx-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.vx-btn.sm {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+.vx-btn.primary {
+  background: var(--vx-accent);
+  border-color: var(--vx-accent);
+  color: var(--vx-accent-ink);
+}
+.vx-btn.danger {
+  color: var(--vx-bad);
+  border-color: color-mix(in srgb, var(--vx-bad) 45%, transparent);
+}
+.vx-btn.ok {
+  color: var(--vx-ok);
+  border-color: color-mix(in srgb, var(--vx-ok) 45%, transparent);
+}
+.vx-btn.warn {
+  color: var(--vx-warn);
+  border-color: color-mix(in srgb, var(--vx-warn) 45%, transparent);
+  margin-top: 12px;
+}
+.vx-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--vx-line);
+  background: none;
+  color: var(--vx-dim);
+  cursor: pointer;
+}
+.vx-icon-btn:hover {
+  color: var(--vx-text);
+  border-color: var(--vx-line-2);
+}
+.vx-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--vx-accent);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.vx-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel-2);
+  justify-self: start;
+}
+.vx-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--vx-dim);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.vx-seg button.on {
+  background: var(--vx-accent);
+  color: var(--vx-accent-ink);
+}
+.vx-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  margin: 10px 0;
+}
+.vx-check input {
+  margin-top: 3px;
+}
+.vx-field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+}
+.vx-field > span {
+  color: var(--vx-dim);
+}
+.vx-empty {
+  margin: 6px 0;
+  color: var(--vx-dim);
+  font-size: 0.86rem;
+}
+.vx-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--vx-bad);
+  background: color-mix(in srgb, var(--vx-bad) 12%, transparent);
+  font-size: 0.85rem;
+}
+.vx-note {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--vx-panel-2);
+  border: 1px solid var(--vx-line);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+.vx-note pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font: inherit;
+  max-height: 220px;
+  overflow: auto;
+}
+.vx-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--vx-panel-2);
+  border: 1px solid var(--vx-line);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- stat tiles */
+.vx-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.vx-stats.wide {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.vx-stat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel);
+  border-top: 2px solid var(--vx-accent);
+}
+.vx-stat-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: var(--vx-accent);
+  background: color-mix(in srgb, var(--vx-accent) 14%, transparent);
+}
+.vx-stat > div {
+  display: grid;
+  min-width: 0;
+}
+.vx-stat b {
+  font-size: 1.35rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.vx-stat span,
+.vx-stat small {
+  color: var(--vx-dim);
+  font-size: 0.78rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vx-stat small {
+  font-size: 0.72rem;
+}
+.vx-stat.ok {
+  border-top-color: var(--vx-ok);
+}
+.vx-stat.ok .vx-stat-ic {
+  color: var(--vx-ok);
+  background: color-mix(in srgb, var(--vx-ok) 14%, transparent);
+}
+.vx-stat.bad {
+  border-top-color: var(--vx-bad);
+}
+.vx-stat.bad .vx-stat-ic {
+  color: var(--vx-bad);
+  background: color-mix(in srgb, var(--vx-bad) 14%, transparent);
+}
+.vx-stat.warn {
+  border-top-color: var(--vx-warn);
+}
+.vx-stat.warn .vx-stat-ic {
+  color: var(--vx-warn);
+  background: color-mix(in srgb, var(--vx-warn) 14%, transparent);
+}
+
+/* ---------------------------------------------------------------- media (camera, picture, video) */
+.vx-media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--vx-media);
+  border: 1px solid var(--vx-line);
+  min-height: 200px;
+}
+.vx-media > video,
+.vx-media > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 68vh;
+  object-fit: contain;
+}
+.vx-media > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.vx-media.small > video,
+.vx-media.small > img {
+  max-height: 320px;
+}
+.vx-media.still > img {
+  max-height: 64vh;
+}
+.vx-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: grid;
+  gap: 2px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgb(2 8 18 / 0.78);
+  color: #e7f1ff;
+  font:
+    600 0.75rem/1.3 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.vx-live-tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.vx-live-tag i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  animation: vx-blink 1.2s ease-in-out infinite;
+}
+@keyframes vx-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vx-live-tag i,
+  .vx-spin {
+    animation: none;
+  }
+}
+.vx-tiles {
+  display: grid;
+  gap: 10px;
+}
+.vx-tiles.n2,
+.vx-tiles.n3,
+.vx-tiles.n4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.vx-tile-name {
+  margin-top: 6px;
+  color: var(--vx-dim);
+  font-size: 0.8rem;
+}
+.vx-placeholder {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  min-height: 280px;
+  padding: 24px;
+  text-align: center;
+  color: var(--vx-dim);
+  border-radius: 12px;
+  border: 1px dashed var(--vx-line-2);
+}
+.vx-placeholder p {
+  max-width: 420px;
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.vx-cams {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.vx-cam {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel);
+  font-size: 0.82rem;
+  cursor: pointer;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vx-cam.on {
+  border-color: var(--vx-accent);
+  color: var(--vx-accent-2);
+}
+.vx-drop {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding: 36px 20px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--vx-line-2);
+  background: var(--vx-panel);
+  text-align: center;
+  color: var(--vx-dim);
+  cursor: pointer;
+}
+.vx-drop svg {
+  color: var(--vx-accent);
+}
+.vx-drop b {
+  color: var(--vx-text);
+}
+.vx-drop span {
+  font-size: 0.82rem;
+}
+.vx-drop.over,
+.vx-drop:hover {
+  border-color: var(--vx-accent);
+}
+.vx-side .vx-drop {
+  padding: 18px;
+}
+.vx-thumbs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.vx-thumbs button {
+  display: grid;
+  gap: 4px;
+  flex: none;
+  width: 120px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel);
+  color: var(--vx-dim);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.vx-thumbs button.on {
+  border-color: var(--vx-accent);
+}
+.vx-thumbs img {
+  width: 100%;
+  height: 70px;
+  object-fit: cover;
+  border-radius: 7px;
+}
+.vx-saved {
+  font-size: 0.75rem;
+  color: var(--vx-dim);
+}
+.vx-saved.ok {
+  color: var(--vx-ok);
+}
+.vx-timeline {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 46px;
+  margin-top: 10px;
+}
+.vx-timeline span {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--vx-accent);
+  opacity: 0.8;
+}
+
+/* ---------------------------------------------------------------- charts + tables */
+.vx-chart {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+.vx-chart > .vx-link {
+  justify-self: end;
+}
+.vx-bars {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vx-bars li {
+  display: grid;
+  grid-template-columns: minmax(80px, 130px) 1fr 40px;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.84rem;
+}
+.vx-bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vx-bar-track {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--vx-panel-2);
+  overflow: hidden;
+}
+.vx-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+.vx-bars b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.vx-days {
+  position: relative;
+}
+.vx-days svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.vx-axis {
+  stroke: var(--vx-line-2);
+}
+.vx-day-bar {
+  fill: var(--vx-accent);
+  opacity: 0.85;
+}
+.vx-day-bar.on {
+  opacity: 1;
+}
+.vx-tick {
+  fill: var(--vx-dim);
+  font-size: 11px;
+}
+.vx-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 1px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--vx-panel-2);
+  border: 1px solid var(--vx-line-2);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+.vx-scroll {
+  overflow-x: auto;
+  max-height: 420px;
+}
+.vx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.83rem;
+}
+.vx-table th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  padding: 7px 10px;
+  color: var(--vx-dim);
+  font-weight: 600;
+  background: var(--vx-panel);
+  border-bottom: 1px solid var(--vx-line-2);
+}
+.vx-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--vx-line);
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.vx-table td svg {
+  vertical-align: -2px;
+}
+.vx-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vx-row-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.vx-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  vertical-align: 0;
+}
+.vx-conf {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.vx-conf.hi {
+  color: var(--vx-ok);
+  background: color-mix(in srgb, var(--vx-ok) 13%, transparent);
+}
+.vx-conf.mid {
+  color: var(--vx-warn);
+  background: color-mix(in srgb, var(--vx-warn) 13%, transparent);
+}
+.vx-conf.lo {
+  color: var(--vx-bad);
+  background: color-mix(in srgb, var(--vx-bad) 13%, transparent);
+}
+
+/* ---------------------------------------------------------------- lists */
+.vx-log {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+}
+.vx-log li {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border-left: 3px solid var(--vx-line-2);
+  background: var(--vx-panel-2);
+}
+.vx-log li.enter {
+  border-left-color: var(--vx-ok);
+}
+.vx-log li.leave {
+  border-left-color: var(--vx-dim);
+}
+.vx-log li.alert {
+  border-left-color: var(--vx-warn);
+  color: var(--vx-warn);
+}
+.vx-log time {
+  color: var(--vx-dim);
+  font:
+    600 0.74rem ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  margin-right: 4px;
+}
+.vx-log em {
+  font-style: normal;
+  color: var(--vx-accent);
+  margin-right: 4px;
+}
+.vx-recent,
+.vx-queue,
+.vx-sources {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vx-recent li,
+.vx-queue li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--vx-panel-2);
+  border: 1px solid var(--vx-line);
+}
+.vx-queue li.on {
+  border-color: var(--vx-accent);
+}
+.vx-recent li > svg {
+  color: var(--vx-accent);
+  flex: none;
+}
+.vx-recent li > div,
+.vx-queue li > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.vx-recent small,
+.vx-queue small {
+  color: var(--vx-dim);
+  font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vx-sources li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--vx-line);
+  font-size: 0.88rem;
+}
+.vx-sources li svg {
+  color: var(--vx-accent);
+}
+.vx-sources li b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.vx-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.vx-chip-list li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--vx-panel-2);
+  border: 1px solid var(--vx-line);
+  font-size: 0.8rem;
+}
+.vx-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+/* ---------------------------------------------------------------- ask */
+.vx-ask {
+  display: grid;
+  gap: 10px;
+}
+.vx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vx-chips button {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--vx-line-2);
+  background: none;
+  color: var(--vx-text);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.vx-chips button:hover {
+  border-color: var(--vx-accent);
+}
+.vx-ask form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--vx-line-2);
+  background: var(--vx-field);
+  color: var(--vx-dim);
+}
+.vx-ask form input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 6px 0;
+}
+.vx-ask form input:focus {
+  outline: none;
+}
+.vx-ask form button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--vx-accent);
+  color: var(--vx-accent-ink);
+  cursor: pointer;
+}
+.vx-answer {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--vx-panel-2);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.vx-answer b {
+  display: block;
+  color: var(--vx-dim);
+  font-size: 0.78rem;
+  margin-bottom: 2px;
+}
+
+/* ---------------------------------------------------------------- verify */
+.vx-expect {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.vx-expect-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vx-expect-row select {
+  flex: 1;
+  min-width: 140px;
+}
+.vx-expect-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vx-dim);
+  font-size: 0.8rem;
+}
+.vx-expect-row input {
+  width: 70px;
+}
+.vx-ref {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 0.82rem;
+  color: var(--vx-dim);
+}
+.vx-ref img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--vx-line-2);
+}
+.vx-run {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.vx-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+.vx-status.big {
+  padding: 7px 14px;
+  font-size: 0.95rem;
+}
+.vx-status.ok {
+  color: var(--vx-ok);
+  background: color-mix(in srgb, var(--vx-ok) 12%, transparent);
+}
+.vx-status.bad {
+  color: var(--vx-bad);
+  background: color-mix(in srgb, var(--vx-bad) 12%, transparent);
+}
+.vx-status.warn {
+  color: var(--vx-warn);
+  background: color-mix(in srgb, var(--vx-warn) 12%, transparent);
+}
+.vx-result.verified {
+  border-color: color-mix(in srgb, var(--vx-ok) 50%, transparent);
+}
+.vx-result.not_verified {
+  border-color: color-mix(in srgb, var(--vx-bad) 50%, transparent);
+}
+.vx-result.needs_review {
+  border-color: color-mix(in srgb, var(--vx-warn) 50%, transparent);
+}
+.vx-result-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr);
+  gap: 16px;
+}
+.vx-result-conf {
+  margin: 0 0 10px;
+  color: var(--vx-dim);
+  font-size: 0.86rem;
+}
+.vx-result-conf b {
+  color: var(--vx-text);
+}
+.vx-reasons {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.87rem;
+}
+.vx-reasons li {
+  position: relative;
+  padding: 7px 10px 7px 30px;
+  border-radius: 9px;
+  background: var(--vx-panel-2);
+}
+.vx-reasons li::before {
+  position: absolute;
+  left: 10px;
+  top: 7px;
+  font-weight: 700;
+}
+.vx-reasons li.pass::before {
+  content: '✓';
+  color: var(--vx-ok);
+}
+.vx-reasons li.fail::before {
+  content: '✕';
+  color: var(--vx-bad);
+}
+.vx-reasons li.review::before {
+  content: '!';
+  color: var(--vx-warn);
+}
+.vx-reasons li.note::before {
+  content: 'i';
+  color: var(--vx-dim);
+}
+.vx-review {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--vx-panel-2);
+  border: 1px solid var(--vx-line);
+}
+.vx-review h4 {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+}
+.vx-review p {
+  margin: 0 0 8px;
+  font-size: 0.86rem;
+}
+.vx-review textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+/* ---------------------------------------------------------------- overview, history, settings */
+.vx-start {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel);
+}
+.vx-start h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+.vx-start-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.vx-start-grid button {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel-2);
+  color: var(--vx-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vx-start-grid button:hover {
+  border-color: var(--vx-accent);
+}
+.vx-start-grid svg {
+  color: var(--vx-accent);
+}
+.vx-start-grid span {
+  color: var(--vx-dim);
+  font-size: 0.8rem;
+}
+.vx-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.vx-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 180px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--vx-line-2);
+  background: var(--vx-field);
+  color: var(--vx-dim);
+}
+.vx-search input {
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 7px 0;
+}
+.vx-search input:focus {
+  outline: none;
+}
+.vx-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(2 6 14 / 0.7);
+}
+.vx-modal-card {
+  width: min(860px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--vx-line-2);
+  background: var(--vx-panel);
+  color: var(--vx-text);
+}
+.vx-modal-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.vx-modal-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.vx-options {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.vx-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--vx-line);
+  background: var(--vx-panel-2);
+  cursor: pointer;
+}
+.vx-option input {
+  grid-row: span 2;
+  margin-top: 3px;
+}
+.vx-option span {
+  color: var(--vx-dim);
+  font-size: 0.8rem;
+}
+.vx-option.on {
+  border-color: var(--vx-accent);
+}
+
+/* ---------------------------------------------------------------- responsive */
+@media (max-width: 1200px) {
+  .vx-stats.wide {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1024px) {
+  .vx-grid-main,
+  .vx-result-body {
+    grid-template-columns: 1fr;
+  }
+  .vx-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .vx-start-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .vx {
+    padding: 10px 10px 24px;
+    border-radius: 14px;
+  }
+  .vx-grid-2,
+  .vx-tiles.n2,
+  .vx-tiles.n3,
+  .vx-tiles.n4 {
+    grid-template-columns: 1fr;
+  }
+  .vx-stats,
+  .vx-stats.wide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vx-head-tools,
+  .vx-conf-slider {
+    width: 100%;
+  }
+  .vx-conf-slider input {
+    flex: 1;
+  }
+}
+
+/* ---------------------------------------------------------------- print (Overview → Print / PDF) */
+@media print {
+  body.print-vx .sidebar,
+  body.print-vx .topbar,
+  body.print-vx .banner,
+  body.print-vx .app-toasts,
+  body.print-vx .vx-tabs,
+  body.print-vx .vx-head-tools,
+  body.print-vx .vx-toolbar .vx-actions,
+  body.print-vx .vx-link {
+    display: none !important;
+  }
+  body.print-vx .vx {
+    --vx-bg: #fff;
+    --vx-panel: #fff;
+    --vx-panel-2: #f4f6f9;
+    --vx-text: #111;
+    --vx-dim: #555;
+    --vx-line: #ddd;
+    --vx-line-2: #ccc;
+    border: 0;
+    background: #fff;
+    min-height: 0;
+  }
+  body.print-vx .vx-panel,
+  body.print-vx .vx-stat {
+    break-inside: avoid;
+  }
+}

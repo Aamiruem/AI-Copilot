@@ -150,6 +150,7 @@ const JiwaPage = lazyView(() => import('./views/desktop/JiwaPage'), 'JiwaPage')
 const JiwaAI = lazyView(() => import('./views/jiwa-ai/JiwaAI'), 'JiwaAI')
 const AlexaNexus = lazyView(() => import('./views/alexa/AlexaNexus'), 'AlexaNexus')
 const SkyDive = lazyView(() => import('./views/skydive/SkyDive'), 'SkyDive')
+const VisionX = lazyView(() => import('./views/visionx/VisionX'), 'VisionX')
 const FreefallPage = lazyView(() => import('./views/desktop/FreefallPage'), 'FreefallPage')
 const FreefallAI = lazyView(() => import('./views/freefall-ai/FreefallAI'), 'FreefallAI')
 
@@ -823,6 +824,7 @@ function Shell({ user, setUser }) {
             {view === 'nova-ai' && <NovaAI go={go} health={health} />}
             {view === 'jiwa-ai' && <JiwaAI go={go} />}
             {view === 'skydive' && <SkyDive go={go} />}
+            {view === 'visionx' && <VisionX />}
             {view === 'alexa' && <AlexaNexus go={go} />}
             {view === 'jiwa' && <JiwaPage go={go} />}
             {view === 'freefall' && <FreefallPage go={go} />}
@@ -942,9 +944,18 @@ function Shell({ user, setUser }) {
         go={go}
         noButton={clean || ['home', 'altron', 'ultron', 'jiwa', 'freefall'].includes(view)} // it covered page content; Ctrl+J still opens the quick panel
         hidden={
-          ['jarvis', 'workspace', 'nova-ai', 'freefall-ai', 'jiwa-ai', 'skydive', 'alexa', 'project', 'life'].includes(
-            view,
-          ) || view.startsWith('life-')
+          [
+            'jarvis',
+            'workspace',
+            'nova-ai',
+            'freefall-ai',
+            'jiwa-ai',
+            'skydive',
+            'alexa',
+            'project',
+            'life',
+            'visionx',
+          ].includes(view) || view.startsWith('life-')
         }
       />
       <BottomNav view={view} go={go} openMenu={() => setMenuOpen(true)} />

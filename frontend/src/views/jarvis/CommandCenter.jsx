@@ -13,7 +13,9 @@ import {
   LayoutDashboard,
   ListChecks,
   Loader2,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Mic,
   OctagonX,
   Pause,
@@ -168,6 +170,30 @@ export function CommandCenter({
       /* storage unavailable */
     }
   }
+  // full screen: the mainframe fills the whole display (browser full screen when allowed), Esc leaves
+  const rootRef = useRef(null)
+  const [full, setFull] = useState(false)
+  const toggleFull = () => {
+    const el = rootRef.current
+    if (full) {
+      setFull(false)
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+      return
+    }
+    setFull(true)
+    el?.requestFullscreen?.().catch(() => {}) // refused (e.g. in a frame): the fixed overlay still covers the app
+  }
+  useEffect(() => {
+    if (!full) return undefined
+    const onKey = (e) => e.key === 'Escape' && setFull(false)
+    const onFs = () => !document.fullscreenElement && setFull(false)
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('fullscreenchange', onFs)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('fullscreenchange', onFs)
+    }
+  }, [full])
   const [hud, setHud] = useState(null)
   const [error, setError] = useState('')
   const [text, setText] = useState('')
@@ -317,7 +343,10 @@ export function CommandCenter({
     inputRef.current?.focus()
   }
   return (
-    <div className={`jv-hud jv-cd jv-cd-${state}`}>
+    <div
+      ref={rootRef}
+      className={`jv-hud jv-cd jv-cd-${state} ${view === 'mainframe' ? 'jv-hud-mf' : ''} ${full ? 'jv-hud-full' : ''}`}
+    >
       <div className="jv-hud-scan" aria-hidden="true" />
 
       <header className="jv-hud-head jv-cd-head">
@@ -354,30 +383,46 @@ export function CommandCenter({
             </button>
           ))}
         </div>
-        <nav className="jv-hud-actions" aria-label="Quick actions">
-          {actions.map((a) => (
-            <button key={a.id} type="button" className={a.primary ? 'primary' : ''} onClick={a.run}>
-              <a.icon size={14} />
-              {a.label}
-              {a.count > 0 && <b className="jv-hud-badge">{a.count}</b>}
-            </button>
-          ))}
-        </nav>
+        {view === 'mainframe' && (
+          <button
+            type="button"
+            className="jv-cd-full"
+            aria-pressed={full}
+            onClick={toggleFull}
+            title={full ? 'Leave full screen (Esc)' : 'Show the dashboard on the whole screen'}
+          >
+            {full ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            {full ? 'Exit full screen' : 'Full screen'}
+          </button>
+        )}
+        {view !== 'mainframe' && (
+          <nav className="jv-hud-actions" aria-label="Quick actions">
+            {actions.map((a) => (
+              <button key={a.id} type="button" className={a.primary ? 'primary' : ''} onClick={a.run}>
+                <a.icon size={14} />
+                {a.label}
+                {a.count > 0 && <b className="jv-hud-badge">{a.count}</b>}
+              </button>
+            ))}
+          </nav>
+        )}
       </header>
 
-      <div className="jv-hud-stats">
-        {hudStats(hud, alerts).map((s) => (
-          <div key={s.id} className={`jv-hud-stat ${s.tone}`}>
-            <span className="ic" aria-hidden="true">
-              <s.icon size={16} />
-            </span>
-            <div>
-              <b>{s.value}</b>
-              <small>{s.label}</small>
+      {view !== 'mainframe' && (
+        <div className="jv-hud-stats">
+          {hudStats(hud, alerts).map((s) => (
+            <div key={s.id} className={`jv-hud-stat ${s.tone}`}>
+              <span className="ic" aria-hidden="true">
+                <s.icon size={16} />
+              </span>
+              <div>
+                <b>{s.value}</b>
+                <small>{s.label}</small>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
       {error && (
         <p className="jv-hud-pill crit" title={error}>
           <AlertTriangle size={12} /> Telemetry offline: {error}

@@ -19,6 +19,19 @@ import { useEffect, useRef, useState } from 'react'
 import './mainframe.css'
 
 const HISTORY = 40
+// bottom dock: every JARVIS section one tap away (tab ids from Jarvis.jsx)
+const SECTIONS = [
+  ['pc', 'PC'],
+  ['interface', 'Voice UI'],
+  ['console', 'Console'],
+  ['eyes', 'Eyes'],
+  ['voice', 'Voice'],
+  ['briefing', 'Brief'],
+  ['research', 'Research'],
+  ['monitors', 'Monitors'],
+  ['skills', 'Skills'],
+  ['engines', 'Engines'],
+]
 
 function bytes(n) {
   if (!Number.isFinite(n)) return '—'
@@ -647,9 +660,33 @@ export function Mainframe({
           <b className="big">{h ? `${Math.round(h.cpu)}%` : '—'}</b>
         </section>
       </footer>
-      <div className="jv-mf-ticker" aria-live="off">
-        <span>» {error ? `Telemetry offline: ${error}` : ticker.replace(/\s+/g, ' ').slice(0, 220)} «</span>
-      </div>
+      <nav className="jv-mf-dock" aria-label="JARVIS sections">
+        <div className="jv-mf-dock-keys">
+          {SECTIONS.slice(0, 5).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => openTab?.(id)} title={`Open ${label}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="jv-mf-dip">
+          <small>Requests today</small>
+          <b>{hud ? hud.today.requests : '—'}</b>
+        </div>
+        <div className="jv-mf-ticker" aria-live="off">
+          <span>» {error ? `Telemetry offline: ${error}` : ticker.replace(/\s+/g, ' ').slice(0, 220)} «</span>
+        </div>
+        <div className="jv-mf-dip">
+          <small>Avg reply</small>
+          <b>{hud ? `${hud.today.avg_ms} ms` : '—'}</b>
+        </div>
+        <div className="jv-mf-dock-keys">
+          {SECTIONS.slice(5).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => openTab?.(id)} title={`Open ${label}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </nav>
     </div>
   )
 }

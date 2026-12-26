@@ -199,6 +199,7 @@ describe('JARVIS Command Center', () => {
     )
     const send = vi.fn()
     const onMic = vi.fn()
+    const openTab = vi.fn()
     render(
       <CommandCenter
         jv={{ speaking: false, speak: vi.fn() }}
@@ -207,7 +208,7 @@ describe('JARVIS Command Center', () => {
         send={send}
         listen={vi.fn()}
         go={vi.fn()}
-        openTab={vi.fn()}
+        openTab={openTab}
         onConnect={vi.fn()}
         onMic={onMic}
       />,
@@ -224,6 +225,18 @@ describe('JARVIS Command Center', () => {
     fireEvent.change(screen.getByLabelText('Mainframe command'), { target: { value: 'weather in Delhi' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send command' }))
     expect(send).toHaveBeenCalledWith('weather in Delhi')
+    // the mainframe is the whole dashboard: no duplicate strips above it, a section dock, full screen
+    expect(screen.queryByRole('navigation', { name: 'Quick actions' })).not.toBeInTheDocument()
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'JARVIS sections' })).getByRole('button', { name: 'Eyes' }),
+    )
+    expect(openTab).toHaveBeenCalledWith('eyes')
+    const full = screen.getByRole('button', { name: 'Full screen' })
+    fireEvent.click(full)
+    expect(screen.getByRole('button', { name: 'Exit full screen' })).toHaveAttribute('aria-pressed', 'true')
+    expect(document.querySelector('.jv-hud-full')).not.toBeNull()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Full screen' })).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(screen.getByRole('tab', { name: 'AI Core' }))
     expect(localStorage.getItem('jarvis.hudView')).toBe('core')
   })

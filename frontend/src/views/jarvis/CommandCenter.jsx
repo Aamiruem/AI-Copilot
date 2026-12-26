@@ -45,6 +45,7 @@ import {
   missionItems,
 } from './CoreDeck'
 import './coreDeck.css'
+import { Mainframe } from './Mainframe'
 import { BrainTrace } from './BrainTrace'
 import { api, can, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
@@ -139,7 +140,34 @@ export function hudStats(hud, alerts) {
   ]
 }
 
-export function CommandCenter({ jv, status, lastExchange, send, listen, go, openTab, onConnect, setWakeNeeded }) {
+export function CommandCenter({
+  jv,
+  status,
+  lastExchange,
+  send,
+  listen,
+  go,
+  openTab,
+  onConnect,
+  setWakeNeeded,
+  onMic,
+}) {
+  // two layouts of the same live data: the starship mainframe (default) and the AI core deck
+  const [view, setViewState] = useState(() => {
+    try {
+      return localStorage.getItem('jarvis.hudView') === 'core' ? 'core' : 'mainframe'
+    } catch {
+      return 'mainframe'
+    }
+  })
+  const setView = (v) => {
+    setViewState(v)
+    try {
+      localStorage.setItem('jarvis.hudView', v)
+    } catch {
+      /* storage unavailable */
+    }
+  }
   const [hud, setHud] = useState(null)
   const [error, setError] = useState('')
   const [text, setText] = useState('')
@@ -309,6 +337,23 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
           </small>
           <b>{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</b>
         </div>
+        <div className="jv-cd-view" role="tablist" aria-label="Command Center layout">
+          {[
+            ['mainframe', 'Mainframe'],
+            ['core', 'AI Core'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={view === id}
+              className={view === id ? 'on' : ''}
+              onClick={() => setView(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <nav className="jv-hud-actions" aria-label="Quick actions">
           {actions.map((a) => (
             <button key={a.id} type="button" className={a.primary ? 'primary' : ''} onClick={a.run}>
@@ -344,202 +389,224 @@ export function CommandCenter({ jv, status, lastExchange, send, listen, go, open
         </button>
       )}
 
-      <div className="jv-cd-grid">
-        <CoreOverview hud={hud} insights={insights} status={status} providers={providers} jv={jv} />
-        <div className="jv-cd-center">
-          <CoreGlobe state={state} cpu={h?.cpu || 0} mem={h?.mem.percent || 0} version={version} onClick={listen} />
-          <form className="jv-hud-cmd" onSubmit={submit}>
-            <button type="button" className={`jv-hud-mic ${status.listening ? 'on' : ''}`} onClick={listen}>
-              <Mic size={16} />
-              <span className="sr-only">Talk to JARVIS</span>
-            </button>
-            <input
-              ref={inputRef}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Command JARVIS — e.g. “open YouTube, weather in Delhi and research fusion power”"
-              aria-label="Command"
-            />
-            <button type="submit" disabled={!text.trim()} aria-label="Send">
-              {status.busy ? <Loader2 size={16} className="jv-spin" /> : <Send size={16} />}
-            </button>
-          </form>
-          <div className="jv-hud-chips">
-            {CHIPS.map((c) => (
-              <button key={c.label} onClick={() => chip(c)}>
-                {c.label}
-              </button>
-            ))}
-          </div>
-          {lastExchange && (
-            <div className="jv-hud-xmit" aria-live="polite">
-              <div className="q">› {lastExchange.q}</div>
-              {r?.tasks ? (
-                <>
-                  <div className="a">{r.reply.split('\n')[0]}</div>
-                  <TaskList tasks={r.tasks} />
-                </>
-              ) : (
-                <div className="a">{lastExchange.error ? `⚠ ${lastExchange.error}` : r?.reply}</div>
-              )}
-              <BrainTrace brain={r?.brain} />
-            </div>
-          )}
-        </div>
-        <LiveFeed items={feedItems(hud, insights)} go={go} openTab={openTab} onConnect={onConnect} />
-        <ActiveAgents agents={insights?.agents} openTab={openTab} />
-        <MissionTimeline
-          items={tasks ? missionItems(tasks, clock) : null}
+      {view === 'mainframe' ? (
+        <Mainframe
+          hud={hud}
+          error={error}
+          state={state}
+          status={status}
+          version={version}
+          lastExchange={lastExchange}
+          send={send}
+          listen={listen}
+          openTab={openTab}
           go={go}
-          onAdd={() => fill('Remind me to ')}
+          onMic={onMic}
+          canControl={can(user, 'system.control')}
+          halt={halt}
+          acting={acting}
         />
-        <QuickCommands listen={listen} fill={fill} go={go} openTab={openTab} />
-        <SystemMonitor host={h} netRate={h?.netRate || 0} fmt={bytes} />
-        <MemoryInsights insights={insights} hud={hud} go={go} />
-        <LlmStatus providers={providers} go={go} />
-      </div>
-
-      <div className="jv-cd-ops">
-        <div className="jv-cd-opsrow">
-          <Panel
-            title="Task command center"
-            icon={ListChecks}
-            right={
-              <button className="jv-hud-link" onClick={() => go?.('jobs')}>
-                All tasks
-              </button>
-            }
-          >
-            <div className="jv-hud-counts">
-              {['running', 'queued', 'paused', 'completed', 'failed'].map((k) => (
-                <span key={k} className={k}>
-                  <b>{counts[k] || 0}</b> {k}
-                </span>
-              ))}
+      ) : (
+        <>
+          <div className="jv-cd-grid">
+            <CoreOverview hud={hud} insights={insights} status={status} providers={providers} jv={jv} />
+            <div className="jv-cd-center">
+              <CoreGlobe state={state} cpu={h?.cpu || 0} mem={h?.mem.percent || 0} version={version} onClick={listen} />
+              <form className="jv-hud-cmd" onSubmit={submit}>
+                <button type="button" className={`jv-hud-mic ${status.listening ? 'on' : ''}`} onClick={listen}>
+                  <Mic size={16} />
+                  <span className="sr-only">Talk to JARVIS</span>
+                </button>
+                <input
+                  ref={inputRef}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Command JARVIS — e.g. “open YouTube, weather in Delhi and research fusion power”"
+                  aria-label="Command"
+                />
+                <button type="submit" disabled={!text.trim()} aria-label="Send">
+                  {status.busy ? <Loader2 size={16} className="jv-spin" /> : <Send size={16} />}
+                </button>
+              </form>
+              <div className="jv-hud-chips">
+                {CHIPS.map((c) => (
+                  <button key={c.label} onClick={() => chip(c)}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              {lastExchange && (
+                <div className="jv-hud-xmit" aria-live="polite">
+                  <div className="q">› {lastExchange.q}</div>
+                  {r?.tasks ? (
+                    <>
+                      <div className="a">{r.reply.split('\n')[0]}</div>
+                      <TaskList tasks={r.tasks} />
+                    </>
+                  ) : (
+                    <div className="a">{lastExchange.error ? `⚠ ${lastExchange.error}` : r?.reply}</div>
+                  )}
+                  <BrainTrace brain={r?.brain} />
+                </div>
+              )}
             </div>
-            <ul className="jv-hud-jobs">
-              {(hud?.tasks.items || []).slice(0, 6).map((j) => (
-                <li key={j.id} className={j.status}>
-                  <i className="dot" />
-                  <div>
-                    <b>{j.title}</b>
-                    <small>
-                      {j.agent || 'agent'} · {j.status}
-                      {j.attempts > 1 ? ` · try ${j.attempts}` : ''}
-                    </small>
-                  </div>
-                  {(JOB_ACTIONS[j.status] || []).map((a) => {
-                    const Icon = ACTION_ICON[a]
+            <LiveFeed items={feedItems(hud, insights)} go={go} openTab={openTab} onConnect={onConnect} />
+            <ActiveAgents agents={insights?.agents} openTab={openTab} />
+            <MissionTimeline
+              items={tasks ? missionItems(tasks, clock) : null}
+              go={go}
+              onAdd={() => fill('Remind me to ')}
+            />
+            <QuickCommands listen={listen} fill={fill} go={go} openTab={openTab} />
+            <SystemMonitor host={h} netRate={h?.netRate || 0} fmt={bytes} />
+            <MemoryInsights insights={insights} hud={hud} go={go} />
+            <LlmStatus providers={providers} go={go} />
+          </div>
+
+          <div className="jv-cd-ops">
+            <div className="jv-cd-opsrow">
+              <Panel
+                title="Task command center"
+                icon={ListChecks}
+                right={
+                  <button className="jv-hud-link" onClick={() => go?.('jobs')}>
+                    All tasks
+                  </button>
+                }
+              >
+                <div className="jv-hud-counts">
+                  {['running', 'queued', 'paused', 'completed', 'failed'].map((k) => (
+                    <span key={k} className={k}>
+                      <b>{counts[k] || 0}</b> {k}
+                    </span>
+                  ))}
+                </div>
+                <ul className="jv-hud-jobs">
+                  {(hud?.tasks.items || []).slice(0, 6).map((j) => (
+                    <li key={j.id} className={j.status}>
+                      <i className="dot" />
+                      <div>
+                        <b>{j.title}</b>
+                        <small>
+                          {j.agent || 'agent'} · {j.status}
+                          {j.attempts > 1 ? ` · try ${j.attempts}` : ''}
+                        </small>
+                      </div>
+                      {(JOB_ACTIONS[j.status] || []).map((a) => {
+                        const Icon = ACTION_ICON[a]
+                        return (
+                          <button
+                            key={a}
+                            title={a}
+                            aria-label={`${a} ${j.title}`}
+                            disabled={Boolean(acting)}
+                            onClick={() => jobAction(j, a)}
+                          >
+                            {acting === `${j.id}:${a}` ? <Loader2 size={13} className="jv-spin" /> : <Icon size={13} />}
+                          </button>
+                        )
+                      })}
+                    </li>
+                  ))}
+                  {hud && !hud.tasks.items.length && (
+                    <li className="jv-hud-empty">
+                      No background tasks. Long jobs from the Workspace and agents show here.
+                    </li>
+                  )}
+                </ul>
+              </Panel>
+              <Panel title="Agent activity" icon={MessageSquare} right={<small className="jv-dim">latest 7</small>}>
+                <ul className="jv-hud-feed">
+                  {(hud?.activity || []).slice(0, 7).map((t) => {
+                    const eng = ENGINE[t.engine] || { icon: Activity, label: t.engine || 'agent' }
                     return (
-                      <button
-                        key={a}
-                        title={a}
-                        aria-label={`${a} ${j.title}`}
-                        disabled={Boolean(acting)}
-                        onClick={() => jobAction(j, a)}
-                      >
-                        {acting === `${j.id}:${a}` ? <Loader2 size={13} className="jv-spin" /> : <Icon size={13} />}
-                      </button>
+                      <li key={t.id}>
+                        <span className={`eng ${t.engine}`}>
+                          <eng.icon size={10} /> {eng.label}
+                        </span>
+                        <div>
+                          <b>{t.query}</b>
+                          <small>{t.reply}</small>
+                        </div>
+                        <time>{ago(t.created_at)}</time>
+                      </li>
                     )
                   })}
-                </li>
-              ))}
-              {hud && !hud.tasks.items.length && (
-                <li className="jv-hud-empty">
-                  No background tasks. Long jobs from the Workspace and agents show here.
-                </li>
-              )}
-            </ul>
-          </Panel>
-          <Panel title="Agent activity" icon={MessageSquare} right={<small className="jv-dim">latest 7</small>}>
-            <ul className="jv-hud-feed">
-              {(hud?.activity || []).slice(0, 7).map((t) => {
-                const eng = ENGINE[t.engine] || { icon: Activity, label: t.engine || 'agent' }
-                return (
-                  <li key={t.id}>
-                    <span className={`eng ${t.engine}`}>
-                      <eng.icon size={10} /> {eng.label}
-                    </span>
-                    <div>
-                      <b>{t.query}</b>
-                      <small>{t.reply}</small>
-                    </div>
-                    <time>{ago(t.created_at)}</time>
-                  </li>
-                )
-              })}
-              {hud && !hud.activity.length && <li className="jv-hud-empty">No requests yet. Say “Hey Jarvis”.</li>}
-            </ul>
-          </Panel>
-          <Panel
-            title="Alerts"
-            icon={Bell}
-            className={alerts ? 'alert' : ''}
-            right={alerts ? <b className="jv-hud-badge">{alerts}</b> : null}
-          >
-            <ul className="jv-hud-alerts">
-              {halted && (
-                <li className="crit">
-                  <OctagonX size={13} /> Emergency stop is on{hud.halt.reason ? `: ${hud.halt.reason}` : ''}
-                </li>
-              )}
-              {hud?.approvals > 0 && (
-                <li className="warn">
-                  <button className="jv-hud-link" onClick={() => go?.('approvals')}>
-                    {hud.approvals} action{hud.approvals === 1 ? '' : 's'} waiting for your approval
-                  </button>
-                </li>
-              )}
-              {hud?.monitors.alerts.map((m) => (
-                <li key={m} className="warn">
-                  <AlertTriangle size={13} /> Monitor: {m}
-                </li>
-              ))}
-              {degraded.map((w) => (
-                <li key={w.name} className="warn">
-                  <AlertTriangle size={13} /> Worker {w.label || w.name}: {w.state}
-                </li>
-              ))}
-              {hud?.notifications.map((n, i) => (
-                <li key={i}>
-                  <Bell size={13} /> {n.title}
-                </li>
-              ))}
-              {hud && !alerts && !hud.notifications.length && (
-                <li className="ok">
-                  <CheckCircle2 size={13} /> All clear · {hud.reminders} open reminder{hud.reminders === 1 ? '' : 's'} ·{' '}
-                  {hud.monitors.total} monitor{hud.monitors.total === 1 ? '' : 's'}
-                </li>
-              )}
-            </ul>
-            {can(user, 'system.control') && hud && (
-              <button
-                className={`jv-hud-estop ${halted ? 'resume' : ''}`}
-                onClick={() => halt(!halted)}
-                disabled={acting === 'halt'}
+                  {hud && !hud.activity.length && <li className="jv-hud-empty">No requests yet. Say “Hey Jarvis”.</li>}
+                </ul>
+              </Panel>
+              <Panel
+                title="Alerts"
+                icon={Bell}
+                className={alerts ? 'alert' : ''}
+                right={alerts ? <b className="jv-hud-badge">{alerts}</b> : null}
               >
-                {halted ? <Play size={14} /> : <OctagonX size={14} />}
-                {halted ? 'Resume operations' : 'Emergency stop'}
-              </button>
-            )}
-          </Panel>
-          {hud?.workers?.length > 0 && (
-            <Panel title="Services" icon={Server}>
-              <ul className="jv-hud-svcs">
-                {hud.workers.map((w) => (
-                  <li key={w.name} className={`s-${w.state.replace(' ', '-')}`} title={w.last_error || ''}>
-                    <i aria-hidden="true" />
-                    <span>{w.label}</span>
-                    <small>{w.state}</small>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
-        </div>
-      </div>
+                <ul className="jv-hud-alerts">
+                  {halted && (
+                    <li className="crit">
+                      <OctagonX size={13} /> Emergency stop is on{hud.halt.reason ? `: ${hud.halt.reason}` : ''}
+                    </li>
+                  )}
+                  {hud?.approvals > 0 && (
+                    <li className="warn">
+                      <button className="jv-hud-link" onClick={() => go?.('approvals')}>
+                        {hud.approvals} action{hud.approvals === 1 ? '' : 's'} waiting for your approval
+                      </button>
+                    </li>
+                  )}
+                  {hud?.monitors.alerts.map((m) => (
+                    <li key={m} className="warn">
+                      <AlertTriangle size={13} /> Monitor: {m}
+                    </li>
+                  ))}
+                  {degraded.map((w) => (
+                    <li key={w.name} className="warn">
+                      <AlertTriangle size={13} /> Worker {w.label || w.name}: {w.state}
+                    </li>
+                  ))}
+                  {hud?.notifications.map((n, i) => (
+                    <li key={i}>
+                      <Bell size={13} /> {n.title}
+                    </li>
+                  ))}
+                  {hud && !alerts && !hud.notifications.length && (
+                    <li className="ok">
+                      <CheckCircle2 size={13} /> All clear · {hud.reminders} open reminder
+                      {hud.reminders === 1 ? '' : 's'} · {hud.monitors.total} monitor
+                      {hud.monitors.total === 1 ? '' : 's'}
+                    </li>
+                  )}
+                </ul>
+                {can(user, 'system.control') && hud && (
+                  <button
+                    className={`jv-hud-estop ${halted ? 'resume' : ''}`}
+                    onClick={() => halt(!halted)}
+                    disabled={acting === 'halt'}
+                  >
+                    {halted ? <Play size={14} /> : <OctagonX size={14} />}
+                    {halted ? 'Resume operations' : 'Emergency stop'}
+                  </button>
+                )}
+              </Panel>
+              {hud?.workers?.length > 0 && (
+                <Panel title="Services" icon={Server}>
+                  <ul className="jv-hud-svcs">
+                    {hud.workers.map((w) => (
+                      <li key={w.name} className={`s-${w.state.replace(' ', '-')}`} title={w.last_error || ''}>
+                        <i aria-hidden="true" />
+                        <span>{w.label}</span>
+                        <small>{w.state}</small>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              )}
+            </div>
+          </div>
 
-      <VoiceBar state={state} status={status} listen={listen} openTab={openTab} setWakeNeeded={setWakeNeeded} />
+          <VoiceBar state={state} status={status} listen={listen} openTab={openTab} setWakeNeeded={setWakeNeeded} />
+        </>
+      )}
     </div>
   )
 }

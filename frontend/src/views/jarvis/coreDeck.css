@@ -42,7 +42,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
     'pill title clock'
-    'actions actions actions';
+    'view actions actions';
   align-items: center;
   gap: 12px 18px;
 }
@@ -121,6 +121,41 @@
 @keyframes jv-cd-blink {
   50% {
     opacity: 0.35;
+  }
+}
+
+.jv-cd-view {
+  grid-area: view;
+  justify-self: start;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--cd-edge);
+  background: rgba(3, 14, 30, 0.85);
+}
+.jv-cd-view button {
+  border: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: none;
+  color: var(--cd-dim);
+  font-family: var(--cd-hud);
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.jv-cd-view button.on {
+  color: #04121f;
+  background: var(--cd-cyan);
+  font-weight: 700;
+}
+.jv-cd-head .jv-hud-actions {
+  justify-self: end;
+}
+@container jvcd (max-width: 680px) {
+  .jv-cd-head .jv-hud-actions {
+    justify-self: stretch;
   }
 }
 
@@ -1127,6 +1162,7 @@
       'title'
       'clock'
       'pill'
+      'view'
       'actions';
   }
   .jv-cd-head .jv-hud-title h2 {

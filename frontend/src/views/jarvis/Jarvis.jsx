@@ -722,6 +722,7 @@ export function Jarvis({ go }) {
           openTab={setTab}
           onConnect={() => setConnectOpen(true)}
           setWakeNeeded={(on) => bridge.current.setWakeNeeded?.(on)}
+          onMic={() => bridge.current.setHandsFree?.((on) => !on)}
         />
       )}
       <TabBanner tab={tab} />

@@ -578,6 +578,38 @@ def insights(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return {**out, "brain": {"tiers": mind.tier_table(), "main_model": settings.llm_model}}
 
 
+_DRIVES: dict = {"at": 0.0, "items": []}
+
+
+def _drives() -> list[dict]:
+    """Every mounted drive with its use, for the mainframe view. Cached 30 s: a slow USB drive never delays a poll."""
+    import time
+
+    import psutil
+
+    if time.monotonic() - _DRIVES["at"] < 30:
+        return _DRIVES["items"]
+    items, seen = [], set()
+    try:
+        parts = psutil.disk_partitions(all=False)
+    except OSError:
+        parts = []
+    for p in parts:
+        if "cdrom" in p.opts or not p.fstype or p.mountpoint in seen:
+            continue
+        seen.add(p.mountpoint)
+        try:
+            u = psutil.disk_usage(p.mountpoint)
+        except OSError:  # an empty card reader or a drive that just went away
+            continue
+        items.append({"name": p.mountpoint.rstrip("\\/") or p.mountpoint, "percent": u.percent,
+                      "total": u.total, "free": u.free})
+        if len(items) >= 6:
+            break
+    _DRIVES.update(at=time.monotonic(), items=items)
+    return items
+
+
 @router.get("/hud")
 async def hud(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Everything the JARVIS Command Center shows, in one poll: host telemetry, engines, tasks, activity, alerts.
@@ -637,6 +669,9 @@ async def hud(user: User = Depends(current_user), db: Session = Depends(get_db))
             "battery": battery(),
             "uptime_s": int(time.time() - psutil.boot_time()),
             "processes": len(psutil.pids()),
+            "drives": await asyncio.to_thread(_drives),
+            "swap": psutil.swap_memory().percent,
+            "cpu_mhz": round(getattr(psutil.cpu_freq(), "current", 0) or 0),
         },
         "engines": {
             "policy": s.policy,

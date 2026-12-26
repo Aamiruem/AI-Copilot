@@ -584,6 +584,8 @@ def test_hud(client, fake_engines):
     ask(client, u, "flip a coin")
     h = client.get("/api/jarvis/hud", headers=u["headers"]).json()
     assert 0 <= h["host"]["cpu"] <= 100 and h["host"]["mem"]["total"] > 0
+    assert isinstance(h["host"]["drives"], list) and 0 <= h["host"]["swap"] <= 100
+    assert all({"name", "percent", "total", "free"} <= set(d) for d in h["host"]["drives"])
     assert h["today"]["requests"] >= 1 and h["activity"][0]["intent"] == "coin"
     assert {"tasks", "engines", "monitors", "halt", "workers", "notifications"} <= set(h)
     assert h["engines"]["local"]["hosted"] is False and "setup" in h["engines"]["cloud"]

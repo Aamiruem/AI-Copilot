@@ -11,8 +11,12 @@ vi.mock('../lib/toast', () => ({ toast: { ok: vi.fn(), err: vi.fn() } }))
 import { api } from '../lib/api'
 import { CommandCenter, hudStats } from '../views/jarvis/CommandCenter'
 import { feedItems, llmProviders, missionItems } from '../views/jarvis/CoreDeck'
+import { capacityRows, uptime } from '../views/jarvis/Mainframe'
 
-afterEach(() => vi.mocked(api).mockReset())
+afterEach(() => {
+  vi.mocked(api).mockReset()
+  localStorage.clear()
+})
 
 const HUD = {
   host: {
@@ -52,6 +56,7 @@ describe('JARVIS Command Center', () => {
   })
 
   it('leads with a greeting, live stats and working quick actions', async () => {
+    localStorage.setItem('jarvis.hudView', 'core')
     vi.mocked(api).mockResolvedValue(HUD)
     const go = vi.fn()
     const openTab = vi.fn()
@@ -85,6 +90,7 @@ describe('JARVIS Command Center', () => {
   })
 
   it('lays out the AI core deck from real data and switches the wake word', async () => {
+    localStorage.setItem('jarvis.hudView', 'core')
     const INSIGHTS = {
       memory: { memories: 3380, documents: 4, chunks: 9, open_tasks: 1, done_tasks: 0, monitors: 0 },
       agents: [
@@ -171,5 +177,67 @@ describe('JARVIS Command Center', () => {
       { alerts: [{ level: 'warn', title: 'x', body: '' }] },
     )
     expect(f.map((x) => x.tag)).toEqual(['WARN', 'WARN', 'LIVE'])
+  })
+
+  it('opens on the mainframe with live gauges, and its station buttons run real commands', async () => {
+    const host = {
+      ...HUD.host,
+      drives: [
+        { name: 'C:', percent: 97, total: 256e9, free: 8e9 },
+        { name: 'D:', percent: 40, total: 64e9, free: 38e9 },
+      ],
+      swap: 12,
+      cpu_mhz: 1190,
+      battery: { percent: 61, plugged: true },
+    }
+    vi.mocked(api).mockImplementation((path) =>
+      Promise.resolve(
+        path === '/api/jarvis/hud'
+          ? { ...HUD, host, workers: [{ name: 'q', label: 'Task queue', state: 'running' }] }
+          : {},
+      ),
+    )
+    const send = vi.fn()
+    const onMic = vi.fn()
+    render(
+      <CommandCenter
+        jv={{ speaking: false, speak: vi.fn() }}
+        status={{ state: 'idle', handsFree: true }}
+        lastExchange={null}
+        send={send}
+        listen={vi.fn()}
+        go={vi.fn()}
+        openTab={vi.fn()}
+        onConnect={vi.fn()}
+        onMic={onMic}
+      />,
+    )
+    expect(screen.getByRole('tab', { name: 'Mainframe' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByText('[C:] 238.4 GB')).toBeInTheDocument()
+    expect(screen.getByText('1190')).toBeInTheDocument()
+    expect(screen.getByText('Task queue')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Movie player' }))
+    expect(send).toHaveBeenCalledWith('open youtube')
+    expect(screen.getByText('[ active ]')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mic' }))
+    expect(onMic).toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Mainframe command'), { target: { value: 'weather in Delhi' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send command' }))
+    expect(send).toHaveBeenCalledWith('weather in Delhi')
+    fireEvent.click(screen.getByRole('tab', { name: 'AI Core' }))
+    expect(localStorage.getItem('jarvis.hudView')).toBe('core')
+  })
+
+  it('splits drives and memory into the two capacity rows', () => {
+    const [l, r] = capacityRows({
+      drives: [{ name: 'C:', percent: 90, total: 1e9, free: 1e8 }],
+      mem: { percent: 50, used: 1e9, total: 2e9 },
+      swap: 5,
+      disk: { percent: 90, used: 1, total: 2 },
+    })
+    expect(l.map((x) => x.id)).toEqual(['C:', 'ram'])
+    expect(r.map((x) => x.id)).toEqual(['swap'])
+    expect(capacityRows(null)).toEqual([[], []])
+    expect(uptime(90061)).toBe('01D 01H 01M')
   })
 })

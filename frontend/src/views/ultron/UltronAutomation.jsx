@@ -25,6 +25,7 @@ import {
   Mic,
   MicOff,
   Monitor,
+  OctagonX,
   Plug,
   Play,
   RefreshCw,
@@ -35,7 +36,6 @@ import {
   Sun,
   Volume2,
   VolumeX,
-  Workflow,
   XCircle,
   Zap,
 } from 'lucide-react'
@@ -45,9 +45,9 @@ import { api } from '../../lib/api'
 import { live } from '../../lib/live'
 import { toast } from '../../lib/toast'
 import './automation-hub.css'
-import { UltronDashboard } from './UltronDashboard'
 import { setSound, sfx, soundOn } from './ultronSfx'
 import { useUltronVoice } from './ultronTalk'
+import { SystemRings } from './SystemRings'
 
 export { ringWord, SystemRings } from './SystemRings'
 
@@ -128,6 +128,12 @@ const LINES = {
     resume: 'सिस्टम फिर से ऑनलाइन है।',
   },
 }
+const CAPABILITIES = [
+  ['voice', 'Voice control'],
+  ['scheduling', 'Smart automation'],
+  ['research', 'Web research'],
+  ['computer', 'PC control'],
+]
 const BLOCKING = ['offline', 'halted']
 
 /** The agent a ready-made job cannot run without, when that agent is not connected. */
@@ -135,9 +141,10 @@ export function blockerOf(recipe, agents) {
   return (recipe.agents || []).map((id) => agents.find((a) => a.id === id)).find((a) => a && BLOCKING.includes(a.state))
 }
 
-export function UltronAutomation({ go, onView, switcher }) {
+export function UltronAutomation({ go, onView }) {
   const [hub, setHub] = useState(null)
   const [jobs, setJobs] = useState(null)
+  const [health, setHealth] = useState(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(null)
@@ -145,7 +152,6 @@ export function UltronAutomation({ go, onView, switcher }) {
   const [lang, setLang] = useState(() => localStorage.getItem('ultron.auto.lang') || 'en-IN')
   const [sound, setSoundState] = useState(soundOn)
   const box = useRef(null)
-  const consoleRef = useRef(null)
   const seen = useRef(null)
   const { jv } = useUltronVoice()
 
@@ -172,12 +178,24 @@ export function UltronAutomation({ go, onView, switcher }) {
         .catch(() => setJobs((j) => j || [])),
     [],
   )
+  const loadHealth = useCallback(
+    () =>
+      api('/api/control/health')
+        .then(setHealth)
+        .catch(() => {}),
+    [],
+  )
   useEffect(() => {
     loadHub()
     loadJobs()
+    loadHealth()
+    const t = setInterval(loadHealth, 15000)
     const off = live.on('job', () => loadJobs())
-    return () => off?.()
-  }, [loadHub, loadJobs])
+    return () => {
+      clearInterval(t)
+      off?.()
+    }
+  }, [loadHub, loadJobs, loadHealth])
   const working = (jobs || []).some((j) => ['queued', 'running'].includes(j.status))
   useEffect(() => {
     if (!working) return undefined
@@ -240,6 +258,39 @@ export function UltronAutomation({ go, onView, switcher }) {
     box.current?.focus()
   }
 
+  const stop = async () => {
+    if (!window.confirm('Stop every agent and cancel running work now?')) return
+    setBusy('stop')
+    try {
+      await api('/api/control/emergency-stop', {
+        method: 'POST',
+        json: { reason: 'Emergency stop from ULTRON AI Automation' },
+      })
+      sfx.alarm()
+      say('stop')
+      loadHub()
+      loadJobs()
+      loadHealth()
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy('')
+    }
+  }
+  const resume = async () => {
+    setBusy('stop')
+    try {
+      await api('/api/control/resume', { method: 'POST' })
+      sfx.engage()
+      say('resume')
+      loadHub()
+      loadHealth()
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy('')
+    }
+  }
   const toggleSound = () => {
     const next = !sound
     setSound(next)
@@ -249,167 +300,211 @@ export function UltronAutomation({ go, onView, switcher }) {
   }
 
   const state = hub?.halted ? 'halted' : working || busy === 'run' ? 'engaged' : 'standby'
-  const toConsole = () => consoleRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  const byId = Object.fromEntries(agents.map((a) => [a.id, a]))
   return (
-    <UltronDashboard go={go} onView={onView} switcher={switcher} here="automation" onHere={toConsole} onHalt={loadHub}>
-      <div ref={consoleRef} id="ua-console" className={`ua ua-${state} ua-console`}>
-        <header className="ua-console-head">
+    <div className={`ua ua-${state}`}>
+      <section className="ua-hero">
+        <div className="ua-hero-left">
           <h2>
-            <Workflow size={20} /> AI Automation <span>console</span>
+            ULTRON <span>AI</span>
           </h2>
-          <p>
-            {hub
-              ? `${hub.ready} of ${hub.total} agents ready${hub.model ? ` · thinking with ${hub.model}` : ''}`
-              : 'Checking agents…'}
-          </p>
-          <span className={`ua-core-state ${state}`}>
-            {state === 'halted' ? 'HALTED' : state === 'engaged' ? 'ENGAGED' : 'STANDING BY'}
-          </span>
-          <button
-            className={`ua-icon${sound ? ' on' : ''}`}
-            onClick={toggleSound}
-            aria-label={sound ? 'Turn ULTRON sound and voice off' : 'Turn ULTRON sound and voice on'}
-            title={sound ? 'Sound and voice on' : 'Sound and voice off'}
-          >
-            {sound ? <Volume2 size={15} /> : <VolumeX size={15} />}
-          </button>
-        </header>
-        {hub?.halted && (
-          <p className="ua-need" role="status">
-            <CircleDashed size={15} />
-            <span>Automation is OFF. Turn it on with the switch in Automation control above to run jobs.</span>
-          </p>
-        )}
-        <section className="ua-command">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              run()
-            }}
-          >
-            <textarea
-              ref={box}
-              value={text}
-              rows={2}
-              maxLength={4000}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  run()
-                }
-              }}
-              placeholder="Tell ULTRON what to do. For example: “Research the best CRM for a small shop and write a report”"
-              aria-label="Job for ULTRON"
-            />
-            <Dictate
-              lang={lang}
-              setLang={(l) => {
-                setLang(l)
-                localStorage.setItem('ultron.auto.lang', l)
-              }}
-              onText={(t) => setText((old) => (old ? `${old} ${t}` : t))}
-            />
-            <button type="submit" className="ua-run" disabled={busy === 'run' || hub?.halted}>
-              {busy === 'run' ? <Loader2 size={17} className="spin" /> : <Send size={17} />} Run
-            </button>
-          </form>
+          <p className="ua-tag">Think · Act · Automate</p>
+          <ul className="ua-caps">
+            {CAPABILITIES.map(([id, label]) => {
+              const a = byId[id]
+              const ok = a?.state === 'online'
+              return (
+                <li key={id} className={ok ? 'ok' : 'off'}>
+                  {ok ? <CheckCircle2 size={16} /> : <CircleDashed size={16} />} {label}
+                  {!ok && a && <small>{a.state === 'halted' ? 'stopped' : 'needs setup'}</small>}
+                </li>
+              )
+            })}
+          </ul>
           {hub && (
-            <div className="ua-recipes">
-              {hub.recipes.map((r) => {
-                const Icon = RECIPE_ICON[r.icon] || Play
-                const blocked = blockerOf(r, agents)
-                return (
-                  <button
-                    key={r.id}
-                    className={blocked ? 'need' : ''}
-                    onClick={() => pick(r)}
-                    title={blocked ? `Needs the ${blocked.name}` : r.prompt}
-                  >
-                    <Icon size={14} /> {r.title}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          {need && (
-            <div className="ua-need" role="status">
-              <CircleDashed size={15} />
+            <div className="ua-meter" aria-label={`${hub.ready} of ${hub.total} agents ready`}>
+              <div className="ua-meter-bar">
+                {agents.map((a) => (
+                  <i key={a.id} className={a.state} title={`${a.name}: ${STATE_TEXT[a.state]}`} />
+                ))}
+              </div>
               <span>
-                <b>{need.recipe.title}</b> needs the {need.agent.name}. {need.agent.fix}
+                <b>{hub.ready}</b> of {hub.total} agents ready{hub.model ? ` · thinking with ${hub.model}` : ''}
               </span>
-              {go && (
-                <button className="ua-open" onClick={() => go(need.agent.view)}>
-                  Fix
-                </button>
-              )}
             </div>
           )}
-          <p className="ua-fine">
-            Risky actions (sending, publishing, deleting, buying) always stop for your approval on the Approvals page.
-          </p>
+        </div>
+
+        <div className="ua-core" aria-hidden="true">
+          <span className="ua-ring r1" />
+          <span className="ua-ring r2" />
+          <span className="ua-ring r3" />
+          <span className="ua-face">
+            <img src="/images/ultron-prime.webp" alt="" />
+            <i className="ua-scan" />
+          </span>
+          <b className="ua-core-state">
+            {state === 'halted' ? 'HALTED' : state === 'engaged' ? 'ENGAGED' : 'STANDING BY'}
+          </b>
+        </div>
+
+        <div className="ua-hero-right">
+          <div className="ua-sys-head">
+            <h3>System status</h3>
+            <button
+              className={`ua-icon${sound ? ' on' : ''}`}
+              onClick={toggleSound}
+              aria-label={sound ? 'Turn ULTRON sound and voice off' : 'Turn ULTRON sound and voice on'}
+              title={sound ? 'Sound and voice on' : 'Sound and voice off'}
+            >
+              {sound ? <Volume2 size={15} /> : <VolumeX size={15} />}
+            </button>
+          </div>
+          <SystemRings health={health} />
+          {hub?.can_stop &&
+            (hub.halted ? (
+              <button className="ua-resume" onClick={resume} disabled={busy === 'stop'}>
+                <Play size={16} /> Resume operations
+              </button>
+            ) : (
+              <button className="ua-stop" onClick={stop} disabled={busy === 'stop'}>
+                <OctagonX size={18} /> STOP
+              </button>
+            ))}
+        </div>
+      </section>
+
+      <section className="ua-command">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            run()
+          }}
+        >
+          <textarea
+            ref={box}
+            value={text}
+            rows={2}
+            maxLength={4000}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                run()
+              }
+            }}
+            placeholder="Tell ULTRON what to do. For example: “Research the best CRM for a small shop and write a report”"
+            aria-label="Job for ULTRON"
+          />
+          <Dictate
+            lang={lang}
+            setLang={(l) => {
+              setLang(l)
+              localStorage.setItem('ultron.auto.lang', l)
+            }}
+            onText={(t) => setText((old) => (old ? `${old} ${t}` : t))}
+          />
+          <button type="submit" className="ua-run" disabled={busy === 'run' || hub?.halted}>
+            {busy === 'run' ? <Loader2 size={17} className="spin" /> : <Send size={17} />} Run
+          </button>
+        </form>
+        {hub && (
+          <div className="ua-recipes">
+            {hub.recipes.map((r) => {
+              const Icon = RECIPE_ICON[r.icon] || Play
+              const blocked = blockerOf(r, agents)
+              return (
+                <button
+                  key={r.id}
+                  className={blocked ? 'need' : ''}
+                  onClick={() => pick(r)}
+                  title={blocked ? `Needs the ${blocked.name}` : r.prompt}
+                >
+                  <Icon size={14} /> {r.title}
+                </button>
+              )
+            })}
+          </div>
+        )}
+        {need && (
+          <div className="ua-need" role="status">
+            <CircleDashed size={15} />
+            <span>
+              <b>{need.recipe.title}</b> needs the {need.agent.name}. {need.agent.fix}
+            </span>
+            {go && (
+              <button className="ua-open" onClick={() => go(need.agent.view)}>
+                Fix
+              </button>
+            )}
+          </div>
+        )}
+        <p className="ua-fine">
+          Risky actions (sending, publishing, deleting, buying) always stop for your approval on the Approvals page.
+        </p>
+      </section>
+
+      <CommandGrid go={go} onView={onView} hub={hub} />
+
+      <div className="ua-cols">
+        <section className="ua-panel">
+          <header>
+            <h3>Jobs</h3>
+            <button className="ua-icon" onClick={loadJobs} aria-label="Refresh jobs">
+              <RefreshCw size={14} />
+            </button>
+          </header>
+          {jobs === null ? (
+            <div className="ua-skel" />
+          ) : jobs.length === 0 ? (
+            <p className="ua-empty">No jobs yet. Pick a ready-made job above or type your own.</p>
+          ) : (
+            <ul className="ua-jobs">
+              {jobs.map((j) => (
+                <Job key={j.id} job={j} open={open === j.id} toggle={() => setOpen(open === j.id ? null : j.id)} />
+              ))}
+            </ul>
+          )}
         </section>
 
-        <div className="ua-cols">
-          <section className="ua-panel">
-            <header>
-              <h3>Jobs</h3>
-              <button className="ua-icon" onClick={loadJobs} aria-label="Refresh jobs">
-                <RefreshCw size={14} />
-              </button>
-            </header>
-            {jobs === null ? (
-              <div className="ua-skel" />
-            ) : jobs.length === 0 ? (
-              <p className="ua-empty">No jobs yet. Pick a ready-made job above or type your own.</p>
-            ) : (
-              <ul className="ua-jobs">
-                {jobs.map((j) => (
-                  <Job key={j.id} job={j} open={open === j.id} toggle={() => setOpen(open === j.id ? null : j.id)} />
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="ua-panel">
-            <header>
-              <h3>Agents</h3>
-              <button className="ua-icon" onClick={loadHub} aria-label="Check agents again">
-                <RefreshCw size={14} />
-              </button>
-            </header>
-            {!hub ? (
-              <div className="ua-skel" />
-            ) : (
-              <ul className="ua-agents">
-                {agents.map((a, i) => {
-                  const [Icon, hue] = AGENT_LOOK[a.id] || [ShieldCheck, '#ef4444']
-                  return (
-                    <li key={a.id} className={`ua-agent ${a.state}`} style={{ '--ua-hue': hue, '--ua-i': i }}>
-                      <span className="ua-agent-ic">
-                        <Icon size={17} />
-                      </span>
-                      <div className="ua-agent-body">
-                        <div className="ua-agent-top">
-                          <b>{a.name}</b>
-                          <span className={`ua-dot ${a.state}`}>{STATE_TEXT[a.state]}</span>
-                        </div>
-                        <small>{a.state === 'online' ? a.detail : a.fix || a.detail}</small>
+        <section className="ua-panel">
+          <header>
+            <h3>Agents</h3>
+            <button className="ua-icon" onClick={loadHub} aria-label="Check agents again">
+              <RefreshCw size={14} />
+            </button>
+          </header>
+          {!hub ? (
+            <div className="ua-skel" />
+          ) : (
+            <ul className="ua-agents">
+              {agents.map((a, i) => {
+                const [Icon, hue] = AGENT_LOOK[a.id] || [ShieldCheck, '#ef4444']
+                return (
+                  <li key={a.id} className={`ua-agent ${a.state}`} style={{ '--ua-hue': hue, '--ua-i': i }}>
+                    <span className="ua-agent-ic">
+                      <Icon size={17} />
+                    </span>
+                    <div className="ua-agent-body">
+                      <div className="ua-agent-top">
+                        <b>{a.name}</b>
+                        <span className={`ua-dot ${a.state}`}>{STATE_TEXT[a.state]}</span>
                       </div>
-                      {go && (
-                        <button className="ua-open" onClick={() => go(a.view)} title={a.duty}>
-                          {a.state === 'online' || !a.fix ? 'Open' : 'Fix'}
-                        </button>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
-        </div>
+                      <small>{a.state === 'online' ? a.detail : a.fix || a.detail}</small>
+                    </div>
+                    {go && (
+                      <button className="ua-open" onClick={() => go(a.view)} title={a.duty}>
+                        {a.state === 'online' || !a.fix ? 'Open' : 'Fix'}
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
       </div>
-    </UltronDashboard>
+    </div>
   )
 }
 

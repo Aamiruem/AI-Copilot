@@ -1,11 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/api', () => ({
-  api: vi.fn(),
-  apiStream: vi.fn((_path, _json, { fallback }) => fallback()),
-  currentUser: () => ({ name: 'Aamir Test', role: 'super_admin' }),
-}))
+vi.mock('../lib/api', () => ({ api: vi.fn() }))
 
 import { api } from '../lib/api'
 import { UltronAutomation, blockerOf, ringWord, waves } from '../views/ultron/UltronAutomation'
@@ -69,14 +65,10 @@ const JOB = {
 
 function route(jobs = [JOB]) {
   const calls = []
-  let halted = false
   vi.mocked(api).mockImplementation((path, init) => {
     const method = init?.method || 'GET'
     calls.push({ method, path, json: init?.json })
-    if (path === '/health') return Promise.resolve({ version: '2.4.2' })
-    if (path === '/api/control/health')
-      return Promise.resolve({ halt: { on: halted }, resources: { available: false }, workers: [], can_control: true })
-    if (method === 'GET' && path === '/api/ultron/automation') return Promise.resolve({ ...HUB, halted })
+    if (method === 'GET' && path === '/api/ultron/automation') return Promise.resolve(HUB)
     if (method === 'GET' && path.startsWith('/api/ultron/automation/jobs')) return Promise.resolve(jobs)
     if (method === 'POST' && path === '/api/ultron/automation/run') {
       if (/emails/.test(init.json.text))
@@ -98,10 +90,7 @@ function route(jobs = [JOB]) {
         { id: 'w2', name: 'Weekly review', enabled: false },
       ])
     if (path === '/api/jobs-stats') return Promise.resolve({ by_status: { completed: 12 } })
-    if (method === 'POST' && path === '/api/control/emergency-stop') {
-      halted = true
-      return Promise.resolve({ ok: true })
-    }
+    if (method === 'POST' && path === '/api/control/emergency-stop') return Promise.resolve({ ok: true })
     return Promise.reject(new Error(`unexpected ${method} ${path}`))
   })
   return calls
@@ -149,7 +138,7 @@ describe('UltronAutomation', () => {
     const go = vi.fn()
     render(<UltronAutomation go={go} />)
     expect(await screen.findByText('Email Agent')).toBeTruthy()
-    expect(await screen.findByText(/1 of 3 agents ready · thinking with gemini-3\.5-flash/)).toBeTruthy()
+    expect(screen.getByText(/1/, { selector: '.ua-meter b' })).toBeTruthy()
     expect(screen.getByText('Connect Gmail on ALTRON with a Gmail app password.')).toBeTruthy()
     expect(screen.getByText('Voice Agent detail')).toBeTruthy()
     const email = screen.getByText('Email Agent').closest('li')
@@ -185,39 +174,32 @@ describe('UltronAutomation', () => {
     )
   })
 
-  it('turns automation off from the dashboard switch, asks first, and blocks new jobs', async () => {
+  it('asks before the emergency stop', async () => {
     const calls = route()
     render(<UltronAutomation go={vi.fn()} />)
-    const sw = screen.getByRole('button', { name: 'Automation on or off' })
-    await waitFor(() => expect(sw).not.toBeDisabled())
+    const stop = await screen.findByRole('button', { name: /STOP/ })
     vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
-    fireEvent.click(sw)
+    fireEvent.click(stop)
     expect(calls.some((c) => c.path === '/api/control/emergency-stop')).toBe(false)
     vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
-    fireEvent.click(sw)
+    fireEvent.click(stop)
     await waitFor(() => expect(calls.some((c) => c.path === '/api/control/emergency-stop')).toBe(true))
-    expect(await screen.findByText(/Automation is OFF/)).toBeTruthy()
-    expect(screen.getByText('HALTED')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /^Run$/ })).toBeDisabled()
   })
 
-  it('opens with the full ULTRON dashboard from real data, above the console', async () => {
+  it('shows the command center from real data and opens pages', async () => {
     route([])
     const go = vi.fn()
     const onView = vi.fn()
     render(<UltronAutomation go={go} onView={onView} />)
     expect(await screen.findByText('Crop Prediction')).toBeTruthy()
-    expect(await screen.findByText('100%')).toBeTruthy() // 12 finished jobs, none failed
-    expect(screen.getByTitle('Open YouTube in a new tab')).toHaveAttribute('target', '_blank')
-    const nav = screen.getByRole('navigation', { name: 'ULTRON sections' })
-    expect(within(nav).getByText('Automation').closest('button')).toHaveAttribute('aria-current', 'page')
-    fireEvent.click(within(nav).getByText('Automation')) // already here: scrolls to the console
-    expect(onView).not.toHaveBeenCalled()
-    fireEvent.click(within(nav).getByText('Home'))
-    expect(onView).toHaveBeenCalledWith('dashboard')
-    fireEvent.click(within(nav).getByText('PC Control'))
+    expect(screen.getByText('1 of 2 connected')).toBeTruthy()
+    expect(screen.getByText('Daily briefing')).toBeTruthy()
+    expect(screen.getByText('12')).toBeTruthy()
+    expect(screen.getAllByText('ON')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: /Voice command/ }))
+    expect(onView).toHaveBeenCalledWith('deck')
+    fireEvent.click(screen.getByRole('button', { name: /PC control/ }))
     expect(go).toHaveBeenCalledWith('jiwa')
-    expect(screen.getByLabelText('Job for ULTRON')).toBeTruthy()
   })
 
   it('explains a typed inbox job the server refused', async () => {

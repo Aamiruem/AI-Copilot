@@ -677,7 +677,7 @@ export function CommandGrid({ go, onView, hub }) {
 }
 
 /** CPU, memory and disk of the server as three rings, measured by /api/control/health. */
-function SystemRings({ health }) {
+export function SystemRings({ health }) {
   const r = health?.resources
   if (!health) return <div className="ua-skel ua-rings-skel" />
   if (!r?.available) return <p className="ua-empty">{r?.reason || 'Server metrics are not available here.'}</p>

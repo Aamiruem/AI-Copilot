@@ -31,6 +31,7 @@ import './deck.css'
 const DeckResult = lazy(() => import('./UltronDeck').then((m) => ({ default: m.Result })))
 const UltronDeck = lazy(() => import('./UltronDeck').then((m) => ({ default: m.UltronDeck })))
 const UltronAutomation = lazy(() => import('./UltronAutomation').then((m) => ({ default: m.UltronAutomation })))
+const UltronDashboard = lazy(() => import('./UltronDashboard').then((m) => ({ default: m.UltronDashboard })))
 
 const pct = (n) => `${Math.round(Number(n) || 0)}%`
 const gb = (b) => `${((Number(b) || 0) / 1024 ** 3).toFixed(1)} GB`
@@ -63,11 +64,12 @@ export function coreChecks(hud, fleet, monitor) {
 
 /** ULTRON page: the live Core dashboard and the Command deck (voice, modes, Chronos, Cerebro, Forge, Genesis…). */
 export function UltronCore({ go }) {
-  const [view, setView] = useState(() => sessionStorage.getItem('ultron.view') || 'core')
+  const [view, setView] = useState(() => sessionStorage.getItem('ultron.view') || 'dashboard')
   useEffect(() => sessionStorage.setItem('ultron.view', view), [view])
   const switcher = (
     <div className="uc-switch" role="tablist" aria-label="ULTRON view">
       {[
+        ['dashboard', 'Dashboard'],
         ['core', 'Core'],
         ['deck', 'Command deck'],
         ['automation', 'AI Automation'],
@@ -84,6 +86,12 @@ export function UltronCore({ go }) {
       ))}
     </div>
   )
+  if (view === 'dashboard')
+    return (
+      <Suspense fallback={<div className="uc-empty">Loading ULTRON…</div>}>
+        <UltronDashboard go={go} onView={setView} switcher={switcher} />
+      </Suspense>
+    )
   if (view === 'core') return <CoreDashboard go={go} switcher={switcher} openDeck={() => setView('deck')} />
   const auto = view === 'automation'
   return (

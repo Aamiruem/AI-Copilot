@@ -225,6 +225,8 @@ const HUD = {
 }
 
 describe('ULTRON core', () => {
+  beforeEach(() => sessionStorage.setItem('ultron.view', 'core')) // these cover the Core tab; Dashboard is the default
+
   it('computes the power core from named checks', () => {
     const checks = coreChecks(HUD, { kpis: { failed: 1 } }, { alerts: [{ severity: 'high' }] })
     expect(checks.filter((c) => !c.ok).map((c) => c.id)).toEqual(['agents', 'threats'])

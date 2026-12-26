@@ -398,7 +398,7 @@ function CommandTab({
       <div className="ud-main">
         {boot && !boot.dismissed && (
           <section className="ud-greet" aria-live="polite">
-            <img src={IMG('ultron-sentinel-640')} alt="" />
+            <img src={IMG('ultron-prime')} alt="" />
             <div>
               <small>ULTRON online</small>
               <p>{boot.greeting}</p>

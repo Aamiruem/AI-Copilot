@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ArrowRight,
   CircleDashed,
   Clapperboard,
   Code2,
@@ -25,15 +26,18 @@ import {
   MicOff,
   Monitor,
   OctagonX,
+  Plug,
   Play,
   RefreshCw,
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Sun,
   Volume2,
   VolumeX,
   XCircle,
+  Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Markdown } from '../../components/Markdown'
@@ -134,7 +138,7 @@ export function blockerOf(recipe, agents) {
   return (recipe.agents || []).map((id) => agents.find((a) => a.id === id)).find((a) => a && BLOCKING.includes(a.state))
 }
 
-export function UltronAutomation({ go }) {
+export function UltronAutomation({ go, onView }) {
   const [hub, setHub] = useState(null)
   const [jobs, setJobs] = useState(null)
   const [health, setHealth] = useState(null)
@@ -229,7 +233,12 @@ export function UltronAutomation({ go }) {
       setOpen(out.id)
       loadJobs()
     } catch (e) {
-      toast.err(e)
+      if (e.status === 409 && /Email Agent/.test(e.message || '')) {
+        // the server's message carries the fix, so it reads right even before the agent list has loaded
+        const fix = e.message.replace(/^This job needs the Email Agent\.\s*/, '')
+        setNeed({ recipe: { title: 'This job' }, agent: { name: 'Email Agent', fix, view: 'altron' } })
+        sfx.fail()
+      } else toast.err(e)
     } finally {
       setBusy('')
     }
@@ -328,7 +337,7 @@ export function UltronAutomation({ go }) {
           <span className="ua-ring r2" />
           <span className="ua-ring r3" />
           <span className="ua-face">
-            <img src="/images/ultron-sentinel-640.webp" alt="" />
+            <img src="/images/ultron-prime.webp" alt="" />
             <i className="ua-scan" />
           </span>
           <b className="ua-core-state">
@@ -432,6 +441,8 @@ export function UltronAutomation({ go }) {
         </p>
       </section>
 
+      <CommandGrid go={go} onView={onView} hub={hub} />
+
       <div className="ua-cols">
         <section className="ua-panel">
           <header>
@@ -491,6 +502,177 @@ export function UltronAutomation({ go }) {
         </section>
       </div>
     </div>
+  )
+}
+
+const QUICK = [
+  ['deck', 'Voice command', Mic, '#ef4444'],
+  ['jiwa', 'PC control', Monitor, '#6366f1'],
+  ['jobs', 'Automations', CalendarClock, '#10b981'],
+  ['social', 'Social media', Megaphone, '#ec4899'],
+  ['creator', 'Multimedia', Clapperboard, '#f97316'],
+  ['approvals', 'Approvals', ShieldCheck, '#eab308'],
+]
+const TOOL_ICON = { AI: Sparkles, Data: Globe, Communication: Mail, Tools: Plug }
+
+/** The ULTRON home grid: quick actions, connected tools, projects, numbers and automations, all from real data. */
+export function CommandGrid({ go, onView, hub }) {
+  const [tools, setTools] = useState(null)
+  const [projects, setProjects] = useState(null)
+  const [flows, setFlows] = useState(null)
+  const [stats, setStats] = useState(null)
+  useEffect(() => {
+    api('/api/integrations')
+      .then(setTools)
+      .catch(() => setTools([]))
+    api('/api/autopilot/projects')
+      .then(setProjects)
+      .catch(() => setProjects([]))
+    api('/api/workflows')
+      .then(setFlows)
+      .catch(() => setFlows([]))
+    api('/api/jobs-stats')
+      .then(setStats)
+      .catch(() => setStats(null))
+  }, [])
+  const open = (v) => (v === 'deck' ? onView?.('deck') : go?.(v))
+  const active = (flows || []).filter((w) => w.enabled).length
+  const connected = (tools || []).filter((t) => t.connected).length
+  return (
+    <section className="ua-grid" aria-label="ULTRON command center">
+      <div className="ua-card ua-quick">
+        <h3>
+          <Zap size={15} /> Quick actions
+        </h3>
+        <div className="ua-quick-grid">
+          {QUICK.map(([v, label, Icon, hue]) => (
+            <button key={v} style={{ '--ua-hue': hue }} onClick={() => open(v)}>
+              <Icon size={22} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="ua-card">
+        <h3>
+          <Plug size={15} /> Tools &amp; integrations
+          {go && (
+            <button className="ua-more" onClick={() => go('integrations')}>
+              All tools <ArrowRight size={13} />
+            </button>
+          )}
+        </h3>
+        {!tools ? (
+          <div className="ua-skel ua-skel-sm" />
+        ) : (
+          <>
+            <p className="ua-sub">
+              {connected} of {tools.length} connected
+            </p>
+            <ul className="ua-tools">
+              {tools.slice(0, 8).map((t) => {
+                const Icon = TOOL_ICON[t.category] || Plug
+                return (
+                  <li key={t.key} className={t.connected ? 'on' : ''} title={t.detail}>
+                    <Icon size={16} />
+                    <span>{t.name}</span>
+                    <i aria-label={t.connected ? 'connected' : 'not set up'} />
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
+      </div>
+
+      <div className="ua-card">
+        <h3>
+          <FolderOpen size={15} /> My projects
+          {go && (
+            <button className="ua-more" onClick={() => go('projects')}>
+              View all <ArrowRight size={13} />
+            </button>
+          )}
+        </h3>
+        {!projects ? (
+          <div className="ua-skel ua-skel-sm" />
+        ) : projects.length === 0 ? (
+          <p className="ua-empty">
+            No projects yet.{' '}
+            {go && (
+              <button className="ua-link" onClick={() => go('autopilot')}>
+                Build one with Autopilot
+              </button>
+            )}
+          </p>
+        ) : (
+          <ul className="ua-projects">
+            {projects.slice(0, 5).map((p) => (
+              <li key={p.id}>
+                <span>
+                  <b>{p.name}</b>
+                  <small>{p.stack_label || p.category || p.status}</small>
+                </span>
+                <span className="ua-prog" aria-label={`${p.progress || 0}% done`}>
+                  <i style={{ width: `${Math.min(100, p.progress || 0)}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="ua-card">
+        <h3>
+          <BarChart3 size={15} /> Quick info
+        </h3>
+        <dl className="ua-info">
+          <div>
+            <dt>Projects</dt>
+            <dd>{projects ? projects.length : '–'}</dd>
+          </div>
+          <div>
+            <dt>Agents ready</dt>
+            <dd>{hub ? `${hub.ready}/${hub.total}` : '–'}</dd>
+          </div>
+          <div>
+            <dt>Tasks done</dt>
+            <dd>{stats ? stats.by_status?.completed || 0 : '–'}</dd>
+          </div>
+          <div>
+            <dt>Automations on</dt>
+            <dd>{flows ? active : '–'}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="ua-card">
+        <h3>
+          <CalendarClock size={15} /> Automation control
+          {go && (
+            <button className="ua-more" onClick={() => go('jobs')}>
+              Manage <ArrowRight size={13} />
+            </button>
+          )}
+        </h3>
+        {!flows ? (
+          <div className="ua-skel ua-skel-sm" />
+        ) : flows.length === 0 ? (
+          <p className="ua-empty">No automations yet. Set one up on the Automation page.</p>
+        ) : (
+          <ul className="ua-flows">
+            {flows.slice(0, 5).map((w) => (
+              <li key={w.id}>
+                {w.enabled ? <CheckCircle2 size={15} className="on" /> : <CircleDashed size={15} />}
+                <span>{w.name}</span>
+                <em className={w.enabled ? 'on' : ''}>{w.enabled ? 'ON' : 'OFF'}</em>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
   )
 }
 

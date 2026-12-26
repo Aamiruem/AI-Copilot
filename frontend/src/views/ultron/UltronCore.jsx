@@ -99,7 +99,7 @@ export function UltronCore({ go }) {
         {switcher}
       </header>
       <Suspense fallback={<div className="uc-empty">Loading…</div>}>
-        {auto ? <UltronAutomation go={go} /> : <UltronDeck go={go} />}
+        {auto ? <UltronAutomation go={go} onView={setView} /> : <UltronDeck go={go} />}
       </Suspense>
     </div>
   )
@@ -767,7 +767,7 @@ function Reactor({ state, load }) {
       </g>
       <circle r="118" fill="url(#uc-glow)" className="halo" />
       <g clipPath="url(#uc-face)">
-        <image href={IMG('ultron-sentinel-640')} x="-165" y="-112" width="330" height="330" className="portrait" />
+        <image href={IMG('ultron-prime')} x="-165" y="-112" width="330" height="330" className="portrait" />
       </g>
       <circle r="96" className="portrait-edge" />
     </svg>

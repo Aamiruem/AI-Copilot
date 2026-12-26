@@ -82,7 +82,7 @@ _AGENTS = [
     AgentSpec("email", "Email Agent", "Draft and (with approval) send emails",
               "Write clear, professional emails. Prefer saving a draft. Only use send_email when the user explicitly "
               "asks to send; it will wait for approval.",
-              ("draft_email", "send_email", "knowledge_search"),
+              ("read_inbox", "draft_email", "send_email", "knowledge_search"),
               ("email", "e-mail", "mail", "reply to", "inbox", "newsletter")),
     AgentSpec("scheduling", "Personal Assistant", "Reminders, notes, daily planning and summaries",
               "You are a personal assistant. Turn plans into concrete reminders with due dates (check the current date "

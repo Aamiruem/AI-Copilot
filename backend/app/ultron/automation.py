@@ -7,6 +7,8 @@ Nothing here sends a message or touches an account; it only reports and points t
 """
 from __future__ import annotations
 
+import re
+
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -45,6 +47,15 @@ RECIPES = [
                "pricing, delivery time, how to place an order, and business hours. Keep each reply under 60 words.",
      "agents": ["support", "text"]},
 ]
+
+
+# a job that reads the user's own mail (not one that only writes an email)
+INBOX_RX = re.compile(r"\b(inbox|gmail)\b|\bmy (?:recent |latest |new |unread |today'?s )*e-?mails?\b|"
+                      r"\b(?:summari[sz]e|read|check|triage|go through)\b[^.\n]{0,40}\be-?mails?\b", re.I)
+
+
+def needs_inbox(text: str) -> bool:
+    return bool(INBOX_RX.search(text or ""))
 
 
 def hub(db: Session, user: User, client_host: str | None) -> dict:

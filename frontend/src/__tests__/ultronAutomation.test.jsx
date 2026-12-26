@@ -70,8 +70,26 @@ function route(jobs = [JOB]) {
     calls.push({ method, path, json: init?.json })
     if (method === 'GET' && path === '/api/ultron/automation') return Promise.resolve(HUB)
     if (method === 'GET' && path.startsWith('/api/ultron/automation/jobs')) return Promise.resolve(jobs)
-    if (method === 'POST' && path === '/api/ultron/automation/run')
+    if (method === 'POST' && path === '/api/ultron/automation/run') {
+      if (/emails/.test(init.json.text))
+        return Promise.reject(
+          Object.assign(new Error('This job needs the Email Agent. No mailbox is connected.'), { status: 409 }),
+        )
       return Promise.resolve({ ...JOB, id: 'j2', status: 'queued', title: init.json.text, plan: [] })
+    }
+    if (path === '/api/integrations')
+      return Promise.resolve([
+        { key: 'llm', name: 'Language model', category: 'AI', connected: true, detail: 'gemini' },
+        { key: 'email', name: 'Email (SMTP)', category: 'Communication', connected: false, detail: '' },
+      ])
+    if (path === '/api/autopilot/projects')
+      return Promise.resolve([{ id: 'p1', name: 'Crop Prediction', stack_label: 'Python', progress: 60 }])
+    if (path === '/api/workflows')
+      return Promise.resolve([
+        { id: 'w1', name: 'Daily briefing', enabled: true },
+        { id: 'w2', name: 'Weekly review', enabled: false },
+      ])
+    if (path === '/api/jobs-stats') return Promise.resolve({ by_status: { completed: 12 } })
     if (method === 'POST' && path === '/api/control/emergency-stop') return Promise.resolve({ ok: true })
     return Promise.reject(new Error(`unexpected ${method} ${path}`))
   })
@@ -166,5 +184,32 @@ describe('UltronAutomation', () => {
     vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
     fireEvent.click(stop)
     await waitFor(() => expect(calls.some((c) => c.path === '/api/control/emergency-stop')).toBe(true))
+  })
+
+  it('shows the command center from real data and opens pages', async () => {
+    route([])
+    const go = vi.fn()
+    const onView = vi.fn()
+    render(<UltronAutomation go={go} onView={onView} />)
+    expect(await screen.findByText('Crop Prediction')).toBeTruthy()
+    expect(screen.getByText('1 of 2 connected')).toBeTruthy()
+    expect(screen.getByText('Daily briefing')).toBeTruthy()
+    expect(screen.getByText('12')).toBeTruthy()
+    expect(screen.getAllByText('ON')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: /Voice command/ }))
+    expect(onView).toHaveBeenCalledWith('deck')
+    fireEvent.click(screen.getByRole('button', { name: /PC control/ }))
+    expect(go).toHaveBeenCalledWith('jiwa')
+  })
+
+  it('explains a typed inbox job the server refused', async () => {
+    route([])
+    render(<UltronAutomation go={vi.fn()} />)
+    fireEvent.change(await screen.findByLabelText('Job for ULTRON'), {
+      target: { value: 'Summarise my recent emails' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^Run$/ }))
+    const note = await screen.findByRole('status')
+    expect(note.textContent).toContain('This job needs the Email Agent. No mailbox is connected.')
   })
 })

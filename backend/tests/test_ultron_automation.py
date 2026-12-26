@@ -59,3 +59,21 @@ def test_jobs_go_to_the_orchestrator_and_stay_private(client):
     mine = client.get("/api/ultron/automation/jobs", headers=a["headers"]).json()
     assert job["id"] in [j["id"] for j in mine]
     assert job["id"] not in [j["id"] for j in client.get("/api/ultron/automation/jobs", headers=b["headers"]).json()]
+
+
+def test_inbox_jobs_need_the_mailbox_and_agents_can_read_it(client):
+    from app.agents.registry import AGENTS
+    from app.fleet.catalog import BY_ID
+    from app.tools.base import REGISTRY
+    from app.ultron import automation
+
+    assert automation.needs_inbox("Summarise my recent emails")
+    assert automation.needs_inbox("check my Gmail inbox")
+    assert not automation.needs_inbox("Write an email to my landlord about the leak")
+    assert "read_inbox" in REGISTRY and REGISTRY["read_inbox"].risk == "read"
+    assert "read_inbox" in BY_ID["ma-writing"].tools and len(BY_ID["ma-writing"].tools) <= 8
+    assert "read_inbox" in AGENTS["email"].tools
+
+    u = make_user(client)
+    r = client.post("/api/ultron/automation/run", json={"text": "Summarise my recent emails"}, headers=u["headers"])
+    assert r.status_code == 409 and "Email Agent" in r.json()["detail"]

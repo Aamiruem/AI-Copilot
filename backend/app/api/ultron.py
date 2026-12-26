@@ -91,6 +91,12 @@ def automation_run(req: JobIn, user: User = Depends(current_user), db: Session =
     from ..fleet.catalog import LEAD
 
     _limit(user)
+    if automation.needs_inbox(req.text):
+        from ..jarvis import mailbox
+
+        access = mailbox.access(user.email)
+        if not access["enabled"]:  # stop here rather than run a job that can only say it has no mailbox
+            raise HTTPException(409, f"This job needs the Email Agent. {access['reason']}")
     try:
         job = fleet.submit(db, user.id, agent_id=LEAD, prompt=req.text, title=req.text)
     except ValueError as exc:

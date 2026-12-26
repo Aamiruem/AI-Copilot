@@ -73,7 +73,7 @@ describe('JARVIS Command Center', () => {
         onConnect={vi.fn()}
       />,
     )
-    expect(screen.getByRole('heading', { name: 'Command Center' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'J.A.R.V.I.S' })).toBeInTheDocument()
     expect(screen.getByText(/, Tony/)).toBeInTheDocument()
     expect(await screen.findByText('420 ms')).toBeInTheDocument()
     expect(screen.getByText('Cloud answers')).toBeInTheDocument()

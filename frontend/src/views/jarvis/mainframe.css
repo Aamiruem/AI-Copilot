@@ -225,10 +225,96 @@
 /* ------------------------------------------------ body */
 .jv-mf-body {
   display: grid;
-  grid-template-columns: 120px minmax(0, 0.9fr) minmax(0, 2.4fr) minmax(0, 0.8fr) 64px;
+  grid-template-columns: 112px minmax(0, 1.05fr) minmax(0, 2.1fr) minmax(0, 0.95fr) 64px;
+  grid-template-areas:
+    'read io core status ctl'
+    'read comm core stat ctl';
   gap: 10px;
   margin-top: 10px;
   align-items: stretch;
+}
+.jv-mf-read {
+  grid-area: read;
+}
+.jv-mf-io {
+  grid-area: io;
+}
+.jv-mf-core {
+  grid-area: core;
+}
+.jv-mf-status {
+  grid-area: status;
+}
+.jv-mf-ctl {
+  grid-area: ctl;
+}
+.jv-mf-commpane {
+  grid-area: comm;
+}
+.jv-mf-statpane {
+  grid-area: stat;
+}
+.jv-mf-commpane,
+.jv-mf-statpane {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+.jv-mf-panetitle {
+  margin: 0;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--mf-dim);
+}
+.jv-mf-commgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 8px;
+}
+.jv-mf-commside {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.jv-mf-log ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.jv-mf-log li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--mf-cyan);
+  background: rgba(10, 70, 150, 0.4);
+  font-size: 0.72rem;
+}
+.jv-mf-log li.builtin {
+  border-left-color: var(--mf-green);
+}
+.jv-mf-log li.none {
+  border-left-color: var(--mf-line-2);
+  color: var(--mf-dim);
+}
+.jv-mf-log li span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--mf-ice);
+}
+.jv-mf-log li em {
+  flex: none;
+  font-style: normal;
+  color: var(--mf-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 .jv-mf-read {
   display: grid;
@@ -383,7 +469,7 @@
 /* reactor + rows */
 .jv-mf-core {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 1.3fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 0.85fr) minmax(280px, 1.5fr) minmax(0, 0.85fr);
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -460,7 +546,7 @@
 }
 .jv-mf-reactor {
   width: 100%;
-  max-width: 440px;
+  max-width: 520px;
   border: 0;
   padding: 0;
   background: none;
@@ -692,12 +778,6 @@
 }
 
 /* ------------------------------------------------ comms row */
-.jv-mf-comms {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.6fr);
-  gap: 10px;
-  margin-top: 10px;
-}
 .jv-mf-radar-disc {
   position: relative;
   width: 100%;
@@ -1026,7 +1106,7 @@
   font-size: 0.66rem;
 }
 .jv-hud.jv-hud-full .jv-mf-reactor {
-  max-width: 370px;
+  max-width: 480px;
 }
 .jv-hud.jv-hud-full .jv-mf-vbars {
   min-height: 220px;
@@ -1051,7 +1131,6 @@
   height: 64px;
 }
 .jv-hud.jv-hud-full .jv-mf-body,
-.jv-hud.jv-hud-full .jv-mf-comms,
 .jv-hud.jv-hud-full .jv-mf-bottom,
 .jv-hud.jv-hud-full .jv-mf-dock {
   margin-top: 8px;
@@ -1110,27 +1189,12 @@
     order: -1;
   }
   .jv-mf-body {
-    grid-template-columns: 110px minmax(0, 1fr) 64px;
-  }
-  .jv-mf-core {
-    grid-column: 1 / -1;
-    order: -1;
-  }
-  .jv-mf-io {
-    grid-column: 2;
-  }
-  .jv-mf-status {
-    grid-column: 2;
-  }
-  .jv-mf-read {
-    grid-row: span 2;
-  }
-  .jv-mf-ctl {
-    grid-row: span 2;
-    grid-column: 3;
-  }
-  .jv-mf-comms {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr) 64px;
+    grid-template-areas:
+      'core core core core'
+      'read io status ctl'
+      'read comm comm ctl'
+      'read stat stat ctl';
   }
   .jv-mf-bottom {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1142,7 +1206,7 @@
   }
   .jv-mf-top,
   .jv-mf-caps > div,
-  .jv-mf-comms,
+  .jv-mf-commgrid,
   .jv-mf-bottom {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1157,10 +1221,13 @@
   }
   .jv-mf-body {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
   }
   .jv-mf-body > * {
-    grid-column: 1 !important;
-    grid-row: auto !important;
+    grid-area: auto !important;
+  }
+  .jv-mf-core {
+    order: -1;
   }
   .jv-mf-core {
     grid-template-columns: minmax(0, 1fr);

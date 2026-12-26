@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Cloud,
   Cpu,
-  LayoutDashboard,
   ListChecks,
   Loader2,
   Maximize2,
@@ -329,12 +328,6 @@ export function CommandCenter({
       count: hud?.approvals || 0,
       run: () => go?.('approvals'),
     },
-    {
-      id: 'live',
-      icon: LayoutDashboard,
-      label: 'Live dashboards',
-      run: () => document.getElementById('jv-live')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-    },
   ]
 
   const providers = llmProviders(models, hud?.engines)
@@ -354,7 +347,7 @@ export function CommandCenter({
           System status <b>{halted ? 'EMERGENCY STOP' : degraded.length ? 'DEGRADED' : 'OPTIMAL'}</b>
         </span>
         <div className="jv-hud-title">
-          <h2>Command Center</h2>
+          <h2>J.A.R.V.I.S</h2>
           <p>
             {greetingFor(now)}
             {first ? `, ${first}` : ''} · <b className={`st ${state}`}>{STATE_LABEL[state] || state}</b>
@@ -366,7 +359,7 @@ export function CommandCenter({
           </small>
           <b>{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</b>
         </div>
-        <div className="jv-cd-view" role="tablist" aria-label="Command Center layout">
+        <div className="jv-cd-view" role="tablist" aria-label="Dashboard layout">
           {[
             ['mainframe', 'Mainframe'],
             ['core', 'AI Core'],

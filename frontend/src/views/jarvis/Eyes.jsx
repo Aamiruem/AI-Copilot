@@ -135,7 +135,7 @@ export const COMMANDS = {
   pause_camera: 'Pause / resume camera',
   volume_up: 'JARVIS volume up',
   volume_down: 'JARVIS volume down',
-  command_center: 'Open Command Center',
+  command_center: 'Open the JARVIS dashboard',
 }
 const COCO = [
   'person',

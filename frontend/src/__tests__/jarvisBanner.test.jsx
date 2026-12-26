@@ -9,7 +9,7 @@ import { TabBanner } from '../views/jarvis/Jarvis'
 describe('JARVIS tab banner', () => {
   it('shows every tab with its description and artwork', () => {
     for (const [tab, title] of [
-      ['hud', 'Command Center'],
+      ['hud', 'Dashboard'],
       ['pc', 'PC Intelligence'],
       ['interface', 'Voice HUD'],
       ['console', 'Console'],

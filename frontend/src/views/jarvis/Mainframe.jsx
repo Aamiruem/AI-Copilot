@@ -541,71 +541,104 @@ export function Mainframe({
             </button>
           )}
         </aside>
-      </div>
 
-      {/* ---------------- communications pane */}
-      <div className="jv-mf-comms">
-        <section className="jv-mf-pane jv-mf-radar">
-          <h4>Agent radar</h4>
-          <div className="jv-mf-radar-disc" aria-hidden="true">
-            <i className="sweep" />
-            {activity.slice(0, 6).map((t, i) => (
-              <b
-                key={t.id || i}
-                className={t.engine}
-                style={{ '--a': `${i * 57 + 20}deg`, '--r': `${30 + ((i * 13) % 55)}%` }}
+        {/* ---------------- communications control pane (under the I/O pane) */}
+        <section className="jv-mf-commpane" aria-label="Communications control pane">
+          <h5 className="jv-mf-panetitle">Communications control pane</h5>
+          <div className="jv-mf-commgrid">
+            <div className="jv-mf-commside">
+              <section className="jv-mf-pane jv-mf-radar">
+                <h4>Agent radar</h4>
+                <div className="jv-mf-radar-disc" aria-hidden="true">
+                  <i className="sweep" />
+                  {activity.slice(0, 6).map((t, i) => (
+                    <b
+                      key={t.id || i}
+                      className={t.engine}
+                      style={{ '--a': `${i * 57 + 20}deg`, '--r': `${30 + ((i * 13) % 55)}%` }}
+                    />
+                  ))}
+                </div>
+                <small>{activity.length ? `${activity.length} recent requests on scope` : 'No requests yet'}</small>
+              </section>
+              <section className="jv-mf-pane jv-mf-freq">
+                <h4>Network monitor</h4>
+                <div className="jv-mf-freq-bars" aria-label="Network activity over the last minute">
+                  {(hist.net.length ? hist.net : [0]).map((v, i) => (
+                    <i key={i} style={{ height: `${Math.max(3, (v / maxNet) * 100)}%` }} />
+                  ))}
+                </div>
+                <small>peak {bytes(maxNet)}/s</small>
+              </section>
+            </div>
+            <section className="jv-mf-pane jv-mf-stations">
+              <h4>Station contacts</h4>
+              <ul>
+                {STATIONS.map(([label, cmd]) => (
+                  <li key={label}>
+                    <span className={station === label ? 'act' : ''}>
+                      [ {station === label ? 'active' : 'standby'} ]
+                    </span>
+                    <button type="button" onClick={() => run(label, cmd)} title={`Say “${cmd}”`}>
+                      {label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        </section>
+
+        {/* ---------------- status control pane (under the status bars) */}
+        <section className="jv-mf-statpane" aria-label="Status control pane">
+          <h5 className="jv-mf-panetitle">Status control pane</h5>
+          <section className="jv-mf-pane jv-mf-cmd">
+            <h4>Command uplink</h4>
+            <form onSubmit={submit}>
+              <button
+                type="button"
+                className={status.listening ? 'on' : ''}
+                onClick={listen}
+                aria-label="Talk to JARVIS"
+              >
+                <Mic size={16} />
+              </button>
+              <input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Command JARVIS…"
+                aria-label="Mainframe command"
               />
-            ))}
-          </div>
-          <small>{activity.length ? `${activity.length} recent requests on scope` : 'No requests yet'}</small>
-        </section>
-        <section className="jv-mf-pane jv-mf-freq">
-          <h4>Network monitor</h4>
-          <div className="jv-mf-freq-bars" aria-label="Network activity over the last minute">
-            {(hist.net.length ? hist.net : [0]).map((v, i) => (
-              <i key={i} style={{ height: `${Math.max(3, (v / maxNet) * 100)}%` }} />
-            ))}
-          </div>
-          <small>peak {bytes(maxNet)}/s</small>
-        </section>
-        <section className="jv-mf-pane jv-mf-stations">
-          <h4>Station contacts</h4>
-          <ul>
-            {STATIONS.map(([label, cmd]) => (
-              <li key={label}>
-                <span className={station === label ? 'act' : ''}>[ {station === label ? 'active' : 'standby'} ]</span>
-                <button type="button" onClick={() => run(label, cmd)} title={`Say “${cmd}”`}>
-                  {label}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="jv-mf-pane jv-mf-cmd">
-          <h4>Command uplink</h4>
-          <form onSubmit={submit}>
-            <button type="button" className={status.listening ? 'on' : ''} onClick={listen} aria-label="Talk to JARVIS">
-              <Mic size={16} />
-            </button>
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Command JARVIS…"
-              aria-label="Mainframe command"
-            />
-            <button type="submit" disabled={!text.trim()} aria-label="Send command">
-              <Send size={16} />
-            </button>
-          </form>
-          <small>
-            {status.interim
-              ? `Hearing: ${status.interim}`
-              : status.queued
-                ? `${status.queued} command${status.queued === 1 ? '' : 's'} queued`
-                : status.wakeNeeded
-                  ? `Start with “${status.wakeWord || 'Jarvis'}”`
-                  : 'Open mic: just speak'}
-          </small>
+              <button type="submit" disabled={!text.trim()} aria-label="Send command">
+                <Send size={16} />
+              </button>
+            </form>
+            <small>
+              {status.interim
+                ? `Hearing: ${status.interim}`
+                : status.queued
+                  ? `${status.queued} command${status.queued === 1 ? '' : 's'} queued`
+                  : status.wakeNeeded
+                    ? `Start with “${status.wakeWord || 'Jarvis'}”`
+                    : 'Open mic: just speak'}
+            </small>
+          </section>
+          <section className="jv-mf-pane jv-mf-log">
+            <h4>
+              Command log <em>{hud ? `${hud.today.requests} today` : ''}</em>
+            </h4>
+            <ol>
+              {activity.slice(0, 5).map((t, i) => (
+                <li key={t.id || i} className={t.engine}>
+                  <span>{t.query}</span>
+                  <em>
+                    {t.engine === 'builtin' ? 'instant' : t.engine || '—'} · {t.latency_ms ?? '—'} ms
+                  </em>
+                </li>
+              ))}
+              {!activity.length && <li className="none">No commands yet</li>}
+            </ol>
+          </section>
         </section>
       </div>
 

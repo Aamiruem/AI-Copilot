@@ -97,7 +97,7 @@ const GREET_COOLDOWN = 10 * 60 * 1000 // reopening JARVIS within 10 minutes does
 const TABS = [
   [
     'hud',
-    'Command Center',
+    'Dashboard',
     Gauge,
     '#22d3ee',
     'workflow-command-center',
@@ -649,7 +649,7 @@ export function Jarvis({ go }) {
               status.blocked
                 ? `${status.blocked} Click to try again.`
                 : status.handsFree
-                  ? 'Microphone on: listening for the wake word on the Command Center and Console. Click to mute.'
+                  ? 'Microphone on: listening on the Dashboard and Console. Click to mute.'
                   : 'Microphone off. Click to listen hands-free for the wake word.'
             }
           >
@@ -697,7 +697,7 @@ export function Jarvis({ go }) {
       {greeting && (
         <GreetingCard
           greeting={greeting}
-          compact={tab !== 'hud'}
+          compact
           onClose={() => setGreeting(null)}
           onSpeak={() => void jv.speak(greeting.text)}
           openDoctor={() => setTab('doctor')}
@@ -710,7 +710,7 @@ export function Jarvis({ go }) {
           }}
         />
       )}
-      {/* the Command Center leads its tab; the banner and live dashboards follow below it */}
+      {/* the dashboard tab is the JARVIS mainframe alone: no banner or extra boards around it */}
       {tab === 'hud' && (
         <CommandCenter
           jv={jv}
@@ -725,8 +725,8 @@ export function Jarvis({ go }) {
           onMic={() => bridge.current.setHandsFree?.((on) => !on)}
         />
       )}
-      <TabBanner tab={tab} />
-      <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />
+      {tab !== 'hud' && <TabBanner tab={tab} />}
+      {tab !== 'hud' && <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />}
       <div hidden={tab !== 'console'}>
         <Console
           go={go}

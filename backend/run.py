@@ -46,12 +46,26 @@ def _in_venv() -> bool:
         return False
 
 
+def _venv_works() -> bool:
+    """False when the venv's base Python is gone (project copied from another PC, or Python moved)."""
+    try:
+        return subprocess.run([str(VENV_PYTHON), "-c", ""], capture_output=True, timeout=30).returncode == 0
+    except subprocess.TimeoutExpired:
+        return True  # slow, not broken
+    except OSError:
+        return False
+
+
 def ensure_venv() -> None:
     """Re-launch this script inside backend/.venv, creating the venv if it does not exist yet."""
     if os.getenv("USE_VENV", "1") == "0" or _in_venv():
         return
     if not VENV_PYTHON.exists():
         print(f"Creating virtual environment in {VENV_DIR} ...")
+        subprocess.check_call([sys.executable, "-m", "venv", str(VENV_DIR)])
+    elif not _venv_works():
+        # Points the venv at this PC's Python again; the packages already installed in it are kept.
+        print(f"Repairing the virtual environment in {VENV_DIR} (its Python was moved or removed) ...")
         subprocess.check_call([sys.executable, "-m", "venv", str(VENV_DIR)])
     # subprocess (not os.execv) so exit codes behave on Windows too. The child owns Ctrl+C: uvicorn's
     # auto-reload on Windows sends Ctrl+C to the whole console, and this wrapper must not exit on it

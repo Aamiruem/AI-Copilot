@@ -1,6 +1,9 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Bot,
+  Eye,
+  EyeOff,
   KeyRound,
   Languages,
   Loader2,
@@ -10,6 +13,7 @@ import {
   Server,
   ShieldCheck,
   Smartphone,
+  Workflow,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CodeEntry } from '../components/CodeEntry'
@@ -30,6 +34,7 @@ import {
 import { LANGUAGES, setLang, useI18n } from '../lib/i18n'
 import { IMAGES } from '../lib/images'
 import { useSeo } from '../lib/seo'
+import './login.css'
 
 const CHANNELS = [
   { id: 'email', label: 'Email', icon: Mail },
@@ -37,10 +42,18 @@ const CHANNELS = [
   { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
 ]
 
+const METHODS = [{ id: 'password', label: 'Password', icon: KeyRound }, ...CHANNELS]
+
+const BENEFITS = [
+  [Bot, 'Specialist AI agents', 'Plan, do and check your work together'],
+  [Workflow, 'Automation that runs for you', 'From one command to a finished job'],
+  [ShieldCheck, 'You stay in control', 'Risky actions wait for your approval'],
+]
+
 const TITLES = {
   login: 'Sign in',
   register: 'Create your account',
-  code: 'Sign in with a code',
+  code: 'Sign in',
   forgot: 'Reset your password',
   verify: 'Enter your code',
   mfa: 'Two-step verification',
@@ -77,6 +90,8 @@ export function Login({ initialMode = 'login' }) {
   const [mode, setMode] = useState(hasOAuthReturn() ? 'oauth' : initialMode) // login|register|code|forgot|verify|mfa|oauth
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [googleNote, setGoogleNote] = useState(false)
   const [name, setName] = useState('')
   const [channel, setChannel] = useState('email')
   const [phone, setPhone] = useState('')
@@ -226,7 +241,15 @@ export function Login({ initialMode = 'login' }) {
   const codeLogin = CHANNELS.some((c) => ready(c.id))
   const channelLabel = CHANNELS.find((c) => c.id === channel).label
   const isReset = challenge?.purpose === 'reset_password'
-  const google = config?.google_enabled && !isDesktop && (mode === 'login' || mode === 'register')
+  const google = config && !isDesktop && ['login', 'register', 'code'].includes(mode)
+  const signingIn = (mode === 'login' || mode === 'code') && !firstRun
+  const method = mode === 'login' ? 'password' : channel
+  function pickMethod(id) {
+    setError('')
+    if (id === 'password') return go('login')
+    setChannel(id)
+    if (mode !== 'forgot') go('code')
+  }
 
   const subtitle = {
     login: t('Welcome back. Sign in to your workspace.'),
@@ -247,193 +270,121 @@ export function Login({ initialMode = 'login' }) {
   return (
     <div className="auth-page">
       <div className="auth-visual" aria-hidden="true">
-        <ResponsiveImage image={IMAGES.commandHub} sizes="50vw" eager />
+        <ResponsiveImage image={IMAGES.commandHub} sizes="100vw" eager />
         <div className="auth-visual-text">
           <div className="eyebrow">
             <span className="pulse" /> {t('Universal problem solver')}
           </div>
           <h2>{t('Your AI problem-solving team.')}</h2>
           <p>{t('Understand, plan, delegate, verify and deliver — with your approval on anything risky.')}</p>
+          <ul className="auth-benefits">
+            {BENEFITS.map(([Icon, title, text]) => (
+              <li key={title}>
+                <span>
+                  <Icon size={18} />
+                </span>
+                <div>
+                  <b>{t(title)}</b>
+                  <small>{t(text)}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
 
       <main className="auth-panel">
-        <div className="row between auth-top">
-          <Logo size={44} />
-          <div className="auth-top-right">
-            {!firstRun && (
-              <div className="auth-tabs" role="group" aria-label={t('Account')}>
-                <button
-                  type="button"
-                  className={mode === 'login' ? 'on' : ''}
-                  aria-pressed={mode === 'login'}
-                  onClick={() => go('login')}
-                >
-                  {t('Log in')}
-                </button>
-                {config?.registration_open !== false && (
+        <div className="auth-card">
+          <div className="row between auth-top">
+            <Logo size={44} />
+            <div className="auth-top-right">
+              {!firstRun && (
+                <div className="auth-tabs" role="group" aria-label={t('Account')}>
                   <button
                     type="button"
-                    className={mode === 'register' ? 'on' : ''}
-                    aria-pressed={mode === 'register'}
-                    onClick={() => go('register')}
+                    className={signingIn ? 'on' : ''}
+                    aria-pressed={signingIn}
+                    onClick={() => go('login')}
                   >
-                    {t('Sign up')}
+                    {t('Log in')}
                   </button>
-                )}
-              </div>
-            )}
-            <label className="lang-pick">
-              <Languages size={14} aria-hidden="true" />
-              <span className="sr-only">{t('Language')}</span>
-              <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t('Language')}>
-                {LANGUAGES.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        </div>
-
-        <h1>{firstRun && mode === 'register' ? t('Create the Super Admin account') : t(TITLES[mode])}</h1>
-        <p className="sub">{subtitle}</p>
-
-        {config && !config.auth_configured && (
-          <div className="alert">
-            The server is missing <code>JWT_SECRET</code>. Add a 32+ character value to <code>backend/.env</code> and
-            restart the API.
-          </div>
-        )}
-        {config?.email_dev_console && mode === 'register' && (
-          <div className="banner" style={{ margin: 0 }}>
-            Development mode: no email server is configured, so codes are written to the backend log (search for “DEV
-            ONLY”). Configure SMTP to email them.
-          </div>
-        )}
-
-        {mode === 'oauth' && (
-          <p className="muted row" style={{ gap: 8 }}>
-            <Loader2 size={16} className="spin" /> {t('Signing you in…')}
-          </p>
-        )}
-
-        {google && (
-          <>
-            <a className="btn ghost lg google-btn" href={googleSignInUrl()}>
-              <GoogleMark /> {t('Continue with Google')}
-            </a>
-            <div className="divider" role="separator">
-              <span>{t('or')}</span>
-            </div>
-          </>
-        )}
-
-        {(mode === 'login' || mode === 'register') && (
-          <form className="stack" onSubmit={submitPassword}>
-            {mode === 'register' && (
-              <label className="field">
-                {t('Name')}
-                <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={120} />
-              </label>
-            )}
-            <label className="field">
-              {t('Email')}
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-                autoFocus
-              />
-            </label>
-            <div className="field">
-              {/* the button stays outside the <label>: a label names its first labelable child */}
-              <span className="row between">
-                <label htmlFor="login-password">
-                  <KeyRound size={13} /> {t('Password')}
-                </label>
-                {mode === 'login' && codeLogin && (
-                  <button type="button" className="link-btn" onClick={() => go('forgot')}>
-                    {t('Forgot password?')}
-                  </button>
-                )}
-              </span>
-              <input
-                id="login-password"
-                type="password"
-                required
-                minLength={mode === 'register' ? 10 : undefined}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              />
-              {mode === 'register' && (
-                <small className="muted">{t('At least 10 characters, mixing letters and numbers.')}</small>
-              )}
-            </div>
-            {error && (
-              <div className="alert" role="alert">
-                {error}
-              </div>
-            )}
-            <button className="btn primary lg" disabled={busy || !config}>
-              {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />}
-              {mode === 'login' ? t('Sign in') : firstRun ? t('Create the Super Admin account') : t('Create account')}
-            </button>
-            {mode === 'login' && codeLogin && (
-              <>
-                <div className="divider" role="separator">
-                  <span>{t('Sign in with a one-time code')}</span>
-                </div>
-                <div className="login-codes">
-                  {CHANNELS.map(({ id, label, icon: Icon }) => (
+                  {config?.registration_open !== false && (
                     <button
                       type="button"
-                      key={id}
-                      className="btn ghost"
-                      onClick={() => {
-                        setChannel(id)
-                        go('code')
-                      }}
+                      className={mode === 'register' ? 'on' : ''}
+                      aria-pressed={mode === 'register'}
+                      onClick={() => go('register')}
                     >
-                      <Icon size={15} aria-hidden="true" /> {label}
+                      {t('Sign up')}
                     </button>
-                  ))}
+                  )}
                 </div>
-              </>
-            )}
-          </form>
-        )}
+              )}
+              <label className="lang-pick">
+                <Languages size={14} aria-hidden="true" />
+                <span className="sr-only">{t('Language')}</span>
+                <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t('Language')}>
+                  {LANGUAGES.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
 
-        {(mode === 'code' || mode === 'forgot') && (
-          <form className="stack" onSubmit={submitSend}>
-            <div className="seg" role="radiogroup" aria-label="Send the code by">
-              {CHANNELS.map(({ id, label, icon: Icon }) => (
+          <h1>{firstRun && mode === 'register' ? t('Create the Super Admin account') : t(TITLES[mode])}</h1>
+          <p className="sub">{subtitle}</p>
+
+          {config && !config.auth_configured && (
+            <div className="alert">
+              The server is missing <code>JWT_SECRET</code>. Add a 32+ character value to <code>backend/.env</code> and
+              restart the API.
+            </div>
+          )}
+          {config?.email_dev_console && mode === 'register' && (
+            <div className="banner" style={{ margin: 0 }}>
+              Development mode: no email server is configured, so codes are written to the backend log (search for “DEV
+              ONLY”). Configure SMTP to email them.
+            </div>
+          )}
+
+          {mode === 'oauth' && (
+            <p className="muted row" style={{ gap: 8 }}>
+              <Loader2 size={16} className="spin" /> {t('Signing you in…')}
+            </p>
+          )}
+
+          {(signingIn || mode === 'forgot') && (
+            <div
+              className="auth-methods"
+              role="radiogroup"
+              aria-label={mode === 'forgot' ? t('Send the code by') : t('Sign in with')}
+            >
+              {(mode === 'forgot' ? CHANNELS : METHODS).map(({ id, label, icon: Icon }) => (
                 <button
                   type="button"
                   key={id}
                   role="radio"
-                  aria-checked={channel === id}
-                  className={channel === id ? 'on' : ''}
-                  onClick={() => {
-                    setError('')
-                    setChannel(id)
-                  }}
+                  aria-checked={method === id}
+                  className={method === id ? 'on' : ''}
+                  onClick={() => pickMethod(id)}
                 >
-                  <Icon size={13} /> {label}
+                  <Icon size={18} aria-hidden="true" /> {t(label)}
                 </button>
               ))}
             </div>
-            {config && !ready(channel) && (
-              <div className="banner" style={{ margin: 0 }} role="status">
-                {channelLabel} codes are not set up on this server yet. Use another option, or sign in with your
-                password.
-              </div>
-            )}
-            {channel === 'email' ? (
+          )}
+
+          {(mode === 'login' || mode === 'register') && (
+            <form className="stack" onSubmit={submitPassword}>
+              {mode === 'register' && (
+                <label className="field">
+                  {t('Name')}
+                  <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={120} />
+                </label>
+              )}
               <label className="field">
                 {t('Email')}
                 <input
@@ -445,167 +396,258 @@ export function Login({ initialMode = 'login' }) {
                   autoFocus
                 />
               </label>
-            ) : (
-              <label className="field">
-                Mobile number (verified on your account)
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  autoComplete="tel"
-                  placeholder={
-                    config?.default_country_code ? `${config.default_country_code} 98765 43210` : '+1 415 555 0100'
-                  }
-                  autoFocus
-                />
-              </label>
-            )}
-            {error && (
-              <div className="alert" role="alert">
-                {error}
-              </div>
-            )}
-            <button className="btn primary lg" disabled={busy || !ready(channel)}>
-              {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />} {t('Send code')}
-            </button>
-            <button type="button" className="btn ghost" onClick={() => go('login')}>
-              <KeyRound size={15} /> {t('Sign in with password (no code)')}
-            </button>
-          </form>
-        )}
-
-        {mode === 'verify' && challenge && (
-          <>
-            <CodeEntry
-              challenge={challenge}
-              onChallenge={setChallenge}
-              onVerify={onVerify}
-              submitLabel={isReset ? 'Reset password & sign in' : 'Verify & continue'}
-              canSubmit={!isReset || newPassword.length >= 10}
-            >
-              {isReset && (
-                <label className="field">
-                  <span>
-                    <KeyRound size={13} /> New password
-                  </span>
+              <div className="field">
+                {/* the button stays outside the <label>: a label names its first labelable child */}
+                <span className="row between">
+                  <label htmlFor="login-password">
+                    <KeyRound size={13} /> {t('Password')}
+                  </label>
+                  {mode === 'login' && codeLogin && (
+                    <button type="button" className="link-btn" onClick={() => go('forgot')}>
+                      {t('Forgot password?')}
+                    </button>
+                  )}
+                </span>
+                <span className="auth-reveal">
                   <input
-                    type="password"
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={10}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    autoComplete="new-password"
+                    minLength={mode === 'register' ? 10 : undefined}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? t('Hide characters') : t('Show characters')}
+                  >
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </span>
+                {mode === 'register' && (
                   <small className="muted">{t('At least 10 characters, mixing letters and numbers.')}</small>
+                )}
+              </div>
+              {error && (
+                <div className="alert" role="alert">
+                  {error}
+                </div>
+              )}
+              <button className="btn primary lg" disabled={busy || !config}>
+                {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />}
+                {mode === 'login' ? t('Sign in') : firstRun ? t('Create the Super Admin account') : t('Create account')}
+              </button>
+            </form>
+          )}
+
+          {(mode === 'code' || mode === 'forgot') && (
+            <form className="stack" onSubmit={submitSend}>
+              {config && !ready(channel) && (
+                <div className="banner" style={{ margin: 0 }} role="status">
+                  {channelLabel} codes are not set up on this server yet. Use another option, or sign in with your
+                  password.
+                </div>
+              )}
+              {channel === 'email' ? (
+                <label className="field">
+                  {t('Email')}
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    autoFocus
+                  />
+                </label>
+              ) : (
+                <label className="field">
+                  Mobile number (verified on your account)
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    autoComplete="tel"
+                    placeholder={
+                      config?.default_country_code ? `${config.default_country_code} 98765 43210` : '+1 415 555 0100'
+                    }
+                    autoFocus
+                  />
                 </label>
               )}
-            </CodeEntry>
-            <button type="button" className="btn ghost" onClick={() => go(back)}>
-              <ArrowLeft size={15} /> Use a different address
-            </button>
-          </>
-        )}
+              {error && (
+                <div className="alert" role="alert">
+                  {error}
+                </div>
+              )}
+              <button className="btn primary lg" disabled={busy || !ready(channel)}>
+                {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />} {t('Send code')}
+              </button>
+              {mode === 'forgot' && (
+                <button type="button" className="btn ghost" onClick={() => go('login')}>
+                  <ArrowLeft size={15} /> {t('Back to sign in')}
+                </button>
+              )}
+            </form>
+          )}
 
-        {mode === 'mfa' && mfa && (
-          <form className="stack" onSubmit={submitMfa}>
-            <label className="field">
-              <span>
-                <LockKeyhole size={13} /> {mfaRecovery ? t('Recovery code') : t('Authenticator code')}
-              </span>
-              <input
-                key={mfaRecovery ? 'recovery' : 'totp'}
-                className="mono"
-                style={{ fontSize: 20, letterSpacing: mfaRecovery ? '0.12em' : '0.4em', textAlign: 'center' }}
-                inputMode={mfaRecovery ? 'text' : 'numeric'}
-                autoComplete="one-time-code"
-                maxLength={mfaRecovery ? 20 : 6}
-                required
-                autoFocus
-                value={mfaCode}
-                onChange={(e) =>
-                  setMfaCode(mfaRecovery ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))
-                }
-              />
-            </label>
-            {error && (
-              <div className="alert" role="alert">
-                {error}
+          {google && !firstRun && (
+            <>
+              <div className="divider" role="separator">
+                <span>{t('or')}</span>
               </div>
-            )}
-            <button className="btn primary lg" disabled={busy || (!mfaRecovery && mfaCode.length !== 6)}>
-              {busy ? <Loader2 size={16} className="spin" /> : <ShieldCheck size={16} />} {t('Verify')}
-            </button>
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => {
-                setMfaRecovery(!mfaRecovery)
-                setMfaCode('')
-                setError('')
-              }}
-            >
-              {mfaRecovery ? t('Use the authenticator app') : t('Use a recovery code instead')}
-            </button>
-            <button type="button" className="link-btn" onClick={() => go('login')}>
-              <ArrowLeft size={13} /> {t('Back to sign in')}
-            </button>
-          </form>
-        )}
+              {config.google_enabled ? (
+                <a className="btn ghost lg google-btn" href={googleSignInUrl()}>
+                  <GoogleMark /> {t('Continue with Google')}
+                </a>
+              ) : (
+                <button type="button" className="btn ghost lg google-btn" onClick={() => setGoogleNote(true)}>
+                  <GoogleMark /> {t('Continue with Google')}
+                </button>
+              )}
+              {googleNote && !config.google_enabled && (
+                <div className="banner" style={{ margin: 0 }} role="status">
+                  Google sign-in is not set up on this server yet. Use another option.
+                </div>
+              )}
+            </>
+          )}
 
-        {!config && (
-          <p className="auth-switch">
-            <span className="muted">Waiting for the server…</span>{' '}
-            <button className="link-btn" onClick={() => void loadConfig()}>
-              Retry connection
-            </button>
-          </p>
-        )}
-        {config && !firstRun && (mode === 'login' || mode === 'register') && (
-          <p className="auth-switch">
-            {mode === 'login' ? (
-              canRegister ? (
+          {mode === 'verify' && challenge && (
+            <>
+              <CodeEntry
+                challenge={challenge}
+                onChallenge={setChallenge}
+                onVerify={onVerify}
+                submitLabel={isReset ? 'Reset password & sign in' : 'Verify & continue'}
+                canSubmit={!isReset || newPassword.length >= 10}
+              >
+                {isReset && (
+                  <label className="field">
+                    <span>
+                      <KeyRound size={13} /> New password
+                    </span>
+                    <input
+                      type="password"
+                      required
+                      minLength={10}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      autoComplete="new-password"
+                    />
+                    <small className="muted">{t('At least 10 characters, mixing letters and numbers.')}</small>
+                  </label>
+                )}
+              </CodeEntry>
+              <button type="button" className="btn ghost" onClick={() => go(back)}>
+                <ArrowLeft size={15} /> Use a different address
+              </button>
+            </>
+          )}
+
+          {mode === 'mfa' && mfa && (
+            <form className="stack" onSubmit={submitMfa}>
+              <label className="field">
+                <span>
+                  <LockKeyhole size={13} /> {mfaRecovery ? t('Recovery code') : t('Authenticator code')}
+                </span>
+                <input
+                  key={mfaRecovery ? 'recovery' : 'totp'}
+                  className="mono"
+                  style={{ fontSize: 20, letterSpacing: mfaRecovery ? '0.12em' : '0.4em', textAlign: 'center' }}
+                  inputMode={mfaRecovery ? 'text' : 'numeric'}
+                  autoComplete="one-time-code"
+                  maxLength={mfaRecovery ? 20 : 6}
+                  required
+                  autoFocus
+                  value={mfaCode}
+                  onChange={(e) =>
+                    setMfaCode(mfaRecovery ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))
+                  }
+                />
+              </label>
+              {error && (
+                <div className="alert" role="alert">
+                  {error}
+                </div>
+              )}
+              <button className="btn primary lg" disabled={busy || (!mfaRecovery && mfaCode.length !== 6)}>
+                {busy ? <Loader2 size={16} className="spin" /> : <ShieldCheck size={16} />} {t('Verify')}
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  setMfaRecovery(!mfaRecovery)
+                  setMfaCode('')
+                  setError('')
+                }}
+              >
+                {mfaRecovery ? t('Use the authenticator app') : t('Use a recovery code instead')}
+              </button>
+              <button type="button" className="link-btn" onClick={() => go('login')}>
+                <ArrowLeft size={13} /> {t('Back to sign in')}
+              </button>
+            </form>
+          )}
+
+          {!config && (
+            <p className="auth-switch">
+              <span className="muted">Waiting for the server…</span>{' '}
+              <button className="link-btn" onClick={() => void loadConfig()}>
+                Retry connection
+              </button>
+            </p>
+          )}
+          {config && !firstRun && (signingIn || mode === 'register') && (
+            <p className="auth-switch">
+              {signingIn ? (
+                canRegister ? (
+                  <>
+                    {t('New here?')}{' '}
+                    <button className="link-btn" onClick={() => go('register')}>
+                      {t('Create an account')}
+                    </button>
+                  </>
+                ) : (
+                  <span className="muted">Sign-up is closed — ask an administrator for an account.</span>
+                )
+              ) : (
                 <>
-                  {t('New here?')}{' '}
-                  <button className="link-btn" onClick={() => go('register')}>
-                    {t('Create an account')}
+                  {t('Already have an account?')}{' '}
+                  <button className="link-btn" onClick={() => go('login')}>
+                    {t('Sign in')}
                   </button>
                 </>
-              ) : (
-                <span className="muted">Sign-up is closed — ask an administrator for an account.</span>
-              )
-            ) : (
-              <>
-                {t('Already have an account?')}{' '}
-                <button className="link-btn" onClick={() => go('login')}>
-                  {t('Sign in')}
-                </button>
-              </>
-            )}
-          </p>
-        )}
+              )}
+            </p>
+          )}
 
-        {!isDesktop && (
-          <p className="auth-switch">
-            <a className="link-btn" href="/">
-              <ArrowLeft size={13} /> Back to the website
-            </a>
-          </p>
-        )}
-        <div className="auth-foot">
-          <span className="muted small">
-            <ShieldCheck size={13} /> Argon2 · two-step verification · rotating sessions
-          </span>
-          <button className="link-btn" onClick={() => setShowServer(!showServer)}>
-            <Server size={12} /> Server
-          </button>
+          {!isDesktop && (
+            <p className="auth-switch">
+              <a className="link-btn" href="/">
+                <ArrowLeft size={13} /> Back to the website
+              </a>
+            </p>
+          )}
+          <div className="auth-foot">
+            <span className="muted small">
+              <ShieldCheck size={13} /> Argon2 · two-step verification · rotating sessions
+            </span>
+            <button className="link-btn" onClick={() => setShowServer(!showServer)}>
+              <Server size={12} /> Server
+            </button>
+          </div>
+          {showServer && (
+            <form className="search-row" onSubmit={saveServer}>
+              <input value={server} onChange={(e) => setServer(e.target.value)} aria-label="API server URL" />
+              <button className="btn ghost">Connect</button>
+            </form>
+          )}
         </div>
-        {showServer && (
-          <form className="search-row" onSubmit={saveServer}>
-            <input value={server} onChange={(e) => setServer(e.target.value)} aria-label="API server URL" />
-            <button className="btn ghost">Connect</button>
-          </form>
-        )}
       </main>
     </div>
   )

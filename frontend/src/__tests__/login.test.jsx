@@ -14,16 +14,22 @@ beforeEach(() => {
   )
 })
 
-it('offers password, email, SMS and WhatsApp, and says when one is not set up', async () => {
+it('offers password, email, SMS, WhatsApp and Google, and says when one is not set up', async () => {
   render(<Login />)
-  expect(await screen.findByRole('button', { name: 'Email' })).toBeInTheDocument()
-  expect(screen.getByLabelText(/Password/)).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'WhatsApp' }))
-  expect(screen.getByRole('status')).toHaveTextContent('WhatsApp codes are not set up')
-  expect(screen.getByRole('button', { name: /Send code/ })).toBeDisabled()
-  fireEvent.click(screen.getByRole('radio', { name: /Email/ }))
-  expect(screen.queryByRole('status')).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: /Continue with Google/ }))
+  expect(screen.getByRole('status')).toHaveTextContent('Google sign-in is not set up')
+  expect(screen.getByRole('radio', { name: 'Password' })).toBeChecked()
+  for (const name of ['SMS', 'WhatsApp']) {
+    fireEvent.click(screen.getByRole('radio', { name }))
+    expect(screen.getByText(new RegExp(`${name} codes are not set up`))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Send code/ })).toBeDisabled()
+  }
+  fireEvent.click(screen.getByRole('radio', { name: 'Email' }))
+  expect(screen.queryByText(/codes are not set up/)).toBeNull()
   expect(screen.getByRole('button', { name: /Send code/ })).toBeEnabled()
-  fireEvent.click(screen.getByRole('button', { name: /no code/ }))
-  expect(screen.getByLabelText(/Password/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('radio', { name: 'Password' }))
+  const password = document.getElementById('login-password')
+  expect(password).toHaveAttribute('type', 'password')
+  fireEvent.click(screen.getByRole('button', { name: 'Show characters' }))
+  expect(password).toHaveAttribute('type', 'text')
 })

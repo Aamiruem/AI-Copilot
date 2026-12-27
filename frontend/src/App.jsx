@@ -46,6 +46,7 @@ import { live } from './lib/live'
 import { ThemeMenu } from './components/ThemeMenu'
 import { readJSON, saveJSON, useClean } from './lib/layout'
 import './shell-clean.css'
+import './topbar.css'
 import { BottomNav } from './components/BottomNav'
 import { JarvisHome } from './views/home/JarvisHome'
 
@@ -675,25 +676,22 @@ function Shell({ user, setUser }) {
             </div>
           )}
         </nav>
-        {(!clean || health !== 'online' || (system && !system.model_available) || isDesktop) && (
+        {/* only when something needs action: the connection dropped, or an admin still has to connect an AI model */}
+        {(health !== 'online' || (system && !system.model_available && allowed('models.manage'))) && (
           <div className="status-card">
             <div>
-              <span className={`led ${health}`} /> Backend {health}
-              <span className={`led ${feed === 'live' ? 'online' : 'checking'} ml`} title="Live updates" />
+              <span className={`led ${health}`} />{' '}
+              {health === 'online'
+                ? t('AI not connected yet')
+                : health === 'checking'
+                  ? t('Connecting…')
+                  : t('Reconnecting…')}
             </div>
-            <small>
-              {system
-                ? system.model_available
-                  ? `${system.provider} · ${system.model}`
-                  : 'No AI model connected'
-                : '—'}
-            </small>
-            {system && !system.model_available && allowed('models.manage') && (
+            {health === 'online' && system && !system.model_available && allowed('models.manage') && (
               <button className="status-connect" onClick={() => go('models')}>
                 <Sparkles size={14} /> Connect free Gemini
               </button>
             )}
-            {isDesktop && <small className="cyan-t">Desktop app</small>}
           </div>
         )}
         {!clean && (
@@ -710,20 +708,16 @@ function Shell({ user, setUser }) {
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
 
       <main className="main">
-        <header className="topbar">
+        <header className="topbar" style={{ '--top-hue': CATEGORY_OF[view]?.hue }}>
           <button className="icon-btn mobile-only" aria-label={t('Open menu')} onClick={() => setMenuOpen(true)}>
             <Menu size={19} />
           </button>
           <span className="crumb" style={{ '--hue': CATEGORY_OF[view]?.hue }}>
-            {CATEGORY_OF[view] ? (
-              <b className="crumb-cat">
-                <span className="crumb-dot" aria-hidden="true" />
-                {t(CATEGORY_OF[view].label)}
-              </b>
-            ) : (
-              BRAND.name
-            )}{' '}
-            <i>/</i> {title}
+            {byId.get(view) && <AppMark id={view} Icon={byId.get(view).icon} size={30} />}
+            <span className="crumb-text">
+              <b className="crumb-cat">{CATEGORY_OF[view] ? t(CATEGORY_OF[view].label) : BRAND.name}</b>
+              <span className="crumb-title">{title}</span>
+            </span>
           </span>
           <div className="search-pill">
             <button className="search-trigger" onClick={() => setSearchOpen(true)} aria-label="Search (Ctrl+K)">
@@ -763,7 +757,7 @@ function Shell({ user, setUser }) {
                     ? t('System online')
                     : health === 'checking'
                       ? t('Connecting')
-                      : t('Backend offline')}
+                      : t('Reconnecting…')}
                 </span>
               </span>
             )}

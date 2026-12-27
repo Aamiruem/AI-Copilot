@@ -30,7 +30,7 @@ const ORB = `${import.meta.env.BASE_URL}images/autopilot-orb-480.webp`
 
 // [view, name, what it is for, icon, gradient from, gradient to]
 const APPS = [
-  ['workspace', 'AI Chat', 'Ask, write and create', MessageSquare, '#4f7cff', '#7c5cff'],
+  ['workspace', 'AI Workspace', 'Ask, write and create', MessageSquare, '#4f7cff', '#7c5cff'],
   ['alexa', 'Alexa', 'Talk by voice', AudioLines, '#a855f7', '#ec4899'],
   ['jarvis', 'JARVIS', 'Voice and PC assistant', Orbit, '#0891b2', '#3b82f6'],
   ['skydive', 'SkyDive', 'One command center', CloudSun, '#0284c7', '#06b6d4'],

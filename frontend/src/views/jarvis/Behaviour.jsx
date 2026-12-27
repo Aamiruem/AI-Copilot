@@ -552,7 +552,7 @@ export const CAPABILITIES = [
     '',
     [
       ['Autopilot', 'autopilot'],
-      ['AI Chat', 'workspace'],
+      ['AI Workspace', 'workspace'],
     ],
   ],
   [

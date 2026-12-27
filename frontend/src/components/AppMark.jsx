@@ -95,15 +95,20 @@ const MARKS = {
     </>,
   ],
   'nova-ai': [
-    '#e879f9',
+    '#f472b6',
     '#7c3aed',
     <>
+      <path d="M12 3.2v2.4" {...S} strokeWidth="1.6" />
+      <circle cx="12" cy="2.9" r="1.3" fill="#fff" />
       <path
-        d="M12 3.5c.6 4.4 2.6 6.9 7 7.5-4.4.6-6.4 3.1-7 8.5-.6-5.4-2.6-7.9-7-8.5 4.4-.6 6.4-3.1 7-7.5Z"
+        d="M6.5 6.2h11a2.8 2.8 0 0 1 2.8 2.8v5.4a2.8 2.8 0 0 1-2.8 2.8h-4.6l-3.4 2.9v-2.9H6.5a2.8 2.8 0 0 1-2.8-2.8V9a2.8 2.8 0 0 1 2.8-2.8Z"
+        {...S}
         fill="#fff"
+        fillOpacity="0.18"
       />
-      <circle cx="18.5" cy="5.5" r="1.1" fill="#fff" fillOpacity="0.8" />
-      <circle cx="5.5" cy="18" r="0.9" fill="#fff" fillOpacity="0.7" />
+      <circle cx="9.2" cy="11.5" r="1.5" fill="#fff" />
+      <circle cx="14.8" cy="11.5" r="1.5" fill="#fff" />
+      <path d="M10 14.4c1.2.8 2.8.8 4 0" {...S} strokeWidth="1.4" />
     </>,
   ],
   'freefall-ai': [
@@ -124,21 +129,19 @@ const MARKS = {
     </>,
   ],
   workspace: [
-    '#3b82f6',
+    '#6366f1',
     '#06b6d4',
     <>
       <path
-        d="M4 5h11a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 15 14H9l-3.5 2.6V14H4a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 4 5Z"
+        d="M5 4h14a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 19 17h-6.5l-4.5 3.3V17H5a2.5 2.5 0 0 1-2.5-2.5v-8A2.5 2.5 0 0 1 5 4Z"
         {...S}
+        fill="#fff"
+        fillOpacity="0.14"
       />
-      <path
-        d="M18.5 9.5h1A1.5 1.5 0 0 1 21 11v5.5a1.5 1.5 0 0 1-1.5 1.5H19v2l-2.8-2h-4.7"
-        {...S}
-        strokeOpacity="0.75"
-      />
-      <circle cx="6.8" cy="9.5" r="1" fill="#fff" />
-      <circle cx="9.5" cy="9.5" r="1" fill="#fff" />
-      <circle cx="12.2" cy="9.5" r="1" fill="#fff" />
+      <path d="M8 13.2 12 7.6l4 5.6Z" {...S} strokeWidth="1.3" strokeOpacity="0.85" />
+      <circle cx="12" cy="7.6" r="1.7" fill="#fff" />
+      <circle cx="8" cy="13.2" r="1.7" fill="#fff" />
+      <circle cx="16" cy="13.2" r="1.7" fill="#fff" />
     </>,
   ],
   command: [

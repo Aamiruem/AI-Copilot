@@ -958,3 +958,19 @@
     flex-wrap: wrap;
   }
 }
+
+/* System health: one plain line; the full setup report opens on Details */
+.jx-health {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.jx-health.t-ok {
+  color: #6ee7b7;
+}
+.jx-health.t-fail {
+  color: #fda4af;
+}
+.jx-rot {
+  transform: rotate(180deg);
+}

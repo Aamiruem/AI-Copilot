@@ -73,6 +73,6 @@ describe('simple home', () => {
     )
     expect(screen.getByText('You’re all caught up. Nothing is waiting for you.')).toBeTruthy()
     expect(screen.getByText('Get a daily briefing every morning')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'AI Chat' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'AI Workspace' })).toBeTruthy()
   })
 })

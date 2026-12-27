@@ -401,7 +401,7 @@ export function ChatSidebar({
           <AiOrb size={34} />
           <span className="ac-brand-text">
             <b>{BRAND.name}</b>
-            <small>AI Chat</small>
+            <small>AI Workspace</small>
           </span>
         </div>
         {onClose ? (

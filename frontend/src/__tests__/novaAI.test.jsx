@@ -34,7 +34,7 @@ describe('Nova inside Autopilot', () => {
       ]),
     )
     render(<NovaAI go={() => {}} health="online" />)
-    expect(screen.getByText('Nova', { exact: true })).toBeInTheDocument()
+    expect(screen.getByText('Chatbot', { exact: true })).toBeInTheDocument()
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search Nova conversations' }), {
       target: { value: 'research' },

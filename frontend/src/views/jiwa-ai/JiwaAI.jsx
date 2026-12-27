@@ -168,7 +168,8 @@ export function JiwaAI({ go }) {
 
   // Greet once per visit, as soon as the browser allows sound (after the first click or key press).
   const greeted = useRef(sessionStorage.getItem('jiwa.greeted') === '1')
-  const greeting = boot?.greeting
+  // the server's greeting also reports the setup check ("I verified 31 systems…"); people only hear and see the hello
+  const greeting = friendlyGreeting(boot?.greeting)
   useEffect(() => {
     if (!greeting || greeted.current || !speakOn) return undefined
     const say = () => {
@@ -250,14 +251,12 @@ export function JiwaAI({ go }) {
           <p className="jx-greet">{greeting || 'Initializing JIWA…'}</p>
           <div className="jx-chips">
             <Chip tone={agents ? (agents.model ? 'ok' : 'fail') : 'wait'}>
-              {agents ? (agents.model ? `Model · ${agents.model}` : 'No language model') : 'Checking model…'}
+              {agents ? (agents.model ? 'AI online' : 'AI not connected') : 'Starting…'}
             </Chip>
             <Chip tone={agents ? (agents.ready === agents.total ? 'ok' : 'warn') : 'wait'}>
-              {agents ? `${agents.ready}/${agents.total} agents ready` : 'Agents…'}
+              {agents ? `${agents.ready} agents ready` : 'Agents…'}
             </Chip>
-            <Chip tone={report ? (tally('fail') ? 'fail' : tally('warn') ? 'warn' : 'ok') : 'wait'}>
-              {report ? `${tally('ok')}/${all.length} checks passed` : 'Running setup check…'}
-            </Chip>
+            {report && tally('fail') > 0 && <Chip tone="fail">{tally('fail')} need attention</Chip>}
             {agents?.halted && <Chip tone="fail">Emergency stop on</Chip>}
           </div>
         </div>
@@ -431,6 +430,15 @@ export function JiwaAI({ go }) {
   )
 }
 
+const CHECK_TALK = /\b(verified|systems?|optional|checks?|set up yet|not set up|setup)\b/i
+/** Keep the hello and the question; drop the sentences that read out the setup check. */
+export function friendlyGreeting(text) {
+  if (!text) return ''
+  const parts = String(text).split(/(?<=[.!?])\s+/)
+  const kept = parts.filter((p) => !CHECK_TALK.test(p))
+  return (kept.length ? kept : parts).join(' ')
+}
+
 function Chip({ tone, children }) {
   return <span className={`jx-chip t-${tone}`}>{children}</span>
 }
@@ -462,19 +470,33 @@ function Panel({ icon: Icon, title, action, children, className = '' }) {
 }
 
 function SetupPanel({ report, sections, all, tally, check, checking }) {
+  const [open, setOpen] = useState(false)
+  const fails = report ? tally('fail') : 0
   return (
     <Panel
       icon={ShieldCheck}
-      title="Setup report"
+      title="System health"
       action={
-        <button type="button" className="jx-btn" onClick={check} disabled={checking}>
-          {checking ? <Loader2 size={14} className="jx-spin" /> : <RefreshCw size={14} />} Check again
-        </button>
+        report && (
+          <button type="button" className="jx-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+            <ChevronDown size={14} className={open ? 'jx-rot' : ''} /> {open ? 'Hide details' : 'Details'}
+          </button>
+        )
       }
     >
-      {!report && <p className="jx-muted">Verifying hardware, software, AI, voice and connections…</p>}
+      {!report && <p className="jx-muted">Getting everything ready…</p>}
       {report && (
+        <p className={`jx-health ${fails ? 't-fail' : 't-ok'}`}>
+          {fails
+            ? `${fails} item${fails === 1 ? '' : 's'} need${fails === 1 ? 's' : ''} your attention`
+            : 'Everything JIWA needs is ready'}
+        </p>
+      )}
+      {report && open && (
         <>
+          <button type="button" className="jx-btn" onClick={check} disabled={checking}>
+            {checking ? <Loader2 size={14} className="jx-spin" /> : <RefreshCw size={14} />} Check again
+          </button>
           <div className="jx-tally">
             <span className="t-ok">{tally('ok')} ready</span>
             <span className="t-warn">{tally('warn')} optional</span>

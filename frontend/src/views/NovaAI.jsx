@@ -44,6 +44,7 @@ import {
   titleFor,
 } from './nova/shared'
 import './nova/nova.css'
+import { AppMark } from '../components/AppMark'
 
 const TABS = [
   ['chat', 'Chat', MessageSquare],
@@ -388,26 +389,10 @@ export function NovaAI({ go, health }) {
       {dialog}
       <header className="nv-top">
         <div className="nv-brand">
-          <svg viewBox="-50 -50 100 100" width="36" height="36" aria-hidden="true">
-            <defs>
-              <linearGradient id="nv-g" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#8b5cf6" />
-                <stop offset="1" stopColor="#22a6f2" />
-              </linearGradient>
-            </defs>
-            <rect x="-50" y="-50" width="100" height="100" rx="28" fill="url(#nv-g)" />
-            <path
-              d="M-20 21V-21L20 21V-21"
-              fill="none"
-              stroke="#fff"
-              strokeWidth="9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <AppMark id="nova-ai" size={36} />
           <div>
-            <b>Nova</b>
-            <small>Documents and specialist agents</small>
+            <b>Chatbot</b>
+            <small>Nova · answers from your documents</small>
           </div>
         </div>
         <div className="nv-tabs" role="tablist" aria-label="Nova sections">

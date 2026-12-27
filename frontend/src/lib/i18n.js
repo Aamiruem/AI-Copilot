@@ -14,6 +14,8 @@ const HI = {
   Workspace: 'वर्कस्पेस',
   Dashboard: 'डैशबोर्ड',
   'AI Chat': 'एआई चैट',
+  'AI Workspace': 'एआई वर्कस्पेस',
+  Chatbot: 'चैटबॉट',
   'Knowledge Base': 'नॉलेज बेस',
   Memory: 'मेमोरी',
   'Agents & automation': 'एजेंट और ऑटोमेशन',

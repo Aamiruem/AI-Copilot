@@ -387,6 +387,9 @@ def test_autopilot_needs_a_model_and_an_account(client, user, monkeypatch):
     set_mode(client, user, "autopilot")
     out = client.post("/api/social/autopilot/run", headers=user["headers"], json={"topic": "Python"}).json()
     assert out["posts"] == 1 and out["scheduled"] == 1
+    r = client.post("/api/social/autopilot/run", headers=user["headers"],
+                    json={"topic": "Python", "platforms": ["instagram"]})
+    assert r.status_code == 422 and "Connect Instagram" in r.json()["detail"]
 
 
 def test_leads_flag_sensitive_messages_and_draft_safe_replies(client, user):
@@ -419,3 +422,79 @@ def test_overview_and_reference_data(client, user):
     assert {p["id"] for p in ref["platforms"]} >= {"linkedin", "x", "instagram", "facebook", "youtube", "bluesky"}
     o = client.get("/api/social/overview", headers=user["headers"]).json()
     assert "by_status" in o and "week_progress" in o and o["mode"] == "approval"
+
+
+# ------------------------------------------------------------------ Telegram + the ALTRON social room
+TG_TOKEN = "123456789:" + "A" * 35
+
+
+def telegram_handler(state, member_status="administrator"):
+    def handle(req: httpx.Request):
+        path = req.url.path
+        assert path.startswith(f"/bot{TG_TOKEN}/")
+        if path.endswith("/getMe"):
+            return httpx.Response(200, json={"ok": True, "result": {"id": 42, "username": "altron_bot"}})
+        if path.endswith("/getChat"):
+            return httpx.Response(200, json={"ok": True, "result": {
+                "id": -100777, "type": "channel", "title": "My Channel", "username": "mychan"}})
+        if path.endswith("/getChatMember"):
+            return httpx.Response(200, json={"ok": True, "result": {"status": member_status,
+                                                                     "can_post_messages": True}})
+        if path.endswith("/sendMessage"):
+            body = json.loads(req.content)
+            state["sent"] = body["text"]
+            return httpx.Response(200, json={"ok": True, "result": {
+                "message_id": 5, "chat": {"id": -100777, "username": "mychan"}, "text": body["text"]}})
+        return httpx.Response(400, json={"ok": False, "description": "Bad Request: unknown method"})
+    return handle
+
+
+def test_telegram_connect_needs_an_admin_bot_and_publish_is_verified_from_the_reply(client, user, mock_api):
+    state = {}
+    mock_api(telegram_handler(state, member_status="member"))
+    r = client.post("/api/social/accounts", headers=user["headers"], json={
+        "platform": "telegram", "credentials": {"bot_token": TG_TOKEN, "chat_id": "@mychan"}})
+    assert r.status_code >= 400 and "administrator" in r.text
+    r = client.post("/api/social/accounts", headers=user["headers"], json={
+        "platform": "telegram", "credentials": {"bot_token": "not-a-token", "chat_id": "@mychan"}})
+    assert r.status_code >= 400 and "bot token" in r.text
+    mock_api(telegram_handler(state))
+    r = client.post("/api/social/accounts", headers=user["headers"], json={
+        "platform": "telegram", "credentials": {"bot_token": TG_TOKEN, "chat_id": "https://t.me/mychan"}})
+    assert r.status_code == 201, r.text
+    acc = r.json()
+    assert acc["handle"] == "@mychan" and TG_TOKEN not in r.text
+    set_mode(client, user, "autopilot")
+    p = make_post(client, user, platform="telegram", account_id=acc["id"],
+                  caption="Three checks before every release: timeouts, migrations and health checks.")
+    done = act(client, user, p["id"], "publish")
+    assert done["status"] == "success" and done["post_url"] == "https://t.me/mychan/5"
+    assert done["verification"]["method"] == "platform response"
+    assert "timeouts" in state["sent"]
+    assert act(client, user, p["id"], "metrics")["status"] == "success"  # no metrics API: left as it is
+
+
+def test_hub_shows_every_channel_what_waits_for_approval_and_the_switches(client, user):
+    connect_sandbox(client, user)
+    p = make_post(client, user)  # approval mode: waits for the owner
+    hub = client.get("/api/social/hub", headers=user["headers"]).json()
+    ids = [c["id"] for c in hub["channels"]]
+    assert {"instagram", "facebook", "youtube", "telegram", "linkedin", "x", "whatsapp", "sandbox"} <= set(ids)
+    by_id = {c["id"]: c for c in hub["channels"]}
+    assert by_id["youtube"]["state"] == "manual" and by_id["sandbox"]["state"] == "connected"
+    assert by_id["whatsapp"]["kind"] == "messages" and not by_id["whatsapp"]["can_publish"]
+    assert [w["id"] for w in hub["waiting"]] == [p["id"]]
+    assert hub["settings"]["autopilot_enabled"] is False and hub["settings"]["publishing_paused"] is False
+    assert hub["results"]["published"] == 0
+
+
+def test_autopilot_learns_only_from_measured_posts(db, user):
+    from app.social import content
+
+    uid = user["user"]["id"]
+    assert content.what_worked(db, uid) == ""
+    db.add(SocialPost(user_id=uid, platform="x", title="Timeouts on every call", caption="c", status="success",
+                      published_at=datetime.now(UTC) - timedelta(days=1), metrics=json.dumps({"likes": 9})))
+    db.commit()
+    note = content.what_worked(db, uid)
+    assert "Timeouts on every call" in note and "9 engagements" in note and "do not copy" in note

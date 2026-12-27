@@ -270,3 +270,50 @@ export function taskSummary(s) {
 }
 // several commands in one sentence go to the task engine, never to the single-question web research path
 export const looksMulti = (q) => /[,;]|\b(?:and then|then|after that|afterwards|phir)\b/i.test(q)
+
+/** Words that name a posting channel in an order. YouTube is left out: its video upload is done by hand. */
+export const PLATFORM_WORDS = [
+  ['instagram', /\b(instagram|insta|ig)\b/i],
+  ['facebook', /\b(facebook|fb)\b/i],
+  ['linkedin', /\blinked\s?in\b/i],
+  ['x', /\b(twitter|tweets?)\b|(?:\b(?:on|and)|,|&)\s*x\b(?!-)|\bx\s+(?:post|thread)\b/i],
+  ['telegram', /\btelegram\b/i],
+  ['threads', /\bthreads\b/i],
+  ['pinterest', /\bpinterest\b/i],
+  ['bluesky', /\bblue\s?sky\b/i],
+]
+
+const ORDER_VERB =
+  /\b(make|create|write|prepare|draft|post|publish|share|upload|schedule|banao|bana do|daalo|dalo|likho)\b/i
+const ORDER_THING =
+  /\b(post|posts|content|caption|captions|reel|reels|tweet|tweets|update|story|stories|carousel|social media|social)\b/i
+
+const PLATFORM_LIST =
+  '(?:my\\s+)?(?:instagram|insta|ig|facebook|fb|linked\\s?in|twitter|x|telegram|threads|pinterest|blue\\s?sky|youtube)'
+const TRAILING_PLATFORMS = new RegExp(
+  `(?:^|\\s+)(?:on|for|to|in)?\\s*${PLATFORM_LIST}(?:\\s*(?:,|and|&)\\s*${PLATFORM_LIST})*(?:\\s+(?:too|also))?$`,
+  'i',
+)
+
+/**
+ * An order to make social posts ("post about our launch on Instagram and LinkedIn", "make content on AI tools") ->
+ * { topic, platforms }, or null for anything else, such as a question about how to post. An empty topic lets the
+ * autopilot pick a researched idea from the brand's content pillars.
+ */
+export function socialOrder(text) {
+  const t = String(text || '').trim()
+  if (!t || /^(how|what|why|when|where|which|who|can|could|should|is|are|do|does)\b/i.test(t) || /\?\s*$/.test(t))
+    return null
+  const platforms = PLATFORM_WORDS.filter(([, rx]) => rx.test(t)).map(([id]) => id)
+  if (!ORDER_VERB.test(t) || !(ORDER_THING.test(t) || platforms.length)) return null
+  if (/\b(analy[sz]e|engagement|stats|report|reply|replies|comments|leads|connect|stop|resume|pause)\b/i.test(t))
+    return null
+  const m =
+    t.match(/\b(?:about|on the topic of|regarding|related to|ke baare mein|ke bare me)\s+(.+)$/i) ||
+    t.match(/\b(?:posts?|content|captions?|reels?|tweets?|updates?|stories|carousel)\s+(?:on|for)\s+(.+)$/i)
+  const topic = (m ? m[1] : '')
+    .replace(/[.!]+$/, '')
+    .replace(TRAILING_PLATFORMS, '')
+    .trim()
+  return { topic: topic.slice(0, 300), platforms }
+}

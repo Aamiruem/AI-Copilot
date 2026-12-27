@@ -37,6 +37,7 @@ import { DEFAULT_VOICE } from '../jarvis/VoiceCenter'
 import { emergencyStop, queueCreatorStart, stopAllPublishing } from '../../lib/jarvisCommands'
 import { probeBridge } from '../../lib/pcSource'
 import { AltronMail } from './AltronMail'
+import { AltronSocial } from './AltronSocial'
 import {
   STEPS,
   SUPPORTED,
@@ -57,6 +58,7 @@ import {
   looksMulti,
   needsConfirm,
   taskSummary,
+  socialOrder,
 } from './logic'
 import { HeardCheck, TaskBoard } from './TaskBoard'
 import './altron.css'
@@ -102,21 +104,9 @@ const CHIPS = [
   {
     id: 'social',
     label: 'Social media',
-    about: 'Posts, captions, calendars, analytics and replies',
+    about: 'One order: posts written, checked and scheduled on every channel',
     icon: Share2,
-    ask: 'Which platform, and what do you want to achieve?',
-    options: [
-      { label: 'Write a post with hashtags', view: 'social-create' },
-      { label: 'Plan a content calendar', prompt: 'Plan a 2-week social media content calendar for my brand.' },
-      { label: 'Analyze my engagement', view: 'social-analytics' },
-      {
-        label: 'YouTube title & description',
-        prompt: 'Write a YouTube title, description and tags for a video about ',
-        fill: true,
-      },
-      { label: 'Reply to comments and leads', view: 'social-leads' },
-      { label: 'Connect my accounts', view: 'social-accounts' },
-    ],
+    tab: 'social',
   },
   {
     id: 'mail',
@@ -185,7 +175,7 @@ export function Altron({ go }) {
   const [tab, setTab] = useState(() => {
     const t = sessionStorage.getItem('altron.tab')
     sessionStorage.removeItem('altron.tab')
-    return t === 'mail' ? 'mail' : 'home'
+    return t === 'mail' || t === 'social' ? t : 'home'
   })
   const [mode, setModeState] = useState(() =>
     store.get('altron.mode', 'advisor') === 'commander' ? 'commander' : 'advisor',
@@ -198,6 +188,8 @@ export function Altron({ go }) {
   const [hello, setHello] = useState('')
   const [mailStatus, setMailStatus] = useState(null)
   const [inbox, setInbox] = useState(null)
+  const [socialOrd, setSocialOrd] = useState(null) // { id, topic, platforms } handed to the social room
+  const [socialCounts, setSocialCounts] = useState(null)
   const [pcStatus, setPcStatus] = useState(null)
   const [accounts, setAccounts] = useState(null)
   const mainRef = useRef(null)
@@ -270,7 +262,7 @@ export function Altron({ go }) {
               ? `on this PC (${h.host?.os || 'online'})`
               : 'online',
         })
-        const m = h.engines?.cloud?.ok ? h.engines.cloud.model : h.engines?.local?.ok ? 'local model' : ''
+        const m = h.engines?.cloud?.ok ? 'connected' : h.engines?.local?.ok ? 'running on this PC' : ''
         set('model', m ? { state: 'ok', detail: m } : { state: 'fail', detail: 'not connected' })
       })
       .catch((e) => {
@@ -345,7 +337,7 @@ export function Altron({ go }) {
         set(
           'social',
           rows.length
-            ? { state: 'ok', detail: rows.map((a) => a.platform).join(', ') }
+            ? { state: 'ok', detail: `${rows.length} connected` }
             : { state: 'warn', detail: 'none connected' },
         )
       })
@@ -476,6 +468,20 @@ export function Altron({ go }) {
   const run = async (raw) => {
     const q = String(raw || '').trim()
     if (!q || busy) return
+    const order = socialOrder(q)
+    if (order) {
+      // "post about X on Instagram and LinkedIn": the social room researches, writes, checks and waits for an OK
+      jv.stop()
+      setText('')
+      setChip(null)
+      setTab('social')
+      setSocialOrd({ ...order, id: `${Date.now()}` })
+      void speak(
+        `Making ${order.platforms.length ? 'the' : 'your'} posts${order.topic ? ` about ${order.topic}` : ''}. They will wait for your OK.`,
+      )
+      return
+    }
+    setTab((t) => (t === 'social' ? 'home' : t))
     jv.stop()
     setText('')
     setChip(null)
@@ -734,7 +740,7 @@ export function Altron({ go }) {
         {mailStatus?.enabled ? 'Open' : 'Connect'}
       </button>
     ),
-    social: <button onClick={() => go('social-accounts')}>Connect</button>,
+    social: <button onClick={() => setTab('social')}>Connect</button>,
     pc: pcStatus && !pcStatus.local && (
       <a href="http://127.0.0.1:5173/app/altron" target="_blank" rel="noreferrer">
         Open on this PC
@@ -782,6 +788,9 @@ export function Altron({ go }) {
           </button>
           <button className={tab === 'mail' ? 'on' : ''} onClick={() => setTab('mail')}>
             <Mail size={14} /> Inbox{inbox?.total ? <b>{inbox.total}</b> : null}
+          </button>
+          <button className={tab === 'social' ? 'on' : ''} onClick={() => setTab('social')}>
+            <Share2 size={14} /> Social{socialCounts?.waiting ? <b>{socialCounts.waiting}</b> : null}
           </button>
           <button onClick={() => setShowVoice((v) => !v)} aria-expanded={showVoice} aria-label="Voice settings">
             <Settings2 size={15} />
@@ -864,6 +873,16 @@ export function Altron({ go }) {
                   : { state: 'warn', detail: 'not connected' }
                 setChecks((cs) => cs.map((c) => (c.id === 'mail' ? { ...c, ...now } : c)))
               }}
+            />
+          ) : tab === 'social' ? (
+            <AltronSocial
+              go={go}
+              mailStatus={mailStatus}
+              onOpenMail={() => setTab('mail')}
+              order={socialOrd}
+              onSpeak={speak}
+              voice={voice}
+              onCounts={setSocialCounts}
             />
           ) : (
             <>

@@ -1,5 +1,5 @@
 // Connect Gmail inside ALTRON: the server signs in with the app password first and stores it encrypted.
-import { ExternalLink, Eye, EyeOff, Loader2, Mail, Plug } from 'lucide-react'
+import { Check, ExternalLink, Eye, EyeOff, Loader2, Mail, Plug } from 'lucide-react'
 import { useState } from 'react'
 import { api, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
@@ -60,6 +60,7 @@ export function MailConnect({ status, onStatus }) {
       <h3>
         <Mail size={18} /> Connect your Gmail
       </h3>
+      <p className="al-setup-sub">About two minutes. Your normal Google password is never used or stored.</p>
       {status.configured || !status.can_connect ? (
         <p>{status.configured ? status.reason : 'No mailbox is connected. An administrator can connect one here.'}</p>
       ) : (
@@ -140,10 +141,19 @@ export function MailConnect({ status, onStatus }) {
           </button>
         </form>
       )}
-      <small>
-        Only your Autopilot account can open this mailbox, and the password is stored encrypted. ALTRON reads without
-        marking mail as read, replies only to the original sender, and never sends without your approval.
-      </small>
+      <ul className="al-setup-promise" aria-label="How ALTRON treats your mail">
+        {[
+          'Only your account opens it',
+          'Stored encrypted',
+          'Reads without marking as read',
+          'Replies only to the sender',
+          'Never sends without your OK',
+        ].map((t) => (
+          <li key={t}>
+            <Check size={13} /> {t}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

@@ -95,6 +95,15 @@ PLATFORMS: dict[str, Platform] = {p.id: p for p in (
               {"key": "app_password", "label": "App password (Settings > Privacy and security > App passwords)",
                "secret": True}),
              "https://docs.bsky.app/docs/advanced-guides/posts", weekly=5, times=("10:00", "17:00")),
+    Platform("telegram", "Telegram channel", 4096, 5, (0, 3), False, ("square", "landscape", "portrait"), True,
+             "Telegram returns the stored message when it is sent, and that reply is compared with what was sent. "
+             "The Bot API cannot read channel posts back later.",
+             "Not available: the Telegram Bot API does not report views for channel posts.",
+             ({"key": "bot_token", "label": "Bot token from @BotFather (looks like 123456:ABC...)", "secret": True},
+              {"key": "chat_id", "label": "Channel username (@mychannel) or chat ID"}),
+             "https://core.telegram.org/bots/api#sendmessage",
+             "Create a bot with @BotFather, add it to your channel as an administrator who can post messages, "
+             "then paste the bot token and the channel username.", weekly=5, times=("09:00", "19:00")),
     Platform("youtube", "YouTube", 5000, 15, (3, 5), False, ("youtube",), False,
              "Upload the video yourself, then paste its URL: the post is marked 'verification required' "
              "until you confirm it.", "Not collected (video upload is not automated here).",

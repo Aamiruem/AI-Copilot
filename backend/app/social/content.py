@@ -117,6 +117,7 @@ def _platform_brief(pids: list[str]) -> str:
                  "threads": "Casual, conversational, at most one topic tag.",
                  "pinterest": "Keyword-rich description; also give pin_title (<=100 chars).",
                  "bluesky": "Concise and conversational; links are fine.",
+                 "telegram": "Channel post: a bold first line, short readable lines, one clear takeaway.",
                  "youtube": "Give video_title (<=100 chars), a description with chapters if useful, and tags.",
                  "sandbox": "Any style (test platform)."}.get(pid, "")
         lines.append(f"- {pid}: max {p.max_chars} characters INCLUDING hashtags and link; {p.best_hashtags[0]}-"
@@ -239,7 +240,23 @@ def _template(topic: str, platforms: list[str], category: str, brand: dict, link
     return out
 
 
-async def autopilot_run(db: Session, user_id: str, actor: str = "you", topic: str = "") -> dict:
+def what_worked(db: Session, user_id: str) -> str:
+    """A short note for the writer from real platform numbers: the best posts of the last 30 days. Empty when
+    nothing has been measured yet, so a new account never gets invented 'best practices'."""
+    stats = service.analytics(db, user_id, 30)
+    top = [p for p in stats["top_posts"] if service.engagement(p.get("metrics") or {}) > 0][:3]
+    if not top:
+        return ""
+    lines = [f"- {p['title']} ({p['platform_name']}, {p['category']}, {service.engagement(p['metrics'])} engagements)"
+             for p in top]
+    cats = [c["key"] for c in stats["by_category"] if c["avg_engagement"] is not None and c["measured"] >= 2][:1]
+    tip = f" {cats[0].title()} posts get the most engagement so far." if cats else ""
+    return ("These posts did best with this audience recently (real engagement numbers):\n" + "\n".join(lines)
+            + f"\nUse a similar hook, length and format, but do not copy them.{tip}")
+
+
+async def autopilot_run(db: Session, user_id: str, actor: str = "you", topic: str = "",
+                        platforms: list[str] | None = None) -> dict:
     """The daily workflow: research -> ideas -> per-platform posts -> graphic -> checks -> approval routing ->
     scheduling into the next free slots. Publishing and verification then happen in the worker."""
     if not service._llm().available:
@@ -247,16 +264,22 @@ async def autopilot_run(db: Session, user_id: str, actor: str = "you", topic: st
     s = service.get_settings(db, user_id)
     accounts = db.query(SocialAccount).filter(SocialAccount.user_id == user_id,
                                               SocialAccount.status == "connected").all()
-    platforms = sorted({a.platform for a in accounts})
-    if not platforms:
+    connected = sorted({a.platform for a in accounts})
+    if not connected:
         raise SocialError("Connect at least one account (or a Sandbox account to test) before running autopilot.")
+    asked = [p for p in (platforms or []) if p in rules.PLATFORMS]
+    missing = [rules.PLATFORMS[p].name for p in asked if p not in connected]
+    if asked and missing and len(missing) == len(asked):
+        raise SocialError(f"Connect {', '.join(missing)} first: no account is connected there yet.")
+    platforms = [p for p in asked if p in connected] or connected
     found = await research(db, user_id, topic)
+    learned = what_worked(db, user_id)
     created: list[SocialPost] = []
     for idea in found["ideas"][: s.autopilot_ideas]:
         sources = [r for r in found["results"] if r["url"] in idea.get("source_urls", [])]
         proposal = await generate(db, user_id, topic=f"{idea['topic']} — {idea.get('angle', '')}".strip(" —"),
                                   platforms=platforms, category=idea.get("category", "educational"),
-                                  sources=[{"title": r["title"], "url": r["url"]} for r in sources])
+                                  sources=[{"title": r["title"], "url": r["url"]} for r in sources], notes=learned)
         needs_image = any(rules.PLATFORMS[p].needs_media for p in platforms)
         media_id = None
         if needs_image or proposal["graphic"].get("headline"):
@@ -282,7 +305,8 @@ async def autopilot_run(db: Session, user_id: str, actor: str = "you", topic: st
     summary = {"ideas": len(found["ideas"]), "posts": len(created),
                "scheduled": sum(1 for p in created if p.status == "scheduled"),
                "awaiting_approval": sum(1 for p in created if p.status == "pending_approval"),
-               "notes": found["notes"], "ran_at": datetime.now(UTC).isoformat()}
+               "notes": found["notes"], "ran_at": datetime.now(UTC).isoformat(),
+               "platforms": platforms, "skipped": missing}
     activity(db, user_id, "autopilot.run", f"{actor}: {summary['posts']} posts, {summary['scheduled']} scheduled, "
              f"{summary['awaiting_approval']} awaiting approval")
     return {**summary, "post_ids": [p.id for p in created],

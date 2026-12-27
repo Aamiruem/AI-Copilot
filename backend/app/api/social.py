@@ -73,6 +73,12 @@ def overview(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return service.overview(db, user.id)
 
 
+@router.get("/hub")
+def hub(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The ALTRON social room: channels, posts waiting for approval, upcoming posts, switches and results."""
+    return service.hub(db, user.id)
+
+
 # ------------------------------------------------------------------ brand + automation settings
 class BrandIn(BaseModel):
     person_name: str | None = Field(default=None, max_length=120)
@@ -314,13 +320,15 @@ async def generate(body: GenerateIn, user: User = Depends(current_user), db: Ses
 
 class AutopilotIn(BaseModel):
     topic: str = Field(default="", max_length=300)
+    platforms: list[str] = Field(default_factory=list, max_length=12)  # empty = every connected platform
 
 
 @router.post("/autopilot/run")
 async def autopilot(body: AutopilotIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _ai_rate(user)
     try:
-        return await content.autopilot_run(db, user.id, actor=_actor(user), topic=body.topic.strip())
+        return await content.autopilot_run(db, user.id, actor=_actor(user), topic=body.topic.strip(),
+                                          platforms=body.platforms)
     except SocialError as exc:
         raise _err(exc) from exc
 

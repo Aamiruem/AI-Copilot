@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -50,7 +51,7 @@ def _message(resp: httpx.Response) -> str:
             return str(err.get("message") or err)[:300]
         if isinstance(err, str):
             return (data.get("message") or data.get("error_description") or err)[:300]
-        for key in ("detail", "message", "title"):
+        for key in ("detail", "message", "title", "description"):
             if data.get(key):
                 return str(data[key])[:300]
         if data.get("errors"):
@@ -600,6 +601,103 @@ async def bluesky_fetch(creds: dict, account: dict, post_id: str) -> dict:
                         "quotes": p.get("quoteCount")}}
 
 
+# ===================================================================== Telegram (Bot API, channels)
+TG = "https://api.telegram.org"
+TG_TOKEN_RE = re.compile(r"^\d{5,15}:[A-Za-z0-9_-]{30,64}$")
+
+
+def _tg_base(creds: dict) -> str:
+    token = (creds.get("bot_token") or "").strip()
+    if not TG_TOKEN_RE.fullmatch(token):  # also keeps anything odd out of the URL path
+        raise ConnectorError("That is not a bot token. @BotFather shows it as numbers, a colon and letters, "
+                             "like 123456789:AAH...", "auth")
+    return f"{TG}/bot{token}"
+
+
+def telegram_chat(value: str) -> str:
+    """@name, t.me/name or a numeric chat ID (-100... for channels) -> what the Bot API takes."""
+    v = (value or "").strip()
+    m = re.search(r"(?:https?://)?t\.me/([A-Za-z0-9_]{4,64})", v)
+    if m:
+        return "@" + m.group(1)
+    if re.fullmatch(r"-?\d{5,20}", v):
+        return v
+    name = v.lstrip("@")
+    if not re.fullmatch(r"[A-Za-z0-9_]{4,64}", name):
+        raise ConnectorError("Use the channel username (like @mychannel) or its numeric chat ID.", "invalid")
+    return "@" + name
+
+
+def _tg_result(resp: httpx.Response) -> Any:
+    data = resp.json()
+    if not data.get("ok"):
+        raise ConnectorError(f"Telegram refused: {data.get('description') or 'unknown error'}", "invalid")
+    return data.get("result")
+
+
+async def telegram_profile(creds: dict) -> dict:
+    base = _tg_base(creds)
+    chat = telegram_chat(creds.get("chat_id", ""))
+    me = _tg_result(await _call("GET", f"{base}/getMe", ok=(200,)))
+    info = _tg_result(await _call("GET", f"{base}/getChat", params={"chat_id": chat}, ok=(200,)))
+    member = _tg_result(await _call("GET", f"{base}/getChatMember", params={"chat_id": chat, "user_id": me["id"]},
+                                    ok=(200,)))
+    status = member.get("status")
+    if status not in {"administrator", "creator"}:
+        raise ConnectorError(f"Add @{me.get('username', 'your bot')} to the channel as an administrator first.",
+                             "permission")
+    if info.get("type") == "channel" and status == "administrator" and not member.get("can_post_messages", True):
+        raise ConnectorError(f"Give @{me.get('username', 'your bot')} the 'Post messages' right in the channel.",
+                             "permission")
+    username = info.get("username") or ""
+    return {"handle": f"@{username}" if username else (info.get("title") or chat), "label": info.get("title") or chat,
+            "external_id": str(info.get("id") or chat), "profile_url": f"https://t.me/{username}" if username else ""}
+
+
+async def telegram_publish(creds: dict, account: dict, text: str, images: list[tuple[bytes, str]], **_: Any) -> dict:
+    """Text -> sendMessage; one picture -> sendPhoto; several -> sendMediaGroup (up to 10). A caption is limited to
+    1024 characters, so a longer text follows as its own message. The reply is the stored message (the proof)."""
+    base = _tg_base(creds)
+    chat = account.get("external_id") or telegram_chat(creds.get("chat_id", ""))
+    text = text[:4096]
+    caption = text if len(text) <= 1024 else ""
+    pics = images[:10]
+    if not pics:
+        msg = _tg_result(await _call("POST", f"{base}/sendMessage", create=True,
+                                     json={"chat_id": chat, "text": text}))
+    elif len(pics) == 1:
+        data, mime = pics[0]
+        msg = _tg_result(await _call("POST", f"{base}/sendPhoto", create=True, data={"chat_id": chat,
+                                     "caption": caption}, files={"photo": ("image." + mime.split("/")[-1], data, mime)}))
+    else:
+        media = [{"type": "photo", "media": f"attach://p{i}"} for i in range(len(pics))]
+        if caption:
+            media[0]["caption"] = caption
+        files = {f"p{i}": (f"slide{i}.{mime.split('/')[-1]}", data, mime) for i, (data, mime) in enumerate(pics)}
+        msg = _tg_result(await _call("POST", f"{base}/sendMediaGroup", create=True,
+                                     data={"chat_id": chat, "media": json.dumps(media)}, files=files))[0]
+    first_id = msg.get("message_id")
+    if pics and not caption:
+        try:
+            msg = _tg_result(await _call("POST", f"{base}/sendMessage", create=True,
+                                         json={"chat_id": chat, "text": text, "reply_to_message_id": first_id}))
+        except ConnectorError as exc:  # the picture is already in the channel: never post it twice
+            raise ConnectorError(f"The picture was posted but its text was not: {exc}", "ambiguous") from exc
+    if not msg.get("message_id"):
+        raise ConnectorError("Telegram did not return the message ID.", "ambiguous")
+    chat_info = msg.get("chat") or {}
+    username = chat_info.get("username") or ""
+    mid = msg["message_id"]
+    return {"post_id": f"{chat_info.get('id', chat)}:{mid}",
+            "url": f"https://t.me/{username}/{mid}" if username else "",
+            "echo": {"text": msg.get("text") or msg.get("caption") or "", "media_count": len(pics)}}
+
+
+async def telegram_fetch(creds: dict, account: dict, post_id: str) -> dict:
+    raise ConnectorError("The Telegram Bot API cannot read channel posts back; the message Telegram returned when "
+                         "it was sent is the proof.", "unsupported")
+
+
 # ===================================================================== registry
 CONNECTORS: dict[str, dict[str, Any]] = {
     "x": {"profile": x_profile, "publish": x_publish, "fetch": x_fetch, "refresh": x_refresh, "media": "bytes"},
@@ -611,4 +709,5 @@ CONNECTORS: dict[str, dict[str, Any]] = {
     "pinterest": {"profile": pinterest_profile, "publish": pinterest_publish, "fetch": pinterest_fetch,
                   "refresh": pinterest_refresh, "media": "bytes"},
     "bluesky": {"profile": bluesky_profile, "publish": bluesky_publish, "fetch": bluesky_fetch, "media": "jpeg"},
+    "telegram": {"profile": telegram_profile, "publish": telegram_publish, "fetch": telegram_fetch, "media": "bytes"},
 }

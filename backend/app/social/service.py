@@ -873,7 +873,31 @@ async def publish(db: Session, p: SocialPost, actor: str = "system", force: bool
     db.commit()
     activity(db, p.user_id, "publish.accepted", f"{plat.name} accepted the post (ID {p.platform_post_id}); verifying",
              post_id=p.id, account_id=a.id)
+    if result.get("echo") is not None:  # no read-back API: the platform's own reply is the proof
+        return _verify_echo(db, p, result["echo"], checks["text"])
     return await verify(db, p)
+
+
+def _verify_echo(db: Session, p: SocialPost, echo: dict, expected: str) -> SocialPost:
+    name = rules.PLATFORMS[p.platform].name
+    problems = []
+    if not rules.text_matches(expected, echo.get("text", "")):
+        problems.append("the stored text differs from what was sent")
+    if p.media_id and not echo.get("media_count"):
+        problems.append("the image is missing")
+    if problems:
+        p.status = "verification_required"
+        _verification(p, "verification_required", "platform response", "Sent, but " + " and ".join(problems) + ".",
+                      rules.PLATFORMS[p.platform].verify)
+        db.commit()
+        activity(db, p.user_id, "verify.mismatch", f"{name}: " + "; ".join(problems), post_id=p.id, level="warn")
+        return p
+    p.status = "success"
+    _verification(p, "success", "platform response", f"{name} returned the stored message with matching text"
+                  + (" and media" if p.media_id else "") + ".", rules.PLATFORMS[p.platform].verify)
+    db.commit()
+    activity(db, p.user_id, "verify.success", f"{name}: verified {p.post_url or p.platform_post_id}", post_id=p.id)
+    return p
 
 
 def _publish_failed(db: Session, p: SocialPost, a: SocialAccount, exc: ConnectorError) -> SocialPost:
@@ -908,6 +932,13 @@ async def verify(db: Session, p: SocialPost) -> SocialPost:
     p.verify_attempts += 1
     if p.platform == "youtube":
         return await _verify_public_url(db, p)
+    if p.platform == "telegram":  # verified from Telegram's reply when sent; it cannot be read back later
+        if p.status != "success":
+            p.status, p.next_retry_at = "verification_required", None
+            _verification(p, "verification_required", "manual", "Check the channel, then confirm the post.",
+                          rules.PLATFORMS["telegram"].verify)
+        db.commit()
+        return p
     a = db.get(SocialAccount, p.account_id) if p.account_id else None
     try:
         if p.platform == "sandbox":
@@ -1045,7 +1076,7 @@ def _store_metrics(db: Session, p: SocialPost, values: dict) -> None:
 
 
 async def refresh_metrics(db: Session, p: SocialPost) -> SocialPost:
-    if p.status != "success" or not p.platform_post_id or p.platform == "youtube" \
+    if p.status != "success" or not p.platform_post_id or p.platform in {"youtube", "telegram"} \
             or p.platform_post_id.startswith("manual:"):
         return p
     a = db.get(SocialAccount, p.account_id) if p.account_id else None
@@ -1120,6 +1151,51 @@ def overview(db: Session, user_id: str) -> dict:
             "week_progress": progress, "upcoming": posts_payload(db, upcoming),
             "activity": [activity_dict(x) for x in recent],
             "leads": {"total": len(leads), "new": sum(1 for x in leads if x.status == "new")},
+            "llm_available": _llm().available}
+
+
+HUB_ORDER = ("instagram", "facebook", "youtube", "telegram", "linkedin", "x", "threads", "pinterest", "bluesky",
+             "sandbox")
+
+
+def hub(db: Session, user_id: str) -> dict:
+    """Everything the ALTRON social room shows, in one call: channels with their true state, what waits for the
+    owner's OK, what is coming up, the automation switches and what measured numbers say works best."""
+    accounts = db.query(SocialAccount).filter(SocialAccount.user_id == user_id,
+                                              SocialAccount.status != "disconnected").all()
+    channels = []
+    for pid in HUB_ORDER:
+        plat = rules.PLATFORMS[pid]
+        mine = [a for a in accounts if a.platform == pid]
+        state = ("manual" if pid == "youtube" else "connected" if any(a.status == "connected" for a in mine)
+                 else "attention" if mine else "not_connected")
+        channels.append({"id": pid, "name": plat.name, "state": state, "kind": "post",
+                         "accounts": [account_dict(a) for a in mine], "can_publish": plat.publish,
+                         "connect": list(plat.connect), "docs": plat.docs, "note": plat.note, "metrics": plat.metrics})
+    from ..crm import whatsapp
+
+    channels.insert(6, {"id": "whatsapp", "name": "WhatsApp Business", "kind": "messages", "accounts": [],
+                        "state": "connected" if whatsapp.configured() else "not_connected", "can_publish": False,
+                        "connect": [], "docs": "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
+                        "note": "WhatsApp has no official API for posting a Status or Channel update. ALTRON answers "
+                                "customers who message you first, in the UltraCRM inbox, and never sends bulk "
+                                "messages to people who did not opt in.", "metrics": ""})
+    s = get_settings(db, user_id)
+    waiting = db.query(SocialPost).filter(SocialPost.user_id == user_id, SocialPost.status == "pending_approval") \
+        .order_by(SocialPost.created_at.desc()).limit(12).all()
+    upcoming = db.query(SocialPost).filter(SocialPost.user_id == user_id, SocialPost.status == "scheduled") \
+        .order_by(SocialPost.scheduled_at).limit(6).all()
+    problems = db.query(SocialPost).filter(SocialPost.user_id == user_id,
+                                           SocialPost.status.in_(("failed", "verification_required"))).count()
+    stats = analytics(db, user_id, 30)
+    return {"channels": channels,
+            "settings": {k: v for k, v in settings_dict(s).items() if k in {
+                "mode", "autopilot_enabled", "autopilot_time", "autopilot_ideas", "publishing_paused",
+                "last_autopilot_at"}},
+            "waiting": posts_payload(db, waiting), "upcoming": posts_payload(db, upcoming), "problems": problems,
+            "results": {"published": stats["published"], "engagement": stats["engagement"], "reach": stats["reach"],
+                        "insights": stats["insights"], "best_times": stats["best_times"][:3],
+                        "top_posts": stats["top_posts"][:3]},
             "llm_available": _llm().available}
 
 

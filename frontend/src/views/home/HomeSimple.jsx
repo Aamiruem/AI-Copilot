@@ -27,6 +27,7 @@ import { ago } from './kit'
 
 // The Autopilot orb, the whole image with its backdrop made transparent so it sits on light and dark themes.
 const ORB = `${import.meta.env.BASE_URL}images/autopilot-orb-480.webp`
+const ORB_LARGE = `${import.meta.env.BASE_URL}images/autopilot-orb.webp`
 
 // [view, name, what it is for, icon, gradient from, gradient to]
 const APPS = [
@@ -113,7 +114,7 @@ export function HomeSimple({ user, summary, go, openConversation, composer, llm,
               {offline
                 ? 'Server offline · check the connection'
                 : ready
-                  ? `Ready · ${llm.model || llm.provider || 'AI model connected'}`
+                  ? 'Ready · AI connected'
                   : 'Connect an AI model to get real answers'}
             </button>
           ) : (
@@ -123,9 +124,25 @@ export function HomeSimple({ user, summary, go, openConversation, composer, llm,
           )}
         </div>
         <span className="jhs-mark" aria-hidden="true">
+          <i className="jhs-aura" />
           <i className="jhs-ring" />
           <i className="jhs-ring two" />
-          <img src={ORB} width={170} height={170} alt="" decoding="async" />
+          <i className="jhs-orbit">
+            <b />
+            <b />
+            <b />
+          </i>
+          <span className="jhs-ball">
+            <img
+              src={ORB}
+              srcSet={`${ORB} 480w, ${ORB_LARGE} 1000w`}
+              sizes="(max-width: 520px) 170px, 260px"
+              width={260}
+              height={260}
+              alt=""
+              decoding="async"
+            />
+          </span>
         </span>
         <ul className="jhs-stats" aria-label="At a glance">
           {stats.map(([label, value, Icon, view, c1, c2]) => (

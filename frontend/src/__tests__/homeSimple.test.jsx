@@ -51,7 +51,7 @@ describe('simple home', () => {
     const base = { user: { name: 'A' }, summary: SUMMARY, go, composer: null }
     const { rerender } = render(<HomeSimple {...base} llm={{ available: true, model: 'gemini-2.5-flash' }} />)
     expect(screen.getByRole('heading', { name: 'Tell Autopilot what to do' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Ready · gemini-2.5-flash/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Ready · AI connected/ })).toBeTruthy()
     rerender(<HomeSimple {...base} llm={{ available: false }} />)
     fireEvent.click(screen.getByRole('button', { name: /Connect an AI model/ }))
     expect(go).toHaveBeenCalledWith('models')

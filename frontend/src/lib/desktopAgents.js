@@ -191,13 +191,13 @@ export async function autoLinkThisPc({ nav = globalThis.navigator, host = global
   if (!/Windows/.test(ua) || /Mobi|Android/.test(ua)) return null
   const st = autoLinkState()
   if (st.off || Date.now() - (st.tried || 0) < 864e5) return null
-  autoLinkState({ tried: Date.now() })
   let info
   try {
     info = await thisPcLink()
   } catch {
-    return null // no bridge on this computer (or not allowed): nothing to link
+    return null // no bridge on this computer yet (or not allowed): try again as soon as it answers
   }
+  autoLinkState({ tried: Date.now() })
   if (info?.linked && !/unlinked/i.test(info.error || '')) return null
   return linkThisPc('My PC')
 }

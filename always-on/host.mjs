@@ -1,7 +1,7 @@
 // Keeps Autopilot running on this PC: serves the built web app and starts, watches and restarts the backends.
 // Nova is a page inside Autopilot; its old address (port 3000) forwards there.
 // Installed to %LOCALAPPDATA%\Autopilot\host by install.ps1; only Node built-ins, loopback only.
-//   Status: http://127.0.0.1:5173/_host/status      Logs: %LOCALAPPDATA%\Autopilot\logs
+//   Status: http://127.0.0.1:5173/_host/status (port 5183 while a development server uses 5173)      Logs: %LOCALAPPDATA%\Autopilot\logs
 //
 // The project lives on a USB drive that can stall or disconnect (Windows then kills Python with 0xC0000006,
 // "in-page error"). So the backend and its Python environment run from a copy on C: (runtime\), and this host
@@ -29,6 +29,7 @@ const WEB_BUILD = path.join(HOME, 'web-build')
 const PROJECT_BACKEND = path.join(cfg.project, 'backend')
 const PROJECT_FRONTEND = path.join(cfg.project, 'frontend')
 const WEB_PORT = 5173
+const SPARE_PORT = 5183 // used while a development server (npm run dev) holds 5173
 const OLD_NOVA_PORT = 3000
 const CHECK_MS = 10_000
 const SYNC_MS = 30_000
@@ -420,7 +421,7 @@ font-family:system-ui,sans-serif;background:#0b0f17;color:#e6e9ef"><div style="m
 <h1 style="font-weight:600">Autopilot is getting ready</h1><p>The app is being built on this PC. The first time
 takes about 2 minutes. This page reloads by itself.</p></div></body></html>`
 
-const server = http.createServer((req, res) => {
+const serve = (req, res) => {
   let pathname
   try {
     pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname)
@@ -473,13 +474,33 @@ const server = http.createServer((req, res) => {
   })
   if (req.method === 'HEAD') res.end()
   else fs.createReadStream(file).on('error', () => res.destroy()).pipe(res)
-})
+}
+const server = http.createServer(serve)
+const spare = http.createServer(serve)
 
-server.on('error', async (e) => {
+/** Is another copy of this host answering on that port? A development server also answers 200, with its own page. */
+async function hostOn(port) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/_host/status`, { signal: AbortSignal.timeout(5000) })
+    return (await res.json())?.host === 'autopilot'
+  } catch {
+    return false
+  }
+}
+
+let portBusy = false
+server.on('error', (e) => {
   if (e.code !== 'EADDRINUSE') throw e
-  if (await answers(`http://127.0.0.1:${WEB_PORT}/_host/status`)) process.exit(0) // already running
-  log(`port ${WEB_PORT} is in use (a development server?), trying again in 30 s`)
+  if (!portBusy) {
+    portBusy = true
+    log(`port ${WEB_PORT} is in use (a development server?): using ${SPARE_PORT} until it is free`)
+    spare.listen(SPARE_PORT, '127.0.0.1')
+  }
   setTimeout(() => server.listen(WEB_PORT, '127.0.0.1'), 30_000)
+})
+spare.on('error', (e) => {
+  log(`port ${SPARE_PORT} is not available (${e.code})`)
+  begin() // the API and the PC bridge do not need the web port
 })
 
 // Bookmarks of the separate Nova site keep working.
@@ -489,8 +510,7 @@ const oldNova = http.createServer((_req, res) => {
 oldNova.on('error', (e) => log(`port ${OLD_NOVA_PORT} not forwarded to Nova (${e.code})`)) // used by another program
 
 let begun = false
-server.on('listening', () => {
-  log(`web app on http://127.0.0.1:${WEB_PORT} (backend runs from the ${FROM_COPY ? 'copy on C:' : 'project drive'})`)
+function begin() {
   if (begun) return
   begun = true
   oldNova.listen(OLD_NOVA_PORT, '127.0.0.1')
@@ -509,7 +529,14 @@ server.on('listening', () => {
       spawn('cmd', ['/c', 'start', '', `http://127.0.0.1:${WEB_PORT}/app`], { windowsHide: true })
     }, 2000)
   }
-})
+}
+const onListening = (port) => () => {
+  log(`web app on http://127.0.0.1:${port} (backend runs from the ${FROM_COPY ? 'copy on C:' : 'project drive'})`)
+  begin()
+}
+server.on('listening', onListening(WEB_PORT))
+spare.on('listening', onListening(SPARE_PORT))
+if ((await hostOn(WEB_PORT)) || (await hostOn(SPARE_PORT))) process.exit(0) // already running
 server.listen(WEB_PORT, '127.0.0.1')
 process.on('uncaughtException', (e) => {
   log(`fatal: ${e.stack}`)

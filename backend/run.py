@@ -34,7 +34,8 @@ BACKEND_DIR = Path(__file__).resolve().parent
 VENV_DIR = BACKEND_DIR / ".venv"
 VENV_PYTHON = VENV_DIR / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 REQUIREMENTS = BACKEND_DIR / "requirements.txt"
-HOST_STATUS = "http://127.0.0.1:5173/_host/status"  # the always-on service (always-on/host.mjs)
+# the always-on service (always-on/host.mjs); 5183 while a development server holds 5173
+HOST_STATUS = ("http://127.0.0.1:5173/_host/status", "http://127.0.0.1:5183/_host/status")
 HOST_APP = "http://127.0.0.1:5173/app"
 ONLINE_APP = "https://ai-copilot-7jkj.vercel.app/app"  # works on any device; drives this PC via the PC bridge
 
@@ -92,12 +93,15 @@ def existing_server(host: str, port: int) -> dict | None:
 
 def host_status() -> dict | None:
     """The always-on service's status, or None when it is not running on this PC."""
-    try:
-        with urllib.request.urlopen(HOST_STATUS, timeout=2) as res:
-            data = json.loads(res.read())
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) and data.get("host") == "autopilot" else None
+    for url in HOST_STATUS:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as res:
+                data = json.loads(res.read())
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("host") == "autopilot":
+            return data
+    return None
 
 
 def already_running(host: str, port: int, info: dict, open_browser: bool = True) -> None:

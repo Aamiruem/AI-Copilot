@@ -74,7 +74,11 @@ Start-Process $wscript -ArgumentList "`"$hostDir\start.vbs`""
 $status = $null
 for ($i = 0; $i -lt 150; $i++) {
     Start-Sleep -Seconds 2
-    try { $status = Invoke-RestMethod 'http://127.0.0.1:5173/_host/status' -TimeoutSec 3 } catch { continue }
+    # 5183 is used while a development server (npm run dev) holds 5173, which answers with its own page.
+    foreach ($port in 5173, 5183) {
+        try { $answer = Invoke-RestMethod "http://127.0.0.1:$port/_host/status" -TimeoutSec 3 } catch { continue }
+        if ($answer.host -eq 'autopilot') { $status = $answer; break }
+    }
     if ($status.ok) { break }
 }
 if ($status) {
@@ -83,5 +87,5 @@ if ($status) {
 }
 if ($status.ok) {
     Write-Host 'Everything is running, starts by itself at every sign-in and picks up code changes on its own.' -ForegroundColor Green
-    Write-Host 'Autopilot: http://127.0.0.1:5173    Nova: http://127.0.0.1:5173/app/nova-ai'
+    Write-Host "Autopilot: http://127.0.0.1:$port    Nova: http://127.0.0.1:$port/app/nova-ai"
 } else { Write-Warning "Not everything answered yet. Logs: $root\logs" }

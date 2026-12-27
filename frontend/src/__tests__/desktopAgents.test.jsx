@@ -544,6 +544,14 @@ describe('from any device (PC relay)', () => {
       expect(await autoLinkThisPc(WIN)).toBeNull()
       expect(api).not.toHaveBeenCalled()
     })
+
+    it('links as soon as Autopilot is started, even when the bridge was down earlier the same day', async () => {
+      noBridge()
+      expect(await autoLinkThisPc(WIN)).toBeNull()
+      bridgeWith({ linked: false }, [])
+      route({ 'POST /api/pc-relay/links': { id: 'l9', token: 'pcl_abc' } })
+      expect(await autoLinkThisPc(WIN)).toMatchObject({ linked: true })
+    })
   })
 
   it('draws at once from the last status on this device, then refreshes', async () => {

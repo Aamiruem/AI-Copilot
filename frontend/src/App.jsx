@@ -818,7 +818,7 @@ function Shell({ user, setUser }) {
           <Suspense fallback={<PageLoading />}>
             {view === 'home' && (
               <JarvisHome
-                go={go}  
+                go={go}
                 user={user}
                 health={health}
                 feed={feed}

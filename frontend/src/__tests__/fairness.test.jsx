@@ -7,6 +7,7 @@ import {
   inspect,
   parseCsv,
   repair,
+  reportJson,
   resample,
   reweigh,
   sampleLoans,
@@ -43,6 +44,18 @@ describe('fairness metrics', () => {
     expect(metric(r, 'predictive_parity_ratio').verdict).toBe('pass')
     expect(r.metrics.some((m) => m.id === 'balance_positive_class')).toBe(false) // needs a score column
     expect(r.fixes.map((f) => f.id)).toEqual(['reweigh', 'resample'])
+  })
+
+  it('exports a portable JSON report with numbers only', () => {
+    const r = analyze(TABLE, OPTS)
+    const j = reportJson(r, { dataset: 'loans.csv', opts: OPTS, now: new Date('2026-12-27T10:00:00Z') })
+    expect(j).toMatchObject({ format: 'fairness-report', version: 1, dataset: 'loans.csv', rows: 20 })
+    expect(j.columns).toEqual({ outcome: 'actual', group: 'group', prediction: 'decision', score: '' })
+    expect(j.summary).toMatchObject({ verdict: 'fail', worst_metric: 'predictive_equality_ratio', worst_group: 'B' })
+    expect(j.summary.worst_value).toBe(0)
+    expect(j.metrics.find((m) => m.id === 'statistical_parity_ratio').value).toBe(0.4)
+    expect(j.groups.map((g) => g.group)).toEqual(['A', 'B'])
+    expect(JSON.stringify(j)).not.toContain('"rows":[') // never the data rows themselves
   })
 
   it('folds ratios into 0..1 and treats two zero rates as equal', () => {

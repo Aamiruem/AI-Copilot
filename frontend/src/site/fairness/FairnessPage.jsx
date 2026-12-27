@@ -28,6 +28,7 @@ import {
   inspect,
   parseCsv,
   repair,
+  reportJson,
   resample,
   reweigh,
   sampleLoans,
@@ -315,6 +316,16 @@ export function FairnessTool() {
       {!report && <p className="muted">Choose the real outcome and the group to compare.</p>}
 
       {r && <Report r={r} />}
+      {r && (
+        <div className="fz-export">
+          <button className="btn" onClick={() => downloadReport(r, opts, name)}>
+            <Download size={15} /> Download report (JSON)
+          </button>
+          <span className="muted small">
+            Numbers only, no rows from your file. Import it into an AI audit register to keep a record.
+          </span>
+        </div>
+      )}
       {r && r.fixes.length > 0 && <Fixes r={r} table={table} opts={opts} fix={fix} setFix={setFix} name={name} />}
       {r && r.fixes.length === 0 && r.total > 0 && (
         <p className="fz-good">
@@ -458,8 +469,16 @@ function Report({ r }) {
   )
 }
 
-const download = (table, filename) => {
-  const url = URL.createObjectURL(new Blob([toCsv(table)], { type: 'text/csv;charset=utf-8' }))
+const download = (table, filename) => saveBlob(new Blob([toCsv(table)], { type: 'text/csv;charset=utf-8' }), filename)
+
+const downloadReport = (r, opts, name) => {
+  const base = (name || 'dataset').replace(/\s*\(synthetic\)$/, '').replace(/\.(csv|tsv|txt)$/i, '')
+  const json = JSON.stringify(reportJson(r, { dataset: name, opts }), null, 2)
+  saveBlob(new Blob([json], { type: 'application/json' }), `${base}-fairness-report.json`)
+}
+
+const saveBlob = (blob, filename) => {
+  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
   a.download = filename

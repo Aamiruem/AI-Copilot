@@ -334,6 +334,60 @@ export function analyze(table, opts) {
   }
 }
 
+/**
+ * A portable copy of a report: plain numbers only, no data rows. The AI Audit Register (eQual) imports this file as an
+ * audit with one finding per metric. Keep `format` and `version` stable; bump the version on a breaking change.
+ */
+export function reportJson(r, { dataset = '', opts = {}, now = new Date() } = {}) {
+  const round = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10000) / 10000)
+  const shown = r.metrics.filter((m) => m.value != null)
+  const worst = shown.length ? shown.reduce((a, b) => (b.value < a.value ? b : a)) : null
+  return {
+    format: 'fairness-report',
+    version: 1,
+    tool: 'AI Fairness Checker',
+    created_at: now.toISOString(),
+    dataset: String(dataset).slice(0, 200),
+    columns: {
+      outcome: opts.target || '',
+      group: opts.group || '',
+      prediction: opts.prediction || '',
+      score: opts.score || '',
+    },
+    rows: r.rows,
+    skipped: r.skipped,
+    favorable: String(r.favorable),
+    model_favorable: String(r.predFavorable || ''),
+    reference_group: String(r.privileged),
+    summary: {
+      passed: r.passed,
+      total: r.total,
+      verdict: r.passed === r.total ? 'pass' : worst?.verdict || 'na',
+      worst_metric: worst?.id || '',
+      worst_group: worst?.worstGroup || '',
+      worst_value: round(worst?.value),
+    },
+    groups: r.groups.map((g) => ({
+      group: String(g.group),
+      rows: g.n,
+      small: g.small,
+      base_rate: round(g.baseRate),
+      selection_rate: round(g.selectionRate),
+      true_positive_rate: round(g.tpr),
+      false_positive_rate: round(g.fpr),
+      accuracy: round(g.acc),
+    })),
+    metrics: r.metrics.map((m) => ({
+      id: m.id,
+      name: m.name,
+      value: round(m.value),
+      verdict: m.verdict,
+      worst_group: String(m.worstGroup || ''),
+      per_group: m.per.map((p) => ({ group: String(p.group), value: round(p.value), small: p.small })),
+    })),
+  }
+}
+
 function nullable(v) {
   return v == null || !Number.isFinite(v) ? null : v
 }

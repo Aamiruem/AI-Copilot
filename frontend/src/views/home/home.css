@@ -1886,6 +1886,9 @@ small.jh-muted {
     width: 36px;
     height: 36px;
   }
+  .jhs-app-text small {
+    display: none; /* the name is enough on a phone */
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .jhs-mark img,

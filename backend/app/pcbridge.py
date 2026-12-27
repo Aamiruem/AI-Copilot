@@ -442,6 +442,16 @@ async def desk_computer_launch(req: _Launch, request: Request):
     return {"ok": True, "app": req.app}
 
 
+class _Close(BaseModel):
+    name: str = Field(min_length=3, max_length=80, pattern=r"^[\w .()+-]+\.exe$")
+
+
+@desk.post("/computer/close")
+async def desk_computer_close(req: _Close, request: Request):
+    await _pc(request)
+    return await _pc_run(computer.close_program, req.name)
+
+
 @desk.get("/computer/files")
 async def desk_computer_files(request: Request, folder: Literal["downloads", "documents", "desktop"] = "downloads"):
     await _pc(request)

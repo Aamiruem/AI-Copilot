@@ -7,7 +7,10 @@ import { api } from '../lib/api'
 import { Altron } from '../views/altron/Altron'
 import { AltronMail } from '../views/altron/AltronMail'
 import {
+  browserNote,
   classify,
+  closeOffers,
+  currentBrowserExe,
   csvStats,
   historyFor,
   docContext,
@@ -129,6 +132,39 @@ describe('ALTRON understanding', () => {
     expect(needsApproval([{ type: 'organize' }], 'commander')).toBe(false) // not run here at all
     expect(describeAction(open[0])).toBe('Open VS Code on this PC')
     expect(describeAction({ type: 'timer', seconds: 600, label: 'Timer' })).toBe('Start a 10-minute timer')
+  })
+})
+
+describe('ALTRON slow-PC fix', () => {
+  const heavy = {
+    cpu: 96,
+    mem: { percent: 81 },
+    closable: [
+      { name: 'chrome.exe', cpu: 40, mem_mb: 2100 },
+      { name: 'Teams.exe', cpu: 22, mem_mb: 900 },
+      { name: 'EXCEL.EXE', cpu: 1, mem_mb: 30 }, // light: never offered
+      { name: 'Spotify.exe', cpu: 2, mem_mb: 600 },
+      { name: 'obs64.exe', cpu: 30, mem_mb: 700 }, // a third heavy app: only two are offered
+    ],
+  }
+
+  it('offers to close at most two heavy programs, only under real pressure, never the browser in use', () => {
+    const o = closeOffers(heavy, 'chrome.exe')
+    expect(o.actions.map((a) => a.name)).toEqual(['Teams.exe', 'Spotify.exe'])
+    expect(needsApproval(o.actions, 'commander')).toBe(true) // closing always waits for Approve
+    expect(describeAction(o.actions[0])).toBe('Close Teams (900 MB)')
+    expect(browserNote(o.browser)).toBe(
+      'Chrome itself is using 2.1 GB and 40% CPU. I will not close it because you are using it — close the tabs you do not need.',
+    )
+    expect(closeOffers({ ...heavy, cpu: 30, mem: { percent: 50 } }).actions).toEqual([]) // a calm PC: nothing
+    expect(closeOffers(undefined).actions).toEqual([])
+  })
+
+  it('knows which browser it runs in', () => {
+    expect(currentBrowserExe({ userAgentData: { brands: [{ brand: 'Google Chrome' }] } })).toBe('chrome.exe')
+    expect(currentBrowserExe({ userAgent: 'Mozilla/5.0 Chrome/131.0 Safari/537.36 Edg/131.0' })).toBe('msedge.exe')
+    expect(currentBrowserExe({ userAgent: 'Mozilla/5.0 Gecko/20100101 Firefox/133.0' })).toBe('firefox.exe')
+    expect(currentBrowserExe({})).toBe('')
   })
 })
 
@@ -272,6 +308,76 @@ describe('ALTRON page', () => {
     expect(screen.getByText('Chrome is using 5.1 GB of memory.')).toBeTruthy()
     expect(screen.getByText(/None performed — nothing was changed/)).toBeTruthy()
     expect(screen.getByText(/measured CPU 92%/, { selector: '.al-report dd' })).toBeTruthy()
+  })
+
+  it('after a slow-PC check, closes the heaviest program only after Approve and reports the result', async () => {
+    const closed = []
+    route([
+      ...BOOT,
+      [
+        '/api/jarvis/computer/diagnose',
+        {
+          cpu: 100,
+          cores: 8,
+          mem: { percent: 78, total_gb: 12 },
+          uptime_h: 5,
+          online: true,
+          processes: 300,
+          disks: [],
+          top_mem: [{ name: 'Teams.exe', mem_mb: 1200 }],
+          top_cpu: [{ name: 'Teams.exe', cpu: 60 }],
+          closable: [{ name: 'Teams.exe', cpu: 60, mem_mb: 1200 }],
+          findings: [],
+        },
+      ],
+      ['POST /api/jarvis/ask', { reply: 'Teams is using most of your CPU.', actions: [], trace: { model: 'm' } }],
+      [
+        'POST /api/jarvis/computer/close',
+        (p, init) => (
+          closed.push(init.json.name),
+          { name: init.json.name, closed: true, text: 'Closed Teams.exe, freeing about 1100 MB of memory.' }
+        ),
+      ],
+    ])
+    render(<Altron go={vi.fn()} />)
+    await screen.findByText(/Good (morning|afternoon|evening)/)
+    fireEvent.change(screen.getByPlaceholderText(/Describe a problem/), { target: { value: 'my pc is very slow' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    const approve = await screen.findByText('Approve')
+    expect(screen.getAllByText('Close Teams (1.2 GB)').length).toBeGreaterThan(0)
+    expect(closed).toEqual([]) // nothing happens before the Approve press
+    fireEvent.click(approve)
+    await waitFor(() => expect(closed).toEqual(['Teams.exe']))
+    expect((await screen.findAllByText(/Closed Teams.exe, freeing about 1100 MB/)).length).toBeGreaterThan(0)
+  })
+
+  it('closes nothing when the fix is declined', async () => {
+    const closed = []
+    route([
+      ...BOOT,
+      [
+        '/api/jarvis/computer/diagnose',
+        {
+          cpu: 99,
+          mem: { percent: 70 },
+          processes: 200,
+          disks: [],
+          top_mem: [],
+          top_cpu: [],
+          closable: [{ name: 'obs64.exe', cpu: 50, mem_mb: 800 }],
+          findings: [],
+        },
+      ],
+      ['POST /api/jarvis/ask', { reply: 'OBS is busy.', actions: [], trace: { model: 'm' } }],
+      ['POST /api/jarvis/computer/close', (p, init) => (closed.push(init.json.name), { closed: true, text: 'x' })],
+    ])
+    render(<Altron go={vi.fn()} />)
+    await screen.findByText(/Good (morning|afternoon|evening)/)
+    fireEvent.change(screen.getByPlaceholderText(/Describe a problem/), { target: { value: 'computer is lagging' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    fireEvent.click(await screen.findByText('Decline'))
+    await screen.findByText('declined — nothing was changed')
+    expect(closed).toEqual([])
   })
 
   it('can stop a request that is still running', async () => {

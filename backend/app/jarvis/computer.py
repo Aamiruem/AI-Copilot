@@ -318,6 +318,93 @@ def undo_organize(user_id: str, plan_id: str) -> dict:
 
 
 # ---------------------------------------------------------------- diagnosis (read-only)
+# Never offered or closed: Windows itself, security, the shell, terminals and editors (they may run Autopilot or hold
+# unsaved work in a way a close would lose), and Autopilot's own runtime.
+PROTECTED = {
+    "system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe",
+    "svchost.exe", "dwm.exe", "explorer.exe", "fontdrvhost.exe", "sihost.exe", "taskhostw.exe", "runtimebroker.exe",
+    "memory compression", "msmpeng.exe", "nissrv.exe", "securityhealthservice.exe", "searchhost.exe",
+    "searchindexer.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "textinputhost.exe",
+    "applicationframehost.exe", "lockapp.exe", "ctfmon.exe", "audiodg.exe", "spoolsv.exe", "conhost.exe",
+    "openconsole.exe", "windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "taskmgr.exe",
+    "python.exe", "pythonw.exe", "node.exe", "code.exe", "claude.exe", "systemsettings.exe",
+}
+CLOSE_WAIT = 6.0
+
+
+def _windows_by_pid() -> dict[int, list[int]]:
+    """Visible, titled top-level windows (what a person sees on the taskbar), keyed by process id. Windows only."""
+    if not pcinfo.WIN:
+        return {}
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    found: dict[int, list[int]] = {}
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(hwnd, _lparam):
+        if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0 and not user32.GetWindow(hwnd, 4):
+            ex_style = user32.GetWindowLongW(hwnd, -20)  # GWL_EXSTYLE
+            if not ex_style & 0x80:  # WS_EX_TOOLWINDOW: floating palettes, not apps
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                found.setdefault(pid.value, []).append(hwnd)
+        return True
+
+    user32.EnumWindows(visit, 0)
+    return found
+
+
+def _closable_name(name: str) -> bool:
+    n = name.lower()
+    return bool(n) and n not in PROTECTED and n.endswith(".exe") and len(n) <= 80
+
+
+def close_program(name: str) -> dict:
+    """Close every window of one program the way its X button does (WM_CLOSE). The program can still ask to save
+    work; nothing is force-killed. Only programs with open windows that are not on PROTECTED."""
+    import psutil
+
+    if not pcinfo.WIN:
+        raise ControlError("Closing programs is only available on Windows.", 501)
+    if not _closable_name(name):
+        raise ControlError(f"Autopilot does not close {name}: it is part of Windows or Autopilot.", 403)
+    target = name.lower()
+    procs = [p for p in psutil.process_iter(["name", "memory_info"]) if (p.info.get("name") or "").lower() == target]
+    pids = {p.pid for p in procs}
+    windows = [h for pid, hs in _windows_by_pid().items() if pid in pids for h in hs]
+    if not windows:
+        raise ControlError(f"{name} has no open window to close.", 409)
+    before = sum(p.info["memory_info"].rss for p in procs if p.info.get("memory_info"))
+    import ctypes
+
+    for hwnd in windows:
+        ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+    deadline = time.monotonic() + CLOSE_WAIT
+    left = windows
+    while time.monotonic() < deadline:
+        time.sleep(0.4)
+        alive = {p.pid for p in psutil.process_iter(["name"]) if (p.info.get("name") or "").lower() == target}
+        left = [h for pid, hs in _windows_by_pid().items() if pid in alive for h in hs]
+        if not left:
+            break
+    after = 0
+    running = 0
+    for p in psutil.process_iter(["name", "memory_info"]):
+        if (p.info.get("name") or "").lower() == target:
+            running += 1
+            after += p.info["memory_info"].rss if p.info.get("memory_info") else 0
+    freed = max(0, round((before - after) / 2**20))
+    if left:
+        text = (f"{name} is still open: it may be asking you something, such as saving your work. "
+                "Check its window.")
+    else:
+        text = f"Closed {name}" + (f", freeing about {freed} MB of memory." if freed else ".")
+    return {"name": name, "closed": not left, "windows": len(windows), "still_open": len(left), "freed_mb": freed,
+            "running": running, "text": text}
+
+
 def _pct(n: float) -> int:
     return int(round(n))
 
@@ -356,6 +443,11 @@ def diagnose() -> dict:
         g["count"] += 1
     top_cpu = sorted(grouped.values(), key=lambda g: g["cpu"], reverse=True)[:6]
     top_mem = sorted(grouped.values(), key=lambda g: g["mem_mb"], reverse=True)[:6]
+    # programs a person could close to free the PC: they have a window and are not Windows or Autopilot
+    windowed = _windows_by_pid()
+    names_with_windows = {r["name"] for r in rows if r["pid"] in windowed}
+    closable = sorted((dict(g) for g in grouped.values() if g["name"] in names_with_windows and _closable_name(g["name"])),
+                      key=lambda g: g["mem_mb"] + g["cpu"] * 40, reverse=True)[:4]
     vm = psutil.virtual_memory()
     cpu_total = psutil.cpu_percent(interval=0.3)
     disks = []
@@ -398,5 +490,5 @@ def diagnose() -> dict:
     return {
         "cpu": _pct(cpu_total), "cores": cores, "mem": {"percent": _pct(vm.percent), "total_gb": round(vm.total / 2**30, 1)},
         "disks": disks, "online": online, "uptime_h": round(uptime_h, 1), "processes": len(rows),
-        "top_cpu": top_cpu, "top_mem": top_mem, "findings": findings,
+        "top_cpu": top_cpu, "top_mem": top_mem, "closable": closable, "findings": findings,
     }

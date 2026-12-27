@@ -37,6 +37,8 @@ export async function computerStatus() {
 export const pcViaBridge = () => viaBridge
 export const launchOnPc = (app) => pc('/launch', { method: 'POST', json: { app } })
 export const diagnosePc = () => pc('/diagnose', { timeout: 30000 })
+/** Close a program the normal way (like its X button, so it can still ask to save). Approval happens in the UI. */
+export const closeProgram = (name) => pc('/close', { method: 'POST', json: { name }, timeout: 20000 })
 
 export async function describeFolder(folder) {
   const r = await pc(`/files?folder=${encodeURIComponent(folder)}`)

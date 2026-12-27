@@ -28,7 +28,15 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, currentUser } from '../../lib/api'
-import { computerStatus, describeFolder, diagnosePc, launchOnPc, pcViaBridge, searchFiles } from '../../lib/computer'
+import {
+  closeProgram,
+  computerStatus,
+  describeFolder,
+  diagnosePc,
+  launchOnPc,
+  pcViaBridge,
+  searchFiles,
+} from '../../lib/computer'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
@@ -41,6 +49,9 @@ import { AltronSocial } from './AltronSocial'
 import {
   STEPS,
   SUPPORTED,
+  browserNote,
+  closeOffers,
+  currentBrowserExe,
   TOPIC_LABEL,
   classify,
   describeAction,
@@ -437,6 +448,10 @@ export function Altron({ go }) {
         setTimeout(() => go(a.view), 2500) // after the report is on screen
         return { ok: true, text: `Opening ${a.view.replace(/-/g, ' ')}…` }
       }
+      if (a.type === 'close_program') {
+        const r = await closeProgram(a.name)
+        return { ok: Boolean(r.closed), text: r.text }
+      }
       if (a.type === 'launch_app') {
         if (isDesktop) {
           const r = await window.copilotDesktop.launchApp(a.app)
@@ -574,6 +589,18 @@ export function Altron({ go }) {
             ? 'instant skill'
             : `${r.trace?.model || r.trace?.engine || 'model'}`,
       )
+      // a slow PC: offer to close the heaviest programs (they wait for Approve); the browser in use is only mentioned
+      const offer = topic === 'pc' ? closeOffers(ev.diag, currentBrowserExe()) : { actions: [], browser: null }
+      if (offer.actions.length && !(r.actions || []).some((a) => SUPPORTED.has(a.type))) {
+        const names = offer.actions.map(describeAction).join(' and ')
+        r = {
+          ...r,
+          actions: [...(r.actions || []), ...offer.actions],
+          reply:
+            `${r.reply || ''}\n\nI can fix this now: ${names}. They close the normal way, so they can still ask you to save your work. Press Approve to go ahead.`.trim(),
+        }
+      }
+      if (offer.browser) r = { ...r, reply: `${r.reply || ''}\n\n${browserNote(offer.browser)}`.trim() }
       update({ reply: r.reply, sources: r.sources || [], tasks: r.tasks || null, summary: r.summary || null })
       // 4 approve
       const acts = (r.actions || []).filter((a) => SUPPORTED.has(a.type))

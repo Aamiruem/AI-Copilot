@@ -126,7 +126,73 @@ export function evidenceText(topic, ev) {
 
 // actions that only open something: Commander mode runs them straight away; Advisor mode asks first
 const LOW_RISK = new Set(['open_url', 'navigate', 'launch_app', 'timer', 'list_files', 'search_files'])
-export const SUPPORTED = new Set([...LOW_RISK])
+// close_program changes something on the PC, so it always waits for Approve — in every mode
+export const SUPPORTED = new Set([...LOW_RISK, 'close_program'])
+
+const FRIENDLY = {
+  'chrome.exe': 'Chrome',
+  'msedge.exe': 'Edge',
+  'firefox.exe': 'Firefox',
+  'brave.exe': 'Brave',
+  'opera.exe': 'Opera',
+  'winword.exe': 'Word',
+  'excel.exe': 'Excel',
+  'powerpnt.exe': 'PowerPoint',
+  'outlook.exe': 'Outlook',
+  'ms-teams.exe': 'Teams',
+  'teams.exe': 'Teams',
+}
+/** "chrome.exe" -> "Chrome", "Superhuman.WebUI.exe" -> "Superhuman.WebUI" */
+export function programName(exe) {
+  const n = String(exe || '')
+  return FRIENDLY[n.toLowerCase()] || n.replace(/\.exe$/i, '')
+}
+
+/** The browser this page is running in, as its Windows program name (never offered for closing). */
+export function currentBrowserExe(nav = globalThis.navigator) {
+  const brands = (nav?.userAgentData?.brands || []).map((b) => b.brand)
+  const ua = nav?.userAgent || ''
+  if (brands.includes('Microsoft Edge') || /Edg\//.test(ua)) return 'msedge.exe'
+  if (brands.includes('Brave') || nav?.brave) return 'brave.exe'
+  if (brands.includes('Opera') || /OPR\//.test(ua)) return 'opera.exe'
+  if (/Firefox\//.test(ua)) return 'firefox.exe'
+  if (brands.includes('Google Chrome') || /Chrome\//.test(ua)) return 'chrome.exe'
+  return ''
+}
+
+const mb = (n) => (n >= 1024 ? `${(n / 1024).toFixed(1)} GB` : `${Math.round(n)} MB`)
+
+/**
+ * After a slow-PC check: up to two heavy programs ALTRON may offer to close (they still wait for Approve).
+ * Only when the PC is under real pressure, only programs with a window, never the browser in use.
+ * Returns { actions, browser } where browser is the heavy in-use browser to mention instead.
+ */
+export function closeOffers(diag, browserExe = '') {
+  const out = { actions: [], browser: null }
+  if (!diag || !(diag.cpu >= 75 || diag.mem?.percent >= 75)) return out
+  for (const g of diag.closable || []) {
+    if (!(g.cpu >= 15 || g.mem_mb >= 500)) continue
+    if (browserExe && g.name.toLowerCase() === browserExe) {
+      out.browser = g
+      continue
+    }
+    if (out.actions.length < 2)
+      out.actions.push({
+        type: 'close_program',
+        name: g.name,
+        label: programName(g.name),
+        cpu: g.cpu,
+        mem_mb: g.mem_mb,
+      })
+  }
+  return out
+}
+
+/** The sentence about the heavy browser ALTRON is running in (it will not close the page you are using). */
+export function browserNote(g) {
+  if (!g) return ''
+  return `${programName(g.name)} itself is using ${mb(g.mem_mb)}${g.cpu >= 15 ? ` and ${Math.round(g.cpu)}% CPU` : ''}. I will not close it because you are using it — close the tabs you do not need.`
+}
 
 export function needsApproval(actions, mode) {
   const runnable = (actions || []).filter((a) => SUPPORTED.has(a.type))
@@ -148,6 +214,8 @@ export function describeAction(a) {
       return `List your ${a.folder} folder`
     case 'search_files':
       return `Search your files for “${a.q}”`
+    case 'close_program':
+      return `Close ${a.label || programName(a.name)}${a.mem_mb ? ` (${mb(a.mem_mb)})` : ''}`
     default:
       return a.type.replace(/_/g, ' ')
   }

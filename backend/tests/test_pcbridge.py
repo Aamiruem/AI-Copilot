@@ -173,6 +173,11 @@ def test_computer_control_for_the_online_site_needs_a_checked_sign_in(monkeypatc
         assert c.get("/bridge/desk/computer/files?folder=downloads", headers=good).json()["folder"] == "downloads"
         assert c.get("/bridge/desk/computer/files?folder=windows", headers=good).status_code == 422
         assert c.get("/bridge/desk/computer/diagnose", headers=good).status_code == 200
+        monkeypatch.setattr(computer, "close_program", lambda name: {"name": name, "closed": True, "text": "ok"})
+        assert c.post("/bridge/desk/computer/close", headers={"Origin": APP}, json={"name": "chrome.exe"}
+                      ).status_code == 401
+        assert c.post("/bridge/desk/computer/close", headers=good, json={"name": "chrome.exe"}).json()["closed"]
+        assert c.post("/bridge/desk/computer/close", headers=good, json={"name": "a; del"}).status_code == 422
         monkeypatch.setattr(settings, "jarvis_allow_computer_control", False)
         r = c.post("/bridge/desk/computer/launch", headers=good, json={"app": "notepad"})
         assert r.status_code == 403 and "JARVIS_ALLOW_COMPUTER_CONTROL" in r.json()["detail"]

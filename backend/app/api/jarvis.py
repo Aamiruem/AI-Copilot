@@ -741,6 +741,20 @@ def computer_launch(req: LaunchIn, request: Request, user: User = Depends(curren
     return {"ok": True, "app": req.app}
 
 
+class CloseIn(BaseModel):
+    name: str = Field(min_length=3, max_length=80, pattern=r"^[\w .()+-]+\.exe$")
+
+
+@router.post("/computer/close")
+def computer_close(req: CloseIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Close one program's windows the way its X button does (ALTRON offers this after a slow-PC check)."""
+    _computer(request, user, "close")
+    out = _run(computer.close_program, req.name)
+    record(db, "jarvis.computer.close", f"{req.name} closed={out.get('closed')} freed_mb={out.get('freed_mb', 0)}", user.email,
+           user.id)
+    return out
+
+
 @router.get("/computer/files")
 def computer_files(request: Request, folder: Literal["downloads", "documents", "desktop"] = "downloads",
                    user: User = Depends(current_user)):

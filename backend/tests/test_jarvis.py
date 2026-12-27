@@ -650,6 +650,35 @@ def test_computer_list_search_launch(client, pc, monkeypatch):
     assert client.post("/api/jarvis/computer/launch", headers=h, json={"app": "cmd"}).status_code == 400
 
 
+def test_computer_close_program_is_gated_and_never_touches_windows_or_autopilot(client, pc, monkeypatch):
+    computer = pc["computer"]
+    for name in ("explorer.exe", "svchost.exe", "python.exe", "Code.exe", "lsass.exe", "notepad"):
+        with pytest.raises(computer.ControlError) as err:
+            computer.close_program(name)
+        assert err.value.status in (403, 501)
+    assert computer._closable_name("chrome.exe") and not computer._closable_name("EXPLORER.EXE")
+    u = make_user(client)
+    h = u["headers"]
+    closed = []
+    monkeypatch.setattr(computer, "close_program", lambda name: closed.append(name) or {"name": name, "closed": True,
+                                                                                        "text": f"Closed {name}."})
+    r = client.post("/api/jarvis/computer/close", headers=h, json={"name": "chrome.exe"})
+    assert r.status_code == 200 and r.json()["closed"] is True and closed == ["chrome.exe"]
+    assert client.post("/api/jarvis/computer/close", headers=h, json={"name": "rm -rf /"}).status_code == 422
+    assert client.post("/api/jarvis/computer/close", headers=h, json={"name": "..\\x.exe"}).status_code == 422
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "jarvis_allow_computer_control", False)
+    assert client.post("/api/jarvis/computer/close", headers=h, json={"name": "chrome.exe"}).status_code == 403
+    assert closed == ["chrome.exe"]
+
+
+def test_diagnose_lists_closable_programs_without_protected_ones(pc):
+    d = pc["computer"].diagnose()
+    assert isinstance(d["closable"], list) and len(d["closable"]) <= 4
+    assert all(pc["computer"]._closable_name(g["name"]) for g in d["closable"])
+
+
 def test_computer_organize_preview_apply_undo(client, pc):
     u = make_user(client)
     h, dl = u["headers"], pc["dl"]

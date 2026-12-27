@@ -6,6 +6,10 @@
   "installCommand": "npm ci",
   "rewrites": [
     {
+      "source": "/fairness",
+      "destination": "/fairness/index.html"
+    },
+    {
       "source": "/((?!assets/|images/|.*\\.[a-zA-Z0-9]+$).*)",
       "destination": "/index.html"
     }

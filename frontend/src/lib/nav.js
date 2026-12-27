@@ -189,6 +189,7 @@ export const NAV_CATEGORIES = [
         ScanEye,
         'Detect, track, count and verify objects from cameras, pictures and videos',
       ),
+      item('fairness', 'Fairness Checker', Scale, 'Test a model or dataset for bias against groups, and fix it'),
     ],
   },
   {

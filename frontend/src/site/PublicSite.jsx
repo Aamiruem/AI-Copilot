@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, ChevronRight, Menu, Moon, Sun, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { Logo } from '../components/Logo'
 import { BRAND } from '../lib/brand'
 import { Link, goBack, navigate, usePath } from '../lib/router'
@@ -21,11 +21,15 @@ import {
 import './reading.css'
 import { Landing } from './landing/Landing'
 
+// the fairness checker is a tool, not a reading page: load its code only when someone opens it
+const FairnessPage = lazy(() => import('./fairness/FairnessPage'))
+
 export const NAV = [
   ['/features', 'Features'],
   ['/solutions', 'AI solutions'],
   ['/pricing', 'Pricing'],
   ['/projects', 'Projects'],
+  ['/fairness', 'Fairness checker'],
   ['/blog', 'Blog'],
   ['/docs', 'Docs'],
   ['/about', 'About'],
@@ -39,6 +43,7 @@ export const PAGE_ORDER = [
   ['/solutions', 'AI solutions', 'Ready-made setups for your industry'],
   ['/pricing', 'Pricing', 'Free to host yourself, with optional support'],
   ['/projects', 'Projects', 'Real projects built with these tools'],
+  ['/fairness', 'AI Fairness Checker', 'Test a model or dataset for bias, free'],
   ['/blog', 'Blog', 'Step-by-step guides and product news'],
   ['/docs', 'Docs', 'Install, connect a model and learn each part'],
   ['/about', 'About', 'Why we build it and how we work'],
@@ -58,6 +63,7 @@ const ROUTES = {
   '/contact': ContactPage,
   '/privacy': PrivacyPage,
   '/terms': TermsPage,
+  '/fairness': FairnessPage,
 }
 
 /** Public website: header, page, footer. Signed-in visitors get an "Open app" button instead of "Sign in". */
@@ -123,7 +129,15 @@ export function PublicSite({ user }) {
         </div>
       </header>
       <main id="main" className="site-main">
-        {post ? <BlogPostPage slug={post[1]} /> : <Page user={user} />}
+        <Suspense
+          fallback={
+            <div className="site-wrap muted" style={{ padding: '48px 0' }}>
+              Loading…
+            </div>
+          }
+        >
+          {post ? <BlogPostPage slug={post[1]} /> : <Page user={user} />}
+        </Suspense>
         {!post && <SitePager path={path} />}
       </main>
       <footer className="site-footer">
@@ -138,6 +152,7 @@ export function PublicSite({ user }) {
             <Link to="/solutions">AI solutions</Link>
             <Link to="/pricing">Pricing</Link>
             <Link to="/docs">Documentation</Link>
+            <Link to="/fairness">AI Fairness Checker</Link>
           </div>
           <div>
             <h4>Company</h4>

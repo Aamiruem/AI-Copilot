@@ -1693,6 +1693,14 @@ export const PAGES = {
       },
     ],
   },
+  fairness: {
+    icon: Scale,
+    hue: HUES.emerald,
+    eyebrow: 'Machine learning',
+    title: 'AI Fairness Checker',
+    sub: 'Test a dataset or a model’s decisions for bias against groups of people, then apply a fix and compare. The file stays in this browser.',
+    cards: [],
+  },
   ml: {
     icon: FlaskConical,
     hue: HUES.amber,

@@ -18,10 +18,49 @@ const PUBLIC_ROUTES = [
   ['/terms', 'yearly', '0.3'],
   ['/register', 'yearly', '0.4'],
   ['/projects', 'weekly', '0.9'],
+  ['/fairness', 'monthly', '0.9'],
   ...PROJECTS.map((p) => [`/projects/${p.slug}`, 'monthly', p.featured ? '0.8' : '0.6']),
 ]
 
 const escapeAttr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+
+/**
+ * Public tools that get their own pre-built HTML (dist/<path>/index.html), so search engines and link previews see
+ * the right title, description, canonical URL and a text summary before any JavaScript runs.
+ */
+const STATIC_PAGES = [
+  {
+    path: '/fairness',
+    title: 'AI Fairness Checker: test a model or dataset for bias | Autopilot',
+    description:
+      'Free AI bias checker. Upload a CSV and see in seconds whether your model or data treats groups of people unfairly: disparate impact, equal opportunity and 7 more fairness metrics, with fixes. Runs in your browser.',
+    body: '<h1>AI Fairness Checker</h1><p>Find out in seconds whether an AI model or a dataset treats groups of people unfairly, then fix it. Upload a CSV with the real outcome, a group column such as gender or age, and optionally the model decision or score. The file is analysed in your browser and never uploaded.</p><h2>Fairness metrics</h2><ul><li>Statistical parity (disparate impact, four-fifths rule)</li><li>Equal opportunity</li><li>Predictive equality</li><li>Predictive parity</li><li>Accuracy equality</li><li>Treatment equality</li><li>Balance for the positive and negative class</li></ul><h2>Bias fixes</h2><ul><li>Reweighing</li><li>Resampling</li><li>Disparate impact remover</li><li>Group thresholds</li></ul><p>Methods follow EqualityML by Equality AI (Apache-2.0).</p>',
+  },
+]
+
+/** The site's index.html rewritten for one static page: its own title, description, canonical and text summary. */
+function staticPage(html, page, site) {
+  const t = escapeAttr(page.title)
+  const d = escapeAttr(page.description)
+  const url = site ? `${site}${page.path}` : ''
+  let out = html
+    .replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`)
+    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${d}$2`)
+    .replace(/(<meta\s+property="og:title"\s+content=")[^"]*(")/, `$1${t}$2`)
+    .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${d}$2`)
+    .replace(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/, `$1${t}$2`)
+    .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${d}$2`)
+  if (url)
+    out = out
+      .replace(/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${url}" />`)
+      .replace(
+        /<link rel="alternate" hreflang="x-default" href="[^"]*" \/>/,
+        `<link rel="alternate" hreflang="x-default" href="${url}" />`,
+      )
+      .replace(/<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${url}" />`)
+  // readable without JavaScript; React replaces it when the app starts
+  return out.replace(/<div id="root">\s*<\/div>/, `<div id="root"><main class="seo-static">${page.body}</main></div>`)
+}
 
 /** Normalised public site URL (https://example.com, no trailing slash), or '' when not configured. */
 function siteUrl(raw) {
@@ -65,6 +104,17 @@ function seo(env) {
         tags.push(`<meta name="google-site-verification" content="${escapeAttr(verification)}" />`)
       }
       return tags.length ? html.replace('</head>', `    ${tags.join('\n    ')}\n  </head>`) : html
+    },
+    writeBundle(options) {
+      const dir = options.dir || 'dist'
+      const index = path.join(dir, 'index.html')
+      if (!fs.existsSync(index)) return
+      const html = fs.readFileSync(index, 'utf8')
+      for (const page of STATIC_PAGES) {
+        const target = path.join(dir, page.path.slice(1), 'index.html')
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        fs.writeFileSync(target, staticPage(html, page, site))
+      }
     },
     generateBundle() {
       const robots = [

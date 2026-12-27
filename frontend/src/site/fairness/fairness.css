@@ -1,0 +1,485 @@
+/* AI Fairness Checker (.fz-*): uses the site theme tokens, so it follows light and dark mode. */
+.fz {
+  display: grid;
+  gap: 16px;
+}
+.fz > *,
+.fz-fixes > * {
+  min-width: 0; /* wide tables scroll inside their box instead of widening the page */
+}
+.fz-trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.fz-trust li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.fz-trust svg {
+  color: var(--green);
+}
+
+/* empty state: drop a file or try the sample */
+.fz-drop {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: clamp(24px, 5vw, 48px) 20px;
+  border: 2px dashed rgb(var(--accent-rgb) / 0.35);
+  border-radius: 20px;
+  background: radial-gradient(500px 220px at 50% 0%, rgb(var(--accent-rgb) / 0.1), transparent 70%), var(--panel);
+  text-align: center;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.fz-drop.on {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.12);
+}
+.fz-drop > svg {
+  color: var(--accent-text);
+}
+.fz-drop h2 {
+  margin: 0;
+  font-size: clamp(1.2rem, 2.4vw, 1.5rem);
+}
+.fz-drop p {
+  max-width: 560px;
+  margin: 0;
+}
+.fz-drop small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.fz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.fz-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--red);
+}
+.fz-good {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgb(52 211 153 / 0.35);
+  background: rgb(52 211 153 / 0.08);
+}
+
+/* file bar and column setup */
+.fz-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.fz-file b {
+  overflow-wrap: anywhere;
+}
+.fz-file .btn {
+  margin-left: auto;
+}
+.fz-setup {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.fz-setup label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.fz-setup label small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.fz-setup select,
+.fz-setup input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+/* headline */
+.fz-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--muted);
+  background: var(--panel);
+}
+.fz-head.pass {
+  border-left-color: var(--green);
+}
+.fz-head.watch {
+  border-left-color: var(--amber);
+}
+.fz-head.fail {
+  border-left-color: var(--red);
+}
+.fz-head h2 {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: clamp(1.05rem, 2vw, 1.3rem);
+  line-height: 1.3;
+}
+.fz-head h2 svg {
+  flex: none;
+  margin-top: 3px;
+}
+.fz-head p {
+  margin: 0;
+}
+.fz-ring {
+  --c: var(--green);
+  display: grid;
+  place-content: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--card) 76%, transparent 78%),
+    conic-gradient(var(--c) calc(var(--p) * 360deg), rgb(var(--tint-rgb) / 0.15) 0);
+  text-align: center;
+}
+.fz-head.watch .fz-ring {
+  --c: var(--amber);
+}
+.fz-head.fail .fz-ring {
+  --c: var(--red);
+}
+.fz-ring b {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.fz-ring small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.fz-warnline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px !important;
+  color: var(--amber);
+  font-size: 0.88rem;
+}
+
+/* per-group table */
+.fz-tablewrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+}
+.fz-groups,
+.fz-compare table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+.fz-groups th,
+.fz-groups td,
+.fz-compare th,
+.fz-compare td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.fz-groups thead th,
+.fz-compare thead th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.fz-groups tr.ref th small {
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+/* metric cards */
+.fz-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fz-metrics li {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.fz-metrics li.na {
+  opacity: 0.65;
+}
+.fz-mhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fz-chip {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: rgb(var(--tint-rgb) / 0.12);
+}
+.fz-chip.pass {
+  color: var(--green);
+  background: rgb(52 211 153 / 0.14);
+}
+.fz-chip.watch {
+  color: var(--amber);
+  background: rgb(251 191 36 / 0.16);
+}
+.fz-chip.fail {
+  color: var(--red);
+  background: rgb(248 113 113 / 0.16);
+}
+:root[data-theme='light'] .fz-chip.pass {
+  color: #047857;
+}
+:root[data-theme='light'] .fz-chip.watch {
+  color: #92400e;
+}
+:root[data-theme='light'] .fz-chip.fail {
+  color: #b91c1c;
+}
+.fz-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: rgb(var(--tint-rgb) / 0.14);
+}
+.fz-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.pass .fz-bar i {
+  background: var(--green);
+}
+.watch .fz-bar i {
+  background: var(--amber);
+}
+.fail .fz-bar i {
+  background: var(--red);
+}
+.fz-bar em {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 80%;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.55;
+}
+.fz-val {
+  margin: 0;
+}
+.fz-val b {
+  font-size: 1.25rem;
+}
+.fz-metrics p.small {
+  margin: 0;
+  line-height: 1.45;
+}
+
+/* fixes and before/after */
+.fz-fixes h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.fz-fixgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.fz-fix {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.fz-fix.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.15);
+}
+.fz-fix p {
+  margin: 0;
+}
+.fz-compare {
+  display: grid;
+  justify-items: start;
+  max-width: 100%;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  overflow-x: auto;
+}
+.fz-compare td.pass {
+  color: var(--green);
+  font-weight: 700;
+}
+.fz-compare td.watch {
+  color: var(--amber);
+  font-weight: 700;
+}
+.fz-compare td.fail {
+  color: var(--red);
+  font-weight: 700;
+}
+.fz-compare p {
+  margin: 0;
+}
+
+/* explanations under the tool */
+.fz-guide {
+  margin-top: 40px;
+}
+.fz-guide h2 {
+  margin: 28px 0 12px;
+}
+.fz-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: fz;
+}
+.fz-steps li {
+  counter-increment: fz;
+  display: grid;
+  gap: 4px;
+  padding: 16px 16px 16px 56px;
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.fz-steps li::before {
+  content: counter(fz);
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+.fz-steps span {
+  color: var(--muted);
+}
+.fz-glossary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+}
+.fz-glossary dt {
+  font-weight: 700;
+}
+.fz-glossary dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.fz-faq {
+  display: grid;
+  gap: 8px;
+}
+.fz-faq details {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.fz-faq summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.fz-faq p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+.fz-credit {
+  margin-top: 24px;
+}
+@media (max-width: 560px) {
+  .fz-head {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .fz-ring {
+    width: 80px;
+    height: 80px;
+  }
+  .fz-file .btn {
+    margin-left: 0;
+  }
+}
+
+.fz-compare th[scope='row'] {
+  white-space: normal;
+}

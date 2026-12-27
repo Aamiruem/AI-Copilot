@@ -153,6 +153,7 @@ const JiwaAI = lazyView(() => import('./views/jiwa-ai/JiwaAI'), 'JiwaAI')
 const AlexaNexus = lazyView(() => import('./views/alexa/AlexaNexus'), 'AlexaNexus')
 const SkyDive = lazyView(() => import('./views/skydive/SkyDive'), 'SkyDive')
 const VisionX = lazyView(() => import('./views/visionx/VisionX'), 'VisionX')
+const Fairness = lazyView(() => import('./views/fairness/Fairness'), 'Fairness')
 const FreefallPage = lazyView(() => import('./views/desktop/FreefallPage'), 'FreefallPage')
 const FreefallAI = lazyView(() => import('./views/freefall-ai/FreefallAI'), 'FreefallAI')
 
@@ -820,6 +821,7 @@ function Shell({ user, setUser }) {
             {view === 'jiwa-ai' && <JiwaAI go={go} />}
             {view === 'skydive' && <SkyDive go={go} />}
             {view === 'visionx' && <VisionX />}
+            {view === 'fairness' && <Fairness />}
             {view === 'alexa' && <AlexaNexus go={go} />}
             {view === 'jiwa' && <JiwaPage go={go} />}
             {view === 'freefall' && <FreefallPage go={go} />}

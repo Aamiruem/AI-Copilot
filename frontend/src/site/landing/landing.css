@@ -11,6 +11,7 @@
   --lp-blue: #4f7cff;
   --lp-violet: #8b5cf6;
   --lp-cyan: #22d3ee;
+  --lp-gutter: clamp(12px, 1.4vw, 24px); /* slim side margin, same as the other public pages */
   --lp-grad: linear-gradient(100deg, #4f7cff, #8b5cf6 50%, #22d3ee);
   min-height: 100dvh;
   overflow-x: clip;
@@ -41,7 +42,7 @@
   outline-offset: 3px;
 }
 .lp-wrap {
-  width: min(100% - 32px, 1200px);
+  width: calc(100% - 2 * var(--lp-gutter));
   margin: 0 auto;
 }
 .lp-skip {
@@ -397,7 +398,7 @@
 /* ---------- hero ---------- */
 .lp-hero {
   position: relative;
-  padding: clamp(28px, 6vh, 72px) 0 clamp(36px, 6vh, 64px);
+  padding: clamp(16px, 3.5vh, 48px) 0 clamp(24px, 4vh, 48px);
 }
 .lp-hero-grid {
   display: grid;
@@ -411,15 +412,15 @@
   justify-items: start;
 }
 .lp-hero h1 {
-  font-size: clamp(2.5rem, 5.6vw, 4.6rem);
+  font-size: clamp(2.4rem, min(5.2vw, 10.5vh), 7rem);
   font-weight: 800;
   line-height: 1.02;
   letter-spacing: -0.045em;
 }
 .lp-lead {
-  max-width: 560px;
+  max-width: 42em;
   color: var(--lp-muted);
-  font-size: clamp(1.02rem, 1.3vw, 1.18rem);
+  font-size: clamp(1.02rem, 1.15vw, 1.5rem);
   line-height: 1.6;
 }
 .lp-trust {
@@ -466,7 +467,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: min(100%, 470px);
+  container-type: inline-size; /* the app labels orbit at a radius taken from this box */
+  width: min(100%, 470px, 54vh);
   aspect-ratio: 1;
 }
 .lp-orb {
@@ -500,7 +502,7 @@
   font-size: 0.74rem;
   font-weight: 650;
   white-space: nowrap;
-  transform: rotate(var(--a)) translateY(calc(-1 * min(225px, 23vw))) rotate(calc(-1 * var(--a)));
+  transform: rotate(var(--a)) translateY(-48cqw) rotate(calc(-1 * var(--a)));
   translate: -50% -50%;
   animation: lp-turn-back 40s linear infinite;
 }
@@ -640,18 +642,18 @@
 
 /* ---------- sections ---------- */
 .lp-section {
-  padding: clamp(44px, 7vw, 84px) 0;
+  padding: clamp(28px, 3vw, 56px) 0;
 }
 .lp-head {
   display: grid;
   justify-items: center;
   gap: 12px;
-  max-width: 760px;
-  margin: 0 auto clamp(24px, 3.5vw, 40px);
+  max-width: 1200px;
+  margin: 0 auto clamp(18px, 2vw, 32px);
   text-align: center;
 }
 .lp-head h2 {
-  font-size: clamp(1.8rem, 3.6vw, 2.75rem);
+  font-size: clamp(1.7rem, 3vw, 3.4rem);
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.1;
@@ -679,9 +681,8 @@
 }
 .lp-console {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
-  max-width: 900px;
-  margin: 0 auto;
 }
 .lp-cmd {
   display: flex;
@@ -943,7 +944,7 @@
   font-size: 1.08rem;
 }
 .lp-timeline p {
-  max-width: 240px;
+  max-width: 340px;
   color: var(--lp-muted);
   font-size: 0.92rem;
   line-height: 1.5;
@@ -959,7 +960,7 @@
 }
 .lp-integrations {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 14px;
 }
 .lp-int-group {
@@ -1103,6 +1104,7 @@
 .lp-bars {
   width: 100%;
   height: auto;
+  max-height: 260px;
 }
 .lp-bars rect {
   fill: #6d7dff;
@@ -1291,7 +1293,7 @@
   display: grid;
   justify-items: center;
   gap: 14px;
-  width: min(100%, 720px);
+  width: min(100%, 1100px);
   margin: 0;
   padding: clamp(22px, 4vw, 36px);
   text-align: center;
@@ -1380,7 +1382,7 @@
 /* founder */
 .lp-founder {
   display: grid;
-  grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, clamp(360px, 32vw, 640px)) minmax(0, 1fr);
   align-items: center;
   gap: clamp(22px, 4vw, 48px);
 }
@@ -1427,9 +1429,9 @@
 /* faq */
 .lp-faq {
   display: grid;
-  gap: 10px;
-  max-width: 860px;
-  margin: 0 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px 14px;
 }
 .lp-faq details {
   border-radius: 16px;
@@ -1467,7 +1469,7 @@
 .lp-final {
   position: relative;
   overflow: hidden;
-  padding: clamp(56px, 9vw, 110px) 0;
+  padding: clamp(44px, 5vw, 88px) 0;
   border-top: 1px solid var(--lp-line);
   background: radial-gradient(700px 300px at 50% 0%, rgb(79 124 255 / 0.28), transparent 70%),
     radial-gradient(600px 300px at 50% 100%, rgb(139 92 246 / 0.22), transparent 70%);
@@ -1485,7 +1487,7 @@
   letter-spacing: -0.04em;
 }
 .lp-final p {
-  max-width: 600px;
+  max-width: 800px;
   color: var(--lp-muted);
   font-size: 1.08rem;
 }
@@ -1574,6 +1576,54 @@
 }
 
 /* ---------- responsive ---------- */
+/* wide screens: use the width with side-by-side layouts instead of stretched single columns */
+@media (min-width: 1200px) {
+  .lp-console {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+  .lp-suggest {
+    justify-content: flex-start;
+    align-content: flex-start;
+  }
+  .lp-result {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+@media (min-width: 1500px) {
+  .lp-hero-visual {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .lp-orb-wrap {
+    width: min(100%, 620px, 62vh);
+  }
+  .lp-hero-panel {
+    width: 100%;
+    max-width: 560px;
+    margin: 0;
+    padding: 18px;
+  }
+  .lp-dash-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .lp-feature,
+  .lp-auto,
+  .lp-plan {
+    padding: 26px;
+  }
+  .lp-feature li,
+  .lp-plan li,
+  .lp-auto p,
+  .lp-sec p {
+    font-size: 1rem;
+  }
+  .lp-founder-text > p,
+  .lp-founder-text blockquote {
+    font-size: 1.2rem;
+  }
+}
 @media (max-width: 1120px) {
   .lp-features,
   .lp-showcase,
@@ -1645,10 +1695,7 @@
     justify-content: center;
   }
   .lp-orb-wrap {
-    width: min(100%, 380px);
-  }
-  .lp-orbit span {
-    transform: rotate(var(--a)) translateY(calc(-1 * min(182px, 44vw))) rotate(calc(-1 * var(--a)));
+    width: min(88%, 380px);
   }
   .lp-timeline {
     grid-template-columns: minmax(0, 1fr);
@@ -1702,8 +1749,9 @@
   }
   .lp-plans {
     grid-template-columns: minmax(0, 1fr);
-    max-width: 520px;
-    margin: 0 auto;
+  }
+  .lp-faq {
+    grid-template-columns: minmax(0, 1fr);
   }
   .lp-founder {
     grid-template-columns: minmax(0, 1fr);
@@ -1726,8 +1774,23 @@
   .lp-dash-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .lp-kpis {
+  .lp-kpis,
+  .lp-integrations {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .lp-int-group {
+    padding: 12px;
+  }
+  .lp-int-group:last-child:nth-child(odd) {
+    grid-column: 1 / -1; /* no half-empty last row */
+  }
+  .lp-int-group .lp-tag {
+    white-space: normal;
+  }
+  .lp-feature,
+  .lp-auto {
+    padding: 16px;
   }
   .lp-quote-wrap > .lp-icon-btn {
     display: none; /* swipe-free: the dots below change the quote */

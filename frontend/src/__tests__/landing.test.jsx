@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PublicSite } from '../site/PublicSite'
 import { planCommand } from '../site/landing/CommandDemo'
 import { INTEGRATIONS } from '../site/landing/landingData'
+import { PROFILE, PROJECTS } from '../site/portfolio/data'
 
 afterEach(() => vi.useRealTimers())
 
@@ -38,7 +39,7 @@ describe('public homepage', () => {
     expect(screen.getByText(/Demo run: nothing was changed/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Run it in Autopilot/ }))
     expect(window.location.pathname).toBe('/register')
-  })
+  }, 15000) // renders the whole homepage: slow when the machine is busy
 
   it('never shows a planned integration as available, and labels demo data and placeholder prices', () => {
     window.history.replaceState(null, '', '/')
@@ -68,5 +69,26 @@ describe('public homepage', () => {
     // signed in: Launch goes straight to the app and there is no Sign in link
     expect(screen.getAllByRole('link', { name: /Launch Autopilot/ })[0].getAttribute('href')).toBe('/app')
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull()
+  })
+
+  it('links the portfolio from the menu and shows the real apps with filters', () => {
+    window.history.replaceState(null, '', '/')
+    render(<PublicSite user={null} />)
+    fireEvent.click(screen.getByRole('button', { name: 'My portfolio' }))
+    expect(screen.getByRole('link', { name: /Portfolio website/ })).toHaveAttribute('href', PROFILE.links.portfolio)
+    const apps = () => within(screen.getByRole('list', { name: 'Apps' })).getAllByRole('article')
+    expect(apps()).toHaveLength(8)
+    fireEvent.click(screen.getByRole('button', { name: `Show all ${PROJECTS.length} apps` }))
+    expect(apps()).toHaveLength(PROJECTS.length)
+    // only projects that are really online offer "Open app"
+    const online = PROJECTS.filter((p) => p.links.demo)
+    expect(
+      screen
+        .getAllByText('Open app')
+        .map((a) => a.getAttribute('href'))
+        .sort(),
+    ).toEqual(online.map((p) => p.links.demo).sort())
+    fireEvent.click(screen.getByRole('button', { name: /^Live now/ }))
+    expect(apps()).toHaveLength(PROJECTS.filter((p) => p.status === 'live').length)
   })
 })

@@ -53,6 +53,7 @@ function Frame({ id, children, label }) {
 
 const card = (x, y, w, h) => (
   <rect
+    key={`${x}-${y}`}
     x={x}
     y={y}
     width={w}

@@ -3,6 +3,8 @@
 // is labelled as a demo and offers the real app instead.
 import {
   ArrowRight,
+  ArrowUpRight,
+  BriefcaseBusiness,
   CheckCircle2,
   ChevronDown,
   CircleDot,
@@ -26,7 +28,6 @@ import {
   DashboardPreview,
   Faq,
   Features,
-  Founder,
   HowItWorks,
   Integrations,
   Pricing,
@@ -35,7 +36,11 @@ import {
   Showcase,
   Testimonials,
 } from './Sections'
+import { PROFILE } from '../portfolio/data'
+import { tilt } from './motion'
+import { Founder, Work } from './Work'
 import './landing.css'
+import './landing-motion.css'
 
 const scrollToId = (id) => {
   const el = document.getElementById(id)
@@ -60,6 +65,17 @@ const MENU = [
   ['how', 'How it works'],
   ['pricing', 'Pricing'],
   [
+    'portfolio',
+    'My portfolio',
+    [
+      ['#portfolio', 'Apps I built', 'Live apps, demos and source code'],
+      ['/projects', 'All projects', 'Search, filter and compare'],
+      [PROFILE.links.portfolio, 'Portfolio website', 'Aamir Hussain Azad, AI/ML engineer'],
+      [PROFILE.links.resume, 'Résumé', 'Experience, education and skills'],
+      [PROFILE.links.github, 'GitHub', 'Every repository'],
+    ],
+  ],
+  [
     'about',
     'About',
     [
@@ -69,6 +85,19 @@ const MENU = [
       ['/contact', 'Contact', 'Questions and demos'],
     ],
   ],
+]
+
+// which menu item each section of the page belongs to, in page order
+const SPY = [
+  ['top', 'top'],
+  ['features', 'features'],
+  ['how', 'how'],
+  ['integrations', 'integrations'],
+  ['showcase', 'solutions'],
+  ['pricing', 'pricing'],
+  ['founder', 'about'],
+  ['portfolio', 'portfolio'],
+  ['faq', 'about'],
 ]
 
 function NavLink({ to, children, className, onDone }) {
@@ -85,6 +114,12 @@ function NavLink({ to, children, className, onDone }) {
         {children}
       </button>
     )
+  if (to.startsWith('https://'))
+    return (
+      <a href={to} className={className} onClick={onDone} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    )
   return (
     <Link to={to} className={className} onClick={onDone}>
       {children}
@@ -96,12 +131,44 @@ function Navbar({ user }) {
   const [solid, setSolid] = useState(false)
   const [open, setOpen] = useState(false)
   const [drop, setDrop] = useState(null)
+  const [active, setActive] = useState('top')
+  const [glide, setGlide] = useState(null) // the highlight that slides to the item under the mouse
+  const bar = useRef(null)
+  const menu = useRef(null)
+  const hovered = useRef(false) // this dropdown was opened by the mouse passing over it, not by a click
   useEffect(() => {
-    const on = () => setSolid(window.scrollY > 12)
-    on()
+    let frame = 0
+    const read = () => {
+      frame = 0
+      setSolid(window.scrollY > 12)
+      const room = document.documentElement.scrollHeight - window.innerHeight
+      bar.current?.style.setProperty('--read', room > 0 ? Math.min(1, window.scrollY / room).toFixed(4) : 0)
+      let now = 'top'
+      for (const [id, item] of SPY) {
+        const el = document.getElementById(id)
+        if (el && el.getBoundingClientRect().top < window.innerHeight * 0.35) now = item
+      }
+      setActive(now)
+    }
+    const on = () => (frame ||= requestAnimationFrame(read))
+    read()
     window.addEventListener('scroll', on, { passive: true })
-    return () => window.removeEventListener('scroll', on)
+    return () => {
+      window.removeEventListener('scroll', on)
+      cancelAnimationFrame(frame)
+    }
   }, [])
+  const slideTo = (e) => {
+    const link = e.pointerType === 'mouse' && e.target.closest?.('.lp-menu-link')
+    if (!link || !menu.current) return
+    const box = link.getBoundingClientRect()
+    setGlide({ x: box.left - menu.current.getBoundingClientRect().left, w: box.width })
+  }
+  const hoverDrop = (id) => (e) => {
+    if (e.pointerType !== 'mouse' || open) return
+    hovered.current = Boolean(id)
+    setDrop(id)
+  }
   useEffect(() => {
     if (!drop) return undefined
     const close = (e) => !e.target.closest?.('.lp-drop-wrap') && setDrop(null)
@@ -119,7 +186,8 @@ function Navbar({ user }) {
   }
   const launch = user ? '/app' : '/login'
   return (
-    <header className={`lp-nav${solid || open ? ' solid' : ''}`}>
+    <header ref={bar} className={`lp-nav${solid || open ? ' solid' : ''}`}>
+      <span className="lp-read" aria-hidden="true" />
       <div className="lp-wrap lp-nav-row">
         <button
           type="button"
@@ -134,30 +202,53 @@ function Navbar({ user }) {
             Autopilot <em>AI</em>
           </span>
         </button>
-        <nav className={`lp-menu${open ? ' open' : ''}`} aria-label="Main">
+        <nav
+          ref={menu}
+          className={`lp-menu${open ? ' open' : ''}`}
+          aria-label="Main"
+          onPointerOver={slideTo}
+          onPointerLeave={() => setGlide(null)}
+        >
+          <span
+            className="lp-glide"
+            aria-hidden="true"
+            style={glide ? { opacity: 1, width: glide.w, transform: `translateX(${glide.x}px)` } : undefined}
+          />
           {MENU.map(([id, label, items]) =>
             items ? (
-              <div key={id} className={`lp-drop-wrap${drop === id ? ' open' : ''}`}>
+              <div
+                key={id}
+                className={`lp-drop-wrap${drop === id ? ' open' : ''}`}
+                onPointerEnter={hoverDrop(id)}
+                onPointerLeave={hoverDrop(null)}
+              >
                 <button
                   type="button"
-                  className="lp-menu-link"
+                  className={`lp-menu-link${active === id ? ' here' : ''}${id === 'portfolio' ? ' lp-folio' : ''}`}
                   aria-expanded={drop === id}
                   aria-controls={`lp-drop-${id}`}
-                  onClick={() => setDrop(drop === id ? null : id)}
+                  onClick={() => {
+                    setDrop(drop === id && !hovered.current ? null : id)
+                    hovered.current = false
+                  }}
                 >
+                  {id === 'portfolio' && <BriefcaseBusiness size={15} aria-hidden="true" className="lp-folio-ico" />}
                   {label} <ChevronDown size={14} aria-hidden="true" />
                 </button>
                 <div id={`lp-drop-${id}`} className="lp-drop" hidden={drop !== id}>
                   {items.map(([to, name, hint]) => (
                     <NavLink key={to} to={to} className="lp-drop-item" onDone={done}>
-                      <b>{name}</b>
+                      <b>
+                        {name}
+                        {to.startsWith('https://') && <ArrowUpRight size={13} aria-label="(opens in a new tab)" />}
+                      </b>
                       <small>{hint}</small>
                     </NavLink>
                   ))}
                 </div>
               </div>
             ) : (
-              <NavLink key={id} to={`#${id}`} className="lp-menu-link" onDone={done}>
+              <NavLink key={id} to={`#${id}`} className={`lp-menu-link${active === id ? ' here' : ''}`} onDone={done}>
                 {label}
               </NavLink>
             ),
@@ -225,6 +316,12 @@ function HeroConsole() {
   return (
     <div className="lp-hero-visual" aria-hidden="true">
       <div className="lp-orb-wrap">
+        <div className="lp-ring a">
+          <i />
+        </div>
+        <div className="lp-ring b">
+          <i />
+        </div>
         <div className="lp-orbit">
           {['Gmail', 'Gemini', 'GitHub', 'WhatsApp', 'Claude', 'OpenAI'].map((n, i) => (
             <span key={n} style={{ '--a': `${i * 60}deg` }}>
@@ -274,10 +371,36 @@ function HeroConsole() {
   )
 }
 
+const CAN_DO = [
+  'organizes your files',
+  'plans your day',
+  'summarizes your email',
+  'writes your reports',
+  'automates your apps',
+]
+
+/** One line whose ending turns over like a flip board. Screen readers get the first phrase only. */
+function Rotator() {
+  const [i, setI] = useState(0)
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
+    const id = setInterval(() => setI((n) => (n + 1) % CAN_DO.length), 2600)
+    return () => clearInterval(id)
+  }, [])
+  return (
+    <p className="lp-rotator">
+      <span className="lp-sr">Autopilot {CAN_DO[0]}</span>
+      <span aria-hidden="true">
+        Autopilot <b key={i}>{CAN_DO[i]}</b>
+      </span>
+    </p>
+  )
+}
+
 function Hero({ user }) {
   const facts = useFacts() // live counts from this server; the row stays hidden if it can't be reached
   return (
-    <section id="top" className="lp-hero">
+    <section id="top" className="lp-hero" {...tilt(9)}>
       <div className="lp-wrap lp-hero-grid">
         <div className="lp-hero-copy">
           <span className="lp-eyebrow">
@@ -288,6 +411,7 @@ function Hero({ user }) {
             <br />
             <span className="lp-grad">On Autopilot.</span>
           </h1>
+          <Rotator />
           <p className="lp-lead">
             Meet your intelligent AI companion that thinks, plans, executes and automates your everyday digital work.
             One command. Multiple actions. Infinite possibilities.
@@ -358,7 +482,7 @@ const FOOT = [
       ['/features', 'Features'],
       ['#integrations', 'Integrations'],
       ['#pricing', 'Pricing'],
-      ['/projects', 'Projects'],
+      ['/projects', 'My portfolio'],
     ],
   ],
   [
@@ -460,6 +584,7 @@ export function Landing({ user }) {
         <Testimonials />
         <Pricing />
         <Founder />
+        <Work />
         <Faq />
         <FinalCta user={user} />
       </main>

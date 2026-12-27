@@ -6,7 +6,6 @@ import {
   DASH_NAV,
   FAQ,
   FEATURES,
-  FOUNDER,
   INTEGRATIONS,
   PLANS,
   SECURITY,
@@ -419,44 +418,6 @@ export function Faq() {
             </div>
           </details>
         ))}
-      </div>
-    </Section>
-  )
-}
-
-export function Founder() {
-  return (
-    <Section id="founder" eyebrow="Who builds it" title="Made by an engineer who wanted an AI autopilot for real work">
-      <div className="lp-founder">
-        <figure className="lp-founder-img">
-          <img
-            src={FOUNDER.src}
-            srcSet={FOUNDER.srcSet}
-            sizes="(max-width: 860px) 92vw, 460px"
-            width={FOUNDER.width}
-            height={FOUNDER.height}
-            alt={FOUNDER.alt}
-            loading="lazy"
-            decoding="async"
-          />
-        </figure>
-        <div className="lp-founder-text">
-          <h3>Aamir Hussain Azad</h3>
-          <p className="lp-founder-role">AI/ML Engineer · Full-Stack Developer · Aivoryx Technologies</p>
-          <blockquote>“With AI, innovation and hard work, we build a better future.”</blockquote>
-          <p>
-            Autopilot started as one person’s wish to hand repetitive digital work to an assistant that plans, acts and
-            asks first. It is built with Python, FastAPI and React, and grows one real feature at a time.
-          </p>
-          <div className="lp-row">
-            <Link to="/about" className="lp-btn ghost sm">
-              About the project <ArrowRight size={14} aria-hidden="true" />
-            </Link>
-            <Link to="/projects" className="lp-btn ghost sm">
-              See projects <ArrowRight size={14} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
       </div>
     </Section>
   )

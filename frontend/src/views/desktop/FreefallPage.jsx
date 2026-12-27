@@ -1,6 +1,7 @@
 import { ArrowUp, Check, ListPlus, Loader2, Mic, Play, RefreshCw, Settings2, X, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  deskVia,
   freefallAnswer,
   freefallModels,
   freefallRun,
@@ -12,6 +13,7 @@ import {
 import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { DeskGate, KeyLine } from './DeskGate'
+import { RemoteLink } from './RemoteLink'
 import './desktop.css'
 import './freefall-page.css'
 
@@ -19,6 +21,7 @@ const MODE_KEY = 'copilot.freefall.live'
 const QUEUE_KEY = 'copilot.freefall.queue'
 const AUTO_KEY = 'copilot.freefall.autonext'
 const CONFIRM_SECONDS = 60
+const POLL_MS = { api: 700, bridge: 700, relay: 1200 }
 const EXAMPLES = ['Open Notepad and type hello from Freefall', 'Open Calculator and work out 128 times 24']
 const STATUS = {
   idle: ['Ready', 'idle'],
@@ -170,7 +173,7 @@ export function FreefallPage({ go }) {
           if (r.run && r.run.state !== 'running') void refresh()
         })
         .catch(() => {})
-    }, 700)
+    }, POLL_MS[deskVia()] || 700) // through the relay every look is a round trip via the online server
     return () => clearInterval(id)
   }, [running, merge, refresh])
 
@@ -263,7 +266,8 @@ export function FreefallPage({ go }) {
   const steps = useMemo(() => toSteps(lines, running, waiting), [lines, running, waiting])
   const elsewhere = Boolean(ff?.elsewhere) && !running
   const state = elsewhere ? 'elsewhere' : !run ? 'idle' : waiting ? 'waiting' : run.state
-  const [statusText, statusClass] = STATUS[state] || STATUS.idle
+  const [statusText, statusClass] =
+    status?.stale && state === 'idle' ? ['Connecting…', 'idle'] : STATUS[state] || STATUS.idle
   const elapsed = run ? Math.max(0, (run.ended || (running ? now : run.started)) - run.started) : 0
   const left = waiting ? Math.max(0, Math.ceil(CONFIRM_SECONDS - (now - run.confirm.at))) : 0
   const ready = access?.enabled && ff?.installed
@@ -327,6 +331,11 @@ export function FreefallPage({ go }) {
           <h1>Freefall</h1>
           <p>Talk, it clicks. Say or type a task, and Freefall looks at your screen and does it.</p>
         </div>
+        {status?.remote && (
+          <span className="ffp-remote" title="Running on your linked PC through Autopilot's server">
+            {status.remote.name}
+          </span>
+        )}
         {ready && (
           <span className={`ffp-status ${statusClass}`} role="status">
             <i aria-hidden="true" />
@@ -384,6 +393,7 @@ export function FreefallPage({ go }) {
             Freefall asks here before it sends, deletes, pays or types a password. It cannot control windows that run as
             administrator.
           </p>
+          <RemoteLink page="freefall" onChange={refresh} />
         </section>
       )}
       {ready && !ff.key && !setup && (

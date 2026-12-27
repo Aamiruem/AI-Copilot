@@ -2387,3 +2387,16 @@ class VisionSettings(Base):
     retention_days: Mapped[int] = mapped_column(Integer, default=30)
     keep_snapshots: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class PcLink(Base):
+    """A PC linked to an account, so the online site can reach its desktop agents (Jiwa, Freefall) from any device.
+    The PC keeps the token and opens the connection itself; only the token's SHA-256 is stored. Unlinking deletes it."""
+
+    __tablename__ = "pc_links"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80), default="My PC")
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

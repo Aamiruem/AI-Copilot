@@ -25,6 +25,33 @@
   gap: 8px;
   margin-top: 12px;
 }
+.dk-remote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  flex-basis: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, currentColor 22%, transparent);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.dk-remote > svg {
+  flex: none;
+  color: var(--amber);
+}
+.dk-remote.on > svg,
+.dk-remote.on .dk-remote-state {
+  color: var(--green);
+}
+.dk-remote > span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.dk-remote .btn {
+  flex: none;
+}
 .dk-key {
   display: flex;
   flex-wrap: wrap;

@@ -181,7 +181,9 @@ export function JiwaPage({ go }) {
                 {jiwa.key ? 'Gemini Live' : 'Local commands'}
               </button>
               <span className="jw-push" />
-              <span>{deskVia() === 'bridge' ? 'Via this PC' : 'On this PC'}</span>
+              <span>
+                {deskVia() === 'relay' ? 'Via your linked PC' : deskVia() === 'bridge' ? 'Via this PC' : 'On this PC'}
+              </span>
               <span>{jiwa.running ? 'Running' : 'Closed'}</span>
               <button className="jw-stop" onClick={() => void act('stop')} disabled={!!busy || !jiwa.running}>
                 ■ Stop <kbd>Esc</kbd>

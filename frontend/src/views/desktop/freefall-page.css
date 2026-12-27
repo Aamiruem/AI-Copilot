@@ -241,6 +241,29 @@
   }
 }
 
+.ffp-remote {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ffp-line);
+  background: var(--ffp-card);
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ffp-remote::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--green, #22c55e);
+  vertical-align: 1px;
+}
+
 /* ---------- setup + banners */
 .ffp-setup,
 .ffp-banner {
@@ -912,8 +935,19 @@
   }
 }
 @media (max-width: 640px) {
+  .ffp-top {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  /* drop and name on the first line; the PC, status and setup move to the second */
+  .ffp-title {
+    flex-basis: calc(100% - 52px);
+  }
   .ffp-title p {
     display: none;
+  }
+  .ffp-top > .ffp-gear {
+    margin-left: auto;
   }
   .ffp-ask {
     flex-wrap: wrap;

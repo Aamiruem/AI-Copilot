@@ -1,15 +1,42 @@
-// Jiwa and Freefall desktop agents. Two ways to reach them, chosen by deskStatus():
+// Jiwa and Freefall desktop agents. Three ways to reach them, chosen by deskStatus():
 // - 'api': Autopilot's backend runs on this PC (/api/desktop-agents/*).
 // - 'bridge': the page talks to a hosted server, which cannot touch your PC, so it uses the Autopilot PC bridge on
 //   this computer (127.0.0.1:8765, /bridge/desk/*). The bridge checks the sign-in with the server the page uses.
+// - 'relay': any other device (a phone, a laptop). The PC you linked keeps a connection open to the online server,
+//   which passes each command to it (/api/pc-relay/call, backend app/pc_relay.py).
+// The last answer is kept on this device, so the pages draw at once and then refresh.
 // The servers enforce every rule (computer control on, this machine only, the desktop.agents permission, fixed
 // programs, the Gemini key handed only to the agent); these helpers just call them.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, freshAccessToken, getApiBase } from './api'
 import { BRIDGE } from './pcSource'
 
-let via = 'api'
+const CACHE_KEY = 'copilot.desk.last'
+const CACHE_DAYS = 7
+
+function readCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null')
+    return c && Date.now() - c.at < CACHE_DAYS * 864e5 ? c : null
+  } catch {
+    return null
+  }
+}
+function writeCache(value) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ...readCache(), ...value, at: Date.now() }))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+let via = readCache()?.via || 'api'
 export const deskVia = () => via
+/** The last status seen on this device, to draw the page at once (marked stale until the first refresh). */
+export function cachedDeskStatus() {
+  const c = readCache()
+  return c?.status ? { ...c.status, stale: true } : null
+}
 
 class BridgeDown extends Error {}
 
@@ -45,29 +72,97 @@ export async function bridge(path, { method = 'GET', json, timeout = 15000 } = {
   return data
 }
 
-const call = (path, opts) => (via === 'bridge' ? bridge(path, opts) : api(`/api/desktop-agents${path}`, opts))
+/** A desk command for the linked PC, through the online server (any device). Answers like the bridge does. */
+export async function relay(path, { method = 'GET', json, timeout = 20000 } = {}) {
+  const seconds = Math.min(95, Math.max(1, Math.ceil(timeout / 1000)))
+  const r = await api('/api/pc-relay/call', {
+    method: 'POST',
+    json: { method, path, body: json ?? null, timeout: seconds },
+    timeout: seconds * 1000 + 8000,
+  })
+  if (r.status >= 400) {
+    const err = new Error(r.body?.detail || `Your PC answered ${r.status}.`)
+    err.status = r.status
+    throw err
+  }
+  return r.body
+}
+
+const call = (path, opts) =>
+  via === 'bridge' ? bridge(path, opts) : via === 'relay' ? relay(path, opts) : api(`/api/desktop-agents${path}`, opts)
 
 /**
- * Status of both agents. On the online site it switches to the PC bridge; when the bridge cannot be used, access
- * carries `bridge: 'down' | 'old' | 'error'` and `bridgeError` so the page can say what to do.
+ * Status of both agents. The server, the PC bridge and your linked PCs are asked at the same time. On the online
+ * site the bridge wins when this is the PC; on any other device the linked PC is used through the relay. When none
+ * can be used, access carries `bridge: 'down' | 'old' | 'error'`, `bridgeError` and `links` so the page can say what
+ * to do.
  */
 export async function deskStatus() {
-  const s = await api('/api/desktop-agents/status')
-  // A backend on this PC answers for itself (its reason is then about its own settings or your role). Any other
-  // backend, such as the online one, cannot reach this PC, so the PC bridge is tried instead.
+  const cached = readCache()
+  // a device that last reached the PC through the relay does not knock on 127.0.0.1 every time (phones may ask the
+  // person for local network access); it tries the bridge again every ten minutes
+  const skipBridge = cached?.via === 'relay' && Date.now() - (cached.bridgeTried || 0) < 10 * 60e3
+  const [server, local, links] = await Promise.allSettled([
+    api('/api/desktop-agents/status'),
+    skipBridge ? Promise.reject(new BridgeDown('skipped')) : bridge('/status', { timeout: 2500 }),
+    api('/api/pc-relay/links', { timeout: 10000 }),
+  ])
+  if (server.status === 'rejected') throw server.reason
+  const s = server.value
+  // A backend on this PC answers for itself (its reason is then about its own settings or your role).
   if (s.access?.enabled || (s.access?.local && !s.access?.hosted)) {
     via = 'api'
+    writeCache({ via, status: s })
     return s
   }
-  try {
-    const b = await bridge('/status', { timeout: 6000 })
+  if (!skipBridge) writeCache({ bridgeTried: Date.now() })
+  if (local.status === 'fulfilled') {
     via = 'bridge'
-    return b
-  } catch (err) {
-    via = 'api'
-    const bridgeState = err instanceof BridgeDown ? 'down' : err.status === 404 ? 'old' : 'error'
-    return { access: { ...s.access, bridge: bridgeState, bridgeError: err.message } }
+    writeCache({ via, status: local.value })
+    return local.value
   }
+  const mine = links.status === 'fulfilled' ? links.value.links || [] : []
+  const online = mine.find((l) => l.online)
+  if (online) {
+    try {
+      const r = await relay('/status', { timeout: 15000 })
+      via = 'relay'
+      const out = { ...r, remote: { name: online.name } }
+      writeCache({ via, status: out })
+      return out
+    } catch {
+      /* the PC dropped off between the two calls: report it as offline below */
+    }
+  }
+  via = 'api'
+  const err = local.reason
+  const bridgeState = err instanceof BridgeDown ? 'down' : err?.status === 404 ? 'old' : 'error'
+  return {
+    access: {
+      ...s.access,
+      bridge: bridgeState,
+      bridgeError: err?.message,
+      links: mine.map((l) => ({ name: l.name, online: l.online, last_seen: l.last_seen })),
+    },
+  }
+}
+
+// ------------------------------------------------------------------ link this PC for use from other devices
+/** This PC's own link, as the bridge on this PC sees it (only on the online site, opened on the PC). */
+export const thisPcLink = () => bridge('/relay')
+/** Link this PC to your account: the server makes a token, the bridge on this PC keeps it and connects out. */
+export async function linkThisPc(name) {
+  const made = await api('/api/pc-relay/links', { method: 'POST', json: { name } })
+  try {
+    return await bridge('/relay/link', { method: 'POST', json: { token: made.token }, timeout: 20000 })
+  } catch (err) {
+    await api(`/api/pc-relay/links/${made.id}/delete`, { method: 'POST' }).catch(() => {})
+    throw err
+  }
+}
+export async function unlinkThisPc(linkId) {
+  if (linkId) await api(`/api/pc-relay/links/${linkId}/delete`, { method: 'POST' }).catch(() => {})
+  return bridge('/relay/unlink', { method: 'POST' })
 }
 
 /**
@@ -76,9 +171,9 @@ export async function deskStatus() {
  * SkyDive API already does this itself, so it is null there too.
  */
 export async function jiwaInstant(text) {
-  if (via !== 'bridge') return null
+  if (via === 'api') return null
   try {
-    const r = await bridge('/jiwa/instant', { method: 'POST', json: { text }, timeout: 12000 })
+    const r = await call('/jiwa/instant', { method: 'POST', json: { text }, timeout: 12000 })
     return r?.instant ? r : null
   } catch {
     return null // bridge down or older: the AI answers instead
@@ -115,7 +210,7 @@ export const freefallModels = () => call('/freefall/models', { method: 'POST', t
 
 /** Polls the desktop-agents status every `every` ms while the page is open. */
 export function useDeskStatus(every = 6000) {
-  const [status, setStatus] = useState(null)
+  const [status, setStatus] = useState(cachedDeskStatus)
   const [error, setError] = useState('')
   const alive = useRef(true)
 

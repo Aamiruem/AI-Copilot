@@ -431,3 +431,65 @@ describe('Freefall steps', () => {
     expect(stepText('cmd 1.6  done "ok"')).toBeNull()
   })
 })
+
+describe('from any device (PC relay)', () => {
+  const noBridge = () => {
+    globalThis.fetch = vi.fn(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+  }
+
+  it('runs Freefall on the linked PC through the online server', async () => {
+    noBridge()
+    const sent = []
+    route({
+      'GET /api/desktop-agents/status': { access: HOSTED },
+      'GET /api/pc-relay/links': { links: [{ id: 'l1', name: 'Desk PC', online: true }] },
+      'POST /api/pc-relay/call': (url, opts) => {
+        sent.push(opts.json)
+        const { path } = opts.json
+        if (path === '/status') return { status: 200, body: status({ access: { ...ON, bridge: true } }) }
+        if (path.startsWith('/freefall/run') && opts.json.method === 'GET') return { status: 200, body: { run: null } }
+        if (path === '/freefall/run')
+          return { status: 409, body: { detail: 'Freefall is already working on a task in another window.' } }
+        throw new Error(`unexpected relay ${path}`)
+      },
+    })
+    render(<FreefallPage go={vi.fn()} />)
+    expect(await screen.findByText('Desk PC')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Task for Freefall'), { target: { value: 'Open Notepad' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    await waitFor(() => expect(sent.some((j) => j.path === '/freefall/run' && j.method === 'POST')).toBe(true))
+    const run = sent.find((j) => j.path === '/freefall/run' && j.method === 'POST')
+    expect(run.body).toEqual({ task: 'Open Notepad', live: true, voice: false })
+    expect(run.timeout).toBe(90)
+    expect(localStorage.getItem('copilot.desk.last')).toContain('"via":"relay"')
+  })
+
+  it('says the PC is offline when it is linked but not connected', async () => {
+    noBridge()
+    route({
+      'GET /api/desktop-agents/status': { access: HOSTED },
+      'GET /api/pc-relay/links': { links: [{ id: 'l1', name: 'Desk PC', online: false }] },
+    })
+    render(<FreefallPage go={vi.fn()} />)
+    expect(await screen.findByText('Your PC is offline')).toBeInTheDocument()
+    expect(screen.getByText(/Desk PC is linked but not connected/)).toBeInTheDocument()
+  })
+
+  it('explains how to link the PC when nothing is linked yet', async () => {
+    noBridge()
+    route({ 'GET /api/desktop-agents/status': { access: HOSTED }, 'GET /api/pc-relay/links': { links: [] } })
+    render(<FreefallPage go={vi.fn()} />)
+    expect(await screen.findByText('Start Autopilot on this PC')).toBeInTheDocument()
+    expect(screen.getByText(/Link your PC once/)).toBeInTheDocument()
+  })
+
+  it('draws at once from the last status on this device, then refreshes', async () => {
+    localStorage.setItem('copilot.desk.last', JSON.stringify({ via: 'api', status: status(), at: Date.now() }))
+    api.mockImplementation(() => new Promise(() => {})) // the network has not answered yet
+    render(<FreefallPage go={vi.fn()} />)
+    expect(screen.getByLabelText('Task for Freefall')).toBeInTheDocument() // no skeleton, no waiting
+    expect(screen.getByText('Connecting…')).toBeInTheDocument()
+  })
+})

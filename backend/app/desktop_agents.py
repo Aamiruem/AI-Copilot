@@ -98,15 +98,27 @@ def jiwa_paths() -> tuple[Path, Path]:
     return root, exe
 
 
+def _candidates(match) -> list[tuple[psutil.Process, str, list[str]]]:
+    """Processes whose name passes `match`, with their exe and command line. The name comes from one cheap system
+    snapshot; exe and command line are read only for the few that pass (reading them for all ~400 processes on a
+    Windows PC took 0.2 s idle and several seconds under load, on every status check)."""
+    out = []
+    for p in psutil.process_iter(["name"]):
+        if not match((p.info.get("name") or "").lower()):
+            continue
+        try:
+            out.append((p, p.exe(), p.cmdline()))
+        except psutil.Error:
+            continue
+    return out
+
+
 def _jiwa_main() -> list[psutil.Process]:
     """Jiwa's main process (electron from Jiwa's folder without --type=, which marks its helper processes)."""
     target = os.path.normcase(str(jiwa_paths()[1]))
-    found = []
-    for p in psutil.process_iter(["exe", "cmdline"]):
-        exe, cmd = p.info.get("exe"), p.info.get("cmdline") or []
-        if exe and os.path.normcase(exe) == target and not any(a.startswith("--type=") for a in cmd):
-            found.append(p)
-    return found
+    name = os.path.basename(target).lower()
+    return [p for p, exe, cmd in _candidates(lambda n: n == name)
+            if exe and os.path.normcase(exe) == target and not any(a.startswith("--type=") for a in cmd)]
 
 
 def jiwa_status() -> dict:
@@ -514,10 +526,9 @@ def _other_runs(py: Path) -> list[psutil.Process]:
     target = os.path.normcase(str(py))
     own = _run.proc.pid if _run and _run.proc and _run.running else None
     found = []
-    for p in psutil.process_iter(["exe", "cmdline"]):
-        cmd = p.info.get("cmdline") or []
+    for p, exe, cmd in _candidates(lambda n: n.startswith("python")):
         # the program as launched (cmdline[0]) or as resolved (exe: a venv python can resolve to the base one)
-        names = {os.path.normcase(x) for x in (p.info.get("exe"), cmd[0] if cmd else None) if x}
+        names = {os.path.normcase(x) for x in (exe, cmd[0] if cmd else None) if x}
         if target in names and "freefall.cli" in cmd and "run" in cmd and p.pid != own:
             found.append(p)
     pids = {p.pid for p in found} | ({own} if own else set())

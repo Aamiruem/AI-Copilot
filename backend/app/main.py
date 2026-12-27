@@ -25,6 +25,7 @@ from .api.control import router as control_router
 from .api.cyber import router as cyber_router
 from .api.cyber_ops import router as cyber_ops_router
 from .api.desktop_agents import router as desktop_agents_router
+from .api.pc_relay import router as pc_relay_router
 from .api.jiwa import router as jiwa_router
 from .api.nexus import router as nexus_router
 from .api.skydive import router as skydive_router
@@ -187,6 +188,7 @@ app.include_router(control_router)
 app.include_router(cyber_router)
 app.include_router(cyber_ops_router)
 app.include_router(desktop_agents_router)
+app.include_router(pc_relay_router)
 app.include_router(jiwa_router)
 app.include_router(nexus_router)
 app.include_router(skydive_router)

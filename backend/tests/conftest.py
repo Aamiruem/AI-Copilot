@@ -30,6 +30,7 @@ os.environ.update({
     "JARVIS_OLLAMA_URL": "http://127.0.0.1:9",  # no local engine during tests unless a test fakes one
     "REQUIRE_VERIFICATION": "false",  # OTP tests switch it on explicitly
     "EMAIL_OTP_PROVIDER": "console",
+    "PC_LINK_FILE": str(_TMP / "pc-link.json"),  # never the real link of this PC
 })
 
 import pytest  # noqa: E402

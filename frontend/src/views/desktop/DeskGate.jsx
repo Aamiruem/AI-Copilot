@@ -18,7 +18,26 @@ export function DeskGate({ access, error, page, onRetry }) {
 
   let title = 'Desktop agents are not available here'
   let body = <p className="muted">{access.reason}</p>
-  if (access.bridge) {
+  const links = access.links || []
+  if (access.bridge === 'down' && links.length) {
+    // this device is not the PC, and the linked PC is not connected right now
+    title = 'Your PC is offline'
+    body = (
+      <>
+        <p className="muted">
+          {links.map((l) => l.name).join(', ')} {links.length > 1 ? 'are' : 'is'} linked but not connected. Turn the PC
+          on and sign in to Windows: Autopilot reconnects by itself within a few seconds.
+        </p>
+        {onRetry && (
+          <div className="dk-gate-actions">
+            <button className="btn primary sm" onClick={onRetry}>
+              <RefreshCw size={14} /> Try again
+            </button>
+          </div>
+        )}
+      </>
+    )
+  } else if (access.bridge) {
     title =
       access.bridge === 'down'
         ? 'Start Autopilot on this PC'
@@ -29,16 +48,22 @@ export function DeskGate({ access, error, page, onRetry }) {
       <>
         <p className="muted">
           {access.bridge === 'down' &&
-            'The online site controls Jiwa and Freefall through Autopilot running on this computer (the PC bridge), and it is not answering. Start it with the Autopilot icon on your desktop, or run always-on\\install.ps1, then try again.'}
+            'Jiwa and Freefall run on your Windows PC. On that PC, start Autopilot with its desktop icon (or run always-on\\install.ps1), then try again.'}
           {access.bridge === 'old' &&
             'The PC bridge on this computer is an older version without desktop agents. Run always-on\\install.ps1 in the project folder to update it, then try again.'}
           {access.bridge === 'error' && access.bridgeError}
         </p>
         {access.bridge === 'down' && (
-          <p className="muted">
-            If it is running, allow this site to reach your local network when the browser asks (padlock icon &gt; Site
-            settings &gt; Local network access).
-          </p>
+          <>
+            <p className="muted">
+              <b>On a phone or another computer?</b> Link your PC once: on the PC, open this page on the online site,
+              press the gear (Setup) and choose <b>Link this PC</b>. After that it works here whenever the PC is on.
+            </p>
+            <p className="muted">
+              On the PC itself with Autopilot running, allow this site to reach your local network when the browser asks
+              (padlock icon &gt; Site settings &gt; Local network access).
+            </p>
+          </>
         )}
         <div className="dk-gate-actions">
           {onRetry && (

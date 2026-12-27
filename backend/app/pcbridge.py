@@ -41,6 +41,7 @@ from .db import get_db, init_db
 from . import desktop_agents as agents
 from .api.jiwa_flows import make_router
 from .jarvis import computer, pcinfo
+from .pc_relay_client import relay
 from .security.rate_limit import RateLimiter
 
 PORT = 8765
@@ -67,9 +68,11 @@ async def lifespan(_app: FastAPI):
     init_db()
     pcinfo.sampler.interval = settings.jarvis_pc_sample_seconds
     await pcinfo.sampler.start()  # trends keep recording while only the bridge runs
+    relay.start(app)  # a linked PC connects out to the online server (app/pc_relay_client.py)
     try:
         yield
     finally:
+        await relay.stop()
         await pcinfo.sampler.stop()
 
 
@@ -188,7 +191,11 @@ def allowed_apis() -> set[str]:
 
 
 async def _signed_in(request: Request) -> dict:
-    """The Autopilot user behind this request, checked with the server the page signed in to."""
+    """The Autopilot user behind this request, checked with the server the page signed in to. Commands relayed from
+    another device (app/pc_relay_client.py) were already signed in there and carry this process's own key."""
+    relayed = relay.user_for(request)
+    if relayed is not None:
+        return relayed
     auth = request.headers.get("authorization") or ""
     base = (request.headers.get("x-autopilot-api") or "").strip().rstrip("/")
     if not auth.lower().startswith("bearer ") or len(auth) < 20:
@@ -350,6 +357,50 @@ async def desk_answer(req: _Answer, request: Request):
 async def desk_stop(request: Request):
     await _desk(request)
     return await _call(agents.freefall_stop)
+
+
+# ------------------------------------------------------------------ link this PC for use from other devices
+class _LinkIn(BaseModel):
+    token: str = Field(min_length=20, max_length=120, pattern=r"^pcl_[A-Za-z0-9_-]+$")
+
+
+async def _here(request: Request) -> dict:
+    """Linking changes this PC, so it is only done from a page on this PC, never through the relay itself."""
+    if relay.user_for(request) is not None:
+        raise HTTPException(403, "Link or unlink this PC from the PC itself.")
+    return await _desk(request)
+
+
+@desk.get("/relay")
+async def desk_relay(request: Request):
+    await _desk(request)
+    return relay.info()
+
+
+@desk.post("/relay/link")
+async def desk_relay_link(req: _LinkIn, request: Request):
+    user = await _here(request)
+    base = (request.headers.get("x-autopilot-api") or "").strip().rstrip("/")  # checked by _signed_in
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            r = await client.get(f"{base}/api/pc-relay/pc/hello", headers={"Authorization": f"Bearer {req.token}"})
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Could not reach the online server to check the link.") from exc
+    if r.status_code != 200:
+        raise HTTPException(400, "The online server did not accept this link. Try again.")
+    hello = r.json()
+    if str(hello.get("email") or "").lower() != str(user.get("email") or "").lower():
+        raise HTTPException(403, "That link belongs to another account.")
+    await relay.relink(base, req.token, str(hello.get("link_id") or ""), str(hello.get("name") or "My PC"),
+                       str(user.get("email") or ""))
+    return relay.info()
+
+
+@desk.post("/relay/unlink")
+async def desk_relay_unlink(request: Request):
+    await _here(request)
+    await relay.unlink()
+    return relay.info()
 
 
 # ------------------------------------------------------------------ computer control for the hosted site

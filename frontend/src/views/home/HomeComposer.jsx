@@ -8,7 +8,6 @@ import {
   FileAudio,
   FileText,
   FileVideo,
-  History,
   ImagePlus,
   Maximize2,
   Mic,
@@ -252,24 +251,6 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
             </button>
             <button
               type="button"
-              className="jh-icon-btn"
-              onClick={() => setCamera(true)}
-              aria-label="Take a photo with the camera"
-              data-tip="Camera"
-            >
-              <Camera size={17} />
-            </button>
-            <button
-              type="button"
-              className="jh-icon-btn"
-              onClick={captureScreen}
-              aria-label="Capture your screen (asks permission)"
-              data-tip="Screen capture"
-            >
-              <MonitorUp size={17} />
-            </button>
-            <button
-              type="button"
               className={`jh-icon-btn ${speech.listening ? 'live' : ''}`}
               onClick={() => {
                 if (speech.listening) return speech.stop()
@@ -287,30 +268,12 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
               type="button"
               className="jh-chip"
               onClick={() => setPicker(true)}
-              aria-label={`Agent: ${agentName}`}
+              aria-label={`Agent and model: ${agentName}`}
+              data-tip="Agent and model"
             >
               <Bot size={14} aria-hidden="true" /> {agentName}
+              {model && <span className="jh-chip-dot" aria-hidden="true" />}
             </button>
-            <label className="jh-model" data-tip={modelOk ? 'Model for this chat' : caps?.model?.note || ''}>
-              <span className="sr-only">AI model</span>
-              <select
-                value={model}
-                onChange={(e) => pickModel(e.target.value)}
-                disabled={!modelOk || !models.length}
-                aria-label="AI model"
-              >
-                <option value="">
-                  {modelOk
-                    ? `Default${caps?.model?.default ? ` · ${caps.model.default}` : ''}`
-                    : 'No model (demo mode)'}
-                </option>
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
           <div className="jh-row">
             <button
@@ -345,20 +308,6 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
             {s.label}
           </button>
         ))}
-        <span className="jh-suggest-links">
-          <button
-            className="jh-link"
-            onClick={() => {
-              chatHandoff.put({ text: '', send: false })
-              go('workspace')
-            }}
-          >
-            <Plus size={13} aria-hidden="true" /> New conversation
-          </button>
-          <button className="jh-link" onClick={() => go('workspace')}>
-            <History size={13} aria-hidden="true" /> Conversation history
-          </button>
-        </span>
       </div>
       {!modelOk && caps && (
         <p className="jh-note">
@@ -378,8 +327,30 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
         }}
       />
       {upload && (
-        <Modal title="Upload files" icon={Upload} onClose={() => setUpload(null)}>
+        <Modal title="Attach" icon={Plus} onClose={() => setUpload(null)}>
           <div className="jh-upload-grid">
+            <button
+              className="jh-upload"
+              onClick={() => {
+                setUpload(null)
+                setCamera(true)
+              }}
+            >
+              <Camera size={22} aria-hidden="true" />
+              <b>Camera</b>
+              <small>Take a photo</small>
+            </button>
+            <button
+              className="jh-upload"
+              onClick={() => {
+                setUpload(null)
+                captureScreen()
+              }}
+            >
+              <MonitorUp size={22} aria-hidden="true" />
+              <b>Screen</b>
+              <small>Capture what you see (asks first)</small>
+            </button>
             {UPLOADS.map(([kind, label, Icon, , hint]) => (
               <button
                 key={kind}
@@ -414,7 +385,28 @@ export const HomeComposer = forwardRef(function HomeComposer({ go, caps, agents,
         </Modal>
       )}
       {picker && (
-        <Modal title="Choose an agent" icon={Bot} onClose={() => setPicker(false)}>
+        <Modal title="Agent and model" icon={Bot} onClose={() => setPicker(false)}>
+          <label className="jh-model-pick">
+            <span>AI model</span>
+            <select
+              value={model}
+              onChange={(e) => pickModel(e.target.value)}
+              disabled={!modelOk || !models.length}
+              aria-label="AI model"
+            >
+              <option value="">{modelOk ? 'Automatic (best for each task)' : 'No AI model connected yet'}</option>
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.id}
+                </option>
+              ))}
+            </select>
+            <small>
+              {modelOk
+                ? 'Automatic lets Autopilot choose the model for each message.'
+                : 'Connect one on the AI Models page.'}
+            </small>
+          </label>
           <div className="jh-agent-pick">
             {[{ id: 'auto', name: 'Auto', description: 'The orchestrator picks the best specialists' }, ...agents].map(
               (a) => (

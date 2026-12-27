@@ -1,4 +1,4 @@
-// The Autopilot home: a colourful hero (greeting, what Autopilot does, live status, the orb and five live counts),
+// The Autopilot home: a colourful hero (greeting, what Autopilot does, live status, five live counts and the orb),
 // one ask box, the everyday apps and two short cards. "Up next" lists only what needs you, plus at most one useful
 // next step. Agents, automation, tasks and the rest each have their own page, so nothing else is on this screen.
 import {
@@ -122,6 +122,19 @@ export function HomeSimple({ user, summary, go, openConversation, composer, llm,
               <i aria-hidden="true" /> Checking…
             </span>
           )}
+          <ul className="jhs-stats" aria-label="At a glance">
+            {stats.map(([label, value, Icon, view, c1, c2]) => (
+              <li key={label}>
+                <button type="button" onClick={() => go(view)} style={{ '--c1': c1, '--c2': c2 }}>
+                  <span className="jhs-stat-ico" aria-hidden="true">
+                    <Icon size={16} strokeWidth={2.2} />
+                  </span>
+                  <b>{value ?? '–'}</b>
+                  <small>{label}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
         <span className="jhs-mark" aria-hidden="true">
           <i className="jhs-aura" />
@@ -144,19 +157,6 @@ export function HomeSimple({ user, summary, go, openConversation, composer, llm,
             />
           </span>
         </span>
-        <ul className="jhs-stats" aria-label="At a glance">
-          {stats.map(([label, value, Icon, view, c1, c2]) => (
-            <li key={label}>
-              <button type="button" onClick={() => go(view)} style={{ '--c1': c1, '--c2': c2 }}>
-                <span className="jhs-stat-ico" aria-hidden="true">
-                  <Icon size={18} strokeWidth={2.2} />
-                </span>
-                <b>{value ?? '–'}</b>
-                <small>{label}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
       </header>
 
       <div className="jhs-ask">{composer}</div>

@@ -1431,20 +1431,24 @@ small.jh-muted {
     transform: translateY(-8px);
   }
 }
+/* five live counts: a slim row under the status, each opens its page */
 .jhs-stats {
-  grid-column: 1 / -1;
+  justify-self: stretch;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
 }
 .jhs-stats button {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 11px;
+  column-gap: 9px;
   align-items: center;
   width: 100%;
-  padding: 10px 12px;
-  border-radius: 16px;
+  padding: 8px 10px;
+  border-radius: 14px;
   border: 1px solid var(--jh-line);
   background: rgb(255 255 255 / 0.05);
   color: var(--jh-text);
@@ -1470,24 +1474,22 @@ small.jh-muted {
   display: grid;
   grid-row: span 2;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
   color: #fff;
   background: linear-gradient(135deg, var(--c1), var(--c2));
   box-shadow: 0 6px 14px color-mix(in srgb, var(--c1) 35%, transparent);
 }
 .jhs-stats b {
-  font-size: 1.3rem;
+  font-size: 1.12rem;
   font-weight: 800;
   line-height: 1.15;
 }
 .jhs-stats small {
-  overflow: hidden;
   color: var(--jh-muted);
   font-size: 0.78rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 .jhs-greet {
   display: flex;
@@ -1503,7 +1505,7 @@ small.jh-muted {
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.12;
-  background: linear-gradient(92deg, var(--accent, #4f7cff), #8b5cf6 50%, #ec4899);
+  background: linear-gradient(92deg, #3b82f6, #8b5cf6 50%, #ec4899);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -1862,6 +1864,7 @@ small.jh-muted {
   .jhs-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+    text-align: left;
   }
   .jhs-stats li:last-child:nth-child(odd) {
     grid-column: 1 / -1;
@@ -1893,4 +1896,33 @@ small.jh-muted {
   .jhs-rows i {
     animation: none;
   }
+}
+
+/* the agent chip shows a dot when a specific model is chosen; the model picker lives in the agent menu */
+.jh-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8b5cf6;
+}
+.jh-model-pick {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--jh-line);
+  font-weight: 600;
+}
+.jh-model-pick select {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--jh-line-2);
+  background: var(--jh-glass-2);
+  color: var(--jh-text);
+  font: inherit;
+  font-weight: 500;
+}
+.jh-model-pick small {
+  color: var(--jh-muted);
+  font-weight: 400;
 }

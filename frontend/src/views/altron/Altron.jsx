@@ -209,6 +209,12 @@ export function Altron({ go }) {
   const [busy, setBusy] = useState(false)
   const [heard, setHeard] = useState(null) // speech the recogniser was unsure about, waiting for "yes"
   const [steps, setSteps] = useState(blankSteps)
+  // what ALTRON is doing right now, shown on the pictured screen while a request runs
+  const activeStep = STEPS.find(([id]) => steps[id]?.state === 'active')
+  const activity =
+    busy && activeStep
+      ? `${activeStep[1]}${steps[activeStep[0]].detail ? ` · ${steps[activeStep[0]].detail}` : ''}`.toUpperCase()
+      : ''
   const [log, setLog] = useState([]) // [{q, topic, reply, results, approval}]
   const [approval, setApproval] = useState(null) // {actions, resolve}
   const [handsFree, setHandsFree] = useState(false)
@@ -848,10 +854,10 @@ export function Altron({ go }) {
           <div className="al-pc">
             <img
               src="/images/altron-desk.webp"
-              srcSet="/images/altron-desk-480.webp 480w, /images/altron-desk.webp 800w"
-              sizes="(max-width: 900px) 92vw, 520px"
-              alt="Aamir at his desk with ALTRON on the computer screen"
-              width="800"
+              srcSet="/images/altron-desk-600.webp 600w, /images/altron-desk.webp 1085w"
+              sizes="(max-width: 1000px) 92vw, 600px"
+              alt="Aamir at his desk beside the computer running ALTRON"
+              width="1085"
               height="800"
             />
             {/* the live ALTRON screen, placed inside the pictured monitor */}
@@ -860,11 +866,11 @@ export function Altron({ go }) {
               <Wave jv={jv} active={state !== 'online'} />
               <div className="al-screen-text">
                 <b>ALTRON</b>
-                <span>{state === 'online' ? (booted ? 'ONLINE' : 'BOOTING') : state.toUpperCase()}</span>
+                <span title={activity}>
+                  {activity || (state === 'online' ? (booted ? 'ONLINE' : 'BOOTING') : state.toUpperCase())}
+                </span>
               </div>
             </div>
-            {/* the person sits in front of the monitor, so the live screen passes behind the shoulder */}
-            <img className="al-me" src="/images/altron-me.webp" alt="" aria-hidden width="485" height="700" />
           </div>
           <ul className="al-checks" aria-label="System checks">
             {checks.map((c) => (

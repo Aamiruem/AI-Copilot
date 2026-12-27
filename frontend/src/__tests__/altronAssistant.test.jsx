@@ -345,6 +345,7 @@ describe('ALTRON page', () => {
     fireEvent.click(screen.getByLabelText('Send'))
     const approve = await screen.findByText('Approve')
     expect(screen.getAllByText('Close Teams (1.2 GB)').length).toBeGreaterThan(0)
+    expect(screen.getByText('APPROVAL · WAITING FOR YOU', { selector: '.al-screen-text span' })).toBeTruthy()
     expect(closed).toEqual([]) // nothing happens before the Approve press
     fireEvent.click(approve)
     await waitFor(() => expect(closed).toEqual(['Teams.exe']))

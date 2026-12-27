@@ -250,6 +250,8 @@ class _Run:
         with SessionLocal() as db:
             db.execute(update(JiwaFlowRun).where(JiwaFlowRun.id == self.id).values(
                 log=dumps(self.steps), beat=time.time(), **values))
+            if values.get("status", ACTIVE[0]) not in ACTIVE:  # the ending and the workflow's last status, together
+                _count(db, db.get(JiwaFlowRun, self.id))
             db.commit()
 
     def check(self) -> str:
@@ -426,14 +428,12 @@ def _drive(run_id: str) -> None:
 
 
 def _finished(run_id: str) -> None:
-    """Update the workflow and tell its owner how a scheduled run went (you see a manual one on the page)."""
+    """Log the run and tell its owner how a scheduled run went (you see a manual one on the page)."""
     from .services.audit import record
     from .services.notifications import notify
 
     with SessionLocal() as db:
         r = db.get(JiwaFlowRun, run_id)
-        _count(db, r)
-        db.commit()
         record(db, "desktop.jiwa.flow", f"{r.name}: {r.status}. {r.message}", r.owner)
         if r.reason != "manual":
             user = db.query(User).filter(User.email == r.owner).first()

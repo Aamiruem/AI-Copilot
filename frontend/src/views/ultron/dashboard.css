@@ -274,6 +274,7 @@
   grid-template-areas:
     'status hero quick'
     'chat hero tools'
+    'tasks tasks tasks'
     'bottom bottom bottom';
   gap: 12px;
   min-width: 0;
@@ -292,6 +293,9 @@
 }
 .udb-tools {
   grid-area: tools;
+}
+.udb-tasks {
+  grid-area: tasks;
 }
 .udb-bottom {
   grid-area: bottom;
@@ -885,6 +889,156 @@
   text-transform: uppercase;
 }
 
+/* live tasks */
+.udb-tasks {
+  display: grid;
+  gap: 10px;
+}
+.udb-tasks-note {
+  color: var(--udb-dim);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+.udb-stopall {
+  color: var(--udb-red);
+}
+.udb-tasks-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.udb-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--udb-edge-2);
+  background: rgba(4, 7, 15, 0.7);
+}
+.udb-seg button {
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: none;
+  color: var(--udb-dim);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.udb-seg button.on {
+  background: linear-gradient(180deg, #1d4ed8, #1e3a8a);
+  color: #fff;
+}
+.udb-pc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #f59e0b;
+  font-size: 0.82rem;
+}
+button.udb-pc {
+  border: 0;
+  padding: 0;
+  background: none;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.udb-pc.ok {
+  color: #4ade80;
+}
+.udb-tlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+  max-height: 230px;
+  overflow: auto;
+}
+.udb-tlist li {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--udb-edge-2);
+  border-left: 3px solid var(--udb-cyan);
+  background: rgba(15, 23, 42, 0.7);
+}
+.udb-tlist b,
+.udb-tlist small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.udb-tlist b {
+  font-size: 0.9rem;
+}
+.udb-tlist small {
+  color: var(--udb-dim);
+  font-size: 0.8rem;
+}
+.udb-tlist em {
+  color: var(--udb-dim);
+  font-size: 0.74rem;
+  font-style: normal;
+}
+.udb-tlist em:empty {
+  display: none;
+}
+.udb-tstate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--udb-cyan);
+}
+.udb-tlist .t-running .udb-tstate svg {
+  animation: udb-spin 1.2s linear infinite;
+}
+@keyframes udb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.udb-tlist .t-queued {
+  border-left-color: var(--udb-dim);
+}
+.udb-tlist .t-queued .udb-tstate {
+  color: var(--udb-dim);
+}
+.udb-tlist .t-done {
+  border-left-color: #22c55e;
+}
+.udb-tlist .t-done .udb-tstate {
+  color: #4ade80;
+}
+.udb-tlist .t-attention {
+  border-left-color: #f59e0b;
+}
+.udb-tlist .t-attention .udb-tstate {
+  color: #fbbf24;
+}
+.udb-tlist .t-failed {
+  border-left-color: var(--udb-red);
+}
+.udb-tlist .t-failed .udb-tstate {
+  color: #f87171;
+}
+.udb-mic.muted {
+  border-color: var(--udb-dim);
+  box-shadow: none;
+  opacity: 0.8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .udb-tlist .t-running .udb-tstate svg {
+    animation: none;
+  }
+}
+
 /* responsive */
 @container udb (max-width: 1360px) {
   .udb-main {
@@ -893,6 +1047,7 @@
       'hero hero'
       'status quick'
       'chat tools'
+      'tasks tasks'
       'bottom bottom';
   }
   .udb-bottom {
@@ -939,7 +1094,7 @@
 @container udb (max-width: 680px) {
   .udb-main {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'hero' 'status' 'quick' 'chat' 'tools' 'bottom';
+    grid-template-areas: 'hero' 'tasks' 'status' 'quick' 'chat' 'tools' 'bottom';
   }
   .udb-bottom {
     grid-template-columns: minmax(0, 1fr);

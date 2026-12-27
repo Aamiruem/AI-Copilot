@@ -1,6 +1,8 @@
 // ULTRON main dashboard, laid out like the owner's ULTRON AI concept: header with live clock, section menu, system
 // status rings, the robot hero with a listening bar, ULTRON chat, quick actions, tools, automation control, projects,
 // quick info and features. Every number is measured and every button does something real (or opens the page that does).
+// ULTRON listens all the time on this page (open mic, wake word or tap to talk, the same setting as the Command deck),
+// answers aloud and runs several orders at once through the task queue (ultronTasks.js).
 import {
   ArrowRight,
   Bell,
@@ -13,6 +15,8 @@ import {
   Globe,
   Home,
   Info,
+  Laptop,
+  ListChecks,
   LayoutGrid,
   Lock,
   MessageCircle,
@@ -25,6 +29,7 @@ import {
   Search,
   Send,
   Settings,
+  Square,
   Share2,
   Sparkle,
   Sparkles,
@@ -33,6 +38,7 @@ import {
   Wand2,
   Wifi,
   WifiOff,
+  XCircle,
   Workflow,
   Youtube,
   Zap,
@@ -40,11 +46,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
-import { useSpeech } from '../../lib/useSpeech'
+import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import './dashboard.css'
 import { SystemRings } from './SystemRings'
 import { sfx } from './ultronSfx'
 import { useUltronTalk, useUltronVoice } from './ultronTalk'
+import { MAX_AT_ONCE, useUltronTasks } from './ultronTasks'
 
 // section menu: [label, icon, where] — ULTRON's own views switch tabs, others open pages
 const VIEWS = ['dashboard', 'deck', 'automation', 'core']
@@ -73,6 +80,14 @@ const TOOLS = [
   ['Gemini', Sparkles, '#8ab4f8', 'https://gemini.google.com/'],
   ['Copilot', Wand2, '#c084fc', 'https://copilot.microsoft.com/'],
 ]
+// how ULTRON hears you; shared with the Command deck (localStorage ultron.listen)
+const LISTEN = [
+  ['always', 'Always on', 'Just talk: every phrase is an order'],
+  ['wake', 'Hey ULTRON', 'Only phrases that start with “Hey ULTRON”'],
+  ['push', 'Tap to talk', 'Only when you tap the mic'],
+]
+const LISTEN_KEY = 'ultron.listen'
+const TASK_LABEL = { queued: 'Waiting', running: 'Working', done: 'Done', attention: 'Needs you', failed: 'Not done' }
 const FEATURES = [
   ['Complete PC control', 'jiwa'],
   ['Advanced AI chatbot', 'workspace'],
@@ -155,12 +170,14 @@ export function UltronDashboard({ go, onView, switcher, here = 'dashboard', onHe
   const { jv } = useUltronVoice()
   const [msgs, setMsgs] = useState([])
   const [draft, setDraft] = useState('')
-  const talk = useUltronTalk({
-    focus: 'assistant',
-    setFocus: () => {},
+  const talk = useUltronTalk({ focus: 'assistant', setFocus: () => {}, jv, aloud: true })
+  const halted = Boolean(hub?.halted ?? health?.halt?.on)
+  const work = useUltronTasks({
+    talk,
     jv,
-    aloud: true,
-    onDone: (r) => setMsgs((m) => [...m, { who: 'ultron', text: r.reply }]),
+    go,
+    halted,
+    onReply: (_t, r) => setMsgs((m) => [...m, { who: 'ultron', text: r.reply || '' }]),
   })
   const send = useCallback(
     (text, source = 'text') => {
@@ -168,25 +185,71 @@ export function UltronDashboard({ go, onView, switcher, here = 'dashboard', onHe
       if (!t) return
       setMsgs((m) => [...m, { who: 'you', text: t }])
       setDraft('')
-      void talk.ask(t, source)
+      work.add(t, source)
     },
-    [talk],
+    [work],
   )
-  const heard = useRef('')
-  const speech = useSpeech(
-    (text, final) => {
-      heard.current = text
-      if (final) send(text, 'voice')
+
+  // listening: open mic by default, so you just talk; never while ULTRON himself is speaking
+  const [listenMode, setListenMode] = useState(() => localStorage.getItem(LISTEN_KEY) || 'always')
+  const [micOff, setMicOff] = useState(false) // mute the open mic for this visit only
+  useEffect(() => localStorage.setItem(LISTEN_KEY, listenMode), [listenMode])
+  const sendRef = useRef(send)
+  sendRef.current = send
+  const voice = useVoiceCommand({
+    onCommand: (c) => {
+      if (c) sendRef.current(c, 'voice')
+      else void jv.speak('Yes, Sir?') // the wake word alone
     },
-    localStorage.getItem('ultron.auto.lang') || 'en-IN',
-  )
+    wakeWord: listenMode === 'wake' ? 'ultron' : '',
+    lang: localStorage.getItem('life.sttLang') || 'en-IN',
+    handsFree: listenMode !== 'push' && !micOff,
+    paused: jv.speaking, // never obey its own voice coming back through the microphone
+    minWords: listenMode === 'always' ? 2 : 1,
+    onBargeIn: () => jv.stop(),
+    name: 'ultron',
+    isUser: jv.isUser, // talking over him interrupts him
+    isEcho: jv.isEcho,
+  })
   const listen = () => {
-    if (!speech.sttSupported) return toast.err('This browser cannot listen. Type your request instead.')
-    if (speech.listening) return speech.stop()
-    jv.stop?.()
+    if (!voice.sttSupported) return toast.err('This browser cannot listen. Use Chrome or Edge, or type your order.')
+    jv.unlock?.()
     sfx.tick()
-    speech.start()
+    if (listenMode === 'push') return voice.pushing ? voice.stopListening() : voice.listenOnce()
+    setMicOff((off) => !off)
   }
+
+  // greet the owner once per visit (shared with the Command deck), as soon as the browser allows sound
+  const greeted = useRef(sessionStorage.getItem('ultron.greeted') === '1')
+  useEffect(() => {
+    if (greeted.current) return undefined
+    let greeting = ''
+    let live = true
+    const say = () => {
+      if (greeted.current || !greeting) return
+      greeted.current = true
+      sessionStorage.setItem('ultron.greeted', '1')
+      jv.unlock?.()
+      if (localStorage.getItem('ultron.speak') !== 'off') void jv.speak(greeting)
+    }
+    const opts = { once: true, capture: true }
+    api('/api/ultron/boot?check=false')
+      .then((b) => {
+        if (!live || !b?.greeting) return
+        greeting = b.greeting
+        if (navigator.userActivation?.hasBeenActive) say()
+        else {
+          window.addEventListener('pointerdown', say, opts)
+          window.addEventListener('keydown', say, opts)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+      window.removeEventListener('pointerdown', say, opts)
+      window.removeEventListener('keydown', say, opts)
+    }
+  }, [jv])
   const chatEnd = useRef(null)
   useEffect(() => {
     chatEnd.current?.scrollIntoView?.({ block: 'nearest' })
@@ -203,7 +266,6 @@ export function UltronDashboard({ go, onView, switcher, here = 'dashboard', onHe
     send('lock the pc', 'button')
   }
 
-  const halted = Boolean(hub?.halted ?? health?.halt?.on)
   const toggleAutomation = async () => {
     if (!health?.can_control) return toast.err('Only an administrator can stop or resume automation.')
     if (!halted && !window.confirm('Turn automation OFF? Every agent and scheduled job stops until you turn it on.'))
@@ -249,7 +311,41 @@ export function UltronDashboard({ go, onView, switcher, here = 'dashboard', onHe
     ['Multi-tasking AI', Boolean(hub?.model)],
     ['Your personal assistant', ok('text')],
   ]
-  const state = speech.listening ? 'listening' : talk.busy ? 'thinking' : jv.speaking ? 'speaking' : 'idle'
+  const state = jv.speaking
+    ? 'speaking'
+    : talk.busy || work.busy
+      ? 'thinking'
+      : voice.listening || voice.pushing
+        ? 'listening'
+        : 'idle'
+  const hearing = voice.listening || voice.pushing
+  const sayLine =
+    state === 'speaking'
+      ? 'Speaking… talk over me to interrupt'
+      : hearing && voice.interim
+        ? `“${voice.interim}”`
+        : state === 'thinking'
+          ? hearing
+            ? 'Working on it… you can give the next order'
+            : 'Working on it…'
+          : hearing
+            ? listenMode === 'wake'
+              ? 'Say “Hey ULTRON” and your order'
+              : 'Listening… just talk'
+            : voice.blocked
+              ? 'Allow the microphone to talk to me'
+              : micOff
+                ? 'Microphone muted. Tap to listen again'
+                : 'Tap the mic and speak'
+  const pcLine = !work.pc
+    ? 'Checking your PC…'
+    : work.pc.via === 'relay'
+      ? `PC orders go to ${work.pc.name || 'your linked PC'}`
+      : work.pc.via === 'bridge'
+        ? 'PC orders run on this computer'
+        : work.pc.ok
+          ? 'PC orders run on this computer'
+          : 'PC not connected yet: tap to fix'
 
   return (
     <div className={`udb udb-${state}`}>
@@ -278,8 +374,12 @@ export function UltronDashboard({ go, onView, switcher, here = 'dashboard', onHe
           >
             {online === false ? <WifiOff size={18} /> : <Wifi size={18} />}
           </span>
-          <button className={`udb-ic${speech.listening ? ' live' : ''}`} onClick={listen} aria-label="Talk to ULTRON">
-            <Mic size={18} />
+          <button
+            className={`udb-ic${hearing ? ' live' : ''}`}
+            onClick={listen}
+            aria-label={hearing && listenMode !== 'push' ? 'Mute the microphone' : 'Talk to ULTRON'}
+          >
+            {micOff ? <MicOff size={18} /> : <Mic size={18} />}
           </button>
           <button className="udb-ic" onClick={() => go?.('notifications')} aria-label="Notifications">
             <Bell size={18} />
@@ -360,11 +460,19 @@ export function UltronDashboard({ go, onView, switcher, here = 'dashboard', onHe
                 ))}
               </div>
               <button
-                className="udb-mic"
+                className={`udb-mic${micOff ? ' muted' : ''}`}
                 onClick={listen}
-                aria-label={speech.listening ? 'Stop listening' : 'Speak to ULTRON'}
+                aria-label={
+                  listenMode === 'push'
+                    ? voice.pushing
+                      ? 'Stop listening'
+                      : 'Speak to ULTRON'
+                    : micOff
+                      ? 'Unmute the microphone'
+                      : 'Mute the microphone'
+                }
               >
-                {speech.listening ? <MicOff size={30} /> : <Mic size={30} />}
+                {micOff ? <MicOff size={30} /> : <Mic size={30} />}
               </button>
               <div className="udb-wave right" aria-hidden="true">
                 {Array.from({ length: 14 }, (_, i) => (
@@ -372,21 +480,88 @@ export function UltronDashboard({ go, onView, switcher, here = 'dashboard', onHe
                 ))}
               </div>
               <div className="udb-say">
-                <b>
-                  {state === 'listening'
-                    ? 'Listening… speak now'
-                    : state === 'thinking'
-                      ? 'Thinking…'
-                      : state === 'speaking'
-                        ? 'Speaking…'
-                        : 'Tap the mic and speak'}
-                </b>
+                <b aria-live="polite">{sayLine}</b>
                 <small>
                   Say: <button onClick={() => send('status report')}>“Status report”</button> or{' '}
                   <button onClick={() => send('what are my tasks today')}>“What are my tasks today?”</button>
                 </small>
               </div>
             </div>
+          </section>
+
+          <section className="udb-card udb-tasks" aria-label="Live tasks">
+            <h3>
+              <ListChecks size={17} className="udb-cyan" /> Live tasks
+              <small className="udb-tasks-note">up to {MAX_AT_ONCE} at once</small>
+              {work.busy ? (
+                <button className="udb-more udb-stopall" onClick={work.stopAll}>
+                  <Square size={12} /> Stop all
+                </button>
+              ) : work.tasks.length ? (
+                <button className="udb-more" onClick={work.clear}>
+                  Clear
+                </button>
+              ) : null}
+            </h3>
+            <div className="udb-tasks-bar">
+              <div className="udb-seg" role="radiogroup" aria-label="How ULTRON listens">
+                {LISTEN.map(([id, label, hint]) => (
+                  <button
+                    key={id}
+                    role="radio"
+                    aria-checked={listenMode === id}
+                    className={listenMode === id ? 'on' : ''}
+                    title={hint}
+                    onClick={() => {
+                      setListenMode(id)
+                      setMicOff(false)
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {work.pc && !work.pc.ok ? (
+                <button className="udb-pc" onClick={() => go?.('jiwa')} title="Open PC Control to connect your PC">
+                  <Laptop size={14} /> {pcLine}
+                </button>
+              ) : (
+                <span className={`udb-pc${work.pc?.ok ? ' ok' : ''}`}>
+                  <Laptop size={14} /> {pcLine}
+                </span>
+              )}
+            </div>
+            {work.tasks.length === 0 ? (
+              <p className="udb-mini">
+                Give several orders in one go, like <i>“set volume to 40 and open YouTube”</i>, or a new order while one
+                is still running. Each one shows here with how it ended.
+              </p>
+            ) : (
+              <ol className="udb-tlist">
+                {work.tasks.map((t) => (
+                  <li key={t.id} className={`t-${t.state}`}>
+                    <span className="udb-tstate">
+                      {t.state === 'done' ? (
+                        <CheckCircle2 size={15} />
+                      ) : t.state === 'failed' ? (
+                        <XCircle size={15} />
+                      ) : (
+                        <CircleDashed size={15} />
+                      )}
+                      {TASK_LABEL[t.state]}
+                    </span>
+                    <b title={t.text}>{t.text}</b>
+                    {t.reply ? <small title={t.reply}>{t.reply.split('\n')[0]}</small> : null}
+                    <em>
+                      {t.how === 'pc' ? 'on your PC' : ''}
+                      {t.ms != null
+                        ? `${t.how === 'pc' ? ' · ' : ''}${t.ms < 1000 ? `${t.ms} ms` : `${(t.ms / 1000).toFixed(1)} s`}`
+                        : ''}
+                    </em>
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
 
           <section className="udb-card udb-quick">

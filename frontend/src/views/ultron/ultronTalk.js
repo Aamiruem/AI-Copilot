@@ -162,3 +162,15 @@ export function useUltronTalk({ focus, setFocus, jv, aloud, onDone, endpoint = '
   }, [])
   return { ask, busy, answer, setAnswer, stop }
 }
+
+/** Open what the server asked the page to open: web pages in new tabs, app views through the router. */
+export function openClient(steps, go) {
+  let blocked = 0
+  for (const s of steps || []) {
+    if (s.kind === 'url' && s.url) {
+      const w = window.open(s.url, '_blank', 'noopener,noreferrer')
+      if (!w) blocked += 1
+    } else if (s.kind === 'view' && s.view) go(s.view)
+  }
+  if (blocked) toast.err('Your browser blocked some tabs. Use the open links in the results.')
+}

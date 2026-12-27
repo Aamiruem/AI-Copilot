@@ -38,7 +38,9 @@ import { useVisionEngine } from '../../lib/vision/engine'
 import { Markdown } from '../../components/Markdown'
 import { UltronHud } from './UltronHud'
 import { FocusBar, imageResult, modeOf, useFocus } from './UltronModes'
-import { ULTRON_VOICE, useUltronTalk, useUltronVoice } from './ultronTalk'
+import { openClient, ULTRON_VOICE, useUltronTalk, useUltronVoice } from './ultronTalk'
+
+export { openClient }
 
 export const HUD_MODES = {
   CODE: 'Developer focus',
@@ -53,18 +55,6 @@ export const HUD_MODES = {
 const STATUS_TONE = { ok: 'ok', done: 'ok', pending: 'warn', skipped: 'warn', blocked: 'bad', failed: 'bad' }
 const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
 const IMG = (name) => `/images/${name}.webp`
-
-/** Open what the server asked the page to open: web pages in new tabs, app views through the router. */
-export function openClient(steps, go) {
-  let blocked = 0
-  for (const s of steps || []) {
-    if (s.kind === 'url' && s.url) {
-      const w = window.open(s.url, '_blank', 'noopener,noreferrer')
-      if (!w) blocked += 1
-    } else if (s.kind === 'view' && s.view) go(s.view)
-  }
-  if (blocked) toast.err('Your browser blocked some tabs. Use the open links in the results.')
-}
 
 const TABS = [
   { id: 'command', label: 'Command', Icon: Sparkles, hue: '#ff3b3b' },

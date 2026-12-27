@@ -116,6 +116,7 @@ describe('fairness checker page', () => {
     expect(screen.getAllByText(/1,200 rows/).length).toBeGreaterThan(0)
     expect(screen.getByText(/checks fair/)).toBeTruthy()
     expect(screen.getAllByText('Statistical parity (disparate impact)').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: /Download report \(JSON\)/ })).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: /Apply and compare/ })[0])
     expect(screen.getByRole('button', { name: /Download the fixed CSV/ })).toBeTruthy()
     expect(screen.getByText(/fairness_weight column/)).toBeTruthy()

@@ -5,6 +5,7 @@ speech recognition) are checked by the page and merged there. Nothing is install
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import platform
 import shutil
@@ -60,6 +61,11 @@ async def diagnostics(db: Session, user: User, client_host: str | None) -> dict:
     from ..jarvis import brain
     from ..services import control
 
+    # every slow measurement at the same time, in worker threads, so the check is quick and other requests keep moving
+    busy, gpu, node, online, ai_checks = await asyncio.gather(
+        asyncio.to_thread(psutil.cpu_percent, 0.3), asyncio.to_thread(_gpu),
+        asyncio.to_thread(_which_version, "node", ["--version"]), asyncio.to_thread(_online), brain.doctor(db, user))
+
     pc = computer.access(client_host)
     where = "This PC" if pc["local"] else "Cloud server"
     sections: list[dict] = []
@@ -77,7 +83,7 @@ async def diagnostics(db: Session, user: User, client_host: str | None) -> dict:
     vm = psutil.virtual_memory()
     add(hw, "Operating system", True, f"{platform.system()} {platform.release()} ({platform.machine()})")
     add(hw, "Processor", True, f"{psutil.cpu_count(logical=False) or '?'} cores / {psutil.cpu_count()} threads, "
-        f"{psutil.cpu_percent(interval=0.3):.0f}% busy")
+        f"{busy:.0f}% busy")
     add(hw, "Memory", vm.percent < 90 or None, f"{vm.total / 2**30:.1f} GB, {vm.percent:.0f}% used",
         "Close apps you are not using.")
     try:
@@ -87,7 +93,6 @@ async def diagnostics(db: Session, user: User, client_host: str | None) -> dict:
             "Free some disk space; local AI models need several GB.")
     except OSError:
         pass
-    gpu = _gpu()
     add(hw, "GPU", True if gpu else None, gpu or "no NVIDIA GPU detected (optional, speeds up local models)")
     batt = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
     if batt is not None:
@@ -96,12 +101,10 @@ async def diagnostics(db: Session, user: User, client_host: str | None) -> dict:
 
     sw = section("Software")
     add(sw, "Python", sys.version_info >= (3, 11), platform.python_version(), "Use Python 3.11 or newer.")
-    node = _which_version("node", ["--version"])
     add(sw, "Node.js", True if node else None, node or "not found on this machine (only needed to build the app)")
     add(sw, "App version", True, settings.app_version)
 
     net = section("Network & data")
-    online = _online()
     add(net, "Internet", online, "online" if online else "offline", "Check Wi-Fi or the network cable.")
     try:
         db.execute(text("SELECT 1"))
@@ -110,7 +113,7 @@ async def diagnostics(db: Session, user: User, client_host: str | None) -> dict:
         add(net, "Database", False, type(exc).__name__, "Check DATABASE_URL.")
 
     ai = section("AI & voice")
-    for c in await brain.doctor(db, user):
+    for c in ai_checks:
         if c["check"] in ("Disk space", "Emergency stop"):
             continue  # already reported under Hardware / Safety
         add(ai, c["check"], {"ok": True, "warn": None}.get(c["status"], False), c["detail"], c["fix"])

@@ -190,7 +190,7 @@ function useMicLevels(on) {
       alive = false
       cancelAnimationFrame(raf)
       stream?.getTracks().forEach((t) => t.stop())
-      void ctx?.close()
+      ctx?.close().catch(() => {})
     }
   }, [on])
   return levels

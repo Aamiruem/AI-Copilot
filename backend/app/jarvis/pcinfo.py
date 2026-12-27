@@ -378,15 +378,38 @@ def live() -> dict:
 
 # ---------------------------------------------------------------- processes, windows, services
 _proc_read = {"at": 0.0}
+SLOW_PROC_TTL = 60  # seconds a slow-to-read process keeps its last reading
+_slow_procs: dict[int, tuple[object, float, float, int]] = {}  # pid -> (process, read again at, cpu %, memory bytes)
+
+
+def _slow_reading(p) -> tuple[float, int] | None:
+    hit = _slow_procs.get(p.pid)
+    return (hit[2], hit[3]) if hit and hit[0] is p and time.time() < hit[1] else None
+
+
+def _proc_usage(p) -> tuple[float, int]:
+    """CPU % (all cores) and memory of one process. Windows takes about 10 ms for each protected system process; with
+    a few hundred of them every refresh cost 7 s, so those are read once a minute and all others every time."""
+    known = _slow_reading(p)
+    if known:
+        return known
+    began = time.perf_counter()
+    cpu, mem = p.cpu_percent(None), p.memory_info().rss
+    if time.perf_counter() - began > 0.004:
+        # spread the next readings out, so they do not all come back in the same refresh
+        _slow_procs[p.pid] = (p, time.time() + SLOW_PROC_TTL * (1 + p.pid % 100 / 100), cpu, mem)
+    return cpu, mem
 
 
 def processes(limit: int = 15) -> dict:
     """Running programs grouped by name (Chrome runs dozens of processes). CPU is measured since the previous reading
     when that was under 30 s ago (psutil keeps the process objects, so the dashboard's 10 s refresh gives a 10 s
     average without waiting), otherwise over 0.7 s. A program started since the last reading shows 0% once."""
-    procs = list(psutil.process_iter(["pid", "name", "memory_info"]))
+    procs = list(psutil.process_iter(["pid", "name"]))
     if time.time() - _proc_read["at"] > 30:
         for p in procs:
+            if _slow_reading(p):
+                continue
             try:
                 p.cpu_percent(None)
             except (psutil.Error, OSError):
@@ -395,10 +418,12 @@ def processes(limit: int = 15) -> dict:
     cores = psutil.cpu_count() or 1
     total_mem = psutil.virtual_memory().total
     grouped: dict[str, dict] = {}
+    for pid in set(_slow_procs) - {p.pid for p in procs}:
+        _slow_procs.pop(pid, None)  # that program has closed
     for p in procs:
         try:
-            cpu = p.cpu_percent(None) / cores
-            mem = p.info["memory_info"].rss if p.info.get("memory_info") else 0
+            cpu, mem = _proc_usage(p)
+            cpu /= cores
         except (psutil.Error, OSError):
             continue
         name = p.info.get("name") or ""

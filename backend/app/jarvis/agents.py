@@ -7,6 +7,7 @@ import hashlib
 import logging
 import re
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 
 import httpx
 from sqlalchemy.orm import Session
@@ -293,9 +294,15 @@ class Worker:
 worker = Worker()
 
 
+@lru_cache(maxsize=1)
+def _tls():
+    """One shared TLS setup: loading the certificate list takes about 0.4 s, too long to repeat for every check."""
+    return httpx.create_ssl_context()
+
+
 async def http_ok(url: str) -> bool:
     try:
-        async with httpx.AsyncClient(timeout=5) as c:
+        async with httpx.AsyncClient(timeout=5, verify=await asyncio.to_thread(_tls)) as c:
             return (await c.get(url)).status_code < 500
     except httpx.HTTPError:
         return False

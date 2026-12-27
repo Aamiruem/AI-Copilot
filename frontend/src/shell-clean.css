@@ -230,6 +230,12 @@
   width: 21px;
   height: 21px;
 }
+/* the logo tile fills that smaller box; at its full size it covered the first letters of the title */
+.app.clean :is(.page-head, .page-hero-body) .page-icon .app-mark {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+}
 /* pages that render straight into the content area (My Life, UltraCRM) get the same edge spacing as every other page */
 .content > :is(.lf, .crm) {
   padding: 14px clamp(12px, 1.4vw, 22px) 28px;

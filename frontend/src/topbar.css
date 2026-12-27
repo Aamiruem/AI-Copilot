@@ -116,11 +116,53 @@
     height: 58px;
     gap: 8px;
   }
+  /* no room for a text box next to the page name: search becomes a round button like its neighbours */
   .app .topbar .search-pill {
-    flex: 1 1 auto;
+    flex: none;
+    margin-inline: auto 0;
+    border-radius: 12px;
+  }
+  .app .topbar .search-pill .search-trigger {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+  .app .topbar .search-pill :is(.search-trigger span, .search-mic) {
+    display: none;
   }
   .app .topbar .topbar-right .icon-btn {
     width: 34px;
     height: 34px;
+  }
+}
+
+/* ---- stacking. The bar is its own layer, so its menus can never rise above the bar itself: at rest it sits above
+   page headers and sticky toolbars (up to 30), and while one of its menus is open it sits above everything but dialogs
+   and the phone menu. */
+:root .app .topbar {
+  z-index: 35;
+}
+:root .app .topbar:has(.theme-pop, .notif-panel, .account-pop, .share-panel) {
+  z-index: 70;
+}
+@media (max-width: 860px) {
+  .app .scrim {
+    z-index: 74;
+  }
+  .app .sidebar {
+    z-index: 75;
+  }
+}
+/* phones: span the bar instead of hanging off the bell, which pushed the left edge off the screen */
+@media (max-width: 520px) {
+  .app .topbar .notif-wrap {
+    position: static;
+  }
+  .app .topbar .notif-panel {
+    left: 10px;
+    right: 10px;
+    width: auto;
   }
 }

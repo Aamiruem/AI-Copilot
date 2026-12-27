@@ -235,7 +235,7 @@ export function beep() {
       o.start(ctx.currentTime + i * 0.16)
       o.stop(ctx.currentTime + i * 0.16 + 0.12)
     })
-    setTimeout(() => ctx.close(), 600)
+    setTimeout(() => ctx.close().catch(() => {}), 600)
   } catch {
     /* no audio */
   }

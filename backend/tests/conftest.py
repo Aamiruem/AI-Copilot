@@ -11,6 +11,7 @@ os.environ.update({
     "DATABASE_URL": f"sqlite:///{(_TMP / 'test.db').as_posix()}",
     "WORKSPACE_DIR": str(_TMP / "workspace"),
     "LLM_PROVIDER": "demo",
+    "LLM_MODEL_STRONG": "",  # this PC's .env may name a second model; the fakes stand in for one
     "AUTO_APPROVE_TOOLS": "",
     "RATE_LIMIT_PER_MINUTE": "1000",
     "AUTH_RATE_LIMIT_PER_MINUTE": "1000",

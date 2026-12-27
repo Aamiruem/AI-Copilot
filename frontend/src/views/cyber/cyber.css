@@ -1436,6 +1436,16 @@
   color: var(--cy-red-soft);
   border-color: rgba(244, 63, 94, 0.55);
 }
+@media (max-width: 760px) {
+  /* the button wraps to the left edge here, so the menu spans the header instead of hanging off the button */
+  .cy-head .ops-menu {
+    position: static;
+  }
+  .cy-head .ops-pop {
+    left: 12px;
+    right: 12px;
+  }
+}
 /* the header (and its Operations dropdown) must stack above the page panels below it */
 .cy > .cy-head {
   z-index: 20;

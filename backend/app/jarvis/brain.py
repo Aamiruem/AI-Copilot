@@ -8,6 +8,7 @@ Learning loop (after OpenJarvis's "learning from local traces"): every answer is
 engine and category. When the user marks local answers in a category down (at least 3 ratings, under 50% positive)
 and a cloud engine exists, that category is routed to the cloud first; good local ratings route it back."""
 
+import asyncio
 import json
 import re
 import shutil
@@ -776,7 +777,11 @@ async def doctor(db: Session, user) -> list[dict]:
 
     from ..llm.providers import setup_problem
 
-    models, err = engines.local_models(force=True)
+    (models, err), news_ok, wiki_ok = await asyncio.gather(  # network checks: side by side, off the main loop
+        asyncio.to_thread(engines.local_models, force=True),
+        agents.http_ok("https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"),
+        agents.http_ok("https://en.wikipedia.org/api/rest_v1/page/summary/Earth"),
+    )
     cloud = engines.cloud_provider()
     why = setup_problem()  # e.g. "LLM_API_KEY is empty. Add your model key to …"
     add(
@@ -808,13 +813,13 @@ async def doctor(db: Session, user) -> list[dict]:
     add("Weather", settings.weather_enabled, "Open-Meteo" if settings.weather_enabled else "disabled", "Set WEATHER_ENABLED=true.")
     add(
         "News (Google News RSS)",
-        await agents.http_ok("https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"),
+        news_ok,
         "reachable",
         "The server needs outbound internet for headlines.",
     )
     add(
         "Wikipedia",
-        await agents.http_ok("https://en.wikipedia.org/api/rest_v1/page/summary/Earth"),
+        wiki_ok,
         "reachable",
         "The server needs outbound internet for Wikipedia.",
     )

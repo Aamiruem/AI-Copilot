@@ -138,11 +138,14 @@ def user_from_token(db: Session, token: str | None) -> User:
     return user
 
 
-async def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
-                       db: Session = Depends(get_db)) -> User:
+def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+                 db: Session = Depends(get_db)) -> User:
+    """The signed-in account. A plain function, so its query runs in a worker thread and never stalls the server."""
     _require_secret()
     try:
-        return user_from_token(db, creds.credentials if creds else None)
+        user = user_from_token(db, creds.credentials if creds else None)
+        db.commit()  # nothing to save: hands the connection back while the request waits for a free worker thread
+        return user
     except AuthError as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc),
                             headers={"WWW-Authenticate": "Bearer"}) from exc

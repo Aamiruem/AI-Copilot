@@ -181,7 +181,11 @@ function CaseDetail({ id, onBack, go }) {
   }
 
   if (!c)
-    return <div className="page">{error ? <div className="alert">{error}</div> : <div className="skeleton" />}</div>
+    return (
+      <div className="page">
+        {error ? <div className="alert">{error}</div> : <div className="skeleton" style={{ height: 200 }} />}
+      </div>
+    )
   const open = !['resolved', 'closed', 'dismissed'].includes(c.status)
   return (
     <div className="page">

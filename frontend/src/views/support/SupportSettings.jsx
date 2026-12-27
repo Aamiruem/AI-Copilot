@@ -44,7 +44,12 @@ export function SupportSettings() {
   }
 
   if (!s)
-    return <div className="page">{error ? <div className="alert">{error}</div> : <div className="skeleton" />}</div>
+    return (
+      <div className="page narrow">
+        <PageHeader id="support-settings" />
+        {error ? <div className="alert">{error}</div> : <div className="skeleton" style={{ height: 260 }} />}
+      </div>
+    )
   const tel = s.telephony
   return (
     <div className="page narrow">

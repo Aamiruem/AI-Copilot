@@ -24,10 +24,20 @@ if _is_sqlite and DATABASE_URL.startswith("sqlite:///"):
     if db_file and db_file != ":memory:":
         Path(db_file).parent.mkdir(parents=True, exist_ok=True)
 
+# The server answers up to 40 requests at once (its worker threads), so the pool must hold at least that many
+# connections. SQLAlchemy's default of 15 froze every request for 30 s when one page sent a burst of calls.
+# PostgreSQL stays at 40 so that two copies running during a deploy still fit a 100-connection server.
+POOL_OPTIONS: dict = {"pool_size": 20, "max_overflow": 40} if _is_sqlite else {"pool_size": 10, "max_overflow": 30}
+if DATABASE_URL in ("sqlite://", "sqlite:///:memory:"):
+    POOL_OPTIONS = {}  # in-memory databases use a single shared connection, not a sized pool
+else:
+    POOL_OPTIONS["pool_timeout"] = 10
+
 engine = create_engine(
     DATABASE_URL,
     connect_args={"check_same_thread": False, "timeout": 30} if _is_sqlite else {},
     pool_pre_ping=True,
+    **POOL_OPTIONS,
 )
 
 if _is_sqlite:

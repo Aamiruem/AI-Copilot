@@ -43,7 +43,7 @@ export function MicCheck({ prefs }) {
       const end = () => {
         cancelAnimationFrame(raf)
         stream.getTracks().forEach((x) => x.stop())
-        void ctx.close()
+        ctx.close().catch(() => {})
         setLevel(0)
         setSpeech(false)
         stop.current = null

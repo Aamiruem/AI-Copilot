@@ -187,12 +187,14 @@ export function useJarvisVoice(prefs) {
     }
   })
   const audio = useRef(null) // { ctx, input, hp, presence, air, master, comp, limiter, analyser }
+  const gone = useRef(false) // true after the page using this voice has closed
   const gen = useRef(0)
   const current = useRef(null) // playing AudioBufferSourceNode
   const neuralDownUntil = useRef(0)
 
   const graph = useCallback(() => {
     if (audio.current) return audio.current
+    if (gone.current) return null // the page was closed: never start sound again
     const AC = window.AudioContext || window.webkitAudioContext
     if (!AC) return null
     const ctx = new AC()
@@ -277,7 +279,7 @@ export function useJarvisVoice(prefs) {
   const unlock = useCallback(() => {
     const a = graph()
     if (!a) return
-    if (a.ctx.state === 'suspended') void a.ctx.resume()
+    if (a.ctx.state === 'suspended') a.ctx.resume().catch(() => {})
     apply()
     if (sinkId && a.ctx.setSinkId && a.sinkApplied !== sinkId) {
       a.sinkApplied = sinkId
@@ -517,8 +519,10 @@ export function useJarvisVoice(prefs) {
     [stop, graph, apply, speakBrowser],
   )
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    gone.current = false
+    return () => {
+      gone.current = true
       gen.current += 1
       try {
         current.current?.stop()
@@ -526,10 +530,10 @@ export function useJarvisVoice(prefs) {
         /* ignore */
       }
       if ('speechSynthesis' in window) window.speechSynthesis.cancel()
-      void audio.current?.ctx.close()
-    },
-    [],
-  )
+      audio.current?.ctx.close().catch(() => {})
+      audio.current = null
+    }
+  }, [])
 
   const analyser = useCallback(() => audio.current?.analyser || null, [])
   return useMemo(

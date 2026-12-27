@@ -2993,7 +2993,20 @@
   .ac-jump {
     bottom: 130px;
   }
-  /* attachment menu, tools and modes become bottom sheets */
+  /* the model list spans the chat header, so it never runs off a small screen */
+  .ac-head .ac-model {
+    position: static;
+  }
+  .ac-head .ac-model-pop {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    transform: none;
+  }
+  /* attachment menu, tools and modes become bottom sheets, above the app's bottom navigation */
+  .ac-composer-wrap:has(.ac-pop) {
+    z-index: 80;
+  }
   .ac-sheet-scrim {
     display: block;
     position: fixed;

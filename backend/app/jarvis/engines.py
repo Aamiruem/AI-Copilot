@@ -49,8 +49,10 @@ def local_models(force: bool = False) -> tuple[list[dict], str]:
     """Installed Ollama models (cached 30 s). Returns (models, error)."""
     if not force and time.time() - _cache["at"] < 30:
         return _cache["models"], _cache["error"]
+    # A server on this machine accepts at once; when nothing listens, Windows keeps retrying for 2 s before it says so.
+    wait = httpx.Timeout(2.5, connect=0.4 if _is_local_url(settings.jarvis_ollama_url) else 2.5)
     try:
-        r = httpx.get(f"{settings.jarvis_ollama_url.rstrip('/')}/api/tags", timeout=2.5)
+        r = httpx.get(f"{settings.jarvis_ollama_url.rstrip('/')}/api/tags", timeout=wait)
         r.raise_for_status()
         models = [
             {

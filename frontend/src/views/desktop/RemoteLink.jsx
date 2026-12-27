@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { deskVia, linkThisPc, thisPcLink, unlinkThisPc } from '../../lib/desktopAgents'
 import { toast } from '../../lib/toast'
 
-const ONLINE_SITE = 'https://ai-copilot-7jkj.vercel.app'
+export const ONLINE_SITE = 'https://ai-copilot-7jkj.vercel.app'
 
 /**
  * "Use from any device": link this PC once (from the online site opened on this PC), then the same page works from a

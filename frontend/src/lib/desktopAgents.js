@@ -152,6 +152,7 @@ export async function deskStatus() {
 export const thisPcLink = () => bridge('/relay')
 /** Link this PC to your account: the server makes a token, the bridge on this PC keeps it and connects out. */
 export async function linkThisPc(name) {
+  autoLinkState({ off: false })
   const made = await api('/api/pc-relay/links', { method: 'POST', json: { name } })
   try {
     return await bridge('/relay/link', { method: 'POST', json: { token: made.token }, timeout: 20000 })
@@ -161,8 +162,44 @@ export async function linkThisPc(name) {
   }
 }
 export async function unlinkThisPc(linkId) {
+  autoLinkState({ off: true }) // you chose to unlink: never link this PC again by itself
   if (linkId) await api(`/api/pc-relay/links/${linkId}/delete`, { method: 'POST' }).catch(() => {})
   return bridge('/relay/unlink', { method: 'POST' })
+}
+
+const AUTO_KEY = 'copilot.desk.autolink'
+function autoLinkState(patch) {
+  let cur = {}
+  try {
+    cur = JSON.parse(localStorage.getItem(AUTO_KEY) || '{}') || {}
+    if (patch) localStorage.setItem(AUTO_KEY, JSON.stringify({ ...cur, ...patch }))
+  } catch {
+    /* storage unavailable */
+  }
+  return { ...cur, ...patch }
+}
+
+/**
+ * Link this PC by itself, so Freefall and Jiwa work from your phone and other computers with no setup step.
+ * Runs when the online site is opened on a Windows PC whose Autopilot bridge answers and is not linked yet: the bridge
+ * checks the sign-in and that the link belongs to the same account. At most once a day per browser, and never again
+ * after you unlink this PC. Returns the bridge's link info when it linked, else null.
+ */
+export async function autoLinkThisPc({ nav = globalThis.navigator, host = globalThis.location?.hostname } = {}) {
+  if (!host || /^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(host)) return null // this PC's own app needs no link
+  const ua = nav?.userAgent || ''
+  if (!/Windows/.test(ua) || /Mobi|Android/.test(ua)) return null
+  const st = autoLinkState()
+  if (st.off || Date.now() - (st.tried || 0) < 864e5) return null
+  autoLinkState({ tried: Date.now() })
+  let info
+  try {
+    info = await thisPcLink()
+  } catch {
+    return null // no bridge on this computer (or not allowed): nothing to link
+  }
+  if (info?.linked && !/unlinked/i.test(info.error || '')) return null
+  return linkThisPc('My PC')
 }
 
 /**

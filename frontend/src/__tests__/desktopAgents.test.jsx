@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../lib/api'
-import { stepText } from '../lib/desktopAgents'
+import { autoLinkThisPc, stepText, unlinkThisPc } from '../lib/desktopAgents'
 import { FreefallPage } from '../views/desktop/FreefallPage'
 import { JiwaPage } from '../views/desktop/JiwaPage'
 
@@ -35,6 +35,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   globalThis.fetch = realFetch
+  vi.restoreAllMocks()
 })
 
 describe('Jiwa page', () => {
@@ -87,6 +88,7 @@ describe('Jiwa page', () => {
     globalThis.fetch = vi.fn(async () => {
       throw new TypeError('Failed to fetch')
     })
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)') // the PC
     render(<JiwaPage go={vi.fn()} />)
     expect(await screen.findByText('Start Autopilot on this PC')).toBeInTheDocument()
     expect(screen.queryByText(/JARVIS_ALLOW_COMPUTER_CONTROL/)).not.toBeInTheDocument()
@@ -477,12 +479,71 @@ describe('from any device (PC relay)', () => {
     expect(screen.getByText(/Desk PC is linked but not connected/)).toBeInTheDocument()
   })
 
-  it('explains how to link the PC when nothing is linked yet', async () => {
+  it('on a phone with nothing linked yet, says to open the site once on the PC', async () => {
     noBridge()
     route({ 'GET /api/desktop-agents/status': { access: HOSTED }, 'GET /api/pc-relay/links': { links: [] } })
     render(<FreefallPage go={vi.fn()} />)
+    expect(await screen.findByText('Link your PC once')).toBeInTheDocument()
+    expect(screen.getByText(/The PC links itself within a few seconds/)).toBeInTheDocument()
+    expect(screen.queryByText('Start Autopilot on this PC')).toBeNull()
+  })
+
+  it('on a Windows computer without the bridge, says how to start Autopilot (it then links itself)', async () => {
+    noBridge()
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    route({ 'GET /api/desktop-agents/status': { access: HOSTED }, 'GET /api/pc-relay/links': { links: [] } })
+    render(<FreefallPage go={vi.fn()} />)
     expect(await screen.findByText('Start Autopilot on this PC')).toBeInTheDocument()
-    expect(screen.getByText(/Link your PC once/)).toBeInTheDocument()
+    expect(screen.getByText(/this PC links itself/)).toBeInTheDocument()
+    ua.mockRestore()
+  })
+
+  describe('links this PC by itself', () => {
+    const WIN = {
+      nav: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131' },
+      host: 'ai-copilot.example',
+    }
+    const bridgeWith = (info, calls) => {
+      globalThis.fetch = vi.fn(async (url, init) => {
+        calls.push(`${init?.method || 'GET'} ${new URL(url).pathname}`)
+        const body = url.endsWith('/relay/link') ? { linked: true, name: 'My PC', connected: true } : info
+        return new Response(JSON.stringify(body), { status: 200 })
+      })
+    }
+
+    it('links when the bridge here answers and is not linked, once a day', async () => {
+      const calls = []
+      bridgeWith({ linked: false }, calls)
+      route({ 'POST /api/pc-relay/links': { id: 'l9', token: 'pcl_abc' } })
+      const info = await autoLinkThisPc(WIN)
+      expect(info).toEqual({ linked: true, name: 'My PC', connected: true })
+      expect(api).toHaveBeenCalledWith('/api/pc-relay/links', { method: 'POST', json: { name: 'My PC' } })
+      expect(calls).toEqual(['GET /bridge/desk/relay', 'POST /bridge/desk/relay/link'])
+      expect(await autoLinkThisPc(WIN)).toBeNull() // not again today
+      expect(calls).toHaveLength(2)
+    })
+
+    it('does nothing on a phone, on the PC’s own app, when already linked, or after you unlinked', async () => {
+      const calls = []
+      bridgeWith({ linked: true, connected: true }, calls)
+      route({ 'POST /api/pc-relay/links/l1/delete': {} })
+      expect(await autoLinkThisPc({ ...WIN, nav: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile' } })).toBeNull()
+      expect(await autoLinkThisPc({ ...WIN, host: '127.0.0.1' })).toBeNull()
+      expect(calls).toEqual([])
+      expect(await autoLinkThisPc(WIN)).toBeNull() // already linked
+      expect(api).not.toHaveBeenCalledWith('/api/pc-relay/links', expect.anything())
+      localStorage.clear()
+      await unlinkThisPc('l1')
+      calls.length = 0
+      expect(await autoLinkThisPc(WIN)).toBeNull() // you unlinked here: it never links by itself again
+      expect(calls).toEqual([])
+    })
+
+    it('does nothing when this computer has no bridge', async () => {
+      noBridge()
+      expect(await autoLinkThisPc(WIN)).toBeNull()
+      expect(api).not.toHaveBeenCalled()
+    })
   })
 
   it('draws at once from the last status on this device, then refreshes', async () => {

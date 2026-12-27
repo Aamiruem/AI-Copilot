@@ -45,6 +45,7 @@ import { useI18n } from './lib/i18n'
 import { live } from './lib/live'
 import { ThemeMenu } from './components/ThemeMenu'
 import { readJSON, saveJSON, useClean } from './lib/layout'
+import { toast } from './lib/toast'
 import './shell-clean.css'
 import './topbar.css'
 import { BottomNav } from './components/BottomNav'
@@ -542,6 +543,20 @@ function Shell({ user, setUser }) {
 
   const clean = useClean()
   useEffect(() => prefetchViews(), [])
+  // on your PC: link it once by itself, so Freefall and Jiwa also work from your phone and other devices
+  const canDesk = can(user, 'desktop.agents')
+  useEffect(() => {
+    if (!canDesk) return
+    const id = setTimeout(() => {
+      import('./lib/desktopAgents')
+        .then((m) => m.autoLinkThisPc())
+        .then(
+          (info) => info?.linked && toast.ok('This PC is linked: Freefall and Jiwa now work from your other devices'),
+        )
+        .catch(() => {})
+    }, 4000)
+    return () => clearTimeout(id)
+  }, [canDesk])
   const [pins, setPins] = useState(() => {
     const saved = readJSON(NAV_PINS_KEY, null)
     return Array.isArray(saved) ? saved : DEFAULT_PINS

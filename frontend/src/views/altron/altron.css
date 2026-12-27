@@ -249,6 +249,16 @@
   border-top: 1px solid rgba(255, 80, 70, 0.55);
   backdrop-filter: blur(2px);
 }
+.al-pc img.al-me {
+  /* the person, cut out of the same picture (box x 315-800, y 100-800 of 800) */
+  position: absolute;
+  left: 39.375%;
+  top: 12.5%;
+  width: 60.625%;
+  height: auto;
+  aspect-ratio: auto;
+  pointer-events: none;
+}
 .al-monitor {
   /* the whole pictured screen, clipped, with a slow scan line moving down it */
   position: absolute;

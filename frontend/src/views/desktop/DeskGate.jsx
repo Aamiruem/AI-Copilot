@@ -1,6 +1,11 @@
 import { AlertTriangle, ExternalLink, KeyRound, MonitorOff, RefreshCw, TerminalSquare } from 'lucide-react'
 
+import { ONLINE_SITE } from './RemoteLink'
+
 const LOCAL_APP = 'http://127.0.0.1:5173/app'
+/** A phone, tablet or a computer that is not Windows can never be the PC itself. */
+const notThePc = (ua = globalThis.navigator?.userAgent || '') =>
+  /Mobi|Android|iPhone|iPad/.test(ua) || !/Windows/.test(ua)
 
 /** Why a desktop agent cannot run from this page, with the way to fix it. */
 export function DeskGate({ access, error, page, onRetry }) {
@@ -37,6 +42,25 @@ export function DeskGate({ access, error, page, onRetry }) {
         )}
       </>
     )
+  } else if (access.bridge === 'down' && notThePc()) {
+    // a phone or another computer, and no PC is linked yet
+    title = 'Link your PC once'
+    body = (
+      <>
+        <p className="muted">
+          {page === 'jiwa' ? 'Jiwa' : 'Freefall'} runs on your Windows PC, and this device uses it through that PC. On
+          the PC, with Autopilot running, open <b>{ONLINE_SITE.replace('https://', '')}</b> once and sign in with this
+          account. The PC links itself within a few seconds. After that this page works here whenever the PC is on.
+        </p>
+        {onRetry && (
+          <div className="dk-gate-actions">
+            <button className="btn primary sm" onClick={onRetry}>
+              <RefreshCw size={14} /> Try again
+            </button>
+          </div>
+        )}
+      </>
+    )
   } else if (access.bridge) {
     title =
       access.bridge === 'down'
@@ -56,8 +80,9 @@ export function DeskGate({ access, error, page, onRetry }) {
         {access.bridge === 'down' && (
           <>
             <p className="muted">
-              <b>On a phone or another computer?</b> Link your PC once: on the PC, open this page on the online site,
-              press the gear (Setup) and choose <b>Link this PC</b>. After that it works here whenever the PC is on.
+              Once Autopilot answers here, this PC links itself, so your phone and other computers can use it too.{' '}
+              <b>Is this another computer?</b> Open this site once on the PC with Autopilot running, and it works here
+              whenever the PC is on.
             </p>
             <p className="muted">
               On the PC itself with Autopilot running, allow this site to reach your local network when the browser asks

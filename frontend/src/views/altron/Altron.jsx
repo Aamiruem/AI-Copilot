@@ -850,7 +850,7 @@ export function Altron({ go }) {
               src="/images/altron-desk.webp"
               srcSet="/images/altron-desk-480.webp 480w, /images/altron-desk.webp 800w"
               sizes="(max-width: 900px) 92vw, 520px"
-              alt="A person at a desk working with ALTRON on the computer"
+              alt="Aamir at his desk with ALTRON on the computer screen"
               width="800"
               height="800"
             />
@@ -863,6 +863,8 @@ export function Altron({ go }) {
                 <span>{state === 'online' ? (booted ? 'ONLINE' : 'BOOTING') : state.toUpperCase()}</span>
               </div>
             </div>
+            {/* the person sits in front of the monitor, so the live screen passes behind the shoulder */}
+            <img className="al-me" src="/images/altron-me.webp" alt="" aria-hidden width="485" height="700" />
           </div>
           <ul className="al-checks" aria-label="System checks">
             {checks.map((c) => (

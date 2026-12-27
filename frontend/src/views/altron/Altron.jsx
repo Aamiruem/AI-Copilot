@@ -854,10 +854,10 @@ export function Altron({ go }) {
           <div className="al-pc">
             <img
               src="/images/altron-desk.webp"
-              srcSet="/images/altron-desk-600.webp 600w, /images/altron-desk.webp 1085w"
-              sizes="(max-width: 1000px) 92vw, 600px"
-              alt="Aamir at his desk beside the computer running ALTRON"
-              width="1085"
+              srcSet="/images/altron-desk-480.webp 480w, /images/altron-desk.webp 800w"
+              sizes="(max-width: 1000px) 92vw, 520px"
+              alt="A person at a desk working with ALTRON on the computer"
+              width="800"
               height="800"
             />
             {/* the live ALTRON screen, placed inside the pictured monitor */}

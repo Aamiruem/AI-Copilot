@@ -8617,3 +8617,14 @@ a,
     transition: none;
   }
 }
+
+/* sign-in page: one button per way to get a code */
+.login-codes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.login-codes .btn {
+  justify-content: center;
+  padding-inline: 8px;
+}

@@ -221,8 +221,10 @@ export function Login({ initialMode = 'login' }) {
 
   const firstRun = config && !config.has_users
   const canRegister = config?.registration_open
-  const channels = CHANNELS.filter((c) => config?.otp_channels?.[c.id])
-  const codeLogin = channels.length > 0
+  // every channel is offered; one the server has no provider for says so instead of being hidden
+  const ready = (id) => Boolean(config?.otp_channels?.[id])
+  const codeLogin = CHANNELS.some((c) => ready(c.id))
+  const channelLabel = CHANNELS.find((c) => c.id === channel).label
   const isReset = challenge?.purpose === 'reset_password'
   const google = config?.google_enabled && !isDesktop && (mode === 'login' || mode === 'register')
 
@@ -382,29 +384,53 @@ export function Login({ initialMode = 'login' }) {
               {mode === 'login' ? t('Sign in') : firstRun ? t('Create the Super Admin account') : t('Create account')}
             </button>
             {mode === 'login' && codeLogin && (
-              <button type="button" className="btn ghost" onClick={() => go('code')}>
-                <Mail size={15} /> {t('Sign in with a one-time code')}
-              </button>
+              <>
+                <div className="divider" role="separator">
+                  <span>{t('Sign in with a one-time code')}</span>
+                </div>
+                <div className="login-codes">
+                  {CHANNELS.map(({ id, label, icon: Icon }) => (
+                    <button
+                      type="button"
+                      key={id}
+                      className="btn ghost"
+                      onClick={() => {
+                        setChannel(id)
+                        go('code')
+                      }}
+                    >
+                      <Icon size={15} aria-hidden="true" /> {label}
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
           </form>
         )}
 
         {(mode === 'code' || mode === 'forgot') && (
           <form className="stack" onSubmit={submitSend}>
-            {channels.length > 1 && (
-              <div className="seg" role="radiogroup" aria-label="Send the code by">
-                {channels.map(({ id, label, icon: Icon }) => (
-                  <button
-                    type="button"
-                    key={id}
-                    role="radio"
-                    aria-checked={channel === id}
-                    className={channel === id ? 'on' : ''}
-                    onClick={() => setChannel(id)}
-                  >
-                    <Icon size={13} /> {label}
-                  </button>
-                ))}
+            <div className="seg" role="radiogroup" aria-label="Send the code by">
+              {CHANNELS.map(({ id, label, icon: Icon }) => (
+                <button
+                  type="button"
+                  key={id}
+                  role="radio"
+                  aria-checked={channel === id}
+                  className={channel === id ? 'on' : ''}
+                  onClick={() => {
+                    setError('')
+                    setChannel(id)
+                  }}
+                >
+                  <Icon size={13} /> {label}
+                </button>
+              ))}
+            </div>
+            {config && !ready(channel) && (
+              <div className="banner" style={{ margin: 0 }} role="status">
+                {channelLabel} codes are not set up on this server yet. Use another option, or sign in with your
+                password.
               </div>
             )}
             {channel === 'email' ? (
@@ -440,11 +466,11 @@ export function Login({ initialMode = 'login' }) {
                 {error}
               </div>
             )}
-            <button className="btn primary lg" disabled={busy}>
+            <button className="btn primary lg" disabled={busy || !ready(channel)}>
               {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />} {t('Send code')}
             </button>
             <button type="button" className="btn ghost" onClick={() => go('login')}>
-              <ArrowLeft size={15} /> {t('Back to sign in')}
+              <KeyRound size={15} /> {t('Sign in with password (no code)')}
             </button>
           </form>
         )}

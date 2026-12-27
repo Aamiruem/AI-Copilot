@@ -180,6 +180,7 @@ const HI = {
   'Create account': 'खाता बनाएँ',
   'Sign in with a one-time code': 'वन-टाइम कोड से साइन इन करें',
   'Send code': 'कोड भेजें',
+  'Sign in with password (no code)': 'पासवर्ड से साइन इन करें (कोड नहीं)',
   'Back to sign in': 'साइन इन पर वापस जाएँ',
   'New here?': 'नए हैं?',
   'Create an account': 'खाता बनाइए',

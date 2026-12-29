@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise RAG Platform | Hybrid Search & Reranking</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Marked for Markdown rendering -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="bg-slate-950 text-slate-100 flex flex-col h-screen overflow-hidden font-sans">
+
+  <!-- Top Navbar -->
+  <header class="h-16 border-b border-slate-800 bg-slate-900/80 backdrop-blur px-6 flex items-center justify-between z-20">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+        <i data-lucide="cpu" class="w-5 h-5 text-white"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-base tracking-tight text-white flex items-center gap-2">
+          NexusRAG Enterprise
+          <span class="text-xs bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 font-medium px-2 py-0.5 rounded-full">Hybrid + Rerank</span>
+        </h1>
+        <p class="text-xs text-slate-400">Production-Grade LLM Knowledge Platform</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-4">
+      <div id="status-badge" class="flex items-center gap-2 text-xs text-slate-300 bg-slate-800/80 px-3 py-1.5 rounded-md border border-slate-700">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span id="indexed-count">0 Chunks Indexed</span>
+      </div>
+
+      <button id="btn-seed" class="text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-1.5 rounded-md transition flex items-center gap-1.5 shadow-sm">
+        <i data-lucide="database" class="w-3.5 h-3.5"></i>
+        <span>Load Sample Data</span>
+      </button>
+
+      <button id="btn-reset" class="text-xs text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 px-3 py-1.5 rounded-md transition flex items-center gap-1">
+        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+        <span>Reset</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Grid Workspace -->
+  <div class="flex-1 flex overflow-hidden">
+    
+    <!-- Left Sidebar: Ingestion & Document Manager -->
+    <aside class="w-80 border-r border-slate-800 bg-slate-900/40 p-4 flex flex-col gap-4 overflow-y-auto">
+      <div>
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2 mb-2">
+          <i data-lucide="file-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
+          Ingest Document
+        </h2>
+        
+        <form id="ingest-form" class="space-y-3 bg-slate-900/60 p-3 rounded-lg border border-slate-800">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Document Title</label>
+            <input type="text" id="doc-title" placeholder="e.g., Q3 Cloud Migration Spec" required
+              class="w-full text-xs bg-slate-950 border border-slate-700 rounded p-2 text-slate-200 focus:outline-none focus:border-indigo-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Category / Tag</label>
+            <input type="text" id="doc-category" placeholder="Architecture, Financial, Ops..."
+              class="w-full text-xs bg-slate-950 border border-slate-700 rounded p-2 text-slate-200 focus:outline-none focus:border-indigo-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Upload File (.txt, .md)</label>
+            <input type="file" id="doc-file" accept=".txt,.md"
+              class="w-full text-xs text-slate-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-slate-800 file:text-indigo-400 hover:file:bg-slate-700" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">Or Paste Content</label>
+            <textarea id="doc-content" rows="3" placeholder="Paste raw documentation text..."
+              class="w-full text-xs bg-slate-950 border border-slate-700 rounded p-2 text-slate-200 focus:outline-none focus:border-indigo-500"></textarea>
+          </div>
+
+          <button type="submit" id="btn-submit-ingest"
+            class="w-full text-xs font-medium bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 py-2 rounded transition flex items-center justify-center gap-1.5">
+            <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+            <span>Ingest & Index</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Advanced RAG Pipeline Controls -->
+      <div class="mt-2">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2 mb-2">
+          <i data-lucide="sliders" class="w-3.5 h-3.5 text-indigo-400"></i>
+          Pipeline Controls
+        </h2>
+
+        <div class="bg-slate-900/60 p-3 rounded-lg border border-slate-800 space-y-3 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-300">Cross-Encoder Reranker</span>
+            <input type="checkbox" id="toggle-rerank" checked class="accent-indigo-500 h-4 w-4 rounded" />
+          </div>
+
+          <div class="flex items-center justify-between">
+            <span class="text-slate-300">HyDE Query Expansion</span>
+            <input type="checkbox" id="toggle-hyde" class="accent-indigo-500 h-4 w-4 rounded" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-slate-300 mb-1">
+              <span>Top-K Chunks:</span>
+              <span id="top-k-val" class="font-bold text-indigo-400">5</span>
+            </div>
+            <input type="range" id="slider-top-k" min="2" max="10" value="5" class="w-full accent-indigo-500" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Seeded Quick Prompts -->
+      <div class="mt-auto">
+        <h3 class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Try Suggested Queries</h3>
+        <div class="space-y-1.5">
+          <button class="quick-prompt text-left w-full text-xs p-2 rounded bg-slate-800/40 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 transition">
+            "What is the ARR and revenue growth reported for Q3?"
+          </button>
+          <button class="quick-prompt text-left w-full text-xs p-2 rounded bg-slate-800/40 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 transition">
+            "How does Reciprocal Rank Fusion merge dense and sparse results?"
+          </button>
+          <button class="quick-prompt text-left w-full text-xs p-2 rounded bg-slate-800/40 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 text-slate-300 transition">
+            "What cross-encoder model is used for re-ranking?"
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Pane: Chat & Answers -->
+    <main class="flex-1 flex flex-col bg-slate-950 overflow-hidden relative">
+      
+      <!-- Messages Container -->
+      <div id="messages-container" class="flex-1 overflow-y-auto p-6 space-y-6">
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-full bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center shrink-0">
+            <i data-lucide="bot" class="w-4 h-4 text-indigo-400"></i>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 max-w-2xl text-slate-200 text-sm leading-relaxed shadow-sm">
+            <p class="font-medium text-white mb-1">Welcome to NexusRAG Enterprise!</p>
+            <p class="text-slate-300">
+              I am connected to your enterprise knowledge base with <strong>Hybrid Retrieval (BM25 + Dense Cosine)</strong>, 
+              <strong>Reciprocal Rank Fusion</strong>, and <strong>Cross-Encoder Re-Ranking</strong>.
+            </p>
+            <p class="text-xs text-slate-400 mt-2">
+              Click <strong>"Load Sample Data"</strong> above or ingest custom documents to get started.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Input Bar -->
+      <div class="p-4 border-t border-slate-800/80 bg-slate-900/60 backdrop-blur">
+        <form id="query-form" class="max-w-4xl mx-auto flex items-center gap-2">
+          <div class="relative flex-1">
+            <input type="text" id="query-input" placeholder="Ask questions across enterprise contracts, reports, or architecture..." required
+              class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-lg py-3 pl-4 pr-10 text-sm text-slate-100 placeholder-slate-500 focus:outline-none transition" />
+          </div>
+          <button type="submit" id="btn-send"
+            class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-3 rounded-lg text-sm font-semibold transition flex items-center gap-2 shadow-lg shadow-indigo-500/20 disabled:opacity-50">
+            <span>Query</span>
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </form>
+      </div>
+    </main>
+
+    <!-- Right Sidebar: Retrieval Telemetry & RAGOps Evaluation Metrics -->
+    <aside class="w-96 border-l border-slate-800 bg-slate-900/30 p-4 flex flex-col gap-4 overflow-y-auto">
+      
+      <!-- RAGOps Scoreboard -->
+      <div>
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2 mb-2">
+          <i data-lucide="activity" class="w-3.5 h-3.5 text-emerald-400"></i>
+          RAGOps Evaluation (Live)
+        </h2>
+
+        <div class="bg-slate-900/60 border border-slate-800 rounded-lg p-3 space-y-2.5">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400">Faithfulness (Groundedness)</span>
+              <span id="metric-faithfulness" class="font-mono font-bold text-slate-200">--</span>
+            </div>
+            <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+              <div id="bar-faithfulness" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400">Answer Relevance</span>
+              <span id="metric-relevance" class="font-mono font-bold text-slate-200">--</span>
+            </div>
+            <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+              <div id="bar-relevance" class="bg-indigo-500 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400">Context Precision@K</span>
+              <span id="metric-precision" class="font-mono font-bold text-slate-200">--</span>
+            </div>
+            <div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+              <div id="bar-precision" class="bg-amber-500 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-medium">Retrieval Latency:</span>
+            <span id="metric-latency" class="font-mono text-indigo-400 font-semibold">-- ms</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attributed Citations & Chunk Rank Shifts -->
+      <div class="flex-1 flex flex-col">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between mb-2">
+          <span class="flex items-center gap-2">
+            <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-400"></i>
+            Retrieved Chunks & Citations
+          </span>
+          <span id="citation-count" class="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-400">0</span>
+        </h2>
+
+        <div id="citations-container" class="space-y-2 flex-1 overflow-y-auto pr-1">
+          <p class="text-xs text-slate-500 italic p-3 text-center border border-dashed border-slate-800 rounded-lg">
+            Retrieved passages and cross-encoder rank shifts will populate here after executing queries.
+          </p>
+        </div>
+      </div>
+
+    </aside>
+
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

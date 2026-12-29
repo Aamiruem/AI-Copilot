@@ -1,0 +1,16 @@
+# Enterprise High-Performance RAG Architecture
+
+## 1. Executive Summary
+Modern enterprise Retrieval-Augmented Generation (RAG) platforms overcome the limitations of naive vector search through multi-stage hybrid retrieval pipelines. By integrating dense bi-encoder embeddings with sparse lexical indexing (BM25), systems effectively recall both broad conceptual themes and exact keyword matches like part numbers, acronyms, and financial figures.
+
+## 2. Chunking & Ingestion Strategy
+Production chunking utilizes recursive character splitting with semantic boundary awareness. Standard chunk sizes range between 400 and 600 tokens with an overlap of 80 to 120 tokens. Preserving heading hierarchy and parent-document metadata is critical for downstream citation resolution and access-control filtering (RBAC).
+
+## 3. Hybrid Search & Reciprocal Rank Fusion
+Vector embeddings encode latent semantic meaning, whereas Okapi BM25 scores exact token frequency against inverse document frequency. The system merges these disparate scoring distributions using Reciprocal Rank Fusion (RRF), defined as RRF(d) = sum(1 / (k + rank(d))) where the parameter k is tuned to 60. RRF eliminates the scale disparity between cosine distance and unbounded BM25 scores.
+
+## 4. Cross-Encoder Re-Ranking
+While bi-encoders generate separate representations for query and documents in sub-millisecond lookups, cross-encoders perform full joint cross-attention across (query, document) pairs. Applying a cross-encoder reranker (such as BAAI/bge-reranker-large or ms-marco-MiniLM-L-6-v2) on the top-20 RRF candidates re-ranks the most accurate passages to the top-5 positions, significantly boosting Context Precision.
+
+## 5. Grounding & Evaluation
+The RAG Triad framework monitors three vital metrics: Faithfulness (detecting hallucinations by verifying claims against retrieved context), Answer Relevance (ensuring responses answer the specific query asked), and Context Precision (confirming ground-truth passages are ranked near the top). Automated CI/CD pipelines run continuous evaluation to prevent performance regression.

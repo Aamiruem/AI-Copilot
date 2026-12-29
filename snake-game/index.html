@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Snake Arcade</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <section class="game-card" aria-label="Snake Game">
+      <header class="header-row">
+        <div class="title-block">
+          <h1><span class="title-dot" aria-hidden="true"></span>Snake</h1>
+          <p>Smooth grid arcade with buffered turns &amp; portal mode</p>
+        </div>
+        <div class="header-actions">
+          <button id="mute-btn" class="btn" type="button" aria-pressed="false">Sound: On</button>
+          <button id="pause-btn" class="btn" type="button">Start</button>
+          <button id="restart-btn" class="btn" type="button">Restart</button>
+        </div>
+      </header>
+
+      <div class="stats-grid" aria-live="polite">
+        <div class="stat-box">
+          <span class="stat-label">Score</span>
+          <span id="score-value" class="stat-value is-accent">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Best</span>
+          <span id="high-score-value" class="stat-value">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Length</span>
+          <span id="length-value" class="stat-value">3</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Speed</span>
+          <span id="speed-value" class="stat-value">8.7/s</span>
+        </div>
+      </div>
+
+      <div class="controls-bar">
+        <div class="control-group">
+          <span class="group-label">Pace</span>
+          <div class="pill-group" role="group" aria-label="Game speed">
+            <button class="pill-btn" type="button" data-speed="chill" aria-pressed="false">Chill</button>
+            <button class="pill-btn is-active" type="button" data-speed="normal" aria-pressed="true">Normal</button>
+            <button class="pill-btn" type="button" data-speed="fast" aria-pressed="false">Fast</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="group-label">Walls</span>
+          <div class="pill-group" role="group" aria-label="Wall behavior">
+            <button class="pill-btn is-active" type="button" data-wall="classic" aria-pressed="true">Classic</button>
+            <button class="pill-btn" type="button" data-wall="wrap" aria-pressed="false">Wrap</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="board-wrap" class="board-wrap">
+        <canvas id="game-canvas" width="460" height="460" aria-label="Snake arena"></canvas>
+
+        <div id="board-overlay" class="board-overlay">
+          <div class="overlay-card">
+            <span id="overlay-badge" class="overlay-badge">Ready</span>
+            <h2 id="overlay-title">Snake</h2>
+            <p id="overlay-subtitle">Press Arrow keys, WASD, or Start to play.</p>
+            <button id="primary-action-btn" class="btn btn-primary" type="button">Start Game</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="footer-row">
+        <div class="shortcuts">
+          <div><kbd>Arrows</kbd> / <kbd>WASD</kbd> Move &bull; <kbd>Space</kbd> Pause</div>
+          <div><kbd>R</kbd> Restart &bull; <kbd>M</kbd> Mute &bull; Swipe on touch</div>
+        </div>
+
+        <div class="dpad" aria-label="Directional controls">
+          <button class="dpad-btn dpad-up" type="button" data-dir="UP" aria-label="Move Up">&#9650;</button>
+          <button class="dpad-btn dpad-left" type="button" data-dir="LEFT" aria-label="Move Left">&#9664;</button>
+          <button class="dpad-btn dpad-down" type="button" data-dir="DOWN" aria-label="Move Down">&#9660;</button>
+          <button class="dpad-btn dpad-right" type="button" data-dir="RIGHT" aria-label="Move Right">&#9654;</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <script src="src/engine.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

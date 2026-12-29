@@ -1,0 +1,200 @@
+[
+  {
+    "chunk_id": "ai_rag_architecture.txt_0",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "# Enterprise High-Performance RAG Architecture\n\n## 1. Executive Summary\nModern enterprise Retrieval-Augmented Generation (RAG) platforms overcome the limitations of naive vector search through multi-stage hybrid retrieval pipelines. By integrating dense bi-encoder embeddings with sparse lexical indexing (BM25), systems effectively recall both broad conceptual themes and exact keyword matches like part numbers, acronyms, and financial figures.",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 0,
+      "total_chunks": 5,
+      "char_count": 446
+    }
+  },
+  {
+    "chunk_id": "ai_rag_architecture.txt_1",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "## 2. Chunking & Ingestion Strategy\nProduction chunking utilizes recursive character splitting with semantic boundary awareness. Standard chunk sizes range between 400 and 600 tokens with an overlap of 80 to 120 tokens. Preserving heading hierarchy and parent-document metadata is critical for downstream citation resolution and access-control filtering (RBAC).",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 1,
+      "total_chunks": 5,
+      "char_count": 361
+    }
+  },
+  {
+    "chunk_id": "ai_rag_architecture.txt_2",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "## 3. Hybrid Search & Reciprocal Rank Fusion\nVector embeddings encode latent semantic meaning, whereas Okapi BM25 scores exact token frequency against inverse document frequency. The system merges these disparate scoring distributions using Reciprocal Rank Fusion (RRF), defined as RRF(d) = sum(1 / (k + rank(d))) where the parameter k is tuned to 60. RRF eliminates the scale disparity between cosine distance and unbounded BM25 scores.",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 2,
+      "total_chunks": 5,
+      "char_count": 437
+    }
+  },
+  {
+    "chunk_id": "ai_rag_architecture.txt_3",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "## 4. Cross-Encoder Re-Ranking\nWhile bi-encoders generate separate representations for query and documents in sub-millisecond lookups, cross-encoders perform full joint cross-attention across (query, document) pairs. Applying a cross-encoder reranker (such as BAAI/bge-reranker-large or ms-marco-MiniLM-L-6-v2) on the top-20 RRF candidates re-ranks the most accurate passages to the top-5 positions, significantly boosting Context Precision.",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 3,
+      "total_chunks": 5,
+      "char_count": 441
+    }
+  },
+  {
+    "chunk_id": "ai_rag_architecture.txt_4",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "## 5. Grounding & Evaluation\nThe RAG Triad framework monitors three vital metrics: Faithfulness (detecting hallucinations by verifying claims against retrieved context), Answer Relevance (ensuring responses answer the specific query asked), and Context Precision (confirming ground-truth passages are ranked near the top). Automated CI/CD pipelines run continuous evaluation to prevent performance regression.",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 4,
+      "total_chunks": 5,
+      "char_count": 409
+    }
+  },
+  {
+    "chunk_id": "financial_report_q3.txt_0",
+    "doc_id": "financial_report_q3.txt",
+    "text": "# Meridian Global Technologies - Q3 Financial & Operations Report",
+    "metadata": {
+      "source": "financial_report_q3.txt",
+      "chunk_index": 0,
+      "total_chunks": 4,
+      "char_count": 65
+    }
+  },
+  {
+    "chunk_id": "financial_report_q3.txt_1",
+    "doc_id": "financial_report_q3.txt",
+    "text": "# Meridian Global Technologies - Q3 Financial & Operations Report\n\n## Financial Highlights\n- **Total Revenue**: $482.5 million, reflecting a 24.3% year-over-year increase compared to Q3 prior fiscal year.\n- **Annual Recurring Revenue (ARR)**: Cloud and Enterprise AI software ARR reached $215.0 million, expanding 41% YoY.\n- **GAAP Operating Margin**: 19.8%, up from 14.2% in Q2, driven by automation efficiencies in customer operations.\n- **Free Cash Flow**: $118.4 million for the quarter, ending with $1.42 billion in cash and marketable securities.",
+    "metadata": {
+      "source": "financial_report_q3.txt",
+      "chunk_index": 1,
+      "total_chunks": 4,
+      "char_count": 552
+    }
+  },
+  {
+    "chunk_id": "financial_report_q3.txt_2",
+    "doc_id": "financial_report_q3.txt",
+    "text": "## Enterprise AI Business Unit\nThe AI Platform division witnessed accelerated demand across Fortune 500 customers:\n- Closed 72 new enterprise contracts exceeding $1 million in total contract value (TCV).\n- Deployed the \"NexusRAG Enterprise Assistant\" across 18 banking and healthcare institutions.\n- Average net retention rate (NRR) for enterprise AI customers stood at 134%, highlighting robust expansion.",
+    "metadata": {
+      "source": "financial_report_q3.txt",
+      "chunk_index": 2,
+      "total_chunks": 4,
+      "char_count": 406
+    }
+  },
+  {
+    "chunk_id": "financial_report_q3.txt_3",
+    "doc_id": "financial_report_q3.txt",
+    "text": "## Operational Milestones & R&D\n1. Completed migration of core inference infrastructure to low-latency edge clusters, reducing P99 latency by 38%.\n2. Launched proprietary document parsing engine capable of processing complex multi-column financial tables and SEC 10-K filings at 4,000 pages per minute.\n3. Expanded European sovereign cloud compliance certifications with ISO 27001, SOC 2 Type II, and HIPAA compliance approval.",
+    "metadata": {
+      "source": "financial_report_q3.txt",
+      "chunk_index": 3,
+      "total_chunks": 4,
+      "char_count": 427
+    }
+  },
+  {
+    "chunk_id": "ai_rag_architecture.txt_0",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "# Enterprise High-Performance RAG Architecture\n\n## 1. Executive Summary\nModern enterprise Retrieval-Augmented Generation (RAG) platforms overcome the limitations of naive vector search through multi-stage hybrid retrieval pipelines. By integrating dense bi-encoder embeddings with sparse lexical indexing (BM25), systems effectively recall both broad conceptual themes and exact keyword matches like part numbers, acronyms, and financial figures.",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 0,
+      "total_chunks": 5,
+      "char_count": 446
+    }
+  },
+  {
+    "chunk_id": "ai_rag_architecture.txt_1",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "## 2. Chunking & Ingestion Strategy\nProduction chunking utilizes recursive character splitting with semantic boundary awareness. Standard chunk sizes range between 400 and 600 tokens with an overlap of 80 to 120 tokens. Preserving heading hierarchy and parent-document metadata is critical for downstream citation resolution and access-control filtering (RBAC).",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 1,
+      "total_chunks": 5,
+      "char_count": 361
+    }
+  },
+  {
+    "chunk_id": "ai_rag_architecture.txt_2",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "## 3. Hybrid Search & Reciprocal Rank Fusion\nVector embeddings encode latent semantic meaning, whereas Okapi BM25 scores exact token frequency against inverse document frequency. The system merges these disparate scoring distributions using Reciprocal Rank Fusion (RRF), defined as RRF(d) = sum(1 / (k + rank(d))) where the parameter k is tuned to 60. RRF eliminates the scale disparity between cosine distance and unbounded BM25 scores.",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 2,
+      "total_chunks": 5,
+      "char_count": 437
+    }
+  },
+  {
+    "chunk_id": "ai_rag_architecture.txt_3",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "## 4. Cross-Encoder Re-Ranking\nWhile bi-encoders generate separate representations for query and documents in sub-millisecond lookups, cross-encoders perform full joint cross-attention across (query, document) pairs. Applying a cross-encoder reranker (such as BAAI/bge-reranker-large or ms-marco-MiniLM-L-6-v2) on the top-20 RRF candidates re-ranks the most accurate passages to the top-5 positions, significantly boosting Context Precision.",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 3,
+      "total_chunks": 5,
+      "char_count": 441
+    }
+  },
+  {
+    "chunk_id": "ai_rag_architecture.txt_4",
+    "doc_id": "ai_rag_architecture.txt",
+    "text": "## 5. Grounding & Evaluation\nThe RAG Triad framework monitors three vital metrics: Faithfulness (detecting hallucinations by verifying claims against retrieved context), Answer Relevance (ensuring responses answer the specific query asked), and Context Precision (confirming ground-truth passages are ranked near the top). Automated CI/CD pipelines run continuous evaluation to prevent performance regression.",
+    "metadata": {
+      "source": "ai_rag_architecture.txt",
+      "chunk_index": 4,
+      "total_chunks": 5,
+      "char_count": 409
+    }
+  },
+  {
+    "chunk_id": "financial_report_q3.txt_0",
+    "doc_id": "financial_report_q3.txt",
+    "text": "# Meridian Global Technologies - Q3 Financial & Operations Report",
+    "metadata": {
+      "source": "financial_report_q3.txt",
+      "chunk_index": 0,
+      "total_chunks": 4,
+      "char_count": 65
+    }
+  },
+  {
+    "chunk_id": "financial_report_q3.txt_1",
+    "doc_id": "financial_report_q3.txt",
+    "text": "# Meridian Global Technologies - Q3 Financial & Operations Report\n\n## Financial Highlights\n- **Total Revenue**: $482.5 million, reflecting a 24.3% year-over-year increase compared to Q3 prior fiscal year.\n- **Annual Recurring Revenue (ARR)**: Cloud and Enterprise AI software ARR reached $215.0 million, expanding 41% YoY.\n- **GAAP Operating Margin**: 19.8%, up from 14.2% in Q2, driven by automation efficiencies in customer operations.\n- **Free Cash Flow**: $118.4 million for the quarter, ending with $1.42 billion in cash and marketable securities.",
+    "metadata": {
+      "source": "financial_report_q3.txt",
+      "chunk_index": 1,
+      "total_chunks": 4,
+      "char_count": 552
+    }
+  },
+  {
+    "chunk_id": "financial_report_q3.txt_2",
+    "doc_id": "financial_report_q3.txt",
+    "text": "## Enterprise AI Business Unit\nThe AI Platform division witnessed accelerated demand across Fortune 500 customers:\n- Closed 72 new enterprise contracts exceeding $1 million in total contract value (TCV).\n- Deployed the \"NexusRAG Enterprise Assistant\" across 18 banking and healthcare institutions.\n- Average net retention rate (NRR) for enterprise AI customers stood at 134%, highlighting robust expansion.",
+    "metadata": {
+      "source": "financial_report_q3.txt",
+      "chunk_index": 2,
+      "total_chunks": 4,
+      "char_count": 406
+    }
+  },
+  {
+    "chunk_id": "financial_report_q3.txt_3",
+    "doc_id": "financial_report_q3.txt",
+    "text": "## Operational Milestones & R&D\n1. Completed migration of core inference infrastructure to low-latency edge clusters, reducing P99 latency by 38%.\n2. Launched proprietary document parsing engine capable of processing complex multi-column financial tables and SEC 10-K filings at 4,000 pages per minute.\n3. Expanded European sovereign cloud compliance certifications with ISO 27001, SOC 2 Type II, and HIPAA compliance approval.",
+    "metadata": {
+      "source": "financial_report_q3.txt",
+      "chunk_index": 3,
+      "total_chunks": 4,
+      "char_count": 427
+    }
+  }
+]

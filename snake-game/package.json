@@ -1,0 +1,10 @@
+{
+  "name": "snake-game",
+  "version": "1.0.0",
+  "description": "Zero-dependency HTML5 Canvas Snake game with deterministic core engine and unit tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/engine.test.js",
+    "start": "npx --yes serve ."
+  }
+}

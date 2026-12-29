@@ -26,13 +26,12 @@ const RUN_PY = path.join(RUNTIME, 'venv', 'Scripts', 'python.exe')
 const STATE_FILE = path.join(RUNTIME, 'state.json')
 const REBUILD_MARK = path.join(RUNTIME, 'rebuild-web')
 const WEB_BUILD = path.join(HOME, 'web-build')
-const PROJECT_BACKEND = path.join(cfg.project, 'backend')
-const PROJECT_FRONTEND = path.join(cfg.project, 'frontend')
 const WEB_PORT = 5173
 const SPARE_PORT = 5183 // used while a development server (npm run dev) holds 5173
 const OLD_NOVA_PORT = 3000
 const CHECK_MS = 10_000
 const SYNC_MS = 30_000
+const RETRY_MS = 15 * 60_000
 const KEEP_WARM_MS = 10 * 60_000 // Render's free plan sleeps after 15 idle minutes
 const KEEP_WARM = cfg.keepWarm ?? 'https://aamir-ai-api.onrender.com/health'
 const FROM_COPY = fs.existsSync(RUN_PY) // install.ps1 copies the Python environment; without it, run from the project
@@ -55,10 +54,40 @@ try {
 } catch {
   /* first run */
 }
+
+// Windows can give a USB drive another letter (H: became G:), so the project is looked for on every letter.
+const jwtSecret = (dir) => {
+  try {
+    return /^\s*JWT_SECRET\s*=\s*(\S+)/m.exec(fs.readFileSync(path.join(dir, '.env'), 'utf8'))?.[1] || ''
+  } catch {
+    return ''
+  }
+}
+const isProject = (dir) =>
+  ['backend/run.py', 'backend/app/main.py', 'frontend/package.json'].every((f) => fs.existsSync(path.join(dir, f)))
+let project = cfg.project
+/** Where the project is now. Only a folder with this installation's own secret counts: other drives are not trusted. */
+function findProject() {
+  if (isProject(project)) return project
+  const mine = jwtSecret(RUN_BACKEND)
+  const rest = cfg.project.slice(2)
+  if (!mine || !/^[a-z]:/i.test(cfg.project)) return project
+  for (const letter of 'CDEFGHIJKLMNOPQRSTUVWXYZ') {
+    const dir = `${letter}:${rest}`
+    if (dir !== project && isProject(dir) && jwtSecret(path.join(dir, 'backend')) === mine) {
+      log(`the project moved from ${project} to ${dir}`)
+      project = dir
+      break
+    }
+  }
+  return project
+}
+const projectBackend = () => path.join(findProject(), 'backend')
+const projectFrontend = () => path.join(findProject(), 'frontend')
 const saveState = () => fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2))
 
-const backendDir = FROM_COPY ? RUN_BACKEND : PROJECT_BACKEND
-const py = FROM_COPY ? RUN_PY : path.join(PROJECT_BACKEND, '.venv', 'Scripts', 'python.exe')
+const backendDir = FROM_COPY ? RUN_BACKEND : projectBackend()
+const py = FROM_COPY ? RUN_PY : path.join(projectBackend(), '.venv', 'Scripts', 'python.exe')
 
 const services = [
   {
@@ -232,8 +261,10 @@ const CHECK_PY = 'import run; run.ensure_dependencies(); import app.main, app.pc
 
 async function updateBackend() {
   const first = !fs.existsSync(path.join(RUN_BACKEND, 'run.py'))
-  let r = await run('robocopy', [PROJECT_BACKEND, NEXT_BACKEND, '/MIR', ...ROBO, '/XD', ...BACKEND_SKIP, '/XF', '*.pyc'])
+  let r = await run('robocopy', [projectBackend(), NEXT_BACKEND, '/MIR', ...ROBO, '/XD', ...BACKEND_SKIP, '/XF', '*.pyc'])
   if (r.code >= 8) throw new Error(`copying the backend failed (robocopy ${r.code}): ${tail(r.out)}`)
+  if (!['run.py', 'app/main.py', 'requirements.txt'].every((f) => fs.existsSync(path.join(NEXT_BACKEND, f))))
+    throw new Error('the copy is incomplete (did the project drive disconnect?), kept the running one')
   if (!first) {
     // Never switch to code that can't even import: the running copy stays until the edit is fixed.
     r = await run(RUN_PY, ['-c', CHECK_PY], {
@@ -269,7 +300,7 @@ function removeOldWebBuilds() {
 }
 
 async function updateWeb() {
-  let r = await run('robocopy', [PROJECT_FRONTEND, WEB_BUILD, '/MIR', ...ROBO, '/XD', 'node_modules', 'dist', '.vite', '/XF', '.env.production.local'])
+  let r = await run('robocopy', [projectFrontend(), WEB_BUILD, '/MIR', ...ROBO, '/XD', 'node_modules', 'dist', '.vite', '/XF', '.env.production.local'])
   if (r.code >= 8) throw new Error(`copying the web app failed (robocopy ${r.code}): ${tail(r.out)}`)
   // Same mark as PowerShell's Get-FileHash, which earlier installers wrote.
   const lock = crypto.createHash('sha256').update(fs.readFileSync(path.join(WEB_BUILD, 'package-lock.json'))).digest('hex').toUpperCase()
@@ -306,7 +337,7 @@ async function updateWeb() {
 const watchers = [
   {
     name: 'backend',
-    root: PROJECT_BACKEND,
+    root: projectBackend,
     entries: ['app', 'migrations', 'alexa', 'run.py', 'alembic.ini', 'requirements.txt', '.env'],
     skip: new Set(['__pycache__']),
     quietChecks: 2, // the files must be unchanged for one check (30 s) before switching
@@ -317,7 +348,7 @@ const watchers = [
   },
   {
     name: 'web app',
-    root: PROJECT_FRONTEND,
+    root: projectFrontend,
     entries: ['src', 'public', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', '.env', '.env.production'],
     skip: new Set(['node_modules', 'dist']),
     quietChecks: 3,
@@ -333,17 +364,19 @@ async function syncOnce(w) {
     w.note = 'runs straight from the project drive (run install.ps1 to use a copy on C:)'
     return
   }
-  if (!fs.existsSync(w.root)) {
+  const root = w.root()
+  if (!fs.existsSync(root)) {
     w.note = 'project drive not connected: running the last copy'
     return
   }
-  const fp = fingerprint(w.root, w.entries, w.skip)
+  const fp = fingerprint(root, w.entries, w.skip)
   const ready = w.ready()
   if (!fp || (ready && fp === state[w.key])) {
     if (fp) w.note = 'up to date'
     return
   }
-  if (fp === w.failed) return // that version already failed: wait for the next edit
+  // that version already failed: wait for the next edit, or try again later in case the drive was the problem
+  if (fp === w.failed && Date.now() < w.retryAt) return
   if (fp !== w.seen) {
     w.seen = fp
     w.count = 1
@@ -367,6 +400,7 @@ async function syncOnce(w) {
     log(`${w.name}: updated in ${Math.round((Date.now() - t) / 1000)} s`)
   } catch (e) {
     w.failed = fp
+    w.retryAt = Date.now() + RETRY_MS
     w.error = e.message
     w.note = 'last update failed: running the previous copy'
     log(`${w.name}: ${e.message}`)

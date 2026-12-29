@@ -1,112 +1,147 @@
 import {
+  Captions,
   Clapperboard,
+  Download,
   Film,
   FolderPlus,
+  Image as ImageIcon,
   LoaderCircle,
   Music2,
+  Play,
   Plus,
-  Scissors,
+  Send,
   Trash2,
   Upload,
   Video,
-  WandSparkles,
+  X,
+  Zap,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
 import { api, getApiBase } from '../../lib/api'
 import { toast } from '../../lib/toast'
+import { AutoPanel, CaptionPanel } from './AutoPanel'
+import { Inspector } from './Inspector'
+import { Monitor } from './Monitor'
+import { TimelineView } from './TimelineView'
+import {
+  addAsset,
+  addTrack,
+  allClips,
+  applyRanges,
+  clipEnd,
+  duplicateClip,
+  formatTime,
+  mainTrack,
+  makeClock,
+  newId,
+  openTimeline,
+  patchClip,
+  removeClip,
+  removeTrack,
+  setClipCaptions,
+  splitClip,
+  switchLayer,
+  totalSeconds,
+  trimClip,
+  useHistory,
+} from './timeline'
 import './nexora.css'
 
-const EMPTY_TIMELINE = {
-  version: 1,
-  fps: 30,
-  tracks: [
-    { id: 'video-1', kind: 'video', name: 'Video 1', clips: [] },
-    { id: 'audio-1', kind: 'audio', name: 'Audio 1', clips: [] },
-  ],
-}
+const SHAPES = [
+  ['16:9', 'Wide 16:9'],
+  ['9:16', 'Vertical 9:16'],
+  ['1:1', 'Square 1:1'],
+  ['4:5', 'Portrait 4:5'],
+]
+const ICON = { video: Video, audio: Music2, image: ImageIcon }
+const ACCEPT = 'video/*,audio/*,image/png,image/jpeg,image/webp,.mkv,.avi,.mov,.m4a,.flac'
 
-function formatTime(seconds = 0) {
-  const value = Number.isFinite(seconds) ? Math.max(0, seconds) : 0
-  const minutes = Math.floor(value / 60)
-  return `${String(minutes).padStart(2, '0')}:${(value % 60).toFixed(2).padStart(5, '0')}`
-}
-
-function newId() {
-  return globalThis.crypto?.randomUUID?.() || `clip-${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
-
-function placeSequentially(clips) {
-  let start = 0
-  return clips.map((clip) => {
-    const placed = { ...clip, start }
-    start += clip.source_end - clip.source_start
-    return placed
-  })
-}
-
-function clipDuration(clip) {
-  return Math.max(0, clip.source_end - clip.source_start)
-}
-
-export function NexoraStudio() {
+export function NexoraStudio({ go }) {
   const [projects, setProjects] = useState([])
   const [project, setProject] = useState(null)
   const [assets, setAssets] = useState([])
-  const [timeline, setTimeline] = useState(null)
-  const [activeAssetId, setActiveAssetId] = useState('')
-  const [selectedClipId, setSelectedClipId] = useState('')
-  const [streamUrl, setStreamUrl] = useState('')
+  const [options, setOptions] = useState(null)
+  const [selected, setSelected] = useState('')
+  const [preview, setPreview] = useState(null)
+  const [tab, setTab] = useState('media')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
   const [saveState, setSaveState] = useState('Saved')
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [quality, setQuality] = useState('high')
+  const [output, setOutput] = useState(null) // the exported video
   const fileInput = useRef(null)
-  const previewRef = useRef(null)
-  const dirty = useRef(false)
-  const revision = useRef(0)
+  const clock = useMemo(makeClock, [])
+  const history = useHistory()
+  const { timeline, saved, commit, current, setDraft } = history
 
-  const selectedClip = useMemo(
-    () => timeline?.tracks.flatMap((track) => track.clips).find((clip) => clip.id === selectedClipId) || null,
-    [timeline, selectedClipId],
-  )
-  const selectedAsset = assets.find((asset) => asset.id === (selectedClip?.asset_id || activeAssetId)) || null
-  const totalDuration = Math.max(
-    0,
-    ...(timeline?.tracks.flatMap((track) => track.clips.map((clip) => clip.start + clipDuration(clip))) || []),
-  )
-
-  const loadProjects = async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const result = await api('/api/nexora/projects')
-      setProjects(result.projects)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const clip = allClips(timeline).find((c) => c.id === selected) || null
+  const assetOf = (c) => assets.find((a) => a.id === c?.asset_id)
+  const story = mainTrack(timeline)?.clips || []
 
   useEffect(() => {
-    void loadProjects()
+    api('/api/nexora/projects')
+      .then((r) => setProjects(r.projects))
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false))
+    api('/api/nexora/options')
+      .then(setOptions)
+      .catch(() => {})
   }, [])
 
+  // ---------------------------------------------------------------- saving
+  const stored = useRef(null) // the timeline the server has
+  const projectId = useRef(null)
+  const queue = useRef(Promise.resolve())
+  const save = useCallback(() => {
+    // one save after the other, always of the newest edit
+    const id = projectId.current
+    const now = current()
+    queue.current = queue.current.then(async () => {
+      if (!id || !now || now === stored.current) return true
+      if (projectId.current === id) setSaveState('Saving…')
+      try {
+        await api(`/api/nexora/projects/${id}/timeline`, { method: 'PUT', json: now })
+        if (projectId.current === id) {
+          stored.current = now
+          setSaveState('All changes saved')
+        }
+        return true
+      } catch (e) {
+        setSaveState('Save failed')
+        setError(`Timeline could not be saved: ${e.message}`)
+        return false
+      }
+    })
+    return queue.current
+  }, [current])
+  useEffect(() => {
+    if (!saved || saved === stored.current) return undefined
+    setSaveState('Unsaved changes')
+    const timer = setTimeout(save, 650)
+    return () => clearTimeout(timer)
+  }, [saved, save])
+  useEffect(() => () => void save(), [save]) // leaving the page keeps the last change
+
+  // ---------------------------------------------------------------- projects
   const openProject = async (id) => {
     setBusy('project')
     setError('')
     try {
+      if (!(await save())) return
       const result = await api(`/api/nexora/projects/${id}`)
-      dirty.current = false
-      revision.current += 1
+      const tl = openTimeline(result.timeline)
+      projectId.current = result.id
+      stored.current = tl
+      clock.set({ t: 0, playing: false })
+      history.open(tl)
       setProject(result)
       setAssets(result.assets || [])
-      setTimeline(result.timeline || EMPTY_TIMELINE)
-      setSelectedClipId('')
-      setActiveAssetId('')
-      setStreamUrl('')
+      setSelected('')
+      setPreview(null)
+      setOutput(null)
       setSaveState('Saved')
     } catch (e) {
       setError(e.message)
@@ -114,15 +149,14 @@ export function NexoraStudio() {
       setBusy('')
     }
   }
-
-  const createProject = async () => {
+  const createProject = async (aspect_ratio = '16:9') => {
     setBusy('create')
     try {
       const result = await api('/api/nexora/projects', {
         method: 'POST',
-        json: { title: 'Untitled project', aspect_ratio: '16:9' },
+        json: { title: 'Untitled project', aspect_ratio },
       })
-      setProjects((current) => [result, ...current])
+      setProjects((cur) => [result, ...cur])
       await openProject(result.id)
     } catch (e) {
       toast.err(e)
@@ -130,68 +164,48 @@ export function NexoraStudio() {
       setBusy('')
     }
   }
-
-  const updateTimeline = (change) => {
-    dirty.current = true
-    revision.current += 1
-    setSaveState('Unsaved changes')
-    setTimeline((current) => (current ? change(current) : current))
+  const patchProject = async (json) => {
+    try {
+      const updated = await api(`/api/nexora/projects/${project.id}`, { method: 'PATCH', json })
+      const { title, aspect_ratio } = updated
+      setProject((cur) => ({ ...cur, title, aspect_ratio }))
+      setProjects((cur) => cur.map((p) => (p.id === updated.id ? { ...p, title, aspect_ratio } : p)))
+    } catch (e) {
+      toast.err(e)
+    }
+  }
+  const closeProject = () => {
+    projectId.current = null
+    stored.current = null
+    clock.set({ t: 0, playing: false })
+    history.open(null)
+    setProject(null)
+    setAssets([])
+    setOutput(null)
+  }
+  const deleteProject = async () => {
+    if (!window.confirm(`Delete “${project.title}” and its uploaded media? Exported videos stay in the Video studio.`))
+      return
+    setBusy('delete')
+    try {
+      await queue.current
+      await api(`/api/nexora/projects/${project.id}`, { method: 'DELETE' })
+      setProjects((cur) => cur.filter((p) => p.id !== project.id))
+      closeProject()
+    } catch (e) {
+      toast.err(e)
+    } finally {
+      setBusy('')
+    }
   }
 
-  useEffect(() => {
-    if (!project?.id || !timeline || !dirty.current) return undefined
-    const version = revision.current
-    const timer = setTimeout(async () => {
-      setSaveState('Saving…')
-      try {
-        await api(`/api/nexora/projects/${project.id}/timeline`, { method: 'PUT', json: timeline })
-        if (revision.current === version) {
-          dirty.current = false
-          setSaveState('All changes saved')
-        }
-      } catch (e) {
-        setSaveState('Save failed')
-        setError(`Timeline could not be saved: ${e.message}`)
-      }
-    }, 650)
-    return () => clearTimeout(timer)
-  }, [project?.id, timeline])
-
-  useEffect(() => {
-    if (!project?.id || !activeAssetId) {
-      setStreamUrl('')
-      return undefined
-    }
-    let active = true
-    api(`/api/nexora/projects/${project.id}/assets/${activeAssetId}/stream-url`)
-      .then(({ url }) => {
-        if (active) setStreamUrl(`${getApiBase()}${url}`)
-      })
-      .catch((e) => {
-        if (active) setError(`Preview could not be loaded: ${e.message}`)
-      })
-    return () => {
-      active = false
-    }
-  }, [project?.id, activeAssetId])
-
-  useEffect(() => {
-    const video = previewRef.current
-    if (!video || !selectedClip || !video.readyState) return
-    video.currentTime = selectedClip.source_start
-  }, [selectedClip?.id, selectedClip?.source_start, streamUrl])
-
-  const selectAsset = (assetId) => {
-    setSelectedClipId('')
-    setActiveAssetId(assetId)
+  // ---------------------------------------------------------------- media
+  const uploadFiles = async (files) => {
+    if (!project || !files.length) return
     setError('')
-  }
-
-  const uploadFiles = async (fileList) => {
-    if (!project || !fileList.length) return
-    setError('')
-    for (const file of fileList) {
-      setBusy(`upload:${file.name}`)
+    const failed = []
+    for (const [i, file] of files.entries()) {
+      setBusy(`upload:${files.length > 1 ? `${i + 1} of ${files.length}` : file.name}`)
       const form = new FormData()
       form.append('file', file)
       try {
@@ -200,210 +214,279 @@ export function NexoraStudio() {
           form,
           timeout: 30 * 60 * 1000,
         })
-        setAssets((current) => [asset, ...current])
-        setActiveAssetId(asset.id)
-        setSelectedClipId('')
+        setAssets((cur) => [asset, ...cur])
       } catch (e) {
-        setError(`${file.name}: ${e.message}`)
-        break
+        failed.push(`${file.name}: ${e.message}`)
       }
     }
+    if (failed.length) setError(failed.join(' · '))
     setBusy('')
     if (fileInput.current) fileInput.current.value = ''
   }
-
-  const addAssetToTimeline = (asset) => {
-    const trackKind = asset.kind
-    const clip = {
-      id: newId(),
-      asset_id: asset.id,
-      start: 0,
-      source_start: 0,
-      source_end: asset.duration_seconds,
-    }
-    updateTimeline((current) => {
-      let trackIndex = current.tracks.findIndex((track) => track.kind === trackKind)
-      let tracks = current.tracks
-      if (trackIndex < 0) {
-        const trackId = `${trackKind}-${tracks.length + 1}`
-        tracks = [...tracks, { id: trackId, kind: trackKind, name: `${trackKind} ${tracks.length + 1}`, clips: [] }]
-        trackIndex = tracks.length - 1
-      }
-      const track = tracks[trackIndex]
-      const clips = placeSequentially([...track.clips, clip])
-      return { ...current, tracks: tracks.map((item, index) => (index === trackIndex ? { ...item, clips } : item)) }
-    })
-    setActiveAssetId(asset.id)
-    setSelectedClipId(clip.id)
-  }
-
-  const selectClip = (clip) => {
-    setSelectedClipId(clip.id)
-    setActiveAssetId(clip.asset_id)
-    setError('')
-  }
-
-  const editClip = (clipId, field, value) => {
-    if (!Number.isFinite(value)) return
-    updateTimeline((current) => ({
-      ...current,
-      tracks: current.tracks.map((track) => {
-        const index = track.clips.findIndex((clip) => clip.id === clipId)
-        if (index < 0) return track
-        const clips = track.clips.map((clip) => ({ ...clip }))
-        const clip = clips[index]
-        const asset = assets.find((item) => item.id === clip.asset_id)
-        const duration = asset?.duration_seconds || clip.source_end
-        if (field === 'source_start') {
-          clip.source_start = Math.max(0, Math.min(value, clip.source_end - 0.05))
-        } else {
-          clip.source_end = Math.max(clip.source_start + 0.05, Math.min(value, duration))
-        }
-        return { ...track, clips: placeSequentially(clips) }
-      }),
-    }))
-  }
-
-  const splitClip = () => {
-    if (!selectedClip || clipDuration(selectedClip) < 0.2) return
-    const midpoint = selectedClip.source_start + clipDuration(selectedClip) / 2
-    updateTimeline((current) => ({
-      ...current,
-      tracks: current.tracks.map((track) => {
-        const index = track.clips.findIndex((clip) => clip.id === selectedClip.id)
-        if (index < 0) return track
-        const first = { ...track.clips[index], source_end: midpoint }
-        const second = { ...track.clips[index], id: newId(), source_start: midpoint }
-        const clips = [...track.clips]
-        clips.splice(index, 1, first, second)
-        return { ...track, clips: placeSequentially(clips) }
-      }),
-    }))
-  }
-
-  const moveClip = (offset) => {
-    if (!selectedClip) return
-    updateTimeline((current) => ({
-      ...current,
-      tracks: current.tracks.map((track) => {
-        const index = track.clips.findIndex((clip) => clip.id === selectedClip.id)
-        const nextIndex = index + offset
-        if (index < 0 || nextIndex < 0 || nextIndex >= track.clips.length) return track
-        const clips = [...track.clips]
-        ;[clips[index], clips[nextIndex]] = [clips[nextIndex], clips[index]]
-        return { ...track, clips: placeSequentially(clips) }
-      }),
-    }))
-  }
-
-  const removeSelectedClip = () => {
-    if (!selectedClip) return
-    updateTimeline((current) => ({
-      ...current,
-      tracks: current.tracks.map((track) => ({
-        ...track,
-        clips: placeSequentially(track.clips.filter((clip) => clip.id !== selectedClip.id)),
-      })),
-    }))
-    setSelectedClipId('')
-  }
-
-  const renameProject = async (title) => {
-    if (!project || !title.trim() || title.trim() === project.title) return
+  const deleteAsset = async (asset) => {
+    const used = allClips(current()).some((c) => c.asset_id === asset.id)
+    if (
+      !window.confirm(`Delete “${asset.name}”${used ? ' and its clips on the timeline' : ''}? This cannot be undone.`)
+    )
+      return
     try {
-      const updated = await api(`/api/nexora/projects/${project.id}`, {
-        method: 'PATCH',
-        json: { title: title.trim() },
-      })
-      setProject((current) => ({ ...current, ...updated }))
-      setProjects((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)))
+      await save()
+      await api(`/api/nexora/projects/${project.id}/assets/${asset.id}`, { method: 'DELETE' })
+      setAssets((cur) => cur.filter((a) => a.id !== asset.id))
+      if (preview?.id === asset.id) setPreview(null)
+      // earlier steps still hold clips of the deleted file, so undo starts again from here
+      const tl = allClips(current())
+        .filter((c) => c.asset_id === asset.id)
+        .reduce((next, c) => removeClip(next, c.id), current())
+      history.open(tl)
+      void save()
     } catch (e) {
       toast.err(e)
     }
   }
+  const place = (asset, where = '', at = clock.t) => {
+    const id = newId()
+    if (commit((tl) => addAsset(tl, asset, { where, at, id }))) setSelected(id)
+    setPreview(null)
+  }
 
-  const deleteCurrentProject = async () => {
-    if (!project || !window.confirm(`Delete “${project.title}” and its uploaded media?`)) return
-    setBusy('delete')
+  // ---------------------------------------------------------------- editing
+  const patch = (change) => {
+    const was = allClips(current()).find((c) => c.id === clip.id) // the saved clip: `clip` already shows the change
+    const same = Object.entries(change).every(([k, v]) => (was?.[k] ?? (typeof v === 'string' ? '' : undefined)) === v)
+    if (same) setDraft(null)
+    else commit((tl) => patchClip(tl, clip.id, change))
+  }
+  const split = () => {
+    const t = clock.t
+    const under = (c) => c && t > c.start && t < clipEnd(c)
+    const target = under(clip) ? clip : mainTrack(current())?.clips.find(under)
+    if (!target || !commit((tl) => splitClip(tl, target.id, t)))
+      toast.err('Move the playhead inside a clip, then split.')
+  }
+  const remove = () => {
+    if (!selected) return
+    commit((tl) => removeClip(tl, selected))
+    setSelected('')
+  }
+  const duplicate = () => {
+    if (!selected) return
+    const id = newId()
+    if (commit((tl) => duplicateClip(tl, selected, id))) setSelected(id)
+  }
+
+  const keys = useRef(null)
+  keys.current = (e) => {
+    if (
+      !timeline ||
+      e.altKey ||
+      e.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select, [role=dialog]')
+    )
+      return
+    const key = e.key.toLowerCase()
+    const total = totalSeconds(timeline)
+    const step = (d) => clock.set({ t: Math.max(0, Math.min(total, clock.t + d)) })
+    let done = true
+    if (e.ctrlKey || e.metaKey) {
+      if (key === 'z' && !e.shiftKey) history.undo()
+      else if (key === 'y' || key === 'z') history.redo()
+      else if (key === 'd') duplicate()
+      else done = false
+    } else if (key === ' ' && !e.target.closest?.('button, a')) {
+      if (total) clock.set({ playing: !clock.playing, t: clock.t >= total - 0.01 ? 0 : clock.t })
+    } else if (key === 's') split()
+    else if (key === 'delete' || key === 'backspace') remove()
+    else if (key === 'arrowleft' && e.target.type !== 'range') step(e.shiftKey ? -1 : -1 / 30)
+    else if (key === 'arrowright' && e.target.type !== 'range') step(e.shiftKey ? 1 : 1 / 30)
+    else if (key === 'home') step(-total)
+    else if (key === 'end') step(total)
+    else done = false
+    if (done) e.preventDefault()
+  }
+  useEffect(() => {
+    const press = (e) => keys.current(e)
+    window.addEventListener('keydown', press)
+    return () => window.removeEventListener('keydown', press)
+  }, [])
+
+  // ---------------------------------------------------------------- automatic tools
+  const ask = (tool, tl, extra) =>
+    api(`/api/nexora/projects/${project.id}/auto`, {
+      method: 'POST',
+      timeout: 10 * 60 * 1000,
+      json: {
+        tool,
+        ...extra,
+        clips: mainTrack(tl).clips.map(({ id, asset_id, source_start, source_end }) => ({
+          id,
+          asset_id,
+          source_start,
+          source_end,
+        })),
+      },
+    })
+  const runAuto = async (tool, extra) => {
+    setBusy(tool)
+    clock.set({ playing: false })
+    const before = current()
     try {
-      await api(`/api/nexora/projects/${project.id}`, { method: 'DELETE' })
-      setProjects((current) => current.filter((item) => item.id !== project.id))
-      setProject(null)
-      setAssets([])
-      setTimeline(null)
-      setStreamUrl('')
-      dirty.current = false
+      if (tool === 'voice') {
+        const { asset, captions } = await api(`/api/nexora/projects/${project.id}/voice`, {
+          method: 'POST',
+          json: extra,
+          timeout: 5 * 60 * 1000,
+        })
+        setAssets((cur) => [asset, ...cur])
+        const id = newId()
+        commit((tl) => setClipCaptions(addAsset(tl, asset, { at: clock.t, id }), { [id]: captions }))
+        setSelected(id)
+        toast.ok('Voice and captions added')
+        return true
+      }
+      let next = before
+      let message = ''
+      if (tool === 'captions') {
+        const r = await ask('captions', next)
+        next = setClipCaptions(next, r.captions)
+        message = 'Captions added'
+      } else if (tool === 'highlight') {
+        next = applyRanges(next, (await ask('highlight', next, extra)).ranges)
+        message = `Your short is ${formatTime(totalSeconds(next)).slice(0, 5)} long`
+      } else {
+        const r = await ask('silence', next, extra)
+        next = r.removed_seconds >= 0.1 ? applyRanges(next, r.ranges) : next
+        message = r.removed_seconds >= 0.1 ? `${r.removed_seconds} seconds of silence removed` : 'No pauses to cut'
+        if (tool === 'edit') {
+          if (options?.captions) {
+            next = setClipCaptions(next, (await ask('captions', next)).captions)
+            message += ', captions added'
+          }
+          const last = mainTrack(next).clips.at(-1)
+          next = { ...patchClip(next, last.id, { fade_out: last.fade_out || 0.5 }), duck: true }
+        }
+      }
+      // the answer fits the edit it was made for; if that changed meanwhile, do not undo the newer work
+      if (current() !== before) throw new Error('The timeline changed while this was running. Please run it again.')
+      commit(next)
+      setSelected('')
+      toast.ok(message)
+      return true
+    } catch (e) {
+      toast.err(e)
+      return false
+    } finally {
+      setBusy('')
+    }
+  }
+
+  // ---------------------------------------------------------------- export
+  const exportVideo = async () => {
+    setBusy('export')
+    clock.set({ playing: false })
+    try {
+      if (!(await save())) return
+      setOutput(await api(`/api/nexora/projects/${project.id}/export`, { method: 'POST', json: { quality } }))
     } catch (e) {
       toast.err(e)
     } finally {
       setBusy('')
     }
   }
+  const making = output?.state === 'rendering' ? output.id : ''
+  useEffect(() => {
+    if (!making) return undefined
+    const timer = setInterval(
+      () =>
+        api(`/api/social/videos/${making}`)
+          .then((v) => setOutput((cur) => (cur?.id === v.id ? v : cur)))
+          .catch(() => {}),
+      1200,
+    )
+    return () => clearInterval(timer)
+  }, [making])
 
-  const onDrop = (event) => {
-    event.preventDefault()
-    setDragging(false)
-    void uploadFiles(Array.from(event.dataTransfer.files))
-  }
-
+  const tabs = [
+    ['media', 'Media', Film],
+    ['auto', 'Auto tools', Zap],
+    ['captions', 'Captions', Captions],
+  ]
   return (
     <div className="nexora">
       <PageHeader id="nexora" cards={false} />
       <header className="nx-topbar">
-        <div className="nx-brand">
-          <span className="nx-brand-mark">
-            <Clapperboard size={19} aria-hidden="true" />
-          </span>
-          <div>
-            <b>NEXORA</b>
-            <small>CREATIVE STUDIO</small>
-          </div>
-        </div>
         <div className="nx-project-title">
           {project ? (
             <input
               aria-label="Project name"
               defaultValue={project.title}
               key={project.id}
-              onBlur={(event) => void renameProject(event.target.value)}
-              onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+              maxLength={120}
+              onBlur={(e) => {
+                const title = e.target.value.trim()
+                if (title && title !== project.title) void patchProject({ title })
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             />
           ) : (
             <span>Choose or create a project</span>
           )}
-          {project && (
-            <small>
-              {project.aspect_ratio} · {saveState}
-            </small>
-          )}
+          {project && <small role="status">{saveState}</small>}
         </div>
         <div className="nx-top-actions">
           <select
             aria-label="Open project"
             value={project?.id || ''}
-            disabled={busy === 'project'}
-            onChange={(event) => event.target.value && void openProject(event.target.value)}
+            disabled={!!busy}
+            onChange={(e) => e.target.value && void openProject(e.target.value)}
           >
             <option value="">Projects</option>
-            {projects.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
               </option>
             ))}
           </select>
-          <button className="nx-button nx-primary" onClick={() => void createProject()} disabled={Boolean(busy)}>
-            {busy === 'create' ? <LoaderCircle className="nx-spin" size={16} /> : <FolderPlus size={16} />}
-            New project
+          <button className="nx-button" onClick={() => void createProject()} disabled={!!busy}>
+            {busy === 'create' ? <LoaderCircle className="nx-spin" size={16} /> : <FolderPlus size={16} />} New project
           </button>
           {project && (
-            <button
-              className="nx-button nx-icon-button"
-              aria-label="Delete project"
-              onClick={() => void deleteCurrentProject()}
-              disabled={Boolean(busy)}
-            >
-              <Trash2 size={16} />
-            </button>
+            <>
+              <button
+                className="nx-button nx-icon-button"
+                aria-label="Delete project"
+                onClick={() => void deleteProject()}
+                disabled={!!busy || !!making}
+              >
+                <Trash2 size={16} />
+              </button>
+              <select
+                aria-label="Shape"
+                value={project.aspect_ratio}
+                onChange={(e) => void patchProject({ aspect_ratio: e.target.value })}
+              >
+                {SHAPES.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <select aria-label="Quality" value={quality} onChange={(e) => setQuality(e.target.value)}>
+                <option value="high">Full quality</option>
+                <option value="draft">Quick draft</option>
+              </select>
+              <button
+                className="nx-button nx-primary"
+                onClick={() => void exportVideo()}
+                disabled={!!busy || !!making || !story.length || options?.ffmpeg === false}
+              >
+                {busy === 'export' || making ? (
+                  <LoaderCircle className="nx-spin" size={16} />
+                ) : (
+                  <Clapperboard size={16} />
+                )}
+                Export video
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -416,32 +499,40 @@ export function NexoraStudio() {
           </button>
         </div>
       )}
+      {options?.ffmpeg === false && (
+        <div className="nx-error">FFmpeg is missing on the server, so videos cannot be imported or exported.</div>
+      )}
+      {output && <ExportBar output={output} go={go} onClose={() => setOutput(null)} onChange={setOutput} />}
 
-      {!project ? (
+      {!project || !timeline ? (
         <section className="nx-empty">
           <div className="nx-empty-icon">
             <Film size={34} />
           </div>
-          <p className="nx-kicker">YOUR CREATIVE WORKSPACE</p>
           <h1>Make your next idea a video.</h1>
-          <p>Create a project to upload footage, arrange clips, trim and split edits, and preview source media.</p>
-          <button className="nx-button nx-primary" onClick={() => void createProject()} disabled={Boolean(busy)}>
-            <Plus size={17} /> Create your first project
-          </button>
+          <p>Cut, layer and caption your footage, or let the automatic tools do it, then export and post it.</p>
+          <div className="nx-project-grid">
+            <button className="nx-button nx-primary" onClick={() => void createProject()} disabled={!!busy}>
+              <Plus size={17} /> {projects.length ? 'New wide video' : 'Create your first project'}
+            </button>
+            <button className="nx-button" onClick={() => void createProject('9:16')} disabled={!!busy}>
+              <Plus size={17} /> New vertical video (Shorts, Reels)
+            </button>
+          </div>
           {loading && (
             <span className="nx-loading">
               <LoaderCircle size={15} className="nx-spin" /> Loading projects…
             </span>
           )}
-          {!loading && projects.length > 0 && (
+          {projects.length > 0 && (
             <div className="nx-project-grid">
-              {projects.map((item) => (
-                <button key={item.id} className="nx-project-card" onClick={() => void openProject(item.id)}>
+              {projects.map((p) => (
+                <button key={p.id} className="nx-project-card" onClick={() => void openProject(p.id)} disabled={!!busy}>
                   <span>
                     <Film size={17} />
                   </span>
-                  <b>{item.title}</b>
-                  <small>Open project</small>
+                  <b>{p.title}</b>
+                  <small>{p.aspect_ratio}</small>
                 </button>
               ))}
             </div>
@@ -451,281 +542,228 @@ export function NexoraStudio() {
         <>
           <div className="nx-workspace">
             <aside className="nx-media-panel">
-              <div className="nx-panel-heading">
-                <div>
-                  <span className="nx-kicker">PROJECT MEDIA</span>
-                  <h2>Media bin</h2>
-                </div>
-                <span className="nx-count">{assets.length}</span>
-              </div>
-              <button
-                className="nx-upload"
-                onClick={() => fileInput.current?.click()}
-                onDragOver={(event) => {
-                  event.preventDefault()
-                  setDragging(true)
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={onDrop}
-                disabled={Boolean(busy)}
-                data-dragging={dragging}
-              >
-                {busy.startsWith('upload:') ? <LoaderCircle className="nx-spin" size={19} /> : <Upload size={19} />}
-                <b>{busy.startsWith('upload:') ? 'Importing media…' : 'Import media'}</b>
-                <small>Drop files here or browse</small>
-                <small>MP4, MOV, AVI, MKV, WebM, MP3, WAV</small>
-              </button>
-              <input
-                ref={fileInput}
-                className="nx-hidden"
-                type="file"
-                accept="video/mp4,video/quicktime,video/x-msvideo,video/x-matroska,video/webm,audio/*,.m4v"
-                multiple
-                onChange={(event) => void uploadFiles(Array.from(event.target.files || []))}
-              />
-              <div className="nx-assets" aria-label="Media assets">
-                {assets.map((asset) => (
-                  <article key={asset.id} className={`nx-asset ${activeAssetId === asset.id ? 'selected' : ''}`}>
-                    <button className="nx-asset-main" onClick={() => selectAsset(asset.id)}>
-                      <span className="nx-asset-icon">
-                        {asset.kind === 'audio' ? <Music2 size={17} /> : <Video size={17} />}
-                      </span>
-                      <span className="nx-asset-copy">
-                        <b title={asset.name}>{asset.name}</b>
-                        <small>
-                          {formatTime(asset.duration_seconds)} · {asset.kind}
-                        </small>
-                      </span>
-                    </button>
-                    <button
-                      className="nx-add-clip"
-                      title="Add media to timeline"
-                      aria-label={`Add ${asset.name} to timeline`}
-                      onClick={() => addAssetToTimeline(asset)}
-                    >
-                      <Plus size={16} />
-                    </button>
-                  </article>
+              <div className="nx-tabs" role="tablist" aria-label="Editor tools">
+                {tabs.map(([id, name, Icon]) => (
+                  <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+                    <Icon size={13} /> {name}
+                  </button>
                 ))}
-                {!assets.length && (
-                  <p className="nx-muted nx-no-assets">
-                    Imported files will appear here. Add a clip to place it on the timeline.
-                  </p>
-                )}
               </div>
-            </aside>
-
-            <main className="nx-preview-panel">
-              <div className="nx-panel-heading">
-                <div>
-                  <span className="nx-kicker">SOURCE MONITOR</span>
-                  <h2>{selectedClip ? 'Clip preview' : 'Media preview'}</h2>
-                </div>
-                {selectedAsset && (
-                  <span className="nx-metadata">
-                    {selectedAsset.width && selectedAsset.height
-                      ? `${selectedAsset.width} × ${selectedAsset.height}`
-                      : selectedAsset.kind}
-                  </span>
-                )}
-              </div>
-              <div className="nx-preview-stage">
-                {streamUrl && selectedAsset?.kind === 'video' && (
-                  <video
-                    key={selectedAsset.id}
-                    ref={previewRef}
-                    src={streamUrl}
-                    controls
-                    playsInline
-                    onLoadedMetadata={(event) => {
-                      if (selectedClip) event.currentTarget.currentTime = selectedClip.source_start
+              {tab === 'media' && (
+                <>
+                  <button
+                    className="nx-upload"
+                    style={{ marginTop: 0 }}
+                    onClick={() => fileInput.current?.click()}
+                    onDragOver={(e) => {
+                      e.preventDefault()
+                      setDragging(true)
                     }}
-                    onTimeUpdate={(event) => {
-                      if (selectedClip && event.currentTarget.currentTime >= selectedClip.source_end) {
-                        event.currentTarget.pause()
-                        event.currentTarget.currentTime = selectedClip.source_end
-                      }
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      setDragging(false)
+                      void uploadFiles(Array.from(e.dataTransfer.files))
                     }}
+                    disabled={!!busy}
+                    data-dragging={dragging}
+                  >
+                    {busy.startsWith('upload:') ? <LoaderCircle className="nx-spin" size={19} /> : <Upload size={19} />}
+                    <b>{busy.startsWith('upload:') ? `Importing ${busy.slice(7)}` : 'Import media'}</b>
+                    <small>Videos, pictures, music: drop them here or browse</small>
+                    {options && <small>Up to {options.max_upload_mb} MB each</small>}
+                  </button>
+                  <input
+                    ref={fileInput}
+                    className="nx-hidden"
+                    type="file"
+                    multiple
+                    aria-label="Media files"
+                    accept={ACCEPT}
+                    onChange={(e) => void uploadFiles(Array.from(e.target.files))}
                   />
-                )}
-                {streamUrl && selectedAsset?.kind === 'audio' && <audio src={streamUrl} controls />}
-                {!streamUrl && (
-                  <div className="nx-preview-placeholder">
-                    <span>
-                      <Film size={30} />
-                    </span>
-                    <b>Preview monitor</b>
-                    <small>Select an imported asset or a timeline clip.</small>
+                  <div className="nx-assets">
+                    {assets.map((asset) => (
+                      <AssetRow
+                        key={asset.id}
+                        asset={asset}
+                        active={preview?.id === asset.id}
+                        onPreview={() => {
+                          clock.set({ playing: false })
+                          setPreview(asset)
+                        }}
+                        onAdd={() => place(asset)}
+                        onTop={asset.kind !== 'audio' && story.length ? () => place(asset, 'top') : null}
+                        onDelete={() => void deleteAsset(asset)}
+                      />
+                    ))}
+                    {!assets.length && <p className="nx-muted nx-no-assets">Nothing imported yet.</p>}
                   </div>
-                )}
-              </div>
-              <div className="nx-preview-caption">
-                <span>{selectedAsset?.name || 'No media selected'}</span>
-                {selectedClip && (
-                  <span>
-                    In {formatTime(selectedClip.source_start)} <i /> Out {formatTime(selectedClip.source_end)}
-                  </span>
-                )}
-              </div>
-            </main>
-
-            <aside className="nx-inspector">
-              <div className="nx-panel-heading">
-                <div>
-                  <span className="nx-kicker">EDIT CONTROLS</span>
-                  <h2>Inspector</h2>
-                </div>
-                <WandSparkles size={17} />
-              </div>
-              {selectedClip && selectedAsset ? (
-                <div className="nx-inspector-content">
-                  <div className="nx-inspector-title">
-                    <span className="nx-asset-icon">
-                      {selectedAsset.kind === 'audio' ? <Music2 size={17} /> : <Video size={17} />}
-                    </span>
-                    <div>
-                      <b>{selectedAsset.name}</b>
-                      <small>{formatTime(clipDuration(selectedClip))} clip length</small>
-                    </div>
-                  </div>
-                  <label className="nx-field">
-                    <span>Source in</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max={selectedAsset.duration_seconds}
-                      step="0.05"
-                      value={selectedClip.source_start.toFixed(2)}
-                      onChange={(event) => editClip(selectedClip.id, 'source_start', Number(event.target.value))}
-                    />
-                  </label>
-                  <label className="nx-field">
-                    <span>Source out</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max={selectedAsset.duration_seconds}
-                      step="0.05"
-                      value={selectedClip.source_end.toFixed(2)}
-                      onChange={(event) => editClip(selectedClip.id, 'source_end', Number(event.target.value))}
-                    />
-                  </label>
-                  <div className="nx-clip-actions">
-                    <button className="nx-button" onClick={splitClip} disabled={clipDuration(selectedClip) < 0.2}>
-                      <Scissors size={15} /> Split at midpoint
-                    </button>
-                    <button className="nx-button" onClick={() => moveClip(-1)} aria-label="Move clip earlier">
-                      Move earlier
-                    </button>
-                    <button className="nx-button" onClick={() => moveClip(1)} aria-label="Move clip later">
-                      Move later
-                    </button>
-                    <button className="nx-button nx-danger" onClick={removeSelectedClip}>
-                      <Trash2 size={15} /> Remove clip
-                    </button>
-                  </div>
-                  <p className="nx-muted">Trims, splits, and clip order are autosaved to this project.</p>
-                </div>
-              ) : (
-                <div className="nx-inspector-empty">
-                  <WandSparkles size={22} />
-                  <b>Select a timeline clip</b>
-                  <p>
-                    Clip timing and editing controls appear here. AI edit suggestions and generated media will connect
-                    in later modules.
-                  </p>
-                </div>
+                </>
+              )}
+              {tab === 'auto' && (
+                <AutoPanel
+                  options={options}
+                  busy={busy}
+                  hasStory={story.length > 0}
+                  timeline={timeline}
+                  onRun={runAuto}
+                  onSetting={(s) => commit((tl) => ({ ...tl, ...s }))}
+                />
+              )}
+              {tab === 'captions' && (
+                <CaptionPanel
+                  options={options}
+                  busy={busy}
+                  hasStory={story.length > 0}
+                  timeline={timeline}
+                  clock={clock}
+                  onRun={runAuto}
+                  onCaptions={(captions) => commit((tl) => ({ ...tl, captions }))}
+                />
               )}
             </aside>
+            <Monitor
+              key={project.id}
+              project={project}
+              timeline={timeline}
+              assets={assets}
+              clock={clock}
+              aspect={project.aspect_ratio}
+              preview={preview}
+              onClosePreview={() => setPreview(null)}
+            />
+            <Inspector
+              timeline={timeline}
+              clip={clip}
+              asset={assetOf(clip)}
+              onPatch={patch}
+              onLive={(change) => setDraft(patchClip(current(), clip.id, change))}
+              onTrim={(edge, delta) =>
+                commit((tl) => trimClip(tl, clip.id, edge, delta / (clip.speed || 1), assetOf(clip)))
+              }
+              onLayer={() => commit((tl) => switchLayer(tl, clip.id))}
+              onEverywhere={(change) =>
+                commit((tl) => ({
+                  ...tl,
+                  tracks: tl.tracks.map((t) =>
+                    t.kind === 'video' ? { ...t, clips: t.clips.map((c) => ({ ...c, ...change })) } : t,
+                  ),
+                }))
+              }
+            />
           </div>
-
-          <section className="nx-timeline-panel" aria-label="Timeline editor">
-            <div className="nx-timeline-heading">
-              <div>
-                <span className="nx-kicker">EDIT SEQUENCE</span>
-                <h2>
-                  Timeline <small>{timeline?.fps || 30} FPS</small>
-                </h2>
-              </div>
-              <div className="nx-timeline-stats">
-                <span>{timeline?.tracks.reduce((sum, track) => sum + track.clips.length, 0) || 0} clips</span>
-                <i />
-                {formatTime(totalDuration)}
-              </div>
-            </div>
-            <div className="nx-tracks">
-              {timeline?.tracks.map((track) => (
-                <div className="nx-track-row" key={track.id}>
-                  <div className="nx-track-label">
-                    <span>{track.kind === 'audio' ? <Music2 size={15} /> : <Video size={15} />}</span>
-                    <b>{track.name}</b>
-                  </div>
-                  <div className="nx-track-lane">
-                    {track.clips.map((clip, index) => {
-                      const asset = assets.find((item) => item.id === clip.asset_id)
-                      const width = Math.max(112, Math.min(360, clipDuration(clip) * 32))
-                      return (
-                        <button
-                          key={clip.id}
-                          className={`nx-clip ${clip.id === selectedClipId ? 'selected' : ''} ${track.kind}`}
-                          style={{ width }}
-                          onClick={() => selectClip(clip)}
-                          title={`${asset?.name || 'Media'} · ${formatTime(clipDuration(clip))}`}
-                        >
-                          <span>
-                            {track.kind === 'audio' ? <Music2 size={14} /> : <Video size={14} />}
-                            <b>{asset?.name || 'Missing media'}</b>
-                          </span>
-                          <small>
-                            Clip {index + 1} · {formatTime(clipDuration(clip))}
-                          </small>
-                        </button>
-                      )
-                    })}
-                    {!track.clips.length && (
-                      <span className="nx-track-empty">
-                        {track.kind === 'audio' ? 'Add audio to this track' : 'Add video to this track'}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="nx-timeline-footer">
-              <span>
-                <i className="nx-dot" /> Project timeline autosaves
-              </span>
-              <button
-                className="nx-button nx-add-track"
-                onClick={() =>
-                  updateTimeline((current) => {
-                    if (current.tracks.length >= 16) return current
-                    const kind =
-                      current.tracks.filter((track) => track.kind === 'video').length >
-                      current.tracks.filter((track) => track.kind === 'audio').length
-                        ? 'audio'
-                        : 'video'
-                    return {
-                      ...current,
-                      tracks: [
-                        ...current.tracks,
-                        {
-                          id: newId(),
-                          kind,
-                          name: `${kind === 'video' ? 'Video' : 'Audio'} ${current.tracks.filter((track) => track.kind === kind).length + 1}`,
-                          clips: [],
-                        },
-                      ],
-                    }
-                  })
-                }
-                disabled={timeline?.tracks.length >= 16}
-              >
-                <Plus size={15} /> Add track
-              </button>
-            </div>
-          </section>
+          <TimelineView
+            history={history}
+            assets={assets}
+            clock={clock}
+            selected={selected}
+            onSelect={(id) => {
+              setSelected(id)
+              setPreview(null)
+            }}
+            onSplit={split}
+            onDuplicate={duplicate}
+            onDelete={remove}
+            onDropAsset={(id, track, at) => {
+              const asset = assets.find((a) => a.id === id)
+              if (asset) place(asset, track, at)
+            }}
+            onAddTrack={(kind) => commit((tl) => addTrack(tl, kind))}
+            onRemoveTrack={(id) => commit((tl) => removeTrack(tl, id))}
+          />
         </>
+      )}
+    </div>
+  )
+}
+
+function AssetRow({ asset, active, onPreview, onAdd, onTop, onDelete }) {
+  const Icon = ICON[asset.kind] || Film
+  return (
+    <div
+      className={`nx-asset${active ? ' selected' : ''}`}
+      draggable
+      onDragStart={(e) => e.dataTransfer.setData('text/nexora-asset', asset.id)}
+    >
+      <button className="nx-asset-main" onClick={onPreview} aria-label={`Preview ${asset.name}`}>
+        <span className="nx-asset-icon">{asset.thumb ? <img src={asset.thumb} alt="" /> : <Icon size={17} />}</span>
+        <span className="nx-asset-copy">
+          <b title={asset.name}>{asset.name}</b>
+          <small>
+            {asset.kind === 'image' ? 'Picture' : formatTime(asset.duration_seconds)}
+            {asset.width ? ` · ${asset.width}×${asset.height}` : ''}
+          </small>
+        </span>
+      </button>
+      {onTop && (
+        <button
+          className="nx-add-clip"
+          aria-label={`Lay ${asset.name} over the story`}
+          title="Lay over the story"
+          onClick={onTop}
+        >
+          <Clapperboard size={15} />
+        </button>
+      )}
+      <button
+        className="nx-add-clip"
+        aria-label={`Add ${asset.name} to timeline`}
+        title="Add to timeline"
+        onClick={onAdd}
+      >
+        <Plus size={17} />
+      </button>
+      <button className="nx-add-clip" aria-label={`Delete ${asset.name}`} title="Delete file" onClick={onDelete}>
+        <Trash2 size={14} />
+      </button>
+    </div>
+  )
+}
+
+function ExportBar({ output, go, onClose, onChange }) {
+  const url = output.video ? `${getApiBase()}${output.video}` : ''
+  const stop = () =>
+    api(`/api/social/videos/${output.id}/stop`, { method: 'POST' })
+      .then(onChange)
+      .catch((e) => toast.err(e))
+  return (
+    <div className="nx-export" role="status">
+      {output.state === 'rendering' ? (
+        <>
+          <LoaderCircle className="nx-spin" size={17} />
+          <span>{output.step || 'Starting'}. You can keep editing.</span>
+          <progress max={100} value={output.percent} />
+          <b>{output.percent}%</b>
+          <button className="nx-button" onClick={stop}>
+            Stop
+          </button>
+        </>
+      ) : output.state === 'ready' ? (
+        <>
+          <span>
+            <b>Your video is ready.</b> {formatTime(output.seconds).slice(0, 5)}, {output.width}×{output.height},{' '}
+            {(output.bytes / 1048576).toFixed(1)} MB
+          </span>
+          <a className="nx-button" href={url} target="_blank" rel="noreferrer">
+            <Play size={15} /> Watch
+          </a>
+          <a className="nx-button" href={`${url.split('?')[0]}?download=1`}>
+            <Download size={15} /> Download
+          </a>
+          <button className="nx-button nx-primary" onClick={() => go?.('social-video', { video: output.id })}>
+            <Send size={15} /> Post it
+          </button>
+        </>
+      ) : (
+        <span>
+          <b>The export stopped.</b> {output.error || ''}
+        </span>
+      )}
+      {output.state !== 'rendering' && (
+        <button className="nx-button nx-icon-button" aria-label="Close" onClick={onClose}>
+          <X size={15} />
+        </button>
       )}
     </div>
   )

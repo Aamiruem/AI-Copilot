@@ -271,12 +271,9 @@ export const NAV_CATEGORIES = [
       item('social-accounts', 'Social accounts', Link2, 'Connect platforms with official APIs'),
       item('social-analytics', 'Social analytics', LineChart, 'Real metrics, reports and insights'),
       item('social-settings', 'Automation & brand', Palette, 'Daily video, daily posts, approval and brand facts'),
-      // `more`: specialist pages, folded behind "More tools" in the sidebar (search still finds them)
-      item('social-leads', 'Social leads', Handshake, 'Enquiries from social media and reply drafts', { more: true }),
-      item('nexora', 'NEXORA AI', Film, 'Video projects, media library, timeline editing and preview', { more: true }),
-      item('creator', 'Creator Studio', Clapperboard, 'YouTube & Instagram: opportunities, scripts, voiceover', {
-        more: true,
-      }),
+      item('social-leads', 'Social leads', Handshake, 'Enquiries from social media and reply drafts'),
+      item('nexora', 'NEXORA AI', Film, 'Full video editor: timeline, layers, effects, automatic cuts, export'),
+      item('creator', 'Creator Studio', Clapperboard, 'YouTube & Instagram: opportunities, scripts, voiceover'),
     ],
   },
   {

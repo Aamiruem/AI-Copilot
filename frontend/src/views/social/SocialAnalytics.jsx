@@ -1,4 +1,4 @@
-import { Download, Lightbulb, RefreshCw } from 'lucide-react'
+import { Download, LineChart, Lightbulb, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
 import { api, download } from '../../lib/api'
@@ -92,7 +92,7 @@ function Breakdown({ rows, nameOf }) {
 }
 
 /** Performance from the numbers the platforms report — nothing estimated, sparse data said so. */
-export function SocialAnalytics() {
+export function SocialAnalytics({ go }) {
   const ref = useSocialRef()
   const [days, setDays] = useState(30)
   const [data, setData] = useState(null)
@@ -127,7 +127,7 @@ export function SocialAnalytics() {
     : []
   const delta = (n) => (n > 0 ? `+${n}` : String(n))
   return (
-    <div className="page">
+    <div className="page social-page">
       <PageHeader id="social-analytics" cards={false} />
       <div className="row wrap toolbar" style={{ gap: 8 }}>
         <div className="seg" role="group" aria-label="Period">
@@ -149,6 +149,23 @@ export function SocialAnalytics() {
       </div>
       {!data ? (
         <div className="skeleton" style={{ height: 160 }} />
+      ) : !data.published && !data.failed && !data.leads ? (
+        <div className="vid-empty">
+          <LineChart size={28} />
+          <b>Nothing published in the last {days} days</b>
+          <p className="muted small">
+            When a post goes out, its views, likes and comments are read from the platform and shown here, with your
+            best posting times. Sandbox test posts are not counted.
+          </p>
+          <div className="row wrap" style={{ gap: 8, justifyContent: 'center' }}>
+            <button className="btn primary" onClick={() => go('social-create')}>
+              Create a post
+            </button>
+            <button className="btn" onClick={() => go('social-video')}>
+              Make a video
+            </button>
+          </div>
+        </div>
       ) : (
         <>
           <div className="kpi-grid">

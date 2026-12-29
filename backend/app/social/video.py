@@ -521,8 +521,11 @@ def create(db: Session, user_id: str, data: dict) -> SocialMedia:
 
 def update(db: Session, m: SocialMedia, data: dict) -> SocialMedia:
     """Change the script or look of an AI video and make it again."""
-    if _spec(m).get("origin") == "upload":
+    origin = _spec(m).get("origin", "ai")
+    if origin == "upload":
         raise SocialError("This is an uploaded video: use the clip editor.")
+    if origin not in {"ai", "daily"}:  # their "script" only records what is said, it cannot make the video again
+        raise SocialError("This video was made in another studio: change it there and export it again.")
     if is_running(m.id):
         raise SocialError("This video is already being made.")
     if used_by(db, m):

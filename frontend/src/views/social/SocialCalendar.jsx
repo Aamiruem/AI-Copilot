@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
 import { api } from '../../lib/api'
@@ -18,11 +18,12 @@ function monthGrid(year, month) {
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 
 /** Month calendar of scheduled and published posts, in your local time. */
-export function SocialCalendar() {
+export function SocialCalendar({ go }) {
   const now = new Date()
   const [cursor, setCursor] = useState({ y: now.getFullYear(), m: now.getMonth() })
   const [posts, setPosts] = useState([])
   const [open, setOpen] = useState(null)
+  const [over, setOver] = useState('') // the day a dragged post is held over
   const days = useMemo(() => monthGrid(cursor.y, cursor.m), [cursor])
   const load = useCallback(() => {
     const start = days[0]
@@ -45,13 +46,29 @@ export function SocialCalendar() {
     Object.values(map).forEach((list) => list.sort((a, b) => a.when - b.when))
     return map
   }, [posts])
+  const move = async (id, day) => {
+    setOver('')
+    const post = posts.find((p) => p.id === id)
+    if (!post) return
+    const was = new Date(post.scheduled_at)
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), was.getHours(), was.getMinutes())
+    if (dayKey(at) === dayKey(was)) return
+    if (at <= new Date()) return toast.err('That time has already passed. Open the post to pick another time.')
+    try {
+      await api(`/api/social/posts/${id}/schedule`, { method: 'POST', json: { at: at.toISOString() } })
+      toast.ok(`Moved to ${at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`)
+    } catch (e) {
+      toast.err(e)
+    }
+    load()
+  }
   const label = new Date(cursor.y, cursor.m, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
   const shift = (n) =>
     setCursor(({ y, m }) => ({ y: m + n < 0 ? y - 1 : m + n > 11 ? y + 1 : y, m: (m + n + 12) % 12 }))
   const counts = posts.reduce((acc, p) => ({ ...acc, [p.status]: (acc[p.status] || 0) + 1 }), {})
 
   return (
-    <div className="page">
+    <div className="page social-page">
       <PageHeader id="social-calendar" cards={false} />
       <section className="panel stack">
         <div className="panel-head">
@@ -86,17 +103,43 @@ export function SocialCalendar() {
               const list = byDay[dayKey(d)] || []
               const outside = d.getMonth() !== cursor.m
               const today = dayKey(d) === dayKey(now)
+              const past = !today && d < now
               return (
                 <div
                   key={d.toISOString()}
                   role="gridcell"
-                  className={`cal-cell${outside ? ' outside' : ''}${today ? ' today' : ''}`}
+                  className={`cal-cell${outside ? ' outside' : ''}${today ? ' today' : ''}${over === dayKey(d) ? ' over' : ''}`}
+                  onDragOver={(e) => {
+                    if (past) return
+                    e.preventDefault()
+                    setOver(dayKey(d))
+                  }}
+                  onDragLeave={() => setOver('')}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    move(e.dataTransfer.getData('text/plain'), d)
+                  }}
                 >
-                  <span className="cal-day">{d.getDate()}</span>
+                  <span className="cal-top">
+                    <span className="cal-day">{d.getDate()}</span>
+                    {!past && (
+                      <button
+                        className="cal-add"
+                        aria-label={`Create a post for ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`}
+                        title="Create a post for this day"
+                        onClick={() => go('social-create', { day: d.toISOString() })}
+                      >
+                        <Plus size={14} />
+                      </button>
+                    )}
+                  </span>
                   {list.slice(0, 4).map((p) => (
                     <button
                       key={p.id}
                       className={`cal-post tone-${STATUS[p.status]?.tone || 'none'}`}
+                      draggable={p.status === 'scheduled'}
+                      onDragStart={(e) => e.dataTransfer.setData('text/plain', p.id)}
+                      onDragEnd={() => setOver('')}
                       onClick={() => setOpen(p.id)}
                       title={`${p.platform_name} · ${STATUS[p.status]?.label || p.status} · ${p.title}`}
                     >
@@ -113,8 +156,8 @@ export function SocialCalendar() {
           </div>
         </div>
         <p className="muted small">
-          Published posts show their publish time; scheduled posts their planned time. Open a post to reschedule it or
-          publish it now.
+          Drag a scheduled post to another day to move it. Press + on a day to create a post for it. Open a post to
+          change its time or publish it now.
         </p>
       </section>
       {open && <PostDetail postId={open} onClose={() => setOpen(null)} onChanged={load} />}

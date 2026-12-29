@@ -1,4 +1,4 @@
-import { AlertTriangle, Copy, Loader2, MessageSquareReply, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Copy, Handshake, Loader2, MessageSquareReply, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
 import { api } from '../../lib/api'
@@ -32,7 +32,7 @@ export function SocialLeads() {
   }, [])
   const counts = (leads || []).reduce((acc, l) => ({ ...acc, [l.status]: (acc[l.status] || 0) + 1 }), {})
   return (
-    <div className="page">
+    <div className="page social-page">
       <PageHeader id="social-leads" cards={false} />
       <div className="row wrap toolbar" style={{ gap: 8 }}>
         <div className="seg" role="group" aria-label="Stage">
@@ -46,7 +46,7 @@ export function SocialLeads() {
               aria-pressed={filter === s}
               onClick={() => setFilter(s)}
             >
-              {s} {!filter && counts[s] ? `(${counts[s]})` : ''}
+              {s[0].toUpperCase() + s.slice(1)} {!filter && counts[s] ? `(${counts[s]})` : ''}
             </button>
           ))}
         </div>
@@ -57,8 +57,13 @@ export function SocialLeads() {
       {!leads ? (
         <div className="skeleton" style={{ height: 120 }} />
       ) : leads.length === 0 ? (
-        <div className="empty-state">
-          <p>No leads yet. When someone asks about your services in a comment or message, save it here to track it.</p>
+        <div className="vid-empty">
+          <Handshake size={28} />
+          <b>{filter ? `No ${filter} leads` : 'No leads yet'}</b>
+          <p className="muted small">
+            When someone asks about your services in a comment or message, save it here. You can follow it from first
+            contact to won, and let the AI draft a reply for you to check and send.
+          </p>
         </div>
       ) : (
         <ul className="lead-list">

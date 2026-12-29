@@ -30,7 +30,17 @@ const blankVariant = (platform, link) => ({
 })
 
 /** Research -> write (AI or by hand) -> design -> check -> save for approval. */
-export function SocialCreate({ go }) {
+/** A picked calendar day as a value for the time field: 10:00, or the next full hour when that has passed. */
+function dayAt(day) {
+  if (!day) return ''
+  const at = new Date(day)
+  at.setHours(10, 0, 0, 0)
+  if (at <= new Date()) at.setHours(new Date().getHours() + 1)
+  const two = (n) => String(n).padStart(2, '0')
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:00`
+}
+
+export function SocialCreate({ go, target }) {
   const ref = useSocialRef()
   const [brand, setBrand] = useState(null)
   const [accounts, setAccounts] = useState([])
@@ -55,6 +65,7 @@ export function SocialCreate({ go }) {
   const [media, setMedia] = useState(null)
   const [library, setLibrary] = useState([])
   const [picking, setPicking] = useState(false)
+  const [plan, setPlan] = useState(() => dayAt(target?.day)) // empty = no fixed time
 
   const loadLibrary = useCallback(
     () =>
@@ -100,8 +111,8 @@ export function SocialCreate({ go }) {
   const suggestSize = (list) =>
     list.includes('instagram') ? 'portrait' : list.includes('pinterest') ? 'pinterest' : 'square'
 
-  const generate = async () => {
-    setBusy('generate')
+  const generate = async (design) => {
+    setBusy(design ? 'all' : 'generate')
     try {
       const p = await api('/api/social/generate', {
         method: 'POST',
@@ -109,7 +120,7 @@ export function SocialCreate({ go }) {
       })
       setDraft({ ...p, variants: p.variants.map((v) => ({ ...v, account_id: pickAccount(v.platform) })) })
       setTab(p.variants[0]?.platform)
-      setGraphic({
+      const g = {
         template: p.graphic.template,
         size: suggestSize(platforms),
         headline: p.graphic.headline || p.title,
@@ -117,7 +128,9 @@ export function SocialCreate({ go }) {
         points: (p.graphic.points || []).join('\n'),
         label: p.graphic.label,
         alt_text: p.alt_text,
-      })
+      }
+      setGraphic(g)
+      if (design && g.headline) await makeGraphic(g, p.title)
     } catch (e) {
       toast.err(e)
     } finally {
@@ -145,23 +158,23 @@ export function SocialCreate({ go }) {
   const setVariant = (platform, patch) =>
     setDraft((d) => ({ ...d, variants: d.variants.map((v) => (v.platform === platform ? { ...v, ...patch } : v)) }))
 
-  const makeGraphic = async () => {
-    setBusy('graphic')
+  const makeGraphic = async (g = graphic, title = draft?.title) => {
+    setBusy((b) => (b === 'all' ? b : 'graphic'))
     try {
       const m = await api('/api/social/media', {
         method: 'POST',
         json: {
-          size: graphic.size,
-          template: graphic.template,
-          headline: graphic.headline,
-          subline: graphic.subline,
-          points: graphic.points
+          size: g.size,
+          template: g.template,
+          headline: g.headline,
+          subline: g.subline,
+          points: g.points
             .split('\n')
             .map((x) => x.trim())
             .filter(Boolean),
-          label: graphic.label,
-          title: draft?.title || topic,
-          alt_text: graphic.alt_text || '',
+          label: g.label,
+          title: title || topic,
+          alt_text: g.alt_text || '',
         },
       })
       setMedia(m)
@@ -185,6 +198,7 @@ export function SocialCreate({ go }) {
           media_id: media?.id || null,
           sources,
           submit,
+          planned_at: plan ? new Date(plan).toISOString() : null,
           origin: draft.generated_by === 'ai' ? 'ai' : 'manual',
           variants: draft.variants.map((v) => ({
             platform: v.platform,
@@ -217,7 +231,7 @@ export function SocialCreate({ go }) {
   const sizes = ref?.sizes || []
   const allPlatforms = ref?.platforms || []
   return (
-    <div className="page">
+    <div className="page social-page">
       <PageHeader id="social-create" cards={false} />
 
       <div className="grid-2 create-top">
@@ -333,10 +347,13 @@ export function SocialCreate({ go }) {
           <div className="row wrap" style={{ gap: 8 }}>
             <button
               className="btn primary"
-              disabled={!topic || !platforms.length || busy === 'generate'}
-              onClick={generate}
+              disabled={!topic || !platforms.length || !!busy}
+              onClick={() => generate(true)}
             >
-              {busy === 'generate' ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />} Write with AI
+              {busy === 'all' ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />} Write and design
+            </button>
+            <button className="btn" disabled={!topic || !platforms.length || !!busy} onClick={() => generate(false)}>
+              {busy === 'generate' ? <Loader2 size={15} className="spin" /> : <PenLine size={15} />} Only write
             </button>
             <button className="btn ghost" disabled={!platforms.length} onClick={writeByHand}>
               <PenLine size={15} /> Write by hand
@@ -477,7 +494,7 @@ export function SocialCreate({ go }) {
                 <button
                   className="btn primary"
                   disabled={!graphic.headline || busy === 'graphic'}
-                  onClick={makeGraphic}
+                  onClick={() => makeGraphic()}
                 >
                   {busy === 'graphic' ? <Loader2 size={15} className="spin" /> : <ImagePlus size={15} />} Create graphic
                 </button>
@@ -504,6 +521,10 @@ export function SocialCreate({ go }) {
           </section>
 
           <div className="row wrap sticky-actions" style={{ gap: 8 }}>
+            <label className="field inline">
+              Post at
+              <input type="datetime-local" value={plan} onChange={(e) => setPlan(e.target.value)} />
+            </label>
             <button className="btn primary" disabled={!!busy} onClick={() => save(true)}>
               {busy === 'submit' ? <Loader2 size={15} className="spin" /> : <Send size={15} />} Save and send for
               approval
@@ -514,7 +535,10 @@ export function SocialCreate({ go }) {
             <button className="btn ghost" onClick={() => setDraft(null)}>
               Discard
             </button>
-            <span className="muted small">Your automation mode decides which posts need your approval.</span>
+            <span className="muted small">
+              {plan ? 'Approved posts go out at this time.' : 'Leave the time empty to schedule later.'} Your automation
+              mode decides which posts need your approval.
+            </span>
           </div>
         </>
       )}

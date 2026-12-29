@@ -500,6 +500,7 @@ class GroupIn(BaseModel):
     sources: list[dict[str, str]] = Field(default_factory=list)
     submit: bool = False
     origin: Literal["manual", "ai"] = "manual"
+    planned_at: datetime | None = None  # goes out at this time once approved
 
 
 @router.post("/posts", status_code=201)
@@ -507,7 +508,8 @@ def create_posts(body: GroupIn, user: User = Depends(current_user), db: Session 
     try:
         posts = service.create_group(db, user.id, title=body.title, category=body.category,
                                      variants=[v.model_dump() for v in body.variants], media_id=body.media_id,
-                                     sources=body.sources, origin=body.origin, submit=body.submit, actor=_actor(user))
+                                     sources=body.sources, origin=body.origin, submit=body.submit, actor=_actor(user),
+                                     planned_at=body.planned_at)
     except (SocialError, ValueError) as exc:
         raise _err(exc) from exc
     return service.posts_payload(db, posts)

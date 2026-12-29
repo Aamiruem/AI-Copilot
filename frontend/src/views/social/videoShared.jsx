@@ -12,7 +12,13 @@ export const LENGTHS = [
   [90, 'Extra long · 90 s'],
 ]
 
-export const ORIGIN = { ai: 'AI video', upload: 'Uploaded', daily: 'Daily video', creator: 'Creator Studio' }
+export const ORIGIN = {
+  ai: 'AI video',
+  upload: 'Uploaded',
+  daily: 'Daily video',
+  creator: 'Creator Studio',
+  nexora: 'NEXORA edit',
+}
 
 export function fmtSeconds(value) {
   const s = Math.max(0, Math.round(value || 0))

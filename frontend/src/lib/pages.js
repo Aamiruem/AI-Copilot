@@ -1244,7 +1244,7 @@ export const PAGES = {
     hue: HUES.cyan,
     eyebrow: 'Creative studio',
     title: 'NEXORA AI',
-    sub: 'Import and preview your footage, arrange a multitrack edit, and save clip trims and cuts to a project.',
+    sub: 'Edit videos on a full timeline, let the automatic tools cut and caption them, then export and post.',
     cards: [],
   },
   'my-profile': {

@@ -655,8 +655,10 @@ def _check_refs(db: Session, user_id: str, data: dict) -> None:
 
 def create_group(db: Session, user_id: str, *, title: str, category: str, variants: list[dict], media_id: str | None,
                  sources: list[dict] | None = None, origin: str = "manual", submit: bool = False,
-                 actor: str = "you") -> list[SocialPost]:
+                 actor: str = "you", planned_at: datetime | None = None) -> list[SocialPost]:
     """One content idea -> one post per platform (each with its own caption), sharing a content ID."""
+    if planned_at and _aware(planned_at) <= _now() + timedelta(minutes=1):
+        raise SocialError("Pick a time in the future.")
     if not variants:
         raise SocialError("Choose at least one platform.")
     if category not in rules.CATEGORIES:
@@ -672,6 +674,7 @@ def create_group(db: Session, user_id: str, *, title: str, category: str, varian
             data["account_id"] = _default_account(db, user_id, v["platform"])
         p = SocialPost(user_id=user_id, group_id=group, platform=v["platform"], origin=origin)
         _fields(p, data)
+        p.scheduled_at = _aware(planned_at) if planned_at else None
         db.add(p)
         db.flush()
         run_checks(db, p)
@@ -715,6 +718,17 @@ def update_post(db: Session, p: SocialPost, data: dict, actor: str = "you") -> S
     return p
 
 
+def _use_planned_time(db: Session, p: SocialPost, actor: str) -> None:
+    """An approved post that already has a time is scheduled for it, under the same rules as scheduling by hand."""
+    if not p.scheduled_at:
+        return
+    try:
+        schedule(db, p, p.scheduled_at, actor=actor)
+    except SocialError as exc:  # it stays approved, and says why it has no time
+        p.scheduled_at, p.error = None, str(exc)
+        db.commit()
+
+
 def submit_post(db: Session, p: SocialPost, actor: str = "you") -> SocialPost:
     """Route by automation mode. Risk flags and failed checks always need a person."""
     if p.status not in {"draft", "rejected", "failed"}:
@@ -726,9 +740,8 @@ def submit_post(db: Session, p: SocialPost, actor: str = "you") -> SocialPost:
         s.mode == "autopilot" or (s.mode == "semi" and p.category in loads(s.auto_categories, [])))
     if auto_ok:
         p.status, p.approved_by, p.approved_at = "approved", f"auto ({s.mode} mode)", _now()
-        if p.scheduled_at and _aware(p.scheduled_at) > _now():
-            p.status = "scheduled"
         db.commit()
+        _use_planned_time(db, p, actor)
         activity(db, p.user_id, "post.auto_approved", f"{p.platform}: {p.title} (mode {s.mode})", post_id=p.id)
     else:
         p.status = "pending_approval"
@@ -749,9 +762,8 @@ def approve(db: Session, p: SocialPost, actor: str) -> SocialPost:
         db.commit()
         raise SocialError("Fix these first: " + " ".join(checks["errors"]))
     p.status, p.approved_by, p.approved_at = "approved", actor, _now()
-    if p.scheduled_at and _aware(p.scheduled_at) > _now():
-        p.status = "scheduled"
     db.commit()
+    _use_planned_time(db, p, actor)
     activity(db, p.user_id, "post.approved", f"{p.platform}: {p.title} by {actor}", post_id=p.id)
     return p
 

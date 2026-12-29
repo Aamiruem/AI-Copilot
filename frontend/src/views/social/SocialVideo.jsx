@@ -349,7 +349,8 @@ function VideoWindow({ video, videos, options, go, onClose, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
   const uploaded = video.origin === 'upload'
-  const editable = uploaded || video.scenes?.length > 0
+  // Creator Studio and NEXORA videos are edited where they were made
+  const editable = uploaded || (['ai', 'daily'].includes(video.origin) && video.scenes?.length > 0)
   const working = video.state === 'rendering'
   const ready = video.state === 'ready' && video.video
 

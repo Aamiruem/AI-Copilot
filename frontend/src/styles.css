@@ -7427,6 +7427,33 @@ button.media-card.pick:hover {
   gap: 4px;
   background: rgb(var(--surface-rgb) / 0.4);
 }
+.cal-cell.over {
+  border-color: var(--violet);
+  background: rgb(var(--tint-rgb) / 0.12);
+}
+.cal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+}
+.cal-add {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.45;
+}
+.cal-cell:hover .cal-add,
+.cal-add:focus-visible {
+  background: rgb(var(--tint-rgb) / 0.1);
+  opacity: 1;
+}
 .cal-cell.outside {
   opacity: 0.45;
 }
@@ -8626,17 +8653,6 @@ a,
 }
 .social-page .panel .banner {
   margin: 0;
-}
-.nav-more {
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: left;
-  padding: 6px 8px 6px 46px;
-}
-.nav-more:hover {
-  color: var(--text);
 }
 .start-grid {
   display: grid;

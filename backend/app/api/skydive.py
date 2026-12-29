@@ -5,22 +5,24 @@ stack: the ULTRON command engine answers as persona "skydive"; the setup report 
 JIWA page uses; every module in the brief points at the Autopilot page that really does that work, with its state
 measured now. On top it adds the brief's three permission levels as a readable policy and one global STOP.
 
-Nothing here installs, sends or changes anything except STOP / Resume, which use the platform's own emergency stop
-(admins only) and stop the desktop agents on this PC.
+What changes anything here: STOP / Resume, which use the platform's own emergency stop (admins only) and stop the
+desktop agents on this PC, and the PC tools (skydive_tools: end a program, run a confirmed command), which work on this
+PC only, for admins only, and are audited.
 """
 from __future__ import annotations
 
 import asyncio
 import json
 import time
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 
-from .. import desktop_agents
+from .. import desktop_agents, skydive_tools
 from ..config import settings
 from ..db import SessionLocal, get_db
 from ..jarvis import computer, engines, vision, voice
@@ -196,7 +198,9 @@ def permissions(request: Request, user: User = Depends(current_user)):
     pc = computer.access(_host(request))
     return {"levels": LEVELS, "halted": control.is_halted(), "computer": pc["enabled"],
             "computer_reason": "" if pc["enabled"] else pc["reason"],
-            "can_stop_all": has(user, "system.control"), "can_desktop": has(user, "desktop.agents")}
+            "can_stop_all": has(user, "system.control"),
+            "pc_tools": pc["enabled"] and has(user, "system.control") and skydive_tools.available(),
+            "can_desktop": has(user, "desktop.agents")}
 
 
 class StopIn(BaseModel):
@@ -256,6 +260,68 @@ def resume(user: User = Depends(current_user), db: Session = Depends(get_db)):
 def pulse(request: Request, user: User = Depends(current_user)):
     """Live load of the machine SkyDive runs on (same as the JIWA page)."""
     return jiwa_api.pulse(request, user)
+
+
+def _pc_tools(request: Request, user: User, action: bool = False) -> None:
+    """This PC only, admins only; anything beyond looking is blocked while STOP is on."""
+    pc = computer.access(_host(request))
+    if not pc["enabled"]:
+        raise HTTPException(403, pc["reason"])
+    if not has(user, "system.control"):
+        raise HTTPException(403, "Only an admin can use the PC tools.")
+    if not skydive_tools.available():
+        raise HTTPException(503, "The PC tools need Windows.")
+    if action and control.is_halted():
+        raise HTTPException(409, "STOP is on. Press Resume first.")
+
+
+async def _tool(fn, *args) -> dict:
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except computer.ControlError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
+class ShellIn(BaseModel):
+    command: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+
+
+class EndIn(BaseModel):
+    started: float
+
+
+@router.get("/pc/programs")
+async def pc_programs(request: Request, sort: Literal["cpu", "memory"] = "cpu", q: str = Query("", max_length=80),
+                      user: User = Depends(current_user)):
+    _pc_tools(request, user)
+    return await _tool(skydive_tools.programs, sort, q)
+
+
+@router.post("/pc/programs/{pid}/end")
+async def pc_end_program(pid: int, body: EndIn, request: Request, user: User = Depends(current_user),
+                         db: Session = Depends(get_db)):
+    _pc_tools(request, user, action=True)
+    out = await _tool(skydive_tools.end_program, pid, body.started)
+    record(db, "skydive.program.end", f"{out['name']} pid={pid}", user.email, user.id)
+    return out
+
+
+@router.post("/pc/command")
+async def pc_command(body: ShellIn, request: Request, user: User = Depends(current_user),
+                     db: Session = Depends(get_db)):
+    _pc_tools(request, user, action=True)
+    out = await _tool(skydive_tools.submit, user.id, body.command)
+    record(db, "skydive.command", f"{out['status']}: {out['command']}", user.email, user.id)
+    return out
+
+
+@router.post("/pc/command/{sid}/confirm")
+async def pc_command_confirm(sid: str, request: Request, user: User = Depends(current_user),
+                             db: Session = Depends(get_db)):
+    _pc_tools(request, user, action=True)
+    out = await _tool(skydive_tools.confirm, user.id, sid)
+    record(db, "skydive.command", f"confirmed, {out['status']}: {out['command']}", user.email, user.id)
+    return out
 
 
 def _desk_route(db: Session, user: User, body: CommandIn, host: str | None) -> dict | None:

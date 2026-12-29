@@ -41,6 +41,7 @@ import { openClient, Result } from '../ultron/UltronDeck'
 import { MODES, modeOf } from '../ultron/UltronModes'
 import { useUltronTalk, useUltronVoice } from '../ultron/ultronTalk'
 import '../ultron/deck.css'
+import { PcTools } from './PcTools'
 import './skydive.css'
 
 const ENDPOINT = '/api/skydive/command'
@@ -491,6 +492,8 @@ export function SkyDive({ go }) {
           </button>
         ))}
       </section>
+
+      {perms?.pc_tools && <PcTools />}
 
       <Panel icon={LayoutGrid} title="Modules" note="Each one opens the Autopilot page that does the work">
         {!mods && <p className="sd-muted">Loading modules…</p>}

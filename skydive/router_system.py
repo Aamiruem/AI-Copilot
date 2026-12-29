@@ -11,10 +11,12 @@ from pc_control import (
     classify_command_risk,
     launch_whitelisted_app,
     list_command_audit,
+    list_places,
     reject_command,
     scan_and_organize_directory,
     submit_command,
     terminate_process_safe,
+    undo_organize,
 )
 from telemetry_ml import telemetry_ml
 
@@ -49,14 +51,14 @@ def get_telemetry_history(limit: int = 60) -> dict:
 
 
 @router.get("/processes")
-def get_processes(limit: int = 20) -> dict:
+def get_processes(limit: int = 40) -> dict:
     return {"processes": telemetry_ml.get_top_processes(limit=limit)}
 
 
 @router.post("/processes/{pid}/terminate")
-def kill_process(pid: int) -> dict:
+def kill_process(pid: int, name: str | None = None) -> dict:
     try:
-        result = terminate_process_safe(pid)
+        result = terminate_process_safe(pid, name)
         telemetry_ml.forget_processes()
         return result
     except ValueError as exc:
@@ -117,6 +119,19 @@ def reject_command_endpoint(cmd_id: str) -> dict:
 @router.get("/commands/audit")
 def get_command_audit(limit: int = 30) -> dict:
     return {"items": list_command_audit(limit=limit)}
+
+
+@router.get("/files/places")
+def get_places() -> dict:
+    return {"places": list_places()}
+
+
+@router.post("/files/undo/{run_id}")
+def undo_files(run_id: str) -> dict:
+    try:
+        return undo_organize(run_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
 
 
 @router.post("/files/scan")

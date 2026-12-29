@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -76,22 +78,6 @@ def generate_social_variants(
             offline_fallback=offline["content"],
         )
         text = res["text"]
-        if res["engine"] == "skydive-ml-offline" and idx == 1:
-            text = (
-                f"Hot take on {topic}:\n\n"
-                f"Speed comes from automated feedback loops—not working harder.\n"
-                f"With Skydive AI, we unified PC telemetry, RAG memory, and ML post scoring in one hub.\n\n"
-                f"What's your #1 automation bottleneck right now?\n\n"
-                f"{' '.join(offline['hashtags'])}"
-            )
-        elif res["engine"] == "skydive-ml-offline" and idx == 2:
-            text = (
-                f"3 lessons from building {topic}:\n"
-                f"1) Measure everything locally first\n"
-                f"2) Keep humans in the approval loop\n"
-                f"3) Let ML pick your peak publishing window ({hour:02d}:00)\n\n"
-                f"Reply with your stack! {' '.join(offline['hashtags'])}"
-            )
 
         pred = social_ml.predict_engagement(text, platform=plat, media_type=media_type, hour=hour)
         generated.append(
@@ -203,109 +189,130 @@ def delete_post(post_id: str) -> bool:
         return cur.rowcount > 0
 
 
-def _dispatch_connector_payload(connector: dict[str, Any], post: dict[str, Any]) -> tuple[str, str]:
+CONNECTOR_TYPES = {
+    "discord": ("discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com"),
+    "slack": ("hooks.slack.com",),
+    "webhook": (),
+}
+DISCORD_MAX = 2000
+
+
+def check_webhook(connector_type: str, url: str) -> str:
+    """The address, when it is one this connector can really post to; otherwise says what is wrong with it."""
+    if connector_type not in CONNECTOR_TYPES:
+        raise ValueError(f"Unknown connector type '{connector_type}'. Use discord, slack or webhook.")
+    parts = urllib.parse.urlsplit(url.strip())
+    hosts = CONNECTOR_TYPES[connector_type]
+    if parts.scheme != "https" and not (
+        connector_type == "webhook" and parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost")
+    ):
+        raise ValueError("The webhook address must start with https://")
+    if not parts.hostname or (hosts and parts.hostname not in hosts):
+        raise ValueError(f"This is not a {connector_type} webhook address." if hosts else "The webhook address is not valid.")
+    if connector_type == "discord" and not parts.path.startswith("/api/webhooks/"):
+        raise ValueError("A Discord webhook address looks like https://discord.com/api/webhooks/...")
+    return url.strip()
+
+
+def _send(connector: dict[str, Any], post: dict[str, Any]) -> tuple[str, str]:
+    """Delivers the post, or says plainly that it was a practice run. Never reports a post as sent when it was not."""
     ctype = connector["connector_type"]
-    cfg = json.loads(connector["config_json"] or "{}")
-
     if ctype == "simulation":
-        return "simulated", f"Simulated publish to {post['platform']} at {utc_now_iso()} (ML score {post['predicted_score']})."
-
-    if ctype in {"discord", "slack", "webhook"}:
-        url = cfg.get("webhook_url", "").strip()
-        if not url:
-            raise ValueError("Webhook URL is missing in connector configuration.")
-        if ctype == "discord":
-            body = {"content": f"**[{post['platform'].upper()}]**\n{post['content']}"}
-        elif ctype == "slack":
-            body = {"text": f"*[{post['platform'].upper()}]*\n{post['content']}"}
-        else:
-            body = {
-                "source": "skydive-ai",
-                "post_id": post["id"],
-                "platform": post["platform"],
-                "content": post["content"],
-                "hashtags": post["hashtags"],
-                "predicted_score": post["predicted_score"],
-                "timestamp": utc_now_iso(),
-            }
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json", "User-Agent": "Skydive-AI/1.0"},
-            method="POST",
-        )
+        return "simulated", "Practice run: nothing was sent to any platform."
+    url = check_webhook(ctype, str(json.loads(connector["config_json"] or "{}").get("webhook_url", "")))
+    if ctype == "discord":
+        if len(post["content"]) > DISCORD_MAX:
+            raise ValueError(f"Discord allows {DISCORD_MAX} characters; this post has {len(post['content'])}.")
+        body: dict[str, Any] = {"content": post["content"], "allowed_mentions": {"parse": []}}
+    elif ctype == "slack":
+        body = {"text": post["content"]}
+    else:
+        body = {
+            "source": "skydive-ai",
+            "post_id": post["id"],
+            "platform": post["platform"],
+            "content": post["content"],
+            "hashtags": post["hashtags"],
+            "timestamp": utc_now_iso(),
+        }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "User-Agent": "Skydive-AI/1.0"},
+        method="POST",
+    )
+    try:
         with urllib.request.urlopen(req, timeout=12) as resp:
-            return "published", f"HTTP {resp.status} delivered via {ctype} connector."
+            return "published", f"Sent to {connector['name']} (HTTP {resp.status})."
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(300).decode("utf-8", "replace").strip()
+        raise ValueError(f"{connector['name']} refused it (HTTP {exc.code}). {detail}".strip()) from exc
+    except urllib.error.URLError as exc:
+        raise ValueError(f"Could not reach {connector['name']}: {exc.reason}") from exc
 
-    if ctype in {"x_api", "linkedin_api", "meta_graph", "youtube_api"}:
-        token = cfg.get("access_token", "").strip()
-        endpoint = cfg.get("endpoint_url", "").strip()
-        if not token or not endpoint:
-            return (
-                "simulated",
-                f"Connector '{connector['name']}' missing live OAuth token/endpoint; recorded dry-run publish safely.",
-            )
-        req = urllib.request.Request(
-            endpoint,
-            data=json.dumps({"text": post["content"], "platform": post["platform"]}).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {token}",
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            return "published", f"HTTP {resp.status} delivered to official API endpoint."
 
-    return "simulated", "Default safe simulation delivery."
+def test_connector(connector_id: str) -> dict[str, Any]:
+    with db.connect() as conn:
+        row = conn.execute("SELECT * FROM social_connectors WHERE id = ?", (connector_id,)).fetchone()
+    if not row:
+        raise KeyError("Connector not found.")
+    if row["connector_type"] == "simulation":
+        raise ValueError("Practice mode sends nothing, so there is nothing to test.")
+    sample = {"id": "test", "platform": "test", "content": "Skydive is connected.", "hashtags": []}
+    return {"ok": True, "log": _send(dict(row), sample)[1]}
 
 
 def publish_post(post_id: str, connector_id: str | None = None) -> dict[str, Any]:
     with db.connect() as conn:
-        post_row = conn.execute("SELECT * FROM social_posts WHERE id = ?", (post_id,)).fetchone()
-        if not post_row:
+        row = conn.execute("SELECT * FROM social_posts WHERE id = ?", (post_id,)).fetchone()
+        if not row:
             raise KeyError("Post not found.")
-        post = _row_to_post(post_row)
-        cid = connector_id or post.get("connector_id") or "conn-local-sim"
+        cid = connector_id or row["connector_id"] or "conn-local-sim"
         conn_row = conn.execute("SELECT * FROM social_connectors WHERE id = ?", (cid,)).fetchone()
-        if not conn_row:
-            conn_row = conn.execute("SELECT * FROM social_connectors WHERE id = 'conn-local-sim'").fetchone()
-        connector = dict(conn_row)
+        if conn_row is not None:
+            # claimed in one step, so the scheduler and a click at the same moment cannot both send it
+            claimed = conn.execute(
+                "UPDATE social_posts SET status = 'publishing', updated_at = ? "
+                "WHERE id = ? AND status NOT IN ('publishing', 'published')",
+                (utc_now_iso(), post_id),
+            )
+            if claimed.rowcount == 0:
+                raise ValueError("This post was already sent." if row["status"] == "published" else "It is being sent now.")
 
     try:
-        mode, log = _dispatch_connector_payload(connector, post)
-        status = "published" if mode == "published" else "simulated"
-        now = utc_now_iso()
-        with db.connect() as conn:
-            conn.execute(
-                """
-                UPDATE social_posts
-                SET status = ?, published_at = ?, connector_id = ?, delivery_mode = ?, delivery_log = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (status, now, connector["id"], mode, log, now, post_id),
-            )
-            updated = conn.execute("SELECT * FROM social_posts WHERE id = ?", (post_id,)).fetchone()
-        return _row_to_post(updated)
+        if conn_row is None:
+            raise ValueError("The connector chosen for this post was removed. Choose another one.")
+        mode, log = _send(dict(conn_row), _row_to_post(row))
     except Exception as exc:
-        now = utc_now_iso()
-        with db.connect() as conn:
-            conn.execute(
-                """
-                UPDATE social_posts
-                SET status = 'failed', delivery_log = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (f"Publish error: {exc}", now, post_id),
-            )
-            updated = conn.execute("SELECT * FROM social_posts WHERE id = ?", (post_id,)).fetchone()
-        return _row_to_post(updated)
+        return _finish(post_id, "failed", "", f"Not sent: {exc}", cid, None)
+    return _finish(post_id, mode, mode, log, cid, utc_now_iso() if mode == "published" else None)
+
+
+def _finish(post_id: str, status: str, mode: str, log: str, cid: str, published_at: str | None) -> dict[str, Any]:
+    with db.connect() as conn:
+        conn.execute(
+            """
+            UPDATE social_posts
+            SET status = ?, published_at = ?, connector_id = ?, delivery_mode = ?, delivery_log = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (status, published_at, cid, mode, log, utc_now_iso(), post_id),
+        )
+        return _row_to_post(conn.execute("SELECT * FROM social_posts WHERE id = ?", (post_id,)).fetchone())
 
 
 def dispatch_due_posts() -> dict[str, Any]:
     now_dt = datetime.now(timezone.utc)
     dispatched: list[str] = []
     with db.connect() as conn:
+        # Skydive was closed while sending: it may or may not have gone out, so it is never sent again by itself
+        conn.execute(
+            "UPDATE social_posts SET status = 'failed', delivery_log = ? WHERE status = 'publishing' AND updated_at < ?",
+            (
+                "Skydive stopped while sending this. Check the channel before you send it again.",
+                (now_dt - timedelta(minutes=5)).isoformat(),
+            ),
+        )
         rows = conn.execute(
             "SELECT * FROM social_posts WHERE status = 'scheduled' AND scheduled_at IS NOT NULL"
         ).fetchall()
@@ -316,8 +323,8 @@ def dispatch_due_posts() -> dict[str, Any]:
             if sched_dt.tzinfo is None:
                 sched_dt = sched_dt.replace(tzinfo=timezone.utc)
             if sched_dt <= now_dt:
-                publish_post(r["id"])
-                dispatched.append(r["id"])
+                if publish_post(r["id"])["status"] != "failed":
+                    dispatched.append(r["id"])
         except Exception:
             continue
     return {"checked": len(rows), "dispatched": dispatched}
@@ -332,6 +339,7 @@ def list_connectors() -> list[dict[str, Any]]:
 def create_connector(
     name: str, platform: str, connector_type: str, config: dict[str, Any]
 ) -> dict[str, Any]:
+    config = {"webhook_url": check_webhook(connector_type, str(config.get("webhook_url", "")))}
     cid = f"conn-{uuid.uuid4().hex[:8]}"
     now = utc_now_iso()
     with db.connect() as conn:
@@ -349,7 +357,7 @@ def create_connector(
 
 def delete_connector(connector_id: str) -> bool:
     if connector_id == "conn-local-sim":
-        raise ValueError("Built-in simulation sandbox connector cannot be deleted.")
+        raise ValueError("Practice mode is built in and cannot be deleted.")
     with db.connect() as conn:
         cur = conn.execute("DELETE FROM social_connectors WHERE id = ?", (connector_id,))
         return cur.rowcount > 0

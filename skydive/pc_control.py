@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -324,12 +325,14 @@ def launch_whitelisted_app(app_key: str) -> dict[str, Any]:
     return {"app": key, "pid": proc.pid, "status": "launched"}
 
 
-def terminate_process_safe(pid: int) -> dict[str, Any]:
+def terminate_process_safe(pid: int, expected_name: str | None = None) -> dict[str, Any]:
     if pid in {0, 4, os.getpid()}:
         raise ValueError("Cannot terminate critical system or Skydive self process.")
     try:
         proc = psutil.Process(pid)
         name = proc.name()
+        if expected_name and name.lower() != expected_name.lower():
+            raise ValueError(f"Process {pid} is now '{name}', not '{expected_name}'. Refresh the list.")
         if name.lower() in CRITICAL_PROCESS_NAMES:
             raise ValueError(f"Refused to terminate protected Windows process '{name}'.")
         proc.terminate()
@@ -339,6 +342,99 @@ def terminate_process_safe(pid: int) -> dict[str, Any]:
         raise KeyError(f"Process {pid} no longer exists.") from exc
     except psutil.AccessDenied as exc:
         raise PermissionError(f"Access denied terminating process {pid}.") from exc
+    except psutil.TimeoutExpired as exc:
+        raise ValueError(f"Process {pid} was asked to stop but is still running.") from exc
+
+
+PLACES = ("Downloads", "Desktop", "Documents", "Pictures", "Videos", "Music")
+UNFINISHED = {".crdownload", ".part", ".partial", ".download", ".tmp"}
+UNDO_NAME = re.compile(r"org-[0-9a-f]{10}")
+
+
+def list_places() -> list[dict[str, str]]:
+    """The user's own folders, found where Windows really keeps them (they can be moved or inside OneDrive)."""
+    names = {"Desktop": "Desktop", "Documents": "Personal", "Pictures": "My Pictures", "Videos": "My Video",
+             "Music": "My Music", "Downloads": "{374DE290-123F-4565-9164-39C4925E467B}"}
+    found: dict[str, Path] = {}
+    try:
+        import winreg
+
+        key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            for label, value in names.items():
+                try:
+                    found[label] = Path(os.path.expandvars(str(winreg.QueryValueEx(k, value)[0])))
+                except OSError:
+                    continue
+    except (ImportError, OSError):
+        pass
+    out = []
+    for label in PLACES:
+        path = found.get(label) or Path.home() / label
+        if path.is_dir():
+            out.append({"name": label, "path": str(path)})
+    return out
+
+
+def _check_may_organize(root: Path) -> None:
+    """Moving files is for folders of loose files. In a program, system or project folder it would break things."""
+    if root == Path(root.anchor):
+        raise ValueError("Choose a folder, not a whole drive.")
+    system = [Path(v).resolve() for v in (os.environ.get(n) for n in (
+        "SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA")) if v]
+    workspace = settings.workspace_dir.resolve()
+    if root == workspace or workspace in root.parents:
+        return
+    if any(root == s or s in root.parents for s in system):
+        raise ValueError("Files in system and program folders are never moved.")
+    home = Path.home().resolve()
+    if root in (home, home.parent, settings.project_root.resolve()):
+        raise ValueError("Choose a folder inside it, such as Downloads.")
+    for folder in (root, *root.parents):
+        if folder in (home, Path(root.anchor)):
+            break
+        if any((folder / mark).exists() for mark in (".git", "package.json", "pyproject.toml", "requirements.txt")):
+            raise ValueError("This is a code project folder. Moving its files would break the project.")
+
+
+def check_may_organize(directory: str) -> None:
+    _check_may_organize(Path(directory).resolve())
+
+
+def _undo_file(run_id: str) -> Path:
+    return settings.data_dir / "undo" / f"{run_id}.json"
+
+
+def undo_organize(run_id: str) -> dict[str, Any]:
+    """Puts the files of one organize run back. A file that was changed, moved or replaced since is left alone."""
+    if not UNDO_NAME.fullmatch(run_id) or not _undo_file(run_id).is_file():
+        raise KeyError("Nothing to undo for that run.")
+    data = json.loads(_undo_file(run_id).read_text(encoding="utf-8"))
+    restored, errors, left = 0, [], []
+    for move in data["moves"]:
+        src, dst = Path(move["from"]), Path(move["to"])
+        try:
+            if not dst.is_file():
+                errors.append(f"{dst.name}: no longer in {dst.parent.name}")
+            elif src.exists():
+                errors.append(f"{src.name}: another file has that name now")
+                left.append(move)
+            else:
+                shutil.move(str(dst), str(src))
+                restored += 1
+        except OSError as exc:
+            errors.append(f"{dst.name}: {exc.strerror or exc}")
+            left.append(move)
+    for folder in data["created"]:
+        try:
+            Path(folder).rmdir()  # removes it only when empty
+        except OSError:
+            pass
+    if left:
+        _undo_file(run_id).write_text(json.dumps({**data, "moves": left}), encoding="utf-8")
+    else:
+        _undo_file(run_id).unlink()
+    return {"restored": restored, "errors": errors, "can_retry": bool(left)}
 
 
 def scan_and_organize_directory(
@@ -349,6 +445,10 @@ def scan_and_organize_directory(
     root = Path(target_dir).resolve() if target_dir else settings.workspace_dir.resolve()
     if not root.exists() or not root.is_dir():
         raise ValueError(f"Directory does not exist: {root}")
+    if not dry_run:
+        _check_may_organize(root)
+    moves: list[dict[str, str]] = []
+    created: list[str] = []
 
     items: list[dict[str, Any]] = []
     category_counts: dict[str, int] = {}
@@ -360,10 +460,13 @@ def scan_and_organize_directory(
         raise PermissionError(f"Permission denied accessing {root}") from exc
 
     for entry in entries:
-        if entry.is_dir():
-            continue
         try:
+            if not entry.is_file() or entry.is_symlink():
+                continue
             stat = entry.stat()
+            hidden = getattr(stat, "st_file_attributes", 0) & 0x6  # hidden or system, e.g. desktop.ini
+            if hidden or entry.name.startswith(".") or entry.suffix.lower() in UNFINISHED:
+                continue
             preview = ""
             if entry.suffix.lower() in {".md", ".txt", ".py", ".ts", ".json", ".csv", ".log"} and stat.st_size < 100_000:
                 preview = entry.read_text(encoding="utf-8", errors="ignore")[:500]
@@ -374,12 +477,15 @@ def scan_and_organize_directory(
             moved_to = None
             if not dry_run:
                 dest_dir = root / cat_info["suggested_folder"]
-                dest_dir.mkdir(parents=True, exist_ok=True)
+                if not dest_dir.exists():
+                    dest_dir.mkdir(parents=True)
+                    created.append(str(dest_dir))
                 dest_path = dest_dir / entry.name
                 if dest_path.exists():
                     dest_path = dest_dir / f"{entry.stem}_{uuid.uuid4().hex[:4]}{entry.suffix}"
                 shutil.move(str(entry), str(dest_path))
                 moved_to = str(dest_path)
+                moves.append({"from": str(entry), "to": moved_to})
 
             items.append(
                 {
@@ -394,9 +500,17 @@ def scan_and_organize_directory(
                 }
             )
         except OSError as exc:
-            errors.append(f"{entry.name}: {exc}")
+            errors.append(f"{entry.name}: {exc.strerror or exc}")
+
+    undo_id = None
+    if moves:
+        undo_id = f"org-{uuid.uuid4().hex[:10]}"
+        _undo_file(undo_id).parent.mkdir(parents=True, exist_ok=True)
+        _undo_file(undo_id).write_text(json.dumps({"moves": moves, "created": created}), encoding="utf-8")
 
     return {
+        "undo_id": undo_id,
+        "moved": len(moves),
         "directory": str(root),
         "dry_run": dry_run,
         "total_files": len(items),

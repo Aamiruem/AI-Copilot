@@ -99,19 +99,19 @@ export const TelemetryChart: React.FC<Props> = ({ history, forecast }) => {
         )}
 
         <text x={padL} y={height - 6} fill="#64748b" fontSize="10">
-          Live Stream ({recent.length} samples)
+          Measured
         </text>
         {fCpu.length > 0 && (
           <text x={toX(lastIdx) + 6} y={height - 6} fill="#38bdf8" fontSize="10">
-            Ridge ML Forecast (+{fCpu.length} ticks)
+            Expected next
           </text>
         )}
       </svg>
 
       <div className="row" style={{ marginTop: 6, fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-        <span style={{ color: "var(--cyan)" }}>● CPU % (solid) / Forecast (dashed)</span>
-        <span style={{ color: "var(--indigo)" }}>● RAM % (solid) / Forecast (dashed)</span>
-        <span style={{ color: "var(--rose)" }}>● IsolationForest Anomaly</span>
+        <span style={{ color: "var(--cyan)" }}>● CPU</span>
+        <span style={{ color: "var(--indigo)" }}>● Memory</span>
+        <span style={{ color: "var(--rose)" }}>● Needs attention</span>
       </div>
     </div>
   );

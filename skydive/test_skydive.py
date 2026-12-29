@@ -13,6 +13,7 @@ import unittest
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 TEST_DATA_DIR = Path(tempfile.mkdtemp(prefix="skydive_test_"))
@@ -27,13 +28,26 @@ import uvicorn  # noqa: E402
 from intent_engine import IntentEngine  # noqa: E402
 from main import app  # noqa: E402
 from pc_control import (  # noqa: E402
+    check_may_organize,
     classify_command_risk,
+    list_places,
     scan_and_organize_directory,
+    terminate_process_safe,
+    undo_organize,
 )
 from rag_engine import rag_engine  # noqa: E402
-from scheduler import BackgroundScheduler, list_workflows  # noqa: E402
+from router_assistant import ChatRequest, _infer_pc_command, assistant_chat  # noqa: E402
+from scheduler import BackgroundScheduler, create_workflow, list_workflows  # noqa: E402
 from social_ml import social_ml  # noqa: E402
-from social_service import create_post, dispatch_due_posts, update_post_status  # noqa: E402
+from social_service import (  # noqa: E402
+    check_webhook,
+    create_connector,
+    create_post,
+    dispatch_due_posts,
+    publish_post,
+    test_connector,
+    update_post_status,
+)
 from telemetry_ml import telemetry_ml  # noqa: E402
 
 
@@ -129,7 +143,7 @@ class SkydiveTestSuite(unittest.TestCase):
         ):
             self.assertEqual(classify_command_risk(cmd)[0], "high", cmd)
 
-        org_dir = TEST_DATA_DIR / "org_demo"
+        org_dir = TEST_DATA_DIR / "workspace" / "org_demo"
         org_dir.mkdir(parents=True, exist_ok=True)
         (org_dir / "script.py").write_text("print('hello skydive')", encoding="utf-8")
         (org_dir / "notes.md").write_text("# Skydive launch notes", encoding="utf-8")
@@ -142,6 +156,125 @@ class SkydiveTestSuite(unittest.TestCase):
         self.assertEqual(applied["total_files"], 2)
         self.assertFalse((org_dir / "script.py").exists())
         self.assertTrue((org_dir / "code_engineering" / "script.py").exists())
+
+        back = undo_organize(applied["undo_id"])
+        self.assertEqual((back["restored"], back["errors"]), (2, []))
+        self.assertTrue((org_dir / "script.py").exists())
+        self.assertFalse((org_dir / "code_engineering").exists())
+        with self.assertRaises(KeyError):
+            undo_organize(applied["undo_id"])
+
+        # an undo never replaces a file that has taken the old name since
+        again = scan_and_organize_directory(str(org_dir), dry_run=False)
+        (org_dir / "notes.md").write_text("newer", encoding="utf-8")
+        back = undo_organize(again["undo_id"])
+        self.assertEqual((back["restored"], back["can_retry"]), (1, True))
+        self.assertEqual((org_dir / "notes.md").read_text(encoding="utf-8"), "newer")
+
+    def test_only_folders_of_loose_files_are_organized(self) -> None:
+        for bad in (Path.home(), Path(Path.home().anchor), ROOT_DIR, TEST_DATA_DIR / "models"):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                check_may_organize(str(bad))
+        if os.name == "nt":
+            with self.assertRaises(ValueError):
+                check_may_organize(os.environ["SystemRoot"] + "\\System32")
+        for place in list_places():
+            check_may_organize(place["path"])
+
+        hidden = TEST_DATA_DIR / "workspace" / "partly"
+        hidden.mkdir(parents=True)
+        for name in ("film.mp4.crdownload", ".secret", "photo.png"):
+            (hidden / name).write_text("x", encoding="utf-8")
+        found = scan_and_organize_directory(str(hidden), dry_run=True)
+        self.assertEqual([f["name"] for f in found["files"]], ["photo.png"])
+
+    def test_readings_close_together_share_one_result(self) -> None:
+        first = telemetry_ml.collect_snapshot()
+        self.assertIs(telemetry_ml.collect_snapshot(), first)
+
+        stop = time.monotonic() + 1.7  # keep one core busy, then read from a thread that has never asked before
+        while time.monotonic() < stop:
+            sum(range(1000))
+        got: list[dict] = []
+        reader = threading.Thread(target=lambda: got.append(telemetry_ml.collect_snapshot()))
+        reader.start()
+        reader.join()
+        self.assertGreater(got[0]["cpu_percent"], 2.0)
+        telemetry_ml.forget_processes()
+        procs = telemetry_ml.get_top_processes(limit=40)
+        self.assertLessEqual(sum(p["cpu_percent"] for p in procs), 130.0)
+        self.assertTrue(all("detail" in p for p in procs))
+        with self.assertRaises(ValueError):
+            terminate_process_safe(os.getppid(), "some-other-name.exe")
+
+    def test_posts_are_only_called_sent_when_they_were(self) -> None:
+        got: list[dict] = []
+
+        class Hook(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                got.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(500 if "fail" in self.path else 204)
+                self.end_headers()
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        hook = HTTPServer(("127.0.0.1", 0), Hook)
+        threading.Thread(target=hook.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{hook.server_port}"
+            good = create_connector("Hook", "multi", "webhook", {"webhook_url": f"{base}/ok"})
+            broken = create_connector("Broken", "multi", "webhook", {"webhook_url": f"{base}/fail"})
+            post = create_post(platform="x", content="Hello #real", connector_id=good["id"])
+
+            practice = publish_post(post["id"], "conn-local-sim")
+            self.assertEqual((practice["status"], practice["published_at"], got), ("simulated", None, []))
+            failed = publish_post(post["id"], broken["id"])
+            self.assertEqual((failed["status"], failed["published_at"]), ("failed", None))
+            self.assertIn("HTTP 500", failed["delivery_log"])
+            sent = publish_post(post["id"], good["id"])
+            self.assertEqual(sent["status"], "published")
+            self.assertEqual(got[-1]["content"], "Hello #real")
+            with self.assertRaises(ValueError):  # never twice
+                publish_post(post["id"], good["id"])
+            self.assertEqual(len(got), 2)
+            self.assertTrue(test_connector(good["id"])["ok"])
+        finally:
+            hook.shutdown()
+            hook.server_close()
+
+        gone = create_post(platform="x", content="Hi", connector_id="conn-removed")
+        self.assertEqual(publish_post(gone["id"])["status"], "failed")
+        self.assertTrue(check_webhook("discord", "https://discord.com/api/webhooks/1/abc"))
+        for kind, url in (
+            ("discord", "https://discord.com.evil.example/api/webhooks/1/abc"),
+            ("discord", "https://discord.com/channels/1"),
+            ("slack", "http://hooks.slack.com/services/x"),
+            ("webhook", "http://192.168.1.1/x"),
+            ("webhook", "file:///c:/x"),
+            ("x_api", "https://api.x.com/2/tweets"),
+        ):
+            with self.assertRaises(ValueError, msg=url):
+                check_webhook(kind, url)
+
+    def test_workflows_that_cannot_work_are_refused(self) -> None:
+        for action, config in (
+            ("unknown", {}),
+            ("safe_powershell", {"command": "Remove-Item notes.txt"}),
+            ("workspace_smart_scan", {"directory": "Z:\\no such folder"}),
+            ("workspace_smart_scan", {"directory": str(ROOT_DIR), "dry_run": False}),
+        ):
+            with self.assertRaises(ValueError, msg=str(config)):
+                create_workflow("Bad", "", "pc", 5, action, config)
+
+    def test_chat_does_not_guess_a_command(self) -> None:
+        self.assertEqual(_infer_pc_command("describe the zip file", {}), (None, None))
+        self.assertEqual(_infer_pc_command("open spotify", {}), (None, None))
+        self.assertEqual(_infer_pc_command("open notepad", {}), (None, "notepad"))
+        self.assertEqual(_infer_pc_command("show my ip", {}), ("ipconfig", None))
+        joke = assistant_chat(ChatRequest(message="tell me a joke"))
+        self.assertEqual(joke["intent"], "general_chat")
+        self.assertIn("No AI is connected", joke["message"]["content"])
 
     def test_builtin_workflows_run_and_approved_posts_get_a_time(self) -> None:
         BackgroundScheduler._check_due_workflows()

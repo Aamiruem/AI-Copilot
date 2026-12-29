@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -17,6 +17,7 @@ from social_service import (
     list_connectors,
     list_posts,
     publish_post,
+    test_connector,
     update_post_status,
 )
 
@@ -45,13 +46,13 @@ class CreatePostRequest(BaseModel):
     topic: str = ""
     content: str = Field(..., min_length=1)
     media_type: str = "none"
-    status: str = "pending_approval"
+    status: Literal["draft", "pending_approval", "scheduled"] = "pending_approval"
     scheduled_at: str | None = None
     connector_id: str | None = None
 
 
 class UpdatePostStatusRequest(BaseModel):
-    status: str
+    status: Literal["draft", "pending_approval", "scheduled"]
     scheduled_at: str | None = None
 
 
@@ -121,7 +122,9 @@ def publish_social_post(post_id: str, connector_id: str | None = None) -> dict:
     try:
         return publish_post(post_id, connector_id=connector_id)
     except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.delete("/posts/{post_id}")
@@ -138,12 +141,25 @@ def get_connectors() -> dict:
 
 @router.post("/connectors")
 def add_connector(body: CreateConnectorRequest) -> dict:
-    return create_connector(
-        name=body.name,
-        platform=body.platform,
-        connector_type=body.connector_type,
-        config=body.config,
-    )
+    try:
+        return create_connector(
+            name=body.name,
+            platform=body.platform,
+            connector_type=body.connector_type,
+            config=body.config,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/connectors/{connector_id}/test")
+def send_test_message(connector_id: str) -> dict:
+    try:
+        return test_connector(connector_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.delete("/connectors/{connector_id}")

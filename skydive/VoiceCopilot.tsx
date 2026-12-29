@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useRef, useState } from "react";
 import { Check, Mic, MicOff, Send, Sparkles, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { autopilot } from "./bridge";
 import { api, type ChatMessage, type CommandAuditItem } from "./api";
 
 interface Props {
@@ -19,11 +20,11 @@ interface SpeechRecognitionInstance {
 }
 
 const QUICK_PROMPTS = [
-  "Check PC health and top CPU processes",
-  "Run Get-Process top RAM consumers",
-  "Generate a LinkedIn post about Skydive AI automation",
-  "Organize files in my workspace",
-  "Search knowledge base for social growth playbook",
+  "How is my PC doing?",
+  "Check disk space",
+  "Show my IP address",
+  "Look at my Downloads folder",
+  "Show my post queue",
 ];
 
 export const VoiceCopilot: React.FC<Props> = ({ onNavigate, compact = false }) => {
@@ -73,11 +74,25 @@ export const VoiceCopilot: React.FC<Props> = ({ onNavigate, compact = false }) =
     setLoading(true);
     try {
       const res = await api.chatAssistant(query, isVoice);
-      await loadHistory();
-      speakText(res.message.content);
+      let answer = res.message.content;
+      // Skydive answers PC questions itself. Anything that needs an AI, when Skydive has none, goes to Autopilot's.
+      if (
+        res.engine === "skydive-ml-offline" &&
+        ["general_chat", "social_generate"].includes(res.intent) &&
+        (await autopilot.linked())
+      ) {
+        const past = messages.map((m) => ({ role: m.role, content: m.content }));
+        const better = await autopilot.ask(query, past);
+        if (better.reply.trim()) {
+          answer = better.reply;
+          await api.replaceAnswer(res.message.id, answer, "Autopilot AI");
+        }
+      }
+      speakText(answer);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to send command");
     } finally {
+      await loadHistory();
       setLoading(false);
     }
   };
@@ -89,7 +104,7 @@ export const VoiceCopilot: React.FC<Props> = ({ onNavigate, compact = false }) =
     };
     const SpeechCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechCtor) {
-      setError("Web Speech API is not supported in this browser; type commands directly below.");
+      setError("This browser cannot listen. Use Chrome or Edge, or type below.");
       return;
     }
 
@@ -102,7 +117,7 @@ export const VoiceCopilot: React.FC<Props> = ({ onNavigate, compact = false }) =
     const rec = new SpeechCtor();
     rec.continuous = false;
     rec.interimResults = false;
-    rec.lang = "en-US";
+    rec.lang = "en-IN"; // understands Indian and other English accents, and Hindi words in between
     rec.onresult = (ev) => {
       const transcript = ev.results?.[0]?.[0]?.transcript?.trim();
       if (transcript) {
@@ -149,7 +164,7 @@ export const VoiceCopilot: React.FC<Props> = ({ onNavigate, compact = false }) =
       <div className="card-header">
         <h3 className="card-title">
           <Sparkles size={18} color="#38bdf8" />
-          Skydive AI &amp; Voice Copilot
+          Copilot
         </h3>
         <div className="row">
           <button
@@ -158,7 +173,7 @@ export const VoiceCopilot: React.FC<Props> = ({ onNavigate, compact = false }) =
             title="Toggle Voice Readout"
           >
             {ttsEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-            {ttsEnabled ? "TTS On" : "TTS Off"}
+            {ttsEnabled ? "Voice on" : "Voice off"}
           </button>
           <button className="btn btn-sm" onClick={handleClear} title="Clear History">
             <Trash2 size={14} />
@@ -177,8 +192,8 @@ export const VoiceCopilot: React.FC<Props> = ({ onNavigate, compact = false }) =
       <div className="chat-feed" ref={feedRef} style={compact ? { maxHeight: 300 } : undefined}>
         {messages.length === 0 && (
           <div style={{ color: "var(--text-secondary)", fontSize: "0.86rem", padding: "12px 4px" }}>
-            Ask Skydive anything in plain English or click the mic orb: check PC telemetry, run safe PowerShell
-            diagnostics, classify workspace files, search RAG memory, or craft ML-scored social posts.
+            Ask anything, or press the microphone and speak. I can check this PC, open apps, look through your
+            files and search your notes.
           </div>
         )}
 
@@ -192,12 +207,9 @@ export const VoiceCopilot: React.FC<Props> = ({ onNavigate, compact = false }) =
                   {m.role === "user" ? (m.metadata?.voice ? "YOU (VOICE)" : "YOU") : "SKYDIVE AI"}
                 </span>
                 <div className="row">
-                  {m.intent && (
-                    <span className="pill info">
-                      {m.intent} {m.confidence ? `(${Math.round(m.confidence * 100)}%)` : ""}
-                    </span>
+                  {m.metadata?.engine && m.metadata.engine !== "skydive-ml-offline" && (
+                    <span className="pill">{m.metadata.engine}</span>
                   )}
-                  {m.metadata?.engine && <span className="pill">{m.metadata.engine}</span>}
                 </div>
               </div>
 
@@ -266,7 +278,7 @@ export const VoiceCopilot: React.FC<Props> = ({ onNavigate, compact = false }) =
           onKeyDown={(e) => {
             if (e.key === "Enter") void sendMessage();
           }}
-          placeholder="Command your PC, query RAG memory, or draft social content..."
+          aria-label="Message" placeholder="Ask or tell Skydive something"
         />
         <button className="btn btn-primary" disabled={loading} onClick={() => void sendMessage()}>
           <Send size={16} /> {loading ? "Thinking..." : "Send"}

@@ -1,7 +1,8 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Check,
   Clock,
+  Cpu,
   FolderKanban,
   Play,
   Plus,
@@ -9,200 +10,362 @@ import {
   ShieldAlert,
   Terminal,
   Trash2,
+  Undo2,
   X,
 } from "lucide-react";
 import {
   api,
   type CommandAuditItem,
+  type FileScan,
+  type Place,
   type ProcessItem,
   type WorkflowItem,
   type WorkflowRunItem,
 } from "./api";
+import { errorText, NoticeBar, type Notice, useAsk, usePolling, when } from "./ui";
+
+const READY_COMMANDS: Array<[string, string]> = [
+  ["Top memory", "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 Name,Id,CPU"],
+  ["Network", "ipconfig"],
+  ["Disk space", "Get-Volume | Select-Object DriveLetter,FileSystemLabel,SizeRemaining,Size | Format-Table"],
+  ["Windows", "systeminfo | Select-String 'OS Name|OS Version|System Boot Time'"],
+];
+const ACTIONS: Array<[string, string]> = [
+  ["pc_health_audit", "Check PC health"],
+  ["workspace_smart_scan", "Tidy a folder"],
+  ["safe_powershell", "Run a read-only command"],
+  ["social_dispatch_due", "Send posts that are due"],
+];
+const UNDO_KEY = "skydive.undo";
+
+const saved = (): { id: string; folder: string } | null => {
+  try {
+    return JSON.parse(localStorage.getItem(UNDO_KEY) || "null");
+  } catch {
+    return null;
+  }
+};
 
 export const PCAutomation: React.FC = () => {
-  const [command, setCommand] = useState("Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 Name,Id,CPU");
-  const [riskPreview, setRiskPreview] = useState<{ risk_level: string; risk_reason: string } | null>(null);
+  const [dialog, ask] = useAsk();
+  const [notice, setNotice] = useState<Notice>(null);
+  const fail = (e: unknown, text: string) => setNotice({ text: errorText(e, text), bad: true });
+
+  // ---- commands
+  const [command, setCommand] = useState(READY_COMMANDS[0][1]);
+  const [risk, setRisk] = useState<{ risk_level: string; risk_reason: string } | null>(null);
   const [audit, setAudit] = useState<CommandAuditItem[]>([]);
-  const [processes, setProcesses] = useState<ProcessItem[]>([]);
-  const [procFilter, setProcFilter] = useState("");
-  const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
-  const [runs, setRuns] = useState<WorkflowRunItem[]>([]);
+  const [running, setRunning] = useState(false);
 
-  const [scanDir, setScanDir] = useState("");
-  const [scanRes, setScanRes] = useState<Awaited<ReturnType<typeof api.scanFiles>> | null>(null);
-  const [newWfName, setNewWfName] = useState("");
-  const [newWfInterval, setNewWfInterval] = useState(30);
-  const [newWfAction, setNewWfAction] = useState("pc_health_audit");
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-
-  const loadAll = async () => {
-    const [auditRes, procRes, wfRes] = await Promise.all([
-      api.getCommandAudit(),
-      api.getProcesses(),
-      api.getWorkflows(),
-    ]);
-    setAudit(auditRes.items);
-    setProcesses(procRes.processes);
-    setWorkflows(wfRes.workflows);
-    setRuns(wfRes.runs);
-  };
+  const loadAudit = useCallback(async () => setAudit((await api.getCommandAudit()).items), []);
+  useEffect(() => {
+    void loadAudit().catch(() => undefined);
+  }, [loadAudit]);
 
   useEffect(() => {
-    void loadAll();
-  }, []);
-
-  useEffect(() => {
+    setRisk(null);
+    let alive = true;
     const handle = setTimeout(() => {
-      if (command.trim()) {
-        void api.classifyCommand(command).then(setRiskPreview).catch(() => null);
-      }
+      if (command.trim())
+        void api
+          .classifyCommand(command)
+          .then((r) => alive && setRisk(r))
+          .catch(() => undefined);
     }, 180);
-    return () => clearTimeout(handle);
+    return () => {
+      alive = false;
+      clearTimeout(handle);
+    };
   }, [command]);
 
-  const handleRunCommand = async (confirmed = false) => {
+  const runCommand = async () => {
+    const level = risk?.risk_level;
+    if (level && level !== "safe" && level !== "blocked") {
+      const ok = await ask({
+        title: "Run this command?",
+        body: (
+          <>
+            <code className="mono">{command}</code>
+            <p>{risk?.risk_reason}</p>
+          </>
+        ),
+        action: "Run it",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setRunning(true);
     try {
-      const res = await api.runCommand(command, confirmed);
-      setStatusMsg(`Command ${res.status} (${res.risk_level})`);
-      await loadAll();
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Command failed");
+      // Without `confirmed`, the server itself holds back anything that is not read-only
+      const res = await api.runCommand(command, Boolean(level) && level !== "safe");
+      if (res.status === "blocked") setNotice({ text: `Not run: ${res.risk_reason}`, bad: true });
+      await loadAudit();
+    } catch (e) {
+      fail(e, "The command failed.");
+    } finally {
+      setRunning(false);
     }
   };
 
-  const handleApprove = async (id: string) => {
-    await api.approveCommand(id);
-    await loadAll();
-  };
-
-  const handleReject = async (id: string) => {
-    await api.rejectCommand(id);
-    await loadAll();
-  };
-
-  const handleTerminate = async (pid: number, name: string) => {
+  const decide = async (id: string, yes: boolean) => {
     try {
-      await api.terminateProcess(pid);
-      setStatusMsg(`Terminated ${name} (${pid})`);
-      await loadAll();
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Cannot terminate process");
+      await (yes ? api.approveCommand(id) : api.rejectCommand(id));
+      await loadAudit();
+    } catch (e) {
+      fail(e, "That did not work.");
     }
   };
 
-  const handleScanFiles = async (dryRun: boolean) => {
-    try {
-      const res = await api.scanFiles(scanDir.trim() || undefined, dryRun);
-      setScanRes(res);
-      setStatusMsg(
-        dryRun
-          ? `ML preview scanned ${res.total_files} files in ${res.directory}`
-          : `Organized ${res.total_files} files into category folders`
-      );
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "File scan failed");
-    }
+  // ---- programs
+  const [processes, setProcesses] = useState<ProcessItem[] | null>(null);
+  const [filter, setFilter] = useState("");
+  const [updated, setUpdated] = useState("");
+  const loadProcesses = async () => {
+    setProcesses((await api.getProcesses()).processes);
+    setUpdated(new Date().toLocaleTimeString());
   };
+  usePolling(loadProcesses, 6000);
 
-  const handleCreateWorkflow = async () => {
-    if (!newWfName.trim()) return;
-    await api.createWorkflow({
-      name: newWfName.trim(),
-      description: `Automated ${newWfAction} every ${newWfInterval}m`,
-      category: newWfAction.startsWith("social") ? "social" : "pc",
-      interval_minutes: newWfInterval,
-      action_type: newWfAction,
-      action_config: newWfAction === "workspace_smart_scan" ? { dry_run: true } : {},
+  const stop = async (p: ProcessItem) => {
+    const ok = await ask({
+      title: `Stop ${p.name}?`,
+      body: `Unsaved work in it is lost.${p.detail ? ` It is running ${p.detail}.` : ""} (PID ${p.pid})`,
+      action: "Stop program",
+      danger: true,
     });
-    setNewWfName("");
-    await loadAll();
+    if (!ok) return;
+    try {
+      await api.terminateProcess(p.pid, p.name);
+      setNotice({ text: `${p.detail || p.name} was stopped.` });
+    } catch (e) {
+      fail(e, "It could not be stopped.");
+    }
+    await loadProcesses().catch(() => undefined);
   };
-
-  const filteredProcs = processes.filter((p) =>
-    p.name.toLowerCase().includes(procFilter.toLowerCase()) || String(p.pid).includes(procFilter)
+  const needle = filter.trim().toLowerCase();
+  const shown = (processes ?? []).filter(
+    (p) => !needle || `${p.name} ${p.detail ?? ""} ${p.pid}`.toLowerCase().includes(needle)
   );
 
-  const riskPillClass =
-    riskPreview?.risk_level === "safe"
-      ? "ok"
-      : riskPreview?.risk_level === "moderate"
-        ? "warn"
-        : "danger";
+  // ---- files
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [folder, setFolder] = useState("");
+  const [scan, setScan] = useState<FileScan | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [undo, setUndo] = useState(saved);
+
+  const look = async (path: string) => {
+    setFolder(path);
+    setScanning(true);
+    try {
+      setScan(await api.scanFiles(path || undefined, true));
+    } catch (e) {
+      setScan(null);
+      fail(e, "That folder could not be read.");
+    } finally {
+      setScanning(false);
+    }
+  };
+  useEffect(() => {
+    void api
+      .getPlaces()
+      .then((r) => {
+        setPlaces(r.places);
+        const first = r.places.find((p) => p.name === "Downloads") ?? r.places[0];
+        if (first) return look(first.path);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const keepUndo = (value: { id: string; folder: string } | null) => {
+    setUndo(value);
+    if (value) localStorage.setItem(UNDO_KEY, JSON.stringify(value));
+    else localStorage.removeItem(UNDO_KEY);
+  };
+  const organize = async () => {
+    if (!scan) return;
+    const ok = await ask({
+      title: `Move ${scan.total_files} files into folders?`,
+      body: `They stay inside ${scan.directory}. You can undo it.`,
+      action: "Organize",
+    });
+    if (!ok) return;
+    setScanning(true);
+    try {
+      const res = await api.scanFiles(scan.directory, false);
+      if (res.undo_id) keepUndo({ id: res.undo_id, folder: res.directory });
+      setNotice({
+        text: `Moved ${res.moved} files.${res.errors.length ? ` Left alone: ${res.errors.slice(0, 3).join("; ")}` : ""}`,
+        bad: res.errors.length > 0,
+      });
+      await look(scan.directory);
+    } catch (e) {
+      fail(e, "The files could not be moved.");
+    } finally {
+      setScanning(false);
+    }
+  };
+  const undoLast = async () => {
+    if (!undo) return;
+    try {
+      const res = await api.undoFiles(undo.id);
+      if (!res.can_retry) keepUndo(null);
+      setNotice({
+        text: `Put ${res.restored} files back.${res.errors.length ? ` Not moved: ${res.errors.slice(0, 3).join("; ")}` : ""}`,
+        bad: res.errors.length > 0,
+      });
+      await look(undo.folder);
+    } catch (e) {
+      keepUndo(null);
+      fail(e, "Nothing to undo.");
+    }
+  };
+
+  // ---- automations
+  const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
+  const [runs, setRuns] = useState<WorkflowRunItem[]>([]);
+  const [name, setName] = useState("");
+  const [action, setAction] = useState("pc_health_audit");
+  const [minutes, setMinutes] = useState(30);
+  const [wfFolder, setWfFolder] = useState("");
+  const [wfMove, setWfMove] = useState(false);
+  const [wfCommand, setWfCommand] = useState("Get-Date");
+  const [busy, setBusy] = useState("");
+  const loadWorkflows = async () => {
+    const res = await api.getWorkflows();
+    setWorkflows(res.workflows);
+    setRuns(res.runs);
+  };
+  usePolling(loadWorkflows, 15000);
+
+  const change = async (key: string, work: () => Promise<unknown>) => {
+    setBusy(key);
+    try {
+      await work();
+      await loadWorkflows();
+    } catch (e) {
+      fail(e, "That did not work.");
+    } finally {
+      setBusy("");
+    }
+  };
+  const addWorkflow = async () => {
+    const label = ACTIONS.find(([id]) => id === action)?.[1] ?? action;
+    const target = wfFolder || places.find((p) => p.name === "Downloads")?.path || "";
+    const config: Record<string, unknown> =
+      action === "workspace_smart_scan"
+        ? { directory: target, dry_run: !wfMove }
+        : action === "safe_powershell"
+          ? { command: wfCommand.trim() }
+          : {};
+    const about =
+      action === "workspace_smart_scan"
+        ? `${wfMove ? "Sorts" : "Looks through"} ${target}.`
+        : action === "safe_powershell"
+          ? wfCommand.trim()
+          : `${label} by itself.`;
+    if (action === "workspace_smart_scan" && wfMove) {
+      const ok = await ask({
+        title: "Let Skydive move files by itself?",
+        body: `Every ${minutes} minutes it sorts new loose files in ${target} into folders.`,
+        action: "Turn on",
+      });
+      if (!ok) return;
+    }
+    await change("add", async () => {
+      await api.createWorkflow({
+        name: name.trim() || label,
+        description: about,
+        category: action.startsWith("social") ? "social" : "pc",
+        interval_minutes: minutes,
+        action_type: action,
+        action_config: config,
+      });
+      setName("");
+    });
+  };
+  const removeWorkflow = async (wf: WorkflowItem) => {
+    if (await ask({ title: `Delete “${wf.name}”?`, body: "It stops running.", action: "Delete", danger: true }))
+      await change(wf.id, () => api.deleteWorkflow(wf.id));
+  };
+
+  const riskClass = risk?.risk_level === "safe" ? "ok" : risk?.risk_level === "moderate" ? "warn" : "danger";
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      {statusMsg && (
-        <div className="pill info" style={{ alignSelf: "flex-start" }}>
-          {statusMsg}
-        </div>
-      )}
+    <div className="stack">
+      {dialog}
+      <NoticeBar notice={notice} onClose={() => setNotice(null)} />
 
       <div className="grid-2">
-        <div className="card">
+        <section className="card">
           <div className="card-header">
             <h3 className="card-title">
-              <Terminal size={18} color="#38bdf8" />
-              Guarded PowerShell Automation Console
+              <Terminal size={18} color="#38bdf8" /> PowerShell console
             </h3>
-            {riskPreview && (
-              <span className={`pill ${riskPillClass}`}>
-                Risk: {riskPreview.risk_level.toUpperCase()}
+            {risk && (
+              <span className={`pill ${riskClass}`}>
+                {{ safe: "Runs at once", moderate: "Asks first", high: "Asks first", blocked: "Blocked" }[risk.risk_level]}
               </span>
             )}
           </div>
-          <label className="label">PowerShell Command</label>
+          <div className="row" style={{ marginBottom: 10 }}>
+            {READY_COMMANDS.map(([label, cmd]) => (
+              <button key={label} className="btn btn-sm" onClick={() => setCommand(cmd)}>
+                {label}
+              </button>
+            ))}
+          </div>
           <textarea
             className="textarea mono"
             style={{ minHeight: 74 }}
+            aria-label="PowerShell command"
             value={command}
             onChange={(e) => setCommand(e.target.value)}
           />
-          {riskPreview && (
-            <div className="metric-sub" style={{ marginTop: 6 }}>
-              <ShieldAlert size={13} style={{ verticalAlign: "middle", marginRight: 5 }} />
-              {riskPreview.risk_reason}
-            </div>
-          )}
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn btn-primary" onClick={() => void handleRunCommand(false)}>
-              <Play size={15} /> Submit Command
-            </button>
-            {riskPreview && riskPreview.risk_level !== "safe" && riskPreview.risk_level !== "blocked" && (
-              <button className="btn btn-success" onClick={() => void handleRunCommand(true)}>
-                <Check size={15} /> Confirm &amp; Execute
-              </button>
-            )}
+          <div className="row" style={{ marginTop: 10, justifyContent: "space-between" }}>
+            <span className="metric-sub" style={{ flex: 1, minWidth: 180 }}>
+              {risk && (
+                <>
+                  <ShieldAlert size={13} style={{ verticalAlign: "middle", marginRight: 5 }} />
+                  {risk.risk_reason}
+                </>
+              )}
+            </span>
             <button
-              className="btn btn-sm"
-              onClick={() => setCommand("ipconfig")}
+              className="btn btn-primary"
+              disabled={running || !command.trim() || risk?.risk_level === "blocked"}
+              onClick={() => void runCommand()}
             >
-              ipconfig
-            </button>
-            <button
-              className="btn btn-sm"
-              onClick={() => setCommand("Get-Volume | Select-Object DriveLetter,FileSystemLabel,SizeRemaining")}
-            >
-              Disk Volumes
+              <Play size={15} /> {running ? "Running…" : "Run"}
             </button>
           </div>
 
-          <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 10, maxHeight: 280, overflowY: "auto" }}>
-            {audit.slice(0, 6).map((item) => (
-              <div key={item.id} className="card" style={{ padding: 11 }}>
+          <div className="scroll-list" style={{ marginTop: 14, maxHeight: 330 }}>
+            {audit.slice(0, 8).map((item) => (
+              <div key={item.id} className="item">
                 <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-                  <code className="mono" style={{ fontSize: "0.78rem", color: "var(--cyan)" }}>
-                    {item.command}
-                  </code>
+                  <code className="mono cmd">{item.command}</code>
                   <div className="row">
-                    <span className={`pill ${item.status === "executed" ? "ok" : item.status === "pending_approval" ? "warn" : "danger"}`}>
-                      {item.status}
+                    <span className="metric-sub">{when(item.created_at)}</span>
+                    <span
+                      className={`pill ${item.status === "executed" ? "ok" : item.status === "pending_approval" ? "warn" : "danger"}`}
+                    >
+                      {{ executed: "done", pending_approval: "waiting for you" }[item.status] ?? item.status}
                     </span>
                     {item.status === "pending_approval" && (
                       <>
-                        <button className="btn btn-sm btn-success" onClick={() => void handleApprove(item.id)}>
+                        <button
+                          className="btn btn-sm btn-success"
+                          aria-label="Run it"
+                          onClick={() => void decide(item.id, true)}
+                        >
                           <Check size={12} />
                         </button>
-                        <button className="btn btn-sm btn-danger" onClick={() => void handleReject(item.id)}>
+                        <button
+                          className="btn btn-sm btn-danger"
+                          aria-label="Reject it"
+                          onClick={() => void decide(item.id, false)}
+                        >
                           <X size={12} />
                         </button>
                       </>
@@ -210,144 +373,174 @@ export const PCAutomation: React.FC = () => {
                   </div>
                 </div>
                 {(item.stdout || item.stderr) && (
-                  <div className="terminal-box" style={{ maxHeight: 120 }}>
-                    {item.stdout || item.stderr}
-                  </div>
+                  <div className="terminal-box">{(item.stdout || item.stderr).trim()}</div>
                 )}
               </div>
             ))}
           </div>
-        </div>
+        </section>
 
-        <div className="card">
+        <section className="card">
           <div className="card-header">
             <h3 className="card-title">
-              <FolderKanban size={18} color="#34d399" />
-              ML Smart File Organizer
+              <Cpu size={18} color="#fbbf24" /> Running programs
             </h3>
-            <span className="pill info">Dry-Run Safe Default</span>
+            <span className="metric-sub">{updated ? `Live · ${updated}` : "Reading…"}</span>
           </div>
-          <label className="label">Target Directory (leave blank for Skydive Workspace)</label>
-          <div className="row" style={{ marginBottom: 12, flexWrap: "nowrap" }}>
-            <input
-              className="input"
-              value={scanDir}
-              onChange={(e) => setScanDir(e.target.value)}
-              placeholder="Default: Skydive data/workspace"
-            />
-            <button className="btn btn-primary" onClick={() => void handleScanFiles(true)}>
-              Scan Preview
-            </button>
-            <button className="btn btn-success" onClick={() => void handleScanFiles(false)}>
-              Organize
-            </button>
-          </div>
-
-          {scanRes && (
-            <>
-              <div className="row" style={{ marginBottom: 10 }}>
-                {Object.entries(scanRes.category_breakdown).map(([cat, count]) => (
-                  <span key={cat} className="pill ok">
-                    {cat}: {count}
-                  </span>
+          <input
+            className="input"
+            aria-label="Find a program"
+            placeholder="Find by name, script or PID"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <div className="table-wrap" style={{ maxHeight: 470, overflowY: "auto", marginTop: 10 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Program</th>
+                  <th>PID</th>
+                  <th>CPU</th>
+                  <th>RAM</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((p) => (
+                  <tr key={p.pid}>
+                    <td>
+                      {p.name}
+                      {p.detail && <div className="metric-sub">{p.detail}</div>}
+                    </td>
+                    <td className="mono">{p.pid}</td>
+                    <td className={p.cpu_percent >= 4 ? "hot" : ""}>{p.cpu_percent}%</td>
+                    <td className={p.ml_profile.includes("heavy") ? "hot" : ""}>{Math.round(p.memory_mb)} MB</td>
+                    <td>
+                      <button className="btn btn-sm btn-danger" onClick={() => void stop(p)}>
+                        Stop
+                      </button>
+                    </td>
+                  </tr>
                 ))}
-              </div>
-              <div className="table-wrap" style={{ maxHeight: 280, overflowY: "auto" }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>File</th>
-                      <th>ML Category</th>
-                      <th>Folder</th>
-                      <th>Conf</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {scanRes.files.map((f) => (
-                      <tr key={f.path}>
-                        <td>{f.name}</td>
-                        <td>{f.category}</td>
-                        <td className="mono">{f.suggested_folder}</td>
-                        <td>{Math.round(f.confidence * 100)}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
+              </tbody>
+            </table>
+            {processes && shown.length === 0 && <p className="metric-sub">Nothing matches among the busiest programs.</p>}
+          </div>
+        </section>
       </div>
 
       <div className="grid-2">
-        <div className="card">
+        <section className="card">
           <div className="card-header">
             <h3 className="card-title">
-              <Clock size={18} color="#818cf8" />
-              Automated Workflows &amp; Scheduler
+              <Clock size={18} color="#818cf8" /> Automations
             </h3>
-            <button className="btn btn-sm" onClick={() => void loadAll()}>
+            <button className="btn btn-sm" onClick={() => void loadWorkflows().catch((e) => fail(e, "Could not refresh."))}>
               <RefreshCw size={13} /> Refresh
             </button>
           </div>
-          <div className="row" style={{ marginBottom: 12 }}>
-            <input
-              className="input"
-              style={{ flex: 2, minWidth: 150 }}
-              placeholder="Workflow name..."
-              value={newWfName}
-              onChange={(e) => setNewWfName(e.target.value)}
-            />
+          <div className="row">
             <select
               className="select"
-              style={{ flex: 1, minWidth: 140 }}
-              value={newWfAction}
-              onChange={(e) => setNewWfAction(e.target.value)}
+              style={{ flex: 2, minWidth: 170 }}
+              aria-label="What to do"
+              value={action}
+              onChange={(e) => setAction(e.target.value)}
             >
-              <option value="pc_health_audit">PC Health Audit</option>
-              <option value="workspace_smart_scan">Workspace Smart Scan</option>
-              <option value="social_dispatch_due">Social Auto-Dispatcher</option>
-              <option value="safe_powershell">Safe PowerShell Date</option>
+              {ACTIONS.map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
             </select>
             <input
               className="input"
-              type="number"
-              min={1}
-              style={{ width: 84 }}
-              value={newWfInterval}
-              onChange={(e) => setNewWfInterval(Number(e.target.value) || 15)}
+              style={{ flex: 2, minWidth: 130 }}
+              aria-label="Name"
+              placeholder="Name (optional)"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
             />
-            <button className="btn btn-primary" onClick={() => void handleCreateWorkflow()}>
+            <label className="row metric-sub" style={{ flexWrap: "nowrap" }}>
+              every
+              <input
+                className="input"
+                type="number"
+                min={1}
+                max={10080}
+                style={{ width: 76 }}
+                value={minutes}
+                onChange={(e) => setMinutes(Math.min(10080, Math.max(1, Number(e.target.value) || 1)))}
+              />
+              min
+            </label>
+            <button className="btn btn-primary" disabled={busy === "add"} onClick={() => void addWorkflow()}>
               <Plus size={14} /> Add
             </button>
           </div>
+          {action === "workspace_smart_scan" && (
+            <div className="row" style={{ marginTop: 10 }}>
+              <select
+                className="select"
+                style={{ width: 190 }}
+                aria-label="Folder"
+                value={wfFolder || places.find((p) => p.name === "Downloads")?.path || ""}
+                onChange={(e) => setWfFolder(e.target.value)}
+              >
+                {places.map((p) => (
+                  <option key={p.path} value={p.path}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <label className="row metric-sub">
+                <input type="checkbox" checked={wfMove} onChange={(e) => setWfMove(e.target.checked)} />
+                Move files (off: only report)
+              </label>
+            </div>
+          )}
+          {action === "safe_powershell" && (
+            <input
+              className="input mono"
+              style={{ marginTop: 10 }}
+              aria-label="Read-only command"
+              value={wfCommand}
+              onChange={(e) => setWfCommand(e.target.value)}
+            />
+          )}
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div className="scroll-list" style={{ marginTop: 12, maxHeight: 360 }}>
             {workflows.map((wf) => (
-              <div key={wf.id} className="card" style={{ padding: 12 }}>
+              <div key={wf.id} className="item">
                 <div className="row" style={{ justifyContent: "space-between" }}>
-                  <div>
-                    <strong>{wf.name}</strong>{" "}
-                    <span className="pill">{wf.interval_minutes}m</span>{" "}
-                    <span className="pill info">{wf.run_count} runs</span>
-                    <div className="metric-sub" style={{ marginTop: 4 }}>{wf.description}</div>
+                  <div style={{ flex: 1, minWidth: 190 }}>
+                    <strong>{wf.name}</strong>
+                    <div className="metric-sub">{wf.description}</div>
+                    <div className="metric-sub">
+                      Every {wf.interval_minutes} min · ran {wf.run_count}×
+                      {wf.enabled && wf.next_run_at ? ` · next ${when(wf.next_run_at)}` : ""}
+                    </div>
                   </div>
                   <div className="row">
                     <button
                       className={`btn btn-sm ${wf.enabled ? "btn-success" : ""}`}
-                      onClick={() => void api.toggleWorkflow(wf.id, !wf.enabled).then(loadAll)}
+                      title={wf.enabled ? "Click to pause" : "Click to turn on"}
+                      disabled={busy === wf.id}
+                      onClick={() => void change(wf.id, () => api.toggleWorkflow(wf.id, !wf.enabled))}
                     >
-                      {wf.enabled ? "Enabled" : "Paused"}
+                      {wf.enabled ? "On" : "Paused"}
                     </button>
                     <button
                       className="btn btn-sm btn-primary"
-                      onClick={() => void api.runWorkflowNow(wf.id).then(loadAll)}
+                      disabled={busy === wf.id}
+                      onClick={() => void change(wf.id, () => api.runWorkflowNow(wf.id))}
                     >
-                      Run Now
+                      {busy === wf.id ? "Working…" : "Run now"}
                     </button>
                     <button
                       className="btn btn-sm btn-danger"
-                      onClick={() => void api.deleteWorkflow(wf.id).then(loadAll)}
+                      aria-label={`Delete ${wf.name}`}
+                      onClick={() => void removeWorkflow(wf)}
                     >
                       <Trash2 size={13} />
                     </button>
@@ -358,67 +551,117 @@ export const PCAutomation: React.FC = () => {
           </div>
 
           {runs.length > 0 && (
-            <div style={{ marginTop: 12 }}>
-              <div className="label">Recent Automation Runs</div>
-              <div className="terminal-box" style={{ maxHeight: 150 }}>
-                {runs
-                  .slice(0, 6)
-                  .map((r) => `[${r.status.toUpperCase()}] ${r.workflow_name}: ${r.summary}`)
-                  .join("\n")}
+            <>
+              <div className="label" style={{ marginTop: 14 }}>
+                Latest runs
               </div>
-            </div>
+              <ul className="runs">
+                {runs.slice(0, 6).map((r) => (
+                  <li key={r.id}>
+                    <span className={`dot ${r.status === "success" ? "ok" : "bad"}`} />
+                    <span>
+                      <strong>{r.workflow_name}</strong> · {when(r.finished_at)}
+                      <div className="metric-sub">{r.summary}</div>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
-        </div>
+        </section>
 
-        <div className="card">
+        <section className="card">
           <div className="card-header">
-            <h3 className="card-title">Live Windows Process Explorer</h3>
+            <h3 className="card-title">
+              <FolderKanban size={18} color="#34d399" /> File organizer
+            </h3>
+            {undo && (
+              <button className="btn btn-sm" onClick={() => void undoLast()}>
+                <Undo2 size={13} /> Undo last
+              </button>
+            )}
+          </div>
+          <div className="row" style={{ marginBottom: 10 }}>
+            {places.map((p) => (
+              <button
+                key={p.path}
+                className={`btn btn-sm ${folder === p.path ? "btn-primary" : ""}`}
+                onClick={() => void look(p.path)}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <form
+            className="row"
+            style={{ flexWrap: "nowrap" }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void look(folder.trim());
+            }}
+          >
             <input
               className="input"
-              style={{ width: 190 }}
-              placeholder="Filter process or PID..."
-              value={procFilter}
-              onChange={(e) => setProcFilter(e.target.value)}
+              aria-label="Folder path"
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+              placeholder="Or type a folder path"
             />
-          </div>
-          <div className="table-wrap" style={{ maxHeight: 420, overflowY: "auto" }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>PID</th>
-                  <th>CPU %</th>
-                  <th>RAM MB</th>
-                  <th>ML Profile</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredProcs.map((p) => (
-                  <tr key={p.pid}>
-                    <td>{p.name}</td>
-                    <td className="mono">{p.pid}</td>
-                    <td>{p.cpu_percent}%</td>
-                    <td>{p.memory_mb}</td>
-                    <td>
-                      <span className={`pill ${p.ml_profile.includes("heavy") ? "warn" : "info"}`}>
-                        {p.ml_profile}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        className="btn btn-sm btn-danger"
-                        onClick={() => void handleTerminate(p.pid, p.name)}
-                      >
-                        Stop
-                      </button>
-                    </td>
-                  </tr>
+            <button className="btn" disabled={scanning}>
+              {scanning ? "Reading…" : "Look"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-success"
+              disabled={scanning || !scan?.total_files}
+              onClick={() => void organize()}
+            >
+              Organize
+            </button>
+          </form>
+
+          {scan && (
+            <>
+              <p className="metric-sub">
+                {scan.total_files
+                  ? `${scan.total_files} loose files. Nothing moves until you press Organize.`
+                  : "No loose files here: this folder is tidy."}
+              </p>
+              <div className="row" style={{ marginBottom: 10 }}>
+                {Object.entries(scan.category_breakdown).map(([cat, count]) => (
+                  <span key={cat} className="pill ok">
+                    {cat}: {count}
+                  </span>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              </div>
+              {scan.total_files > 0 && (
+                <div className="table-wrap" style={{ maxHeight: 330, overflowY: "auto" }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>File</th>
+                        <th>Size</th>
+                        <th>Goes to</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {scan.files.slice(0, 200).map((f) => (
+                        <tr key={f.path}>
+                          <td style={{ wordBreak: "break-word" }}>{f.name}</td>
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            {f.size_kb >= 1024 ? `${(f.size_kb / 1024).toFixed(1)} MB` : `${Math.ceil(f.size_kb)} KB`}
+                          </td>
+                          <td className="mono">{f.suggested_folder}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {scan.files.length > 200 && <p className="metric-sub">…and {scan.files.length - 200} more.</p>}
+                </div>
+              )}
+            </>
+          )}
+        </section>
       </div>
     </div>
   );

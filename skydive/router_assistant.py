@@ -15,6 +15,7 @@ from llm_router import generate_hybrid_text, get_active_ai_config
 from pc_control import (
     ALLOWED_APPS,
     launch_whitelisted_app,
+    list_places,
     scan_and_organize_directory,
     submit_command,
 )
@@ -27,10 +28,18 @@ from telemetry_ml import telemetry_ml
 router = APIRouter(prefix="/api", tags=["assistant"])
 
 
+MIN_CONFIDENCE = 0.36  # below this the classifier is guessing
+
+
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
     session_id: str = "default"
     voice: bool = False
+
+
+class BetterAnswer(BaseModel):
+    content: str = Field(..., min_length=1, max_length=20_000)
+    engine: str = Field(default="autopilot", max_length=80)
 
 
 class TrainIntentRequest(BaseModel):
@@ -88,15 +97,27 @@ def _infer_pc_command(message: str, entities: dict[str, Any]) -> tuple[str | Non
 
     if entities.get("command"):
         return str(entities["command"]), None
-    if "ip" in lower or "network" in lower:
+    if re.search(r"\b(open|launch|start|kill|terminate|close)\b", lower):
+        return None, None  # an app or action this small list does not know: for the AI, not for a guess
+    if re.search(r"\b(ip|ipconfig|network)\b", lower):
         return "ipconfig", None
     if "service" in lower:
         return "Get-Service | Where-Object {$_.Status -eq 'Running'} | Select-Object -First 12 Name,Status", None
-    if "process" in lower or "ram" in lower:
+    if re.search(r"\b(process|processes|ram)\b", lower):
         return "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 10 ProcessName,Id,CPU", None
     if "disk" in lower or "volume" in lower:
         return "Get-Volume | Select-Object DriveLetter,FileSystemLabel,SizeRemaining,Size", None
-    return "systeminfo | Select-String 'OS Name|OS Version|System Up Time'", None
+    if re.search(r"\b(systeminfo|windows version|uptime|system info)\b", lower):
+        return "systeminfo | Select-String 'OS Name|OS Version|System Boot Time'", None
+    return None, None
+
+
+def _folder_in(message: str) -> dict[str, str] | None:
+    places = list_places()
+    for place in places:
+        if re.search(rf"\b{place['name'].rstrip('s').lower()}s?\b", message.lower()):
+            return place
+    return next((p for p in places if p["name"] == "Downloads"), None)
 
 
 @router.post("/assistant/chat")
@@ -111,8 +132,14 @@ def assistant_chat(body: ChatRequest) -> dict:
         metadata={"voice": body.voice, "entities": pred.entities},
     )
 
-    intent = pred.intent
+    intent = pred.intent if pred.confidence >= MIN_CONFIDENCE else "general_chat"
     entities = pred.entities
+    cmd_str: str | None = None
+    app_key: str | None = None
+    if intent == "pc_command":
+        cmd_str, app_key = _infer_pc_command(body.message, entities)
+        if not cmd_str and not app_key:
+            intent = "general_chat"
     action_type = intent
     action_data: dict[str, Any] = {}
     engine_used = "skydive-ml-offline"
@@ -133,7 +160,6 @@ def assistant_chat(body: ChatRequest) -> dict:
         )
 
     elif intent == "pc_command":
-        cmd_str, app_key = _infer_pc_command(body.message, entities)
         if app_key:
             try:
                 res = launch_whitelisted_app(app_key)
@@ -143,7 +169,7 @@ def assistant_chat(body: ChatRequest) -> dict:
                 action_data = {"error": str(exc)}
                 reply = f"Could not launch `{app_key}`: {exc}"
         else:
-            cmd_res = submit_command(cmd_str or "Get-Date", source="assistant", auto_approve_safe=True)
+            cmd_res = submit_command(str(cmd_str), source="assistant", auto_approve_safe=True)
             action_data = {"command_result": cmd_res}
             if cmd_res["status"] == "pending_approval":
                 reply = (
@@ -158,13 +184,14 @@ def assistant_chat(body: ChatRequest) -> dict:
                 reply = f"Executed `{cmd_res['command']}` (`{cmd_res['risk_level']}` tier, {cmd_res.get('duration_ms', 0)} ms):\n```text\n{preview}\n```"
 
     elif intent == "file_organize":
-        scan = scan_and_organize_directory(dry_run=True)
-        action_data = {"file_scan": scan}
+        place = _folder_in(body.message)
+        scan = scan_and_organize_directory(target_dir=place["path"] if place else None, dry_run=True)
+        action_data = {"file_scan": {**scan, "files": scan["files"][:50]}}
         cats = ", ".join(f"{k}: {v}" for k, v in scan["category_breakdown"].items()) or "none"
         reply = (
-            f"Ran ML smart scan on `{scan['directory']}` (dry-run preview). "
-            f"Found **{scan['total_files']}** files across categories: {cats}. "
-            f"Open the PC & Files tab to review and apply organization."
+            f"I looked at `{scan['directory']}` and moved nothing. "
+            f"It has **{scan['total_files']}** loose files: {cats}. "
+            f"To sort them into folders, open PC & Automation and press Organize. You can undo it."
         )
 
     elif intent == "rag_query":
@@ -186,9 +213,10 @@ def assistant_chat(body: ChatRequest) -> dict:
         action_data = {"social_variants": gen}
         best = gen["variants"][0]
         reply = (
-            f"Generated **3 {plat.upper()} variants** for *{topic}*! "
-            f"Top ML-scored draft (**{best['prediction']['score']}/100** — {best['prediction']['tier']}, "
-            f"best time `{best['recommended_hour']:02d}:00`):\n\n{best['content']}"
+            f"A {plat.upper()} draft about *{topic}* "
+            f"(usual busy time {best['recommended_hour']:02d}:00):\n\n{best['content']}"
+            + ("\n\nNo AI is connected, so this is a template: fill in the [brackets]."
+               if best["engine"] == "skydive-ml-offline" else "")
         )
         engine_used = best["engine"]
 
@@ -215,7 +243,7 @@ def assistant_chat(body: ChatRequest) -> dict:
             hours_txt = ", ".join(h["label"] for h in top_hours)
             reply = (
                 f"Social Queue: **{len(pending)}** awaiting approval, **{len(scheduled)}** scheduled, **{len(posts)}** total. "
-                f"ML Peak Hours: **{hours_txt}**."
+                f"Usual busy hours: **{hours_txt}**."
             )
 
     elif intent == "workflow_automate":
@@ -244,12 +272,12 @@ def assistant_chat(body: ChatRequest) -> dict:
         posts = list_posts()
         rag_stats = rag_engine.get_stats()
         offline_reply = (
-            f"Skydive AI OS online! Here's your live brief:\n"
+            f"No AI is connected to Skydive, so I cannot answer that here. This PC right now:\n"
             f"• **PC Health**: {snap['health_score']}/100 (CPU {snap['cpu_percent']}%, RAM {snap['memory_percent']}%)\n"
             f"• **RAG Memory**: {rag_stats['document_count']} indexed docs ({rag_stats['chunk_count']} chunks)\n"
             f"• **Social Queue**: {len(posts)} total posts\n\n"
-            f"Try asking me to check system telemetry, run a safe PowerShell diagnostic, organize workspace files, "
-            f"search your notes, or generate ML-scored social posts!"
+            f"I can check the PC, run read-only commands, look through your files and search your notes. For anything "
+            f"else, open Skydive inside Autopilot or connect an AI in AI/ML Lab & Settings."
         )
         llm_res = generate_hybrid_text(
             prompt=body.message,
@@ -284,6 +312,23 @@ def assistant_chat(body: ChatRequest) -> dict:
         "engine": engine_used,
         "action_data": action_data,
     }
+
+
+@router.put("/assistant/messages/{message_id}")
+def replace_answer(message_id: int, body: BetterAnswer) -> dict:
+    """Autopilot's AI answered through the page this app is shown in: keep that answer in the conversation."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT metadata_json FROM assistant_messages WHERE id = ? AND role = 'assistant'", (message_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Message not found.")
+        meta = {**json.loads(row["metadata_json"] or "{}"), "engine": body.engine}
+        conn.execute(
+            "UPDATE assistant_messages SET content = ?, metadata_json = ? WHERE id = ?",
+            (body.content, json.dumps(meta), message_id),
+        )
+    return {"saved": True}
 
 
 @router.get("/assistant/history")

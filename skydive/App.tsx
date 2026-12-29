@@ -2,12 +2,13 @@
 import {
   Activity,
   BookOpen,
-  BrainCircuit,
+  Link2,
   Cpu,
   Share2,
   SlidersHorizontal,
 } from "lucide-react";
 import { api, type TelemetryForecast, type TelemetrySnapshot } from "./api";
+import { autopilot } from "./bridge";
 import { AILabSettings } from "./AILabSettings";
 import { MissionControl } from "./MissionControl";
 import { NeuralMemory } from "./NeuralMemory";
@@ -16,16 +17,22 @@ import { SocialStudio } from "./SocialStudio";
 
 type NavTab = "overview" | "pc" | "social" | "rag" | "ailab";
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ReactNode }> = [
-  { id: "overview", label: "Mission Control", icon: <Activity size={17} /> },
-  { id: "pc", label: "PC & Automation", icon: <Cpu size={17} /> },
-  { id: "social", label: "Social AI Studio", icon: <Share2 size={17} /> },
-  { id: "rag", label: "Neural RAG Memory", icon: <BookOpen size={17} /> },
-  { id: "ailab", label: "AI/ML Lab & Settings", icon: <SlidersHorizontal size={17} /> },
+const NAV_ITEMS: Array<{ id: NavTab; label: string; about: string; icon: React.ReactNode }> = [
+  { id: "overview", label: "Mission Control", about: "This PC right now, and your copilot", icon: <Activity size={17} /> },
+  { id: "pc", label: "PC & Automation", about: "Commands, programs, automations and files", icon: <Cpu size={17} /> },
+  { id: "social", label: "Social AI Studio", about: "Write, schedule and publish your posts", icon: <Share2 size={17} /> },
+  { id: "rag", label: "Neural RAG Memory", about: "Search your own notes and documents", icon: <BookOpen size={17} /> },
+  { id: "ailab", label: "AI/ML Lab & Settings", about: "Connect an AI and teach the copilot", icon: <SlidersHorizontal size={17} /> },
 ];
 
 export const App: React.FC = () => {
-  const [tab, setTab] = useState<NavTab>("overview");
+  const [tab, setTab] = useState<NavTab>(() => {
+    const saved = localStorage.getItem("skydive.tab");
+    return NAV_ITEMS.find((n) => n.id === saved)?.id ?? "overview";
+  });
+  useEffect(() => localStorage.setItem("skydive.tab", tab), [tab]);
+  const [linked, setLinked] = useState(false);
+  useEffect(() => void autopilot.linked().then(setLinked), []);
   const [snapshot, setSnapshot] = useState<TelemetrySnapshot | null>(null);
   const [history, setHistory] = useState<TelemetrySnapshot[]>([]);
   const [forecast, setForecast] = useState<TelemetryForecast | null>(null);
@@ -94,17 +101,14 @@ export const App: React.FC = () => {
 
         <div className="sidebar-footer">
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span>Telemetry Stream</span>
+            <span>Live readings</span>
             <span className={`pill ${streamStatus === "live" ? "ok" : streamStatus === "connecting" ? "warn" : "danger"}`}>
               {streamStatus.toUpperCase()}
             </span>
           </div>
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span>ML Health</span>
+            <span>PC health</span>
             <strong>{snapshot ? `${snapshot.health_score}/100` : "--"}</strong>
-          </div>
-          <div style={{ color: "var(--text-muted)", fontSize: "0.73rem" }}>
-            Hybrid ML: LinearSVC · IsolationForest · LSA RAG · GBR
           </div>
         </div>
       </aside>
@@ -114,16 +118,24 @@ export const App: React.FC = () => {
           <div>
             <h1 className="page-title">{currentNav.label}</h1>
             <p className="page-subtitle">
-              Original Full-Stack AI/ML platform for guarded Windows PC control &amp; automated social publishing
+              {currentNav.about}
             </p>
           </div>
           <div className="status-pills">
-            <span className="pill info">
-              <BrainCircuit size={14} /> 4 Active ML Models
-            </span>
-            <span className={`pill ${snapshot?.is_anomaly ? "danger" : "ok"}`}>
-              {snapshot?.is_anomaly ? "Telemetry Alert" : "Workstation Nominal"}
-            </span>
+            {linked && (
+              <span className="pill info" title="Real posting and AI answers use your signed-in Autopilot">
+                <Link2 size={14} /> Linked to Autopilot
+              </span>
+            )}
+            {snapshot?.is_anomaly ? (
+              snapshot.anomaly_reasons.map((r) => (
+                <button key={r} className="pill danger" style={{ cursor: "pointer" }} onClick={() => setTab("pc")}>
+                  {r}
+                </button>
+              ))
+            ) : (
+              <span className="pill ok">{snapshot ? "PC is fine" : "Reading…"}</span>
+            )}
           </div>
         </header>
 

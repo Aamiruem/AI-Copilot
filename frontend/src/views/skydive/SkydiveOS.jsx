@@ -1,11 +1,16 @@
 // The whole Skydive app (the skydive/ folder), run by Autopilot's always-on host on this PC and shown in a frame:
 // Mission Control, PC & Automation, Social AI Studio, Neural RAG Memory and AI/ML Lab.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useConfirm } from '../../components/chat/ChatModal'
+import { openClient } from '../ultron/ultronTalk'
+import { listenToSkydive, skydiveCalls } from './skydiveBridge'
 
 export const SKYDIVE_URL = 'http://127.0.0.1:8010/'
 const onThisPc = () => ['127.0.0.1', 'localhost'].includes(window.location.hostname)
 
-export function SkydiveOS() {
+export function SkydiveOS({ go }) {
+  const frame = useRef(null)
+  const [dialog, confirm] = useConfirm()
   const [state, setState] = useState(onThisPc() ? 'checking' : 'online') // online | checking | waiting | ready
   useEffect(() => {
     if (state === 'online' || state === 'ready') return undefined
@@ -22,8 +27,37 @@ export function SkydiveOS() {
     }
   }, [state])
 
+  // Skydive's real posting and AI answers go through this signed-in page (see skydiveBridge.js)
+  const latest = useRef({})
+  latest.current = { confirm, go }
+  useEffect(
+    () =>
+      listenToSkydive({
+        frame: () => frame.current?.contentWindow,
+        origin: new URL(SKYDIVE_URL).origin,
+        calls: skydiveCalls({
+          confirm: (q) => latest.current.confirm(q),
+          go: (view) => latest.current.go?.(view),
+          onAnswer: (r) => r.client?.length && openClient(r.client, latest.current.go),
+        }),
+      }),
+    [],
+  )
+
   if (state === 'ready')
-    return <iframe className="sd-os" src={SKYDIVE_URL} title="Skydive OS" allow="microphone; clipboard-write" />
+    return (
+      <>
+        <iframe
+          ref={frame}
+          className="sd-os"
+          src={SKYDIVE_URL}
+          title="Skydive OS"
+          allow="microphone; clipboard-write"
+          referrerPolicy="origin"
+        />
+        {dialog}
+      </>
+    )
   return (
     <section className="sd-panel" role="status">
       {state === 'online' && (

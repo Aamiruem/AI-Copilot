@@ -193,7 +193,7 @@ class SocialMLEngine:
             tips.append(f"Schedule near peak hours ({', '.join(f'{h:02d}:00' for h in peaks)}).")
 
         tier = (
-            "Viral Potential"
+            "Excellent"
             if score >= 82
             else ("Strong" if score >= 68 else ("Moderate" if score >= 52 else "Needs Optimization"))
         )
@@ -202,7 +202,7 @@ class SocialMLEngine:
             "tier": tier,
             "breakdown": details,
             "suggestions": tips,
-            "model": "GradientBoostingRegressor (11-feature NLP + Timing Model)",
+            "model": "Writing checklist score (length, hook, hashtags, timing). Not measured from your real posts.",
         }
 
     def best_times_heatmap(self, platform: str = "linkedin") -> list[dict[str, Any]]:
@@ -229,46 +229,28 @@ class SocialMLEngine:
             for w in clean_topic.split()
             if len(w) > 3
         ][:3]
-        base_tags = ["#AI", "#Automation", "#BuildInPublic"] + [f"#{w}" for w in tag_words]
+        base_tags = [f"#{w}" for w in tag_words if w]
         ideal_n = PLATFORM_CONFIG[plat]["ideal_hashtags"]
         hashtags = list(dict.fromkeys(base_tags))[: max(0, ideal_n)]
         tag_line = " ".join(hashtags)
 
+        openers = {
+            "builder": f"What I learned about {clean_topic}",
+            "storytelling": f"The day {clean_topic} started to make sense",
+            "tactical": f"3 practical tips about {clean_topic}",
+        }
+        opener = openers.get(tone, openers["builder"])
         if plat == "x":
-            draft = (
-                f"Most people waste 2+ hours/day on repetitive tasks around {clean_topic}.\n\n"
-                f"Here's how we automated the entire loop with Skydive AI:\n"
-                f"- Real-time telemetry + ML anomaly alerts\n"
-                f"- Local RAG memory + guarded commands\n"
-                f"- Smart scheduled publishing\n\n"
-                f"What workflow would you automate first? {tag_line}"
-            )
-        elif plat == "instagram":
-            draft = (
-                f"Turning {clean_topic} into a 1-click AI workflow.\n\n"
-                f"Built with a full-stack ML engine that predicts engagement, monitors system health, "
-                f"and keeps your content calendar moving.\n\n"
-                f"Save this for your next build & comment 'SKYDIVE' if you want the breakdown!\n\n"
-                f"{tag_line}"
-            )
+            draft = f"{opener}:\n\n[your one specific point]\n\nWhat would you add? {tag_line}"
         elif plat in {"discord", "slack"}:
-            draft = (
-                f"Update on **{clean_topic}** ({tone} mode):\n"
-                f"• Automation pipeline is live and verified\n"
-                f"• ML diagnostics & smart scheduling active\n\n"
-                f"Drop your feedback or feature requests below!"
-            )
+            draft = f"{opener}\n\n[what happened, in one or two lines]\n\nWhat do you think?"
         else:
-            draft = (
-                f"Why {clean_topic} is changing how solo builders operate in 2026:\n\n"
-                f"Instead of juggling disconnected scripts and manual dashboards, we combined:\n"
-                f"1. Real-time system telemetry + IsolationForest anomaly detection\n"
-                f"2. Local semantic RAG memory over project files\n"
-                f"3. ML-scored social automation with human-in-the-loop approval\n\n"
-                f"The goal ({goal}) isn't replacing human judgment—it's removing friction.\n\n"
-                f"How are you combining AI + automation in your stack right now?\n\n"
-                f"{tag_line}"
-            )
+            body = {
+                "storytelling": "[what happened]\n\n[what changed after that]",
+                "tactical": "1. [first tip]\n2. [second tip]\n3. [third tip]",
+            }.get(tone, "[the problem]\n\n[what you did about it]\n\n[the result, with a real number]")
+            draft = f"{opener}\n\n{body}\n\nWhat has worked for you?\n\n{tag_line}"
+        draft = draft.strip()
 
         best_hour = PLATFORM_CONFIG[plat]["peak_hours"][0]
         pred = self.predict_engagement(draft, platform=plat, media_type="image", hour=best_hour)

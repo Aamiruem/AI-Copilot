@@ -345,7 +345,7 @@ export function SkyDive({ go }) {
       </div>
 
       {tab === 'os' ? (
-        <SkydiveOS />
+        <SkydiveOS go={go} />
       ) : (
         <>
           <div className="sd-grid">

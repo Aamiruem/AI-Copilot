@@ -40,6 +40,32 @@ export interface ProcessItem {
   memory_mb: number;
   status: string;
   ml_profile: string;
+  detail?: string;
+}
+
+export interface Place {
+  name: string;
+  path: string;
+}
+
+export interface FileScan {
+  directory: string;
+  dry_run: boolean;
+  total_files: number;
+  moved: number;
+  undo_id: string | null;
+  category_breakdown: Record<string, number>;
+  files: Array<{
+    name: string;
+    path: string;
+    size_kb: number;
+    extension: string;
+    category: string;
+    confidence: number;
+    suggested_folder: string;
+    moved_to: string | null;
+  }>;
+  errors: string[];
 }
 
 export interface CommandAuditItem {
@@ -191,10 +217,11 @@ export const api = {
   getTelemetryHistory: () =>
     request<{ items: TelemetrySnapshot[] }>("/api/system/telemetry/history"),
   getProcesses: () => request<{ processes: ProcessItem[] }>("/api/system/processes"),
-  terminateProcess: (pid: number) =>
-    request<{ pid: number; name: string; status: string }>(`/api/system/processes/${pid}/terminate`, {
-      method: "POST",
-    }),
+  terminateProcess: (pid: number, name: string) =>
+    request<{ pid: number; name: string; status: string }>(
+      `/api/system/processes/${pid}/terminate?name=${encodeURIComponent(name)}`,
+      { method: "POST" }
+    ),
   getApps: () => request<{ apps: string[] }>("/api/system/apps"),
   launchApp: (app: string) =>
     request<{ app: string; pid: number; status: string }>("/api/system/apps/launch", {
@@ -217,25 +244,15 @@ export const api = {
     request<CommandAuditItem>(`/api/system/commands/${cmdId}/reject`, { method: "POST" }),
   getCommandAudit: () => request<{ items: CommandAuditItem[] }>("/api/system/commands/audit"),
   scanFiles: (directory?: string, dry_run = true) =>
-    request<{
-      directory: string;
-      dry_run: boolean;
-      total_files: number;
-      category_breakdown: Record<string, number>;
-      files: Array<{
-        name: string;
-        path: string;
-        size_kb: number;
-        extension: string;
-        category: string;
-        confidence: number;
-        suggested_folder: string;
-        moved_to: string | null;
-      }>;
-      errors: string[];
-    }>("/api/system/files/scan", {
+    request<FileScan>("/api/system/files/scan", {
       method: "POST",
       body: JSON.stringify({ directory: directory || null, dry_run }),
+    }),
+
+  getPlaces: () => request<{ places: Place[] }>("/api/system/files/places"),
+  undoFiles: (id: string) =>
+    request<{ restored: number; errors: string[]; can_retry: boolean }>(`/api/system/files/undo/${id}`, {
+      method: "POST",
     }),
 
   // Workflows
@@ -328,6 +345,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  testConnector: (id: string) =>
+    request<{ ok: boolean; log: string }>(`/api/social/connectors/${id}/test`, { method: "POST" }),
   deleteConnector: (id: string) =>
     request<{ deleted: boolean }>(`/api/social/connectors/${id}`, { method: "DELETE" }),
 
@@ -370,6 +389,11 @@ export const api = {
       body: JSON.stringify({ message, voice, session_id: "default" }),
     }),
   getChatHistory: () => request<{ messages: ChatMessage[] }>("/api/assistant/history"),
+  replaceAnswer: (id: number, content: string, engine: string) =>
+    request<{ saved: boolean }>(`/api/assistant/messages/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ content, engine }),
+    }),
   clearChatHistory: () => request<{ cleared: boolean }>("/api/assistant/history", { method: "DELETE" }),
   getMlStats: () => request<Record<string, unknown>>("/api/ml/stats"),
   trainIntent: (text: string, intent: string) =>

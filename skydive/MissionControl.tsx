@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+﻿import React, { useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -10,6 +10,8 @@ import {
   ShieldCheck,
   Wifi,
 } from "lucide-react";
+import { autopilot } from "./bridge";
+import { usePolling } from "./ui";
 import { TelemetryChart } from "./TelemetryChart";
 import { VoiceCopilot } from "./VoiceCopilot";
 import {
@@ -31,7 +33,7 @@ interface Props {
 export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, onNavigate }) => {
   const [processes, setProcesses] = useState<ProcessItem[]>([]);
   const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
-  const [posts, setPosts] = useState<SocialPost[]>([]);
+  const [posts, setPosts] = useState<Pick<SocialPost, "status">[]>([]);
   const [apps, setApps] = useState<string[]>([]);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
@@ -45,18 +47,15 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
       ]);
       setProcesses(procRes.processes.slice(0, 6));
       setWorkflows(wfRes.workflows);
-      setPosts(postRes.posts);
       setApps(appRes.apps);
+      const real = (await autopilot.linked()) ? await autopilot.social().then((s) => s.posts, () => []) : [];
+      setPosts([...real, ...postRes.posts]);
     } catch {
       // handled gracefully via empty state
     }
   };
 
-  useEffect(() => {
-    void loadSummary();
-    const timer = setInterval(() => void loadSummary(), 8000);
-    return () => clearInterval(timer);
-  }, []);
+  usePolling(loadSummary, 10000);
 
   const handleLaunch = async (app: string) => {
     try {
@@ -87,12 +86,11 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
           <div className="row">
             <AlertTriangle color="#fb7185" size={20} />
             <div>
-              <strong>IsolationForest Telemetry Alert</strong> (Anomaly Score {snapshot.anomaly_score}):{" "}
-              {snapshot.anomaly_reasons.join(" • ")}
+              <strong>This PC needs attention:</strong> {snapshot.anomaly_reasons.join(" · ")}
             </div>
           </div>
           <button className="btn btn-sm btn-danger" onClick={() => onNavigate("pc")}>
-            Inspect Processes
+            See what uses it
           </button>
         </div>
       )}
@@ -105,7 +103,7 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
           </div>
           <div className="metric-value">{snapshot ? `${snapshot.cpu_percent}%` : "--"}</div>
           <div className="metric-sub">
-            ML Trend: <strong>{forecast?.cpu_trend ?? "measuring"}</strong>
+            Trend: <strong>{forecast?.cpu_trend ?? "measuring"}</strong>
           </div>
           <div className="progress-track">
             <div className="progress-fill" style={{ width: `${snapshot?.cpu_percent ?? 0}%` }} />
@@ -114,7 +112,7 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
 
         <div className="card">
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="metric-sub">Memory Utilization</span>
+            <span className="metric-sub">Memory</span>
             <MemoryStick size={18} color="#818cf8" />
           </div>
           <div className="metric-value">{snapshot ? `${snapshot.memory_percent}%` : "--"}</div>
@@ -134,7 +132,7 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
 
         <div className="card">
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="metric-sub">Storage (System Drive)</span>
+            <span className="metric-sub">Drive C:</span>
             <HardDrive size={18} color="#34d399" />
           </div>
           <div className="metric-value">{snapshot ? `${snapshot.disk_percent}%` : "--"}</div>
@@ -154,7 +152,7 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
 
         <div className="card">
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="metric-sub">Skydive ML Health</span>
+            <span className="metric-sub">PC health</span>
             <ShieldCheck size={18} color="#34d399" />
           </div>
           <div className="metric-value">{snapshot ? `${snapshot.health_score}/100` : "--"}</div>
@@ -180,10 +178,10 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
             <div className="card-header">
               <h3 className="card-title">
                 <Activity size={18} color="#38bdf8" />
-                Live Telemetry &amp; Ridge ML Forecast
+                Last minute and what comes next
               </h3>
               <span className={`pill ${snapshot?.is_anomaly ? "danger" : "ok"}`}>
-                {snapshot?.is_anomaly ? "Anomaly Alert" : "Normal Baseline"}
+                {snapshot?.is_anomaly ? "Needs attention" : "Normal"}
               </span>
             </div>
             <TelemetryChart history={history} forecast={forecast} />
@@ -193,7 +191,7 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
             <div className="card-header">
               <h3 className="card-title">
                 <Rocket size={18} color="#818cf8" />
-                Quick PC Launchers &amp; Automation Snapshot
+                Open an app
               </h3>
               {actionMsg && <span className="pill info">{actionMsg}</span>}
             </div>
@@ -206,30 +204,30 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
             </div>
             <div className="grid-3">
               <div className="card" style={{ padding: 12 }}>
-                <div className="metric-sub">Active Workflows</div>
+                <div className="metric-sub">Automations on</div>
                 <div style={{ fontSize: "1.25rem", fontWeight: 700, marginTop: 4 }}>
                   {workflows.filter((w) => w.enabled).length} / {workflows.length}
                 </div>
                 <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => onNavigate("pc")}>
-                  Manage Workflows
+                  Manage
                 </button>
               </div>
               <div className="card" style={{ padding: 12 }}>
-                <div className="metric-sub">Social Queue</div>
+                <div className="metric-sub">Posts</div>
                 <div style={{ fontSize: "1.25rem", fontWeight: 700, marginTop: 4 }}>
-                  {pendingPosts} pending · {scheduledPosts} sched
+                  {pendingPosts} waiting · {scheduledPosts} scheduled
                 </div>
                 <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => onNavigate("social")}>
                   Open Social Studio
                 </button>
               </div>
               <div className="card" style={{ padding: 12 }}>
-                <div className="metric-sub">Active Processes</div>
+                <div className="metric-sub">Running programs</div>
                 <div style={{ fontSize: "1.25rem", fontWeight: 700, marginTop: 4 }}>
                   {snapshot?.process_count ?? "--"}
                 </div>
-                <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => onNavigate("rag")}>
-                  Open Neural RAG
+                <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => onNavigate("pc")}>
+                  See them
                 </button>
               </div>
             </div>
@@ -237,9 +235,9 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
 
           <div className="card">
             <div className="card-header">
-              <h3 className="card-title">Top ML-Classified Processes</h3>
+              <h3 className="card-title">Busiest programs</h3>
               <button className="btn btn-sm" onClick={() => onNavigate("pc")}>
-                Full Explorer
+                See all
               </button>
             </div>
             <div className="table-wrap">
@@ -250,13 +248,16 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
                     <th>PID</th>
                     <th>CPU</th>
                     <th>RAM</th>
-                    <th>ML Tag</th>
+                    <th>Load</th>
                   </tr>
                 </thead>
                 <tbody>
                   {processes.map((p) => (
                     <tr key={p.pid}>
-                      <td>{p.name}</td>
+                      <td>
+                        {p.name}
+                        {p.detail && <div className="metric-sub">{p.detail}</div>}
+                      </td>
                       <td className="mono">{p.pid}</td>
                       <td>{p.cpu_percent}%</td>
                       <td>{p.memory_mb} MB</td>

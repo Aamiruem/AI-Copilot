@@ -39,14 +39,17 @@ def get_workflows() -> dict:
 
 @router.post("")
 def add_workflow(body: CreateWorkflowRequest) -> dict:
-    return create_workflow(
-        name=body.name,
-        description=body.description,
-        category=body.category,
-        interval_minutes=body.interval_minutes,
-        action_type=body.action_type,
-        action_config=body.action_config,
-    )
+    try:
+        return create_workflow(
+            name=body.name,
+            description=body.description,
+            category=body.category,
+            interval_minutes=body.interval_minutes,
+            action_type=body.action_type,
+            action_config=body.action_config,
+        )
+    except (ValueError, PermissionError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.patch("/{wf_id}")

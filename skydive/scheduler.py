@@ -9,9 +9,27 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from database import db, utc_now_iso
-from pc_control import scan_and_organize_directory, submit_command
+from pc_control import check_may_organize, classify_command_risk, scan_and_organize_directory, submit_command
 from social_service import dispatch_due_posts
 from telemetry_ml import telemetry_ml
+
+
+KEEP_RUNS = 500
+KEEP_TELEMETRY = 20_000  # rows, about a week
+
+
+def _check_action(action_type: str, config: dict[str, Any]) -> None:
+    """Refuses a workflow that could never work, when it is made instead of every time it runs."""
+    if action_type not in {"pc_health_audit", "workspace_smart_scan", "social_dispatch_due", "safe_powershell"}:
+        raise ValueError(f"Unknown workflow action '{action_type}'.")
+    if action_type == "workspace_smart_scan" and config.get("directory"):
+        scan_and_organize_directory(target_dir=str(config["directory"]), dry_run=True)
+        if not config.get("dry_run", True):
+            check_may_organize(str(config["directory"]))
+    if action_type == "safe_powershell":
+        level, reason = classify_command_risk(str(config.get("command", "Get-Date")))
+        if level != "safe":
+            raise ValueError(f"Only read-only commands can run by themselves. {reason}")
 
 
 def _row_to_workflow(row: Any) -> dict[str, Any]:
@@ -35,6 +53,7 @@ def create_workflow(
     action_type: str,
     action_config: dict[str, Any],
 ) -> dict[str, Any]:
+    _check_action(action_type, action_config)
     wf_id = f"wf-{uuid.uuid4().hex[:8]}"
     now = utc_now_iso()
     next_run = (datetime.now(timezone.utc) + timedelta(minutes=max(1, interval_minutes))).isoformat()
@@ -121,14 +140,20 @@ def execute_workflow(wf_id: str) -> dict[str, Any]:
             details = {"snapshot": snap, "top_processes": procs}
             summary = (
                 f"Health {snap['health_score']}/100 | CPU {snap['cpu_percent']}% | "
-                f"RAM {snap['memory_percent']}% | Anomaly={snap['is_anomaly']}"
+                f"RAM {snap['memory_percent']}% | "
+                + ("; ".join(snap["anomaly_reasons"]) if snap["is_anomaly"] else "all normal")
+                + (f" | busiest: {procs[0].get('detail') or procs[0]['name']}" if procs else "")
             )
         elif action_type == "workspace_smart_scan":
             dry_run = bool(cfg.get("dry_run", True))
             target = cfg.get("directory")
             scan = scan_and_organize_directory(target_dir=target, dry_run=dry_run)
-            details = scan
-            summary = f"Scanned {scan['total_files']} files (dry_run={dry_run})."
+            details = {**scan, "files": scan["files"][:50]}
+            summary = (
+                f"Looked at {scan['total_files']} loose files in {scan['directory']}; nothing moved."
+                if dry_run
+                else f"Moved {scan['moved']} files into folders in {scan['directory']}."
+            )
         elif action_type == "social_dispatch_due":
             res = dispatch_due_posts()
             details = res
@@ -168,6 +193,10 @@ def execute_workflow(wf_id: str) -> dict[str, Any]:
             """,
             (wf_id, status, summary, json.dumps(details), started, finished),
         )
+        conn.execute("DELETE FROM workflow_runs WHERE id <= (SELECT MAX(id) FROM workflow_runs) - ?", (KEEP_RUNS,))
+        conn.execute(
+            "DELETE FROM telemetry_history WHERE id <= (SELECT MAX(id) FROM telemetry_history) - ?", (KEEP_TELEMETRY,)
+        )
 
     return {
         "workflow_id": wf_id,
@@ -201,6 +230,7 @@ class BackgroundScheduler:
 
     async def _loop(self) -> None:
         tick = 0
+        await asyncio.to_thread(telemetry_ml.get_top_processes)  # so the first page already has real numbers
         while not self._stop_event.is_set():
             try:
                 if tick % 2 == 0:

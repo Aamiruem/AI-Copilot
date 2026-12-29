@@ -973,6 +973,16 @@
   color: var(--sd-warn);
 }
 
+/* the whole Skydive app, in a frame */
+.sd-os {
+  display: block;
+  width: 100%;
+  height: max(640px, calc(100dvh - 150px));
+  border: 1px solid var(--sd-line);
+  border-radius: 18px;
+  background: #050814;
+}
+
 /* PC tools */
 .sd-tabs {
   display: flex;

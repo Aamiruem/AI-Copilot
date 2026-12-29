@@ -9,6 +9,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 backend/data/
+skydive/data/
 
 # node
 node_modules/

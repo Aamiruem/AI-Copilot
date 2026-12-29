@@ -42,6 +42,7 @@ import { MODES, modeOf } from '../ultron/UltronModes'
 import { useUltronTalk, useUltronVoice } from '../ultron/ultronTalk'
 import '../ultron/deck.css'
 import { PcTools } from './PcTools'
+import { SkydiveOS } from './SkydiveOS'
 import './skydive.css'
 
 const ENDPOINT = '/api/skydive/command'
@@ -49,6 +50,7 @@ const LISTEN_KEY = 'skydive.listen'
 const SPEAK_KEY = 'skydive.speak'
 const FOCUS_KEY = 'skydive.focus'
 const LANG_KEY = 'skydive.lang'
+const TAB_KEY = 'skydive.tab'
 const WAKE = /^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:sky ?dive|sky ?drive|skydiving)\b[\s,.:!-]*/i
 const LANGS = [
   ['en-IN', 'English (India)'],
@@ -99,6 +101,7 @@ export function SkyDive({ go }) {
   // Listening is never on by itself: the wake word and the open microphone are switched on by the user here.
   const [listen, setListen] = useStored(LISTEN_KEY, 'push')
   const [lang, setLang] = useStored(LANG_KEY, localStorage.getItem('life.sttLang') || 'en-IN')
+  const [tab, setTab] = useStored(TAB_KEY, 'assistant')
   const [turns, setTurns] = useState([])
   const [text, setText] = useState('')
   const [hud, setHud] = useState('COGNITION')
@@ -323,203 +326,233 @@ export function SkyDive({ go }) {
         </p>
       )}
 
-      <div className="sd-grid">
-        <section className="sd-panel sd-chat" aria-label="Talk to SkyDive">
-          <div className="sd-chat-head">
-            <div>
-              <h2>Conversation</h2>
-              <p>
-                {state === 'thinking'
-                  ? 'Thinking…'
-                  : state === 'speaking'
-                    ? 'Speaking'
-                    : state === 'listening'
-                      ? voice.interim || 'Listening…'
-                      : listen === 'wake'
-                        ? 'Say “Hey SkyDive” and your request, then keep talking: no wake word for 10 s'
-                        : listen === 'always'
-                          ? 'Listening for your request'
-                          : 'Type, or press the mic and speak'}
-              </p>
-            </div>
-            <div className="sd-tools">
-              <select
-                value={listen}
-                onChange={(e) => setListen(e.target.value)}
-                aria-label="How SkyDive listens"
-                title="Voice input uses your browser's speech recognition"
-              >
-                <option value="push">Push to talk</option>
-                <option value="wake">Wake word: Hey SkyDive</option>
-                <option value="always">Always listening</option>
-              </select>
-              <select
-                value={lang}
-                onChange={(e) => setLang(e.target.value)}
-                aria-label="Language you speak"
-                title="Language for voice input"
-              >
-                {LANGS.map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="sd-icon"
-                onClick={() => {
-                  if (speakOn) jv.stop()
-                  setSpeak(speakOn ? 'off' : 'on')
-                }}
-                aria-pressed={speakOn}
-                title={speakOn ? 'Spoken replies on' : 'Spoken replies off'}
-              >
-                {speakOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
-              </button>
-            </div>
-          </div>
-
-          <div className="sd-modes" role="radiogroup" aria-label="Execution mode">
-            {MODES.map(({ id, label, Icon, hue, hint }) => (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={focus === id}
-                className={focus === id ? 'on' : ''}
-                style={{ '--h': hue }}
-                title={hint}
-                disabled={busy}
-                onClick={() => setFocus(id)}
-              >
-                <Icon size={13} aria-hidden="true" /> {label}
-              </button>
-            ))}
-          </div>
-          <p className="sd-hint">{mode.hint.replaceAll('ULTRON', 'SkyDive')}</p>
-
-          <div className="sd-turns" ref={listRef} aria-live="polite">
-            {turns.length === 0 && (
-              <div className="sd-empty">
-                <BrainCircuit size={28} aria-hidden="true" />
-                <p>Ask in English, Hindi or Hinglish. Several tasks in one sentence run in order.</p>
-                <div className="sd-suggest">
-                  {SUGGESTIONS.map((s) => (
-                    <button key={s} type="button" onClick={() => void run(s)} disabled={busy}>
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {turns.map((t, i) => {
-              const live = !t.r && i === turns.length - 1 && answer?.q === t.q ? answer : null
-              const r = t.r || live
-              return (
-                <div key={t.id} className="sd-turn">
-                  <p className="sd-q">{t.q}</p>
-                  <div className={`sd-a s-${r?.status || 'wait'}`}>
-                    <span className="sd-who">SkyDive</span>
-                    {!r && (
-                      <p className="sd-wait">
-                        <Loader2 size={14} className="sd-spin" /> Working on it…
-                      </p>
-                    )}
-                    {r && (r.kind === 'chat' || !r.kind || r.streaming) && (
-                      <Markdown
-                        text={r.reply || (r.status === 'failed' ? 'That did not work. Try again.' : '')}
-                        streaming={Boolean(r.streaming)}
-                      />
-                    )}
-                    {r && r.kind && r.kind !== 'chat' && !r.streaming && (
-                      <Result r={r} go={go} onClose={() => {}} setHud={setHud} onChange={() => setTick((x) => x + 1)} />
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          <form className="sd-composer" onSubmit={submit}>
-            <button
-              type="button"
-              className={`sd-mic ${voice.listening || voice.pushing ? 'on' : ''}`}
-              onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())}
-              disabled={!voice.sttSupported || voice.blocked}
-              title={voice.sttSupported ? 'Speak a request' : 'Voice input needs Chrome or Edge'}
-              aria-label="Speak a request"
-            >
-              {voice.listening || voice.pushing ? <MicOff size={18} /> : <Mic size={18} />}
-            </button>
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Ask SkyDive anything, or tell it what to get done…"
-              aria-label="Your request"
-              maxLength={2000}
-            />
-            {jv.speaking && (
-              <button type="button" className="sd-icon" onClick={() => jv.stop()} title="Stop speaking">
-                <Square size={15} />
-              </button>
-            )}
-            <button type="submit" className="sd-send" disabled={busy || !text.trim()} aria-label="Send">
-              {busy ? <Loader2 size={17} className="sd-spin" /> : <Send size={17} />}
-            </button>
-          </form>
-          {voice.error && <p className="sd-note">{voice.error}</p>}
-          {listen !== 'push' && (
-            <p className="sd-note">
-              Voice input uses your browser’s speech recognition, which may process audio on the browser maker’s
-              servers. Push to talk keeps the microphone off between requests.
-            </p>
-          )}
-        </section>
-
-        <div className="sd-side">
-          <StatusPanel health={health} refresh={loadHealth} hud={hud} />
-          <TrailPanel turns={turns} busy={busy} />
-          <PulsePanel />
-        </div>
-      </div>
-
-      <section className="sd-tiles" aria-label="Dashboard">
-        {TILES.map(([key, label, view]) => (
-          <button key={key} type="button" className="sd-tile" onClick={() => go(view)} title={`Open ${label}`}>
-            <b>{health ? (health.counts[key] ?? 0) : '—'}</b>
-            <span>{label}</span>
+      <div className="sd-tabs" role="tablist" aria-label="SkyDive">
+        {[
+          ['assistant', 'Assistant'],
+          ['os', 'Skydive OS'],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? 'on' : ''}
+            onClick={() => setTab(id)}
+          >
+            {label}
           </button>
         ))}
-      </section>
-
-      {perms?.pc_tools && <PcTools />}
-
-      <Panel icon={LayoutGrid} title="Modules" note="Each one opens the Autopilot page that does the work">
-        {!mods && <p className="sd-muted">Loading modules…</p>}
-        <div className="sd-mods">
-          {mods?.map((m) => (
-            <button key={m.id} type="button" className={`sd-mod st-${m.state}`} onClick={() => go(m.view)}>
-              <span className="sd-mod-top">
-                <b>{m.title}</b>
-                <em>{m.state === 'ready' ? 'Ready' : m.state === 'setup' ? 'Set up' : 'Limited'}</em>
-              </span>
-              <span>{m.what}</span>
-              {m.note && <small>{m.note}</small>}
-            </button>
-          ))}
-        </div>
-      </Panel>
-
-      <div className="sd-grid sd-grid-2">
-        <PermissionsPanel perms={perms} halted={halted} />
-        <div className="sd-side">
-          <DesktopPanel go={go} />
-          <ActivityPanel tick={tick} />
-        </div>
       </div>
 
-      <SetupPanel />
+      {tab === 'os' ? (
+        <SkydiveOS />
+      ) : (
+        <>
+          <div className="sd-grid">
+            <section className="sd-panel sd-chat" aria-label="Talk to SkyDive">
+              <div className="sd-chat-head">
+                <div>
+                  <h2>Conversation</h2>
+                  <p>
+                    {state === 'thinking'
+                      ? 'Thinking…'
+                      : state === 'speaking'
+                        ? 'Speaking'
+                        : state === 'listening'
+                          ? voice.interim || 'Listening…'
+                          : listen === 'wake'
+                            ? 'Say “Hey SkyDive” and your request, then keep talking: no wake word for 10 s'
+                            : listen === 'always'
+                              ? 'Listening for your request'
+                              : 'Type, or press the mic and speak'}
+                  </p>
+                </div>
+                <div className="sd-tools">
+                  <select
+                    value={listen}
+                    onChange={(e) => setListen(e.target.value)}
+                    aria-label="How SkyDive listens"
+                    title="Voice input uses your browser's speech recognition"
+                  >
+                    <option value="push">Push to talk</option>
+                    <option value="wake">Wake word: Hey SkyDive</option>
+                    <option value="always">Always listening</option>
+                  </select>
+                  <select
+                    value={lang}
+                    onChange={(e) => setLang(e.target.value)}
+                    aria-label="Language you speak"
+                    title="Language for voice input"
+                  >
+                    {LANGS.map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="sd-icon"
+                    onClick={() => {
+                      if (speakOn) jv.stop()
+                      setSpeak(speakOn ? 'off' : 'on')
+                    }}
+                    aria-pressed={speakOn}
+                    title={speakOn ? 'Spoken replies on' : 'Spoken replies off'}
+                  >
+                    {speakOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="sd-modes" role="radiogroup" aria-label="Execution mode">
+                {MODES.map(({ id, label, Icon, hue, hint }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={focus === id}
+                    className={focus === id ? 'on' : ''}
+                    style={{ '--h': hue }}
+                    title={hint}
+                    disabled={busy}
+                    onClick={() => setFocus(id)}
+                  >
+                    <Icon size={13} aria-hidden="true" /> {label}
+                  </button>
+                ))}
+              </div>
+              <p className="sd-hint">{mode.hint.replaceAll('ULTRON', 'SkyDive')}</p>
+
+              <div className="sd-turns" ref={listRef} aria-live="polite">
+                {turns.length === 0 && (
+                  <div className="sd-empty">
+                    <BrainCircuit size={28} aria-hidden="true" />
+                    <p>Ask in English, Hindi or Hinglish. Several tasks in one sentence run in order.</p>
+                    <div className="sd-suggest">
+                      {SUGGESTIONS.map((s) => (
+                        <button key={s} type="button" onClick={() => void run(s)} disabled={busy}>
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {turns.map((t, i) => {
+                  const live = !t.r && i === turns.length - 1 && answer?.q === t.q ? answer : null
+                  const r = t.r || live
+                  return (
+                    <div key={t.id} className="sd-turn">
+                      <p className="sd-q">{t.q}</p>
+                      <div className={`sd-a s-${r?.status || 'wait'}`}>
+                        <span className="sd-who">SkyDive</span>
+                        {!r && (
+                          <p className="sd-wait">
+                            <Loader2 size={14} className="sd-spin" /> Working on it…
+                          </p>
+                        )}
+                        {r && (r.kind === 'chat' || !r.kind || r.streaming) && (
+                          <Markdown
+                            text={r.reply || (r.status === 'failed' ? 'That did not work. Try again.' : '')}
+                            streaming={Boolean(r.streaming)}
+                          />
+                        )}
+                        {r && r.kind && r.kind !== 'chat' && !r.streaming && (
+                          <Result
+                            r={r}
+                            go={go}
+                            onClose={() => {}}
+                            setHud={setHud}
+                            onChange={() => setTick((x) => x + 1)}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <form className="sd-composer" onSubmit={submit}>
+                <button
+                  type="button"
+                  className={`sd-mic ${voice.listening || voice.pushing ? 'on' : ''}`}
+                  onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())}
+                  disabled={!voice.sttSupported || voice.blocked}
+                  title={voice.sttSupported ? 'Speak a request' : 'Voice input needs Chrome or Edge'}
+                  aria-label="Speak a request"
+                >
+                  {voice.listening || voice.pushing ? <MicOff size={18} /> : <Mic size={18} />}
+                </button>
+                <input
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Ask SkyDive anything, or tell it what to get done…"
+                  aria-label="Your request"
+                  maxLength={2000}
+                />
+                {jv.speaking && (
+                  <button type="button" className="sd-icon" onClick={() => jv.stop()} title="Stop speaking">
+                    <Square size={15} />
+                  </button>
+                )}
+                <button type="submit" className="sd-send" disabled={busy || !text.trim()} aria-label="Send">
+                  {busy ? <Loader2 size={17} className="sd-spin" /> : <Send size={17} />}
+                </button>
+              </form>
+              {voice.error && <p className="sd-note">{voice.error}</p>}
+              {listen !== 'push' && (
+                <p className="sd-note">
+                  Voice input uses your browser’s speech recognition, which may process audio on the browser maker’s
+                  servers. Push to talk keeps the microphone off between requests.
+                </p>
+              )}
+            </section>
+
+            <div className="sd-side">
+              <StatusPanel health={health} refresh={loadHealth} hud={hud} />
+              <TrailPanel turns={turns} busy={busy} />
+              <PulsePanel />
+            </div>
+          </div>
+
+          <section className="sd-tiles" aria-label="Dashboard">
+            {TILES.map(([key, label, view]) => (
+              <button key={key} type="button" className="sd-tile" onClick={() => go(view)} title={`Open ${label}`}>
+                <b>{health ? (health.counts[key] ?? 0) : '—'}</b>
+                <span>{label}</span>
+              </button>
+            ))}
+          </section>
+
+          {perms?.pc_tools && <PcTools />}
+
+          <Panel icon={LayoutGrid} title="Modules" note="Each one opens the Autopilot page that does the work">
+            {!mods && <p className="sd-muted">Loading modules…</p>}
+            <div className="sd-mods">
+              {mods?.map((m) => (
+                <button key={m.id} type="button" className={`sd-mod st-${m.state}`} onClick={() => go(m.view)}>
+                  <span className="sd-mod-top">
+                    <b>{m.title}</b>
+                    <em>{m.state === 'ready' ? 'Ready' : m.state === 'setup' ? 'Set up' : 'Limited'}</em>
+                  </span>
+                  <span>{m.what}</span>
+                  {m.note && <small>{m.note}</small>}
+                </button>
+              ))}
+            </div>
+          </Panel>
+
+          <div className="sd-grid sd-grid-2">
+            <PermissionsPanel perms={perms} halted={halted} />
+            <div className="sd-side">
+              <DesktopPanel go={go} />
+              <ActivityPanel tick={tick} />
+            </div>
+          </div>
+
+          <SetupPanel />
+        </>
+      )}
     </div>
   )
 }

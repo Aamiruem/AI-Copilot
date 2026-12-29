@@ -23,6 +23,9 @@ const RUNTIME = path.join(HOME, 'runtime')
 const RUN_BACKEND = path.join(RUNTIME, 'backend')
 const NEXT_BACKEND = path.join(RUNTIME, 'backend-next')
 const RUN_PY = path.join(RUNTIME, 'venv', 'Scripts', 'python.exe')
+const RUN_SKYDIVE = path.join(RUNTIME, 'skydive')
+const NEXT_SKYDIVE = path.join(RUNTIME, 'skydive-next')
+const SKYDIVE_DATA = path.join(HOME, 'skydive-data')
 const STATE_FILE = path.join(RUNTIME, 'state.json')
 const REBUILD_MARK = path.join(RUNTIME, 'rebuild-web')
 const WEB_BUILD = path.join(HOME, 'web-build')
@@ -63,8 +66,7 @@ const jwtSecret = (dir) => {
     return ''
   }
 }
-const isProject = (dir) =>
-  ['backend/run.py', 'backend/app/main.py', 'frontend/package.json'].every((f) => fs.existsSync(path.join(dir, f)))
+const isProject = (dir) => ['backend/run.py', 'backend/app/main.py', 'frontend/package.json'].every((f) => fs.existsSync(path.join(dir, f)))
 let project = cfg.project
 /** Where the project is now. Only a folder with this installation's own secret counts: other drives are not trusted. */
 function findProject() {
@@ -84,6 +86,7 @@ function findProject() {
 }
 const projectBackend = () => path.join(findProject(), 'backend')
 const projectFrontend = () => path.join(findProject(), 'frontend')
+const projectSkydive = () => path.join(findProject(), 'skydive')
 const saveState = () => fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2))
 
 const backendDir = FROM_COPY ? RUN_BACKEND : projectBackend()
@@ -102,7 +105,28 @@ const services = [
     args: ['-m', 'uvicorn', 'app.pcbridge:app', '--host', '127.0.0.1', '--port', '8765', '--log-level', 'warning'],
     env: {},
   },
-].map((s) => ({ ...s, child: null, up: false, held: false, misses: 0, fails: 0, restarts: 0, nextStart: 0, startedAt: 0 }))
+  {
+    name: 'skydive', // the app in skydive/, shown on the SkyDive page; Autopilot works without it
+    optional: true,
+    health: 'http://127.0.0.1:8010/api/health',
+    cwd: FROM_COPY ? RUN_SKYDIVE : projectSkydive(),
+    entry: 'main.py',
+    args: ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', '8010', '--log-level', 'warning'],
+    env: { SKYDIVE_DATA_DIR: SKYDIVE_DATA, SKYDIVE_PORT: '8010' },
+  },
+].map((s) => ({
+  cwd: backendDir,
+  entry: 'run.py',
+  ...s,
+  child: null,
+  up: false,
+  held: false,
+  misses: 0,
+  fails: 0,
+  restarts: 0,
+  nextStart: 0,
+  startedAt: 0,
+}))
 
 async function answers(url, ms = 8000) {
   try {
@@ -115,8 +139,8 @@ async function answers(url, ms = 8000) {
 }
 
 function start(s) {
-  if (!fs.existsSync(py) || !fs.existsSync(path.join(backendDir, 'run.py'))) {
-    s.note = FROM_COPY ? 'waiting for the first copy of the backend' : 'waiting: files not found (is the project drive connected?)'
+  if (!fs.existsSync(py) || !fs.existsSync(path.join(s.cwd, s.entry))) {
+    s.note = FROM_COPY ? 'waiting for its first copy' : 'waiting: files not found (is the project drive connected?)'
     return
   }
   const file = path.join(LOGS, `${s.name}.log`)
@@ -127,8 +151,14 @@ function start(s) {
   }
   const out = fs.openSync(file, 'a')
   const child = spawn(py, s.args, {
-    cwd: backendDir,
-    env: { ...process.env, PYTHONUTF8: '1', PYTHONUNBUFFERED: '1', USE_VENV: FROM_COPY ? '0' : '1', ...s.env },
+    cwd: s.cwd,
+    env: {
+      ...process.env,
+      PYTHONUTF8: '1',
+      PYTHONUNBUFFERED: '1',
+      USE_VENV: FROM_COPY ? '0' : '1',
+      ...s.env,
+    },
     stdio: ['ignore', out, out],
     windowsHide: true,
   })
@@ -143,7 +173,7 @@ function start(s) {
     s.child = null
     s.up = false
     if (s.held) {
-      s.note = 'paused while the backend is updated'
+      s.note = 'paused while it is updated'
       return
     }
     s.fails += 1
@@ -157,7 +187,10 @@ function start(s) {
   child.on('exit', (code) => ended(`exit code ${code}`))
 }
 
-const killTree = (pid) => spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true })
+const killTree = (pid) =>
+  spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+    windowsHide: true,
+  })
 
 async function check(s) {
   if (s.held) return
@@ -188,7 +221,11 @@ function run(cmd, args, { cwd, env, timeoutMs = 10 * 60_000, low = false } = {})
     const keep = (b) => {
       out = (out + b.toString()).slice(-6000)
     }
-    const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, windowsHide: true })
+    const child = spawn(cmd, args, {
+      cwd,
+      env: { ...process.env, ...env },
+      windowsHide: true,
+    })
     if (low) {
       try {
         os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
@@ -240,16 +277,16 @@ function fingerprint(root, entries, skip) {
   return files ? hash.digest('hex') : null
 }
 
-async function holdServices() {
-  for (const s of services) {
+async function holdServices(list) {
+  for (const s of list) {
     s.held = true
     if (s.child) killTree(s.child.pid)
   }
-  for (let i = 0; i < 60 && services.some((s) => s.child); i += 1) await new Promise((r) => setTimeout(r, 250))
+  for (let i = 0; i < 60 && list.some((s) => s.child); i += 1) await new Promise((r) => setTimeout(r, 250))
 }
 
-function releaseServices() {
-  for (const s of services) {
+function releaseServices(list) {
+  for (const s of list) {
     s.held = false
     s.fails = 0
     s.nextStart = 0
@@ -275,12 +312,40 @@ async function updateBackend() {
     })
     if (r.code !== 0) throw new Error(`the new backend does not import, kept the running one: ${tail(r.out)}`)
   }
-  await holdServices()
+  const mine = services.filter((s) => s.cwd === backendDir)
+  await holdServices(mine)
   try {
     r = await run('robocopy', [NEXT_BACKEND, RUN_BACKEND, '/MIR', ...ROBO, '/XD', 'data', '__pycache__', '/XF', '*.pyc'])
     if (r.code >= 8) throw new Error(`switching to the new backend failed (robocopy ${r.code}): ${tail(r.out)}`)
   } finally {
-    releaseServices()
+    releaseServices(mine)
+  }
+}
+
+async function updateSkydive() {
+  const from = projectSkydive()
+  let r = await run('robocopy', [from, NEXT_SKYDIVE, '/MIR', ...ROBO, '/XD', 'node_modules', 'dist', 'data', '__pycache__', '/XF', '*.pyc'])
+  if (r.code >= 8) throw new Error(`copying Skydive failed (robocopy ${r.code}): ${tail(r.out)}`)
+  const dist = path.join(NEXT_SKYDIVE, 'dist')
+  const vite = path.join(from, 'node_modules', 'vite', 'bin', 'vite.js')
+  if (fs.existsSync(vite)) r = await run(process.execPath, [vite, 'build', '--outDir', dist, '--emptyOutDir'], { cwd: from, low: true })
+  else r = await run('robocopy', [path.join(from, 'dist'), dist, '/MIR', ...ROBO]) // its packages are not installed
+  if (!fs.existsSync(path.join(dist, 'index.html'))) throw new Error(`building Skydive's pages failed: ${tail(r.out)}`)
+  const trial = path.join(RUNTIME, 'skydive-trial') // importing it opens a database: never the real one
+  r = await run(RUN_PY, ['-c', 'import main; print("import ok")'], {
+    cwd: NEXT_SKYDIVE,
+    env: { PYTHONUTF8: '1', SKYDIVE_DATA_DIR: trial },
+    low: true,
+  })
+  fs.rmSync(trial, { recursive: true, force: true })
+  if (r.code !== 0) throw new Error(`the new Skydive does not start, kept the previous one: ${tail(r.out)}`)
+  const mine = services.filter((s) => s.name === 'skydive')
+  await holdServices(mine)
+  try {
+    r = await run('robocopy', [NEXT_SKYDIVE, RUN_SKYDIVE, '/MIR', ...ROBO, '/XD', '__pycache__', '/XF', '*.pyc'])
+    if (r.code >= 8) throw new Error(`switching to the new Skydive failed (robocopy ${r.code}): ${tail(r.out)}`)
+  } finally {
+    releaseServices(mine)
   }
 }
 
@@ -303,7 +368,11 @@ async function updateWeb() {
   let r = await run('robocopy', [projectFrontend(), WEB_BUILD, '/MIR', ...ROBO, '/XD', 'node_modules', 'dist', '.vite', '/XF', '.env.production.local'])
   if (r.code >= 8) throw new Error(`copying the web app failed (robocopy ${r.code}): ${tail(r.out)}`)
   // Same mark as PowerShell's Get-FileHash, which earlier installers wrote.
-  const lock = crypto.createHash('sha256').update(fs.readFileSync(path.join(WEB_BUILD, 'package-lock.json'))).digest('hex').toUpperCase()
+  const lock = crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(path.join(WEB_BUILD, 'package-lock.json')))
+    .digest('hex')
+    .toUpperCase()
   const lockMark = path.join(WEB_BUILD, 'node_modules', '.lock-hash')
   let installed = ''
   try {
@@ -315,7 +384,10 @@ async function updateWeb() {
     // npm install only changes what differs (npm ci deletes everything first); the local cache saves downloads.
     const have = fs.existsSync(path.join(WEB_BUILD, 'node_modules', 'vite', 'bin', 'vite.js'))
     const npm = `npm ${have ? 'install' : 'ci'} --prefer-offline --no-audit --no-fund`
-    r = await run('cmd', ['/d', '/c', npm], { cwd: WEB_BUILD, timeoutMs: 60 * 60_000 })
+    r = await run('cmd', ['/d', '/c', npm], {
+      cwd: WEB_BUILD,
+      timeoutMs: 60 * 60_000,
+    })
     if (r.code !== 0) throw new Error(`installing web packages failed: ${tail(r.out)}`)
     fs.writeFileSync(lockMark, lock)
   }
@@ -357,7 +429,27 @@ const watchers = [
     update: updateWeb,
     enabled: true,
   },
-].map((w) => ({ ...w, seen: null, count: 0, failed: null, busy: false, note: 'not checked yet', at: state[`${w.key}At`] ?? null, error: null }))
+  {
+    name: 'skydive',
+    root: projectSkydive,
+    entries: ['.'],
+    skip: new Set(['node_modules', 'dist', 'data', '__pycache__', '.git']),
+    quietChecks: 2,
+    key: 'skydiveFp',
+    ready: () => fs.existsSync(path.join(RUN_SKYDIVE, 'main.py')),
+    update: updateSkydive,
+    enabled: FROM_COPY,
+  },
+].map((w) => ({
+  ...w,
+  seen: null,
+  count: 0,
+  failed: null,
+  busy: false,
+  note: 'not checked yet',
+  at: state[`${w.key}At`] ?? null,
+  error: null,
+}))
 
 async function syncOnce(w) {
   if (!w.enabled) {
@@ -386,7 +478,7 @@ async function syncOnce(w) {
     return
   }
   w.busy = true
-  w.note = w.name === 'backend' ? 'updating (copy, check, restart)' : 'rebuilding in the background (about 2 min)'
+  w.note = w.name === 'web app' ? 'rebuilding in the background (about 2 min)' : 'updating (copy, check, restart)'
   const t = Date.now()
   log(`${w.name}: updating`)
   try {
@@ -464,14 +556,22 @@ const serve = (req, res) => {
     return
   }
   if (pathname === '/_host/status') {
-    const list = services.map(({ name, up, note, restarts }) => ({ name, up, note, restarts }))
+    const list = services.map(({ name, up, note, restarts }) => ({
+      name,
+      up,
+      note,
+      restarts,
+    }))
     const sync = Object.fromEntries(watchers.map(({ name, note, at, error }) => [name, { note, updated: at, error }]))
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    })
     res.end(
       JSON.stringify({
         host: 'autopilot',
         pid: process.pid,
-        ok: list.every((s) => s.up) && Boolean(webDir),
+        ok: services.every((s) => s.up || s.optional) && Boolean(webDir),
         runsFrom: FROM_COPY ? 'copy on C:' : 'project drive',
         services: list,
         sync,
@@ -486,7 +586,12 @@ const serve = (req, res) => {
   }
   const web = webDir
   if (!web) {
-    res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(GETTING_READY)
+    res
+      .writeHead(503, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      })
+      .end(GETTING_READY)
     return
   }
   let file = path.join(web, pathname)
@@ -507,7 +612,10 @@ const serve = (req, res) => {
     'X-Content-Type-Options': 'nosniff',
   })
   if (req.method === 'HEAD') res.end()
-  else fs.createReadStream(file).on('error', () => res.destroy()).pipe(res)
+  else
+    fs.createReadStream(file)
+      .on('error', () => res.destroy())
+      .pipe(res)
 }
 const server = http.createServer(serve)
 const spare = http.createServer(serve)
@@ -515,7 +623,9 @@ const spare = http.createServer(serve)
 /** Is another copy of this host answering on that port? A development server also answers 200, with its own page. */
 async function hostOn(port) {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/_host/status`, { signal: AbortSignal.timeout(5000) })
+    const res = await fetch(`http://127.0.0.1:${port}/_host/status`, {
+      signal: AbortSignal.timeout(5000),
+    })
     return (await res.json())?.host === 'autopilot'
   } catch {
     return false
@@ -539,7 +649,12 @@ spare.on('error', (e) => {
 
 // Bookmarks of the separate Nova site keep working.
 const oldNova = http.createServer((_req, res) => {
-  res.writeHead(302, { Location: `http://127.0.0.1:${WEB_PORT}/app/nova-ai`, 'Cache-Control': 'no-store' }).end()
+  res
+    .writeHead(302, {
+      Location: `http://127.0.0.1:${WEB_PORT}/app/nova-ai`,
+      'Cache-Control': 'no-store',
+    })
+    .end()
 })
 oldNova.on('error', (e) => log(`port ${OLD_NOVA_PORT} not forwarded to Nova (${e.code})`)) // used by another program
 
@@ -548,7 +663,10 @@ function begin() {
   if (begun) return
   begun = true
   oldNova.listen(OLD_NOVA_PORT, '127.0.0.1')
-  const loop = (s) => check(s).catch((e) => log(`${s.name}: ${e.message}`)).finally(() => setTimeout(loop, CHECK_MS, s))
+  const loop = (s) =>
+    check(s)
+      .catch((e) => log(`${s.name}: ${e.message}`))
+      .finally(() => setTimeout(loop, CHECK_MS, s))
   services.forEach(loop)
   watchers.forEach(syncLoop)
   removeOldWebBuilds()
@@ -560,7 +678,9 @@ function begin() {
     const timer = setInterval(() => {
       if (!services[0].up || !webDir) return
       clearInterval(timer)
-      spawn('cmd', ['/c', 'start', '', `http://127.0.0.1:${WEB_PORT}/app`], { windowsHide: true })
+      spawn('cmd', ['/c', 'start', '', `http://127.0.0.1:${WEB_PORT}/app`], {
+        windowsHide: true,
+      })
     }, 2000)
   }
 }

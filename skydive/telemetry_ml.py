@@ -15,6 +15,9 @@ from sklearn.linear_model import Ridge
 from database import db, utc_now_iso
 
 
+PROCESS_CACHE_SECONDS = 6.0
+
+
 class TelemetryMLEngine:
     """Monitors Windows PC metrics, scores anomalies with IsolationForest, and forecasts load."""
 
@@ -25,6 +28,9 @@ class TelemetryMLEngine:
         self._last_net_ts = time.monotonic()
         self._anomaly_model = self._build_initial_detector()
         self._samples_since_fit = 0
+        self._procs_lock = threading.Lock()
+        self._procs: list[dict[str, Any]] = []
+        self._procs_ts = float("-inf")
         psutil.cpu_percent(interval=None)
 
     def _build_initial_detector(self) -> IsolationForest:
@@ -224,13 +230,28 @@ class TelemetryMLEngine:
             }
 
     def get_top_processes(self, limit: int = 18) -> list[dict[str, Any]]:
+        """Busiest processes. Reading them all takes seconds, so requests close together share one result."""
+        with self._procs_lock:
+            if time.monotonic() - self._procs_ts > PROCESS_CACHE_SECONDS:
+                self._procs = self._read_processes()
+                self._procs_ts = time.monotonic()
+            return self._procs[:limit]
+
+    def forget_processes(self) -> None:
+        self._procs_ts = float("-inf")
+
+    @staticmethod
+    def _read_processes() -> list[dict[str, Any]]:
         procs: list[dict[str, Any]] = []
-        for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent", "memory_info", "status"]):
+        total_memory = psutil.virtual_memory().total
+        # psutil's "status" is not read: on Windows it alone takes about 10 seconds for all processes
+        for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_info"]):
             try:
                 info = p.info
                 cpu_val = float(info.get("cpu_percent") or 0.0)
-                mem_pct = float(info.get("memory_percent") or 0.0)
-                mem_mb = round(((info["memory_info"].rss if info.get("memory_info") else 0) / (1024**2)), 1)
+                rss = info["memory_info"].rss if info.get("memory_info") else 0
+                mem_pct = rss / total_memory * 100.0
+                mem_mb = round(rss / (1024**2), 1)
                 name = info.get("name") or "unknown"
                 if name.lower() in {"system idle process", "idle"}:
                     continue
@@ -253,7 +274,7 @@ class TelemetryMLEngine:
                         "cpu_percent": round(cpu_val, 1),
                         "memory_percent": round(mem_pct, 2),
                         "memory_mb": mem_mb,
-                        "status": info.get("status") or "running",
+                        "status": "running",
                         "ml_profile": ml_profile,
                     }
                 )
@@ -261,7 +282,7 @@ class TelemetryMLEngine:
                 continue
 
         procs.sort(key=lambda r: (r["cpu_percent"] * 2.0 + r["memory_percent"]), reverse=True)
-        return procs[:limit]
+        return procs
 
     def get_stats(self) -> dict[str, Any]:
         return {

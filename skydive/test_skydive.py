@@ -10,7 +10,9 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 TEST_DATA_DIR = Path(tempfile.mkdtemp(prefix="skydive_test_"))
@@ -29,7 +31,9 @@ from pc_control import (  # noqa: E402
     scan_and_organize_directory,
 )
 from rag_engine import rag_engine  # noqa: E402
+from scheduler import BackgroundScheduler, list_workflows  # noqa: E402
 from social_ml import social_ml  # noqa: E402
+from social_service import create_post, dispatch_due_posts, update_post_status  # noqa: E402
 from telemetry_ml import telemetry_ml  # noqa: E402
 
 
@@ -98,6 +102,32 @@ class SkydiveTestSuite(unittest.TestCase):
         self.assertEqual(classify_command_risk("Get-Date")[0], "safe")
         self.assertEqual(classify_command_risk("Start-Process notepad")[0], "moderate")
         self.assertEqual(classify_command_risk("format c:")[0], "blocked")
+        for cmd in (
+            "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 Name,Id,CPU",
+            "Get-Service | Where-Object {$_.Status -eq 'Running'} | Select-Object -First 12 Name,Status",
+            "systeminfo | Select-String 'OS Name|OS Version|System Up Time'",
+            "Get-Volume | Select-Object DriveLetter,FileSystemLabel,SizeRemaining",
+            "ipconfig",
+        ):
+            self.assertEqual(classify_command_risk(cmd)[0], "safe", cmd)
+        for cmd in (
+            "Get-Date; Restart-Service Spooler",
+            "Get-Date\nRestart-Service Spooler",
+            "Get-Date & calc",
+            "Get-Date | Invoke-Expression",
+            "echo $(calc)",
+            "echo hi > notes.txt",
+            "Get-Process | Where-Object {calc}",
+            "Get-Content \\\\server\\share\\file.txt",
+            "ipconfig /release",
+            "git log --output=notes.txt",
+            "dirty.exe",
+            "echo 'a | calc",
+            "echo 'a' | calc 'b'",
+            "whoami --% ' | calc '",
+            "mkdir demo; calc",
+        ):
+            self.assertEqual(classify_command_risk(cmd)[0], "high", cmd)
 
         org_dir = TEST_DATA_DIR / "org_demo"
         org_dir.mkdir(parents=True, exist_ok=True)
@@ -112,6 +142,29 @@ class SkydiveTestSuite(unittest.TestCase):
         self.assertEqual(applied["total_files"], 2)
         self.assertFalse((org_dir / "script.py").exists())
         self.assertTrue((org_dir / "code_engineering" / "script.py").exists())
+
+    def test_builtin_workflows_run_and_approved_posts_get_a_time(self) -> None:
+        BackgroundScheduler._check_due_workflows()
+        for wf in list_workflows():
+            self.assertEqual(wf["run_count"], 1, wf["name"])
+            self.assertIsNotNone(wf["next_run_at"])
+        BackgroundScheduler._check_due_workflows()
+        self.assertTrue(all(wf["run_count"] == 1 for wf in list_workflows()))
+
+        post = create_post(platform="x", content="Hello", status="pending_approval")
+        approved = update_post_status(post["id"], "scheduled")
+        self.assertGreater(datetime.fromisoformat(approved["scheduled_at"]), datetime.now(timezone.utc))
+        self.assertNotIn(post["id"], dispatch_due_posts()["dispatched"])
+        update_post_status(post["id"], "scheduled", "2020-01-01T09:00:00+00:00")
+        self.assertIn(post["id"], dispatch_due_posts()["dispatched"])
+
+    def _status(self, url: str, headers: dict, method: str = "GET") -> int:
+        req = urllib.request.Request(url, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return resp.status
+        except urllib.error.HTTPError as exc:
+            return exc.code
 
     @staticmethod
     def _http_json(method: str, url: str, payload: dict | None = None) -> tuple[int, dict]:
@@ -139,6 +192,18 @@ class SkydiveTestSuite(unittest.TestCase):
             else:
                 self.fail("Uvicorn test server failed to start in time")
 
+            apps = f"{base}/api/system/apps"
+            self.assertEqual(self._status(apps, {"Origin": base}), 200)
+            self.assertEqual(self._status(apps, {"Origin": "https://other-site.example"}), 403)
+            self.assertEqual(self._status(apps, {"Origin": "null"}), 403)
+            self.assertEqual(self._status(apps, {"Sec-Fetch-Site": "cross-site"}), 403)
+            self.assertEqual(self._status(apps, {"Host": "rebind.example"}), 403)
+            with urllib.request.urlopen(f"{base}/api/health", timeout=15) as resp:
+                self.assertIn("frame-ancestors 'self' http://127.0.0.1:5173", resp.headers["Content-Security-Policy"])
+            if (ROOT_DIR / "dist" / "index.html").exists():
+                with urllib.request.urlopen(f"{base}/..%2fconfig.py", timeout=15) as resp:
+                    self.assertIn(b"<!doctype html>", resp.read())
+
             code, cmd_body = self._http_json("POST", f"{base}/api/system/commands", {"command": "Get-Date"})
             self.assertEqual(code, 200)
             self.assertEqual(cmd_body["status"], "executed")
@@ -152,6 +217,7 @@ class SkydiveTestSuite(unittest.TestCase):
             code, rej_body = self._http_json("POST", f"{base}/api/system/commands/{cmd_id}/reject", {})
             self.assertEqual(code, 200)
             self.assertEqual(rej_body["status"], "rejected")
+            self.assertEqual(self._status(f"{base}/api/system/commands/{cmd_id}/approve", {}, "POST"), 403)
 
             code, gen_body = self._http_json(
                 "POST",

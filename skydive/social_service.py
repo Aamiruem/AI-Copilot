@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from database import db, utc_now_iso
@@ -32,6 +32,15 @@ def _row_to_connector(row: Any) -> dict[str, Any]:
     d["config"] = masked
     d["enabled"] = bool(d["enabled"])
     return d
+
+
+def next_peak_time(platform: str) -> str:
+    """The platform's next peak hour, in this PC's local time."""
+    now = datetime.now().astimezone()
+    hours = PLATFORM_CONFIG.get(platform, PLATFORM_CONFIG["linkedin"])["peak_hours"]
+    today = now.replace(minute=0, second=0, microsecond=0)
+    times = [today.replace(hour=h) + timedelta(days=d) for d in (0, 1) for h in hours]
+    return min(t for t in times if t > now).isoformat()
 
 
 def generate_social_variants(
@@ -178,6 +187,8 @@ def update_post_status(post_id: str, status: str, scheduled_at: str | None = Non
         if not row:
             raise KeyError("Post not found.")
         new_sched = scheduled_at if scheduled_at is not None else row["scheduled_at"]
+        if status == "scheduled" and not new_sched:
+            new_sched = next_peak_time(row["platform"])  # approved without a time: without one it is never sent
         conn.execute(
             "UPDATE social_posts SET status = ?, scheduled_at = ?, updated_at = ? WHERE id = ?",
             (status, new_sched, utc_now_iso(), post_id),

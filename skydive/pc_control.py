@@ -44,7 +44,8 @@ CATASTROPHIC_PATTERNS = [
     r"\bdiskpart\b",
 ]
 
-SAFE_COMMAND_PREFIXES = (
+# Read-only commands that may run without asking. Matched as whole words, never as a prefix of a longer name.
+SAFE_COMMANDS = (
     "get-process",
     "get-service",
     "get-date",
@@ -57,19 +58,21 @@ SAFE_COMMAND_PREFIXES = (
     "get-nettcpconnection",
     "get-uptime",
     "systeminfo",
-    "hostname",
     "whoami",
-    "ipconfig",
     "dir",
     "ls",
     "pwd",
     "echo",
-    "node -v",
-    "npm -v",
     "git status",
     "git log",
-    "python --version",
 )
+# Safe only exactly as written: with other arguments these can change settings or write files.
+SAFE_EXACT = {"hostname", "ipconfig", "ipconfig /all", "node -v", "npm -v", "python --version"}
+SAFE_PIPE_COMMANDS = ("sort-object", "select-object", "select-string", "measure-object", "format-table", "format-list")
+SAFE_FILTER = re.compile(r"where-object \{\s*\$_\.\w+ -(eq|ne|gt|lt|ge|le|like) ('[\w .*-]*'|\d+)\s*\}")
+# Plain arguments only: no ; & > < $ ( ) { } @ ` or line breaks, so nothing can be chained or evaluated.
+PIPELINE = re.compile(r"""(?:[^|'"]|'[^']*'|"[^"]*")+""")  # one part; a | inside quotes does not split it
+PLAIN_ARGS = re.compile(r"[\w \-.,:\\/'\"*=%|]*")
 
 MODERATE_COMMAND_PREFIXES = (
     "start-process",
@@ -91,6 +94,28 @@ ALLOWED_APPS: dict[str, list[str]] = {
 }
 
 
+def _is_command(text: str, names: tuple[str, ...]) -> bool:
+    return any(text == n or text.startswith(n + " ") for n in names)
+
+
+def _is_read_only(lower: str) -> bool:
+    """True only when every part of the pipeline is a known read-only command with plain arguments."""
+    parts = PIPELINE.findall(lower)
+    if "|".join(parts) != lower or "--%" in lower:  # an unclosed quote, an empty part, or raw-argument mode
+        return False
+    first, *rest = [part.strip() for part in parts]
+    if not PLAIN_ARGS.fullmatch(first) or "\\\\" in first or "//" in first:
+        return False  # network paths can send this PC's sign-in to another machine
+    if first not in SAFE_EXACT and not _is_command(first, SAFE_COMMANDS):
+        return False
+    if first.startswith("git ") and "--" in first:
+        return False  # e.g. --output writes a file
+    return all(
+        SAFE_FILTER.fullmatch(part) or (PLAIN_ARGS.fullmatch(part) and _is_command(part, SAFE_PIPE_COMMANDS))
+        for part in rest
+    )
+
+
 def classify_command_risk(command: str) -> tuple[str, str]:
     """Classify a PowerShell command into blocked / high / moderate / safe."""
     clean = command.strip()
@@ -105,17 +130,10 @@ def classify_command_risk(command: str) -> tuple[str, str]:
     if any(tok in lower for tok in ("| remove-item", "; remove-item", "del ", "rm ", "stop-process", "taskkill")):
         return "high", "Command modifies files or stops processes; explicit confirmation required."
 
-    if any(lower.startswith(prefix) for prefix in SAFE_COMMAND_PREFIXES) and ";" not in lower and "|" not in lower:
+    if _is_read_only(lower):
         return "safe", "Read-only diagnostic command."
 
-    first_segment = lower.split("|")[0].strip()
-    if (
-        any(first_segment.startswith(p) for p in SAFE_COMMAND_PREFIXES)
-        and not any(bad in lower for bad in ("remove-", "stop-", "set-", "new-", "del ", "rm ", "out-file", ">"))
-    ):
-        return "safe", "Read-only diagnostic pipeline."
-
-    if any(lower.startswith(prefix) for prefix in MODERATE_COMMAND_PREFIXES):
+    if _is_command(lower, MODERATE_COMMAND_PREFIXES) and PLAIN_ARGS.fullmatch(lower) and "|" not in lower:
         return "moderate", "Mutating or app-launch command; confirmation recommended."
 
     return "high", "Unrecognized or arbitrary shell command; explicit confirmation required."
@@ -259,6 +277,8 @@ def approve_command(cmd_id: str) -> dict[str, Any]:
         raise ValueError("Blocked commands cannot be executed.")
     if record["status"] == "executed":
         return record
+    if record["status"] != "pending_approval":
+        raise ValueError(f"This command is {record['status']}; submit it again to run it.")
 
     res = _exec_powershell(record["command"])
     status = "executed" if res["exit_code"] == 0 else "failed"

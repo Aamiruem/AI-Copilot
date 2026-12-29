@@ -56,7 +56,9 @@ def get_processes(limit: int = 20) -> dict:
 @router.post("/processes/{pid}/terminate")
 def kill_process(pid: int) -> dict:
     try:
-        return terminate_process_safe(pid)
+        result = terminate_process_safe(pid)
+        telemetry_ml.forget_processes()
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except PermissionError as exc:

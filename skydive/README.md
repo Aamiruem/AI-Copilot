@@ -21,12 +21,22 @@ All source files live directly inside this single `skydive` folder.
   - `MissionControl.tsx`, `TelemetryChart.tsx`, `VoiceCopilot.tsx`, `PCAutomation.tsx`, `SocialStudio.tsx`, `NeuralMemory.tsx`, `AILabSettings.tsx`
   - `package.json`, `tsconfig.json`, `vite.config.ts`
 
-## Quick Start
+## Inside Autopilot
 
-### Single-Command Production Mode (serves API + built UI at `http://127.0.0.1:8000`)
+Autopilot runs this app by itself and shows it on its SkyDive AI page, under the "Skydive OS" tab. Edits in this folder
+are picked up within a few minutes. The installed app keeps its data in `%LOCALAPPDATA%\Autopilot\skydive-data`.
+
+## Run it alone
+
 ```powershell
-python -m uvicorn main:app --host 127.0.0.1 --port 8000
+powershell -ExecutionPolicy Bypass -File .\start-skydive.ps1
 ```
 
-### Development Mode (Hot Reload)
-Run `.\start-skydive.ps1` (or run `uvicorn main:app --reload` and `npm run dev` in this folder), then open `http://127.0.0.1:5173`.
+This opens `http://127.0.0.1:8010`. Keep the window open while you use Skydive; press Ctrl+C or close it to stop.
+Add `-Dev` for hot reload at `http://127.0.0.1:5190`. Ports 8000 and 5173 are left free for Autopilot.
+
+## Safety
+
+- The API has no login, so it only answers Skydive's own page on this PC. Do not expose it to a network.
+- Only known read-only commands run without asking. Anything chained, redirected or unknown waits for your approval.
+- Posts use the practice (simulation) connector until you add a real one.

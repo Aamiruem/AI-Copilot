@@ -6,10 +6,10 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 import router_assistant
@@ -38,13 +38,37 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+LOCAL_HOSTS = {"127.0.0.1", "localhost"}
+DEV_UI_ORIGINS = {f"http://{h}:{settings.dev_port}" for h in LOCAL_HOSTS}
+
+# Autopilot (its installed app, spare port and dev server) shows Skydive on its SkyDive page; no other site may frame it.
+FRAME_ANCESTORS = "frame-ancestors 'self' " + " ".join(f"http://{h}:{p}" for h in sorted(LOCAL_HOSTS) for p in (5173, 5183))
+
+
+def _is_own_page(request: Request) -> bool:
+    """Only Skydive's own page may call this API: it can run commands on this PC and has no login.
+
+    The Host check stops DNS rebinding; the Origin and Sec-Fetch-Site checks stop other websites.
+    """
+    host = request.headers.get("host", "")
+    if urlsplit(f"//{host}").hostname not in LOCAL_HOSTS:
+        return False
+    origin = request.headers.get("origin")
+    if origin is not None:
+        return origin == f"http://{host}" or origin in DEV_UI_ORIGINS
+    if request.url.path.startswith("/api/"):
+        return request.headers.get("sec-fetch-site", "none") in {"none", "same-origin"}
+    return True
+
+
+@app.middleware("http")
+async def only_own_page(request: Request, call_next):
+    if not _is_own_page(request):
+        return JSONResponse({"detail": "Blocked: this request did not come from Skydive's own page."}, status_code=403)
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = FRAME_ANCESTORS
+    return response
+
 
 app.include_router(router_system.router)
 app.include_router(router_social.router)
@@ -87,7 +111,7 @@ if FRONTEND_DIST.exists() and (FRONTEND_DIST / "index.html").exists():
     def serve_spa(full_path: str) -> FileResponse:
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="API endpoint not found")
-        candidate = FRONTEND_DIST / full_path
-        if full_path and candidate.exists() and candidate.is_file():
+        candidate = (FRONTEND_DIST / full_path).resolve()
+        if full_path and candidate.is_relative_to(FRONTEND_DIST.resolve()) and candidate.is_file():
             return FileResponse(str(candidate))
         return FileResponse(str(FRONTEND_DIST / "index.html"))

@@ -221,9 +221,10 @@ class BackgroundScheduler:
             if not wf["enabled"]:
                 continue
             next_at = wf.get("next_run_at")
-            if not next_at:
-                continue
             try:
+                if not next_at:  # the built-in workflows start without a time: run now, which sets the next one
+                    execute_workflow(wf["id"])
+                    continue
                 dt = datetime.fromisoformat(next_at.replace("Z", "+00:00"))
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=timezone.utc)

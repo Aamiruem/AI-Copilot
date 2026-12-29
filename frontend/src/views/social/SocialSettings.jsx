@@ -117,7 +117,7 @@ export function SocialSettings() {
   const platforms = (ref?.platforms || []).filter((p) => p.id !== 'sandbox')
   const set = (k) => (e) => setBrand({ ...brand, [k]: e.target.value })
   return (
-    <div className="page">
+    <div className="page social-page">
       <PageHeader id="social-settings" cards={false} />
       <div className="tabbar" role="tablist">
         {TABS.map(([id, label, Icon]) => (

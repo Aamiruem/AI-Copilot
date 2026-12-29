@@ -40,7 +40,7 @@ export function SocialVideo({ go, target }) {
     setOpen(v.id)
   }
   return (
-    <div className="page">
+    <div className="page social-page">
       <PageHeader id="social-video" cards={false}>
         <button className="btn" onClick={() => go('social-settings')}>
           <CalendarClock size={15} /> Daily video

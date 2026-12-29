@@ -8619,6 +8619,14 @@ a,
 }
 
 /* ---------------------------------------------------------- social studio: home, video studio, automation */
+.social-page h3,
+.social-page .panel p,
+.vid-window p {
+  margin: 0;
+}
+.social-page .panel .banner {
+  margin: 0;
+}
 .nav-more {
   border: 0;
   background: none;

@@ -102,7 +102,7 @@ export function SocialOverview({ go }) {
   const setup = steps.some(([done]) => !done)
 
   return (
-    <div className="page">
+    <div className="page social-page">
       <PageHeader id="social" cards={false} />
       {error && <div className="alert">{error}</div>}
       {data?.publishing_paused && (
@@ -196,7 +196,7 @@ export function SocialOverview({ go }) {
                             <small>
                               {p.platform_name}
                               {p.media?.video && ' · video'}
-                              {p.risk_flags.length > 0 && <span className="warn-text"> · read before approving</span>}
+                              {p.risk_flags.length > 0 && <span className="warn-text">Read before approving</span>}
                             </small>
                           </span>
                         </button>

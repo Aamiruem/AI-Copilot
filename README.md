@@ -481,18 +481,21 @@ Quick start for the local brain: install [Ollama](https://ollama.com), then `oll
 
 **Social media** in the sidebar runs the whole loop: create, design, review, schedule, publish, verify, analyse.
 
-- **Brand & automation:** the brand profile is the only source of facts the AI may use. It never invents clients, awards, numbers or certifications. Choose a mode:
+- **Automation & brand:** the brand profile is the only source of facts the AI may use. It never invents clients, awards, numbers or certifications. Choose a mode:
   - **Approval:** every post waits for you.
   - **Semi-automatic:** chosen categories go out on their own.
   - **Autopilot:** routine posts go out on their own.
 
   In every mode, posts that mention prices, guarantees, claims, politics or religion, personal contact details or news wait for a person.
-- **Create content:**
+- **Create a post:**
   - Research a topic (web search, with sources) or get ideas from your content pillars.
   - Write a separate post per platform with AI, or write by hand. A live checker shows character limits (X counts links as 23), hashtag limits, missing images or alt text, generic phrases and risk flags.
   - Design branded graphics (posters, tips cards, quotes, carousels with a PDF for LinkedIn) at each platform's size.
+- **Video studio:** make a short video from a topic (AI script, voice in English, Hindi or Hinglish, captions, brand look), write the scenes yourself, or upload a clip and edit it (trim, shape, speed, mute, text, logo). Post it to YouTube, Instagram, Facebook, LinkedIn, X, Threads, Telegram, Bluesky and Pinterest.
+- **Daily video:** *Automation & brand* makes one video a day from your topic queue, or from your content pillars when the queue is empty. It waits for approval unless you choose automatic posting; sensitive wording always waits. The server must be running at that time.
+- **Video limits:** Instagram and Threads download the file from `PUBLIC_API_URL`. YouTube keeps uploads from unaudited API projects private. Videos live in the workspace folder, so on a host with a temporary disk they are lost on redeploy. `SOCIAL_VIDEO_MAX_MB` sets the upload limit.
 - **Platforms (official APIs only):** LinkedIn, X, Facebook Pages, Instagram (professional accounts), Threads, Pinterest and Bluesky. Connect them on *Social accounts* with tokens from each developer portal. Tokens are verified, then stored encrypted.
-  - **YouTube:** the studio writes the title, description, tags and thumbnail. You upload the video and paste its URL, and the studio checks it publicly.
+  - **YouTube:** connect a channel with a Google OAuth client and refresh token, and videos are uploaded and read back for you. Without a connected channel, upload the video yourself and paste its URL.
   - **Sandbox:** a test platform that runs the full workflow without posting anywhere.
 - **Verification:**
   - A post is **SUCCESS** only after it was read back from the platform with matching text, or after you confirmed it by its URL, which is recorded as a manual confirmation.

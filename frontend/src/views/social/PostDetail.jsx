@@ -28,7 +28,18 @@ export function PostPreview({ post, text }) {
         <PlatformName id={post.platform} name={post.account?.handle || post.platform_name} size={22} />
       </div>
       <p className="post-preview-text">{text || post.final_text || post.caption}</p>
-      {slides.length > 0 && (
+      {post.media?.video && (
+        <video
+          className="vid-player"
+          src={mediaUrl(post.media.video)}
+          poster={slides[0] ? mediaUrl(slides[0]) : undefined}
+          aria-label={post.title || 'Video'}
+          controls
+          playsInline
+          preload="none"
+        />
+      )}
+      {!post.media?.video && slides.length > 0 && (
         <div className={`post-preview-media${slides.length > 1 ? ' multi' : ''}`}>
           {slides.slice(0, 4).map((src, i) => (
             <img key={src} src={mediaUrl(src)} alt={i === 0 ? post.alt_text || post.media?.alt_text : ''} />
@@ -350,16 +361,21 @@ export function PostDetail({ postId, onClose, onChanged }) {
             </section>
           )}
 
-          {post.platform === 'youtube' && ['approved', 'scheduled', 'verification_required'].includes(s) && (
-            <section className="panel tight">
-              <h3>Published on YouTube?</h3>
-              <p className="small muted">Upload the video yourself, then paste its URL. It is checked publicly.</p>
-              <input placeholder="https://youtu.be/…" value={url} onChange={(e) => setUrl(e.target.value)} />
-              <button className="btn sm" disabled={!url || !!busy} onClick={() => run('mark-published', { url })}>
-                {spin('mark-published')} Mark as published
-              </button>
-            </section>
-          )}
+          {post.platform === 'youtube' &&
+            !post.can_publish &&
+            ['approved', 'scheduled', 'verification_required'].includes(s) && (
+              <section className="panel tight">
+                <h3>Uploaded it yourself?</h3>
+                <p className="small muted">
+                  This post has no video attached. Make one in the Video studio and post it from there, or upload it to
+                  YouTube yourself and paste its URL here. It is checked publicly.
+                </p>
+                <input placeholder="https://youtu.be/…" value={url} onChange={(e) => setUrl(e.target.value)} />
+                <button className="btn sm" disabled={!url || !!busy} onClick={() => run('mark-published', { url })}>
+                  {spin('mark-published')} Mark as published
+                </button>
+              </section>
+            )}
 
           {(post.platform_post_id || s === 'verification_required') && (
             <section className={`panel tight verify-${v.status || 'none'}`}>

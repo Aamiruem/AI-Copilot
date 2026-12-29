@@ -799,7 +799,7 @@ export const PAGES = {
     hue: HUES.pink,
     eyebrow: 'Social media studio',
     title: 'Social media studio',
-    sub: 'Create, approve, publish and verify posts on every connected platform — and see what actually works.',
+    sub: 'Make videos and posts, approve them, and let the studio publish every day.',
     cards: [
       {
         icon: PenSquare,
@@ -824,11 +824,19 @@ export const PAGES = {
       },
     ],
   },
+  'social-video': {
+    icon: Clapperboard,
+    hue: HUES.pink,
+    eyebrow: 'Social media studio',
+    title: 'Video studio',
+    sub: 'Make a video from a topic, or upload and edit your own, then post it everywhere.',
+    cards: [],
+  },
   'social-create': {
     icon: PenSquare,
     hue: HUES.fuchsia,
     eyebrow: 'Social media studio',
-    title: 'Create content',
+    title: 'Create a post',
     sub: 'Research a topic, write a separate post for every platform, design the graphic and send it for approval.',
     cards: [
       {
@@ -1032,8 +1040,8 @@ export const PAGES = {
     icon: Palette,
     hue: HUES.indigo,
     eyebrow: 'Social media studio',
-    title: 'Brand & automation',
-    sub: 'Your brand facts (the only facts the AI may use), approval mode, posting plan and autopilot.',
+    title: 'Automation & brand',
+    sub: 'What the studio makes every day, what needs your approval, and the facts the AI may use.',
     cards: [
       {
         icon: ShieldCheck,

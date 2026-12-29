@@ -37,7 +37,7 @@ from ..models import (SocialAccount, SocialActivity, SocialBrand, SocialLead, So
 from ..security.secrets import SecretsError, decrypt_map, encrypt_map
 from ..services.events import bus
 from ..services.notifications import notify
-from . import connectors, graphics, rules
+from . import connectors, graphics, rules, video_connectors
 from .connectors import ConnectorError
 
 log = logging.getLogger("copilot.social")
@@ -158,6 +158,32 @@ def get_settings(db: Session, user_id: str) -> SocialSettings:
     return s
 
 
+DEFAULT_VIDEO_PLAN: dict[str, Any] = {"enabled": False, "time": "08:00", "platforms": [], "format": "vertical",
+                                      "language": "en", "voice": "female", "seconds": 35, "topics": []}
+
+
+def video_plan(s: SocialSettings) -> dict:
+    """The daily video plan. Empty `platforms` means every connected platform that takes video."""
+    return {**DEFAULT_VIDEO_PLAN, **{k: v for k, v in (loads(s.video_plan, {}) or {}).items()
+                                     if k in DEFAULT_VIDEO_PLAN}}
+
+
+def _clean_video_plan(old: dict, new: dict) -> dict:
+    plan = {**old, **{k: v for k, v in new.items() if k in DEFAULT_VIDEO_PLAN and v is not None}}
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(plan["time"])):
+        raise SocialError("The daily video time must look like 08:00.")
+    choices = {"format": {"vertical", "square", "wide"}, "language": {"en", "hi", "hinglish"},
+               "voice": {"female", "male", "none"}}
+    for key, allowed in choices.items():
+        if plan[key] not in allowed:
+            raise SocialError(f"Unknown video {key}.")
+    plan["enabled"] = bool(plan["enabled"])
+    plan["seconds"] = max(15, min(int(plan["seconds"]), 180))
+    plan["platforms"] = [p for p in dict.fromkeys(plan["platforms"]) if p in rules.VIDEO]
+    plan["topics"] = [t for t in (" ".join(str(x).split())[:300] for x in plan["topics"]) if t][:60]
+    return plan
+
+
 def settings_dict(s: SocialSettings) -> dict:
     return {"mode": s.mode, "auto_categories": loads(s.auto_categories, []), "frequency": loads(s.frequency, {}),
             "posting_times": loads(s.posting_times, {}), "utc_offset_minutes": s.utc_offset_minutes,
@@ -165,6 +191,7 @@ def settings_dict(s: SocialSettings) -> dict:
             "autopilot_enabled": s.autopilot_enabled, "autopilot_time": s.autopilot_time,
             "autopilot_ideas": s.autopilot_ideas, "last_autopilot_at": iso(s.last_autopilot_at),
             "max_retries": settings.social_max_retries, "worker_seconds": settings.social_worker_seconds,
+            "video_plan": video_plan(s), "last_video_at": iso(s.last_video_at),
             "publishing_paused": s.publishing_paused, "paused_at": iso(s.paused_at), "paused_by": s.paused_by}
 
 
@@ -217,6 +244,8 @@ def update_settings(db: Session, user_id: str, data: dict) -> dict:
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", data["autopilot_time"]):
             raise SocialError("Autopilot time must look like 08:00.")
         s.autopilot_time = data["autopilot_time"]
+    if data.get("video_plan") is not None:
+        s.video_plan = dumps(_clean_video_plan(video_plan(s), data["video_plan"]))
     s.updated_at = now_utc()
     db.commit()
     activity(db, user_id, "settings.updated", f"Automation mode: {s.mode}")
@@ -250,7 +279,7 @@ def _save_creds(a: SocialAccount, creds: dict) -> None:
 
 async def connect_account(db: Session, user_id: str, platform: str, creds: dict, label: str = "") -> SocialAccount:
     p = rules.platform(platform)
-    if not p.publish or platform == "youtube":
+    if not p.publish:
         raise SocialError(f"{p.name} cannot be connected for publishing here. {p.note}")
     creds = {k: str(v).strip() for k, v in (creds or {}).items() if str(v or "").strip()}
     required = [f["key"] for f in p.connect if "optional" not in f["label"].lower()]
@@ -365,9 +394,13 @@ def media_dict(m: SocialMedia) -> dict:
     files = loads(m.files, [])
     slides = [f for f in files if f.endswith(".png") or f.endswith(".jpg")]
     base = f"/api/social/public-media/{m.public_token}"
+    spec = loads(m.spec, {}) or {}
+    rev = f"?v={spec['rev']}" if spec.get("rev") else ""  # a video made again must not come from the browser's cache
     return {"id": m.id, "kind": m.kind, "title": m.title, "template": m.template, "size": m.size, "width": m.width,
-            "height": m.height, "alt_text": m.alt_text, "spec": loads(m.spec, {}), "bytes": m.bytes,
-            "slides": [f"{base}/{i}.png" for i in range(len(slides))],
+            "height": m.height, "alt_text": m.alt_text, "spec": spec, "bytes": m.bytes,
+            "slides": [f"{base}/{i}.png{rev}" for i in range(len(slides))],
+            "video": f"{base}/video.mp4{rev}" if any(f.endswith(".mp4") for f in files) else None,
+            "seconds": spec.get("seconds") if m.kind == "video" else None,
             "pdf": f"{base}/carousel.pdf" if any(f.endswith(".pdf") for f in files) else None,
             "created_at": iso(m.created_at)}
 
@@ -375,9 +408,20 @@ def media_dict(m: SocialMedia) -> dict:
 def media_paths(m: SocialMedia) -> tuple[list[Path], Path | None]:
     folder = media_dir(m.user_id)
     files = loads(m.files, [])
-    slides = [folder / f for f in files if not f.endswith(".pdf")]
+    slides = [folder / f for f in files if not f.endswith((".pdf", ".mp4"))]
     pdf = next((folder / f for f in files if f.endswith(".pdf")), None)
     return slides, pdf
+
+
+def video_file(m: SocialMedia | None) -> Path | None:
+    """The finished MP4 of a video (None for pictures and for a video that is still being made)."""
+    name = next((f for f in loads(m.files, []) if f.endswith(".mp4")), None) if m else None
+    return media_dir(m.user_id) / name if name else None
+
+
+def _video_of(db: Session, p: SocialPost) -> SocialMedia | None:
+    m = db.get(SocialMedia, p.media_id) if p.media_id else None
+    return m if m is not None and m.kind == "video" else None
 
 
 def create_media(db: Session, user_id: str, *, size: str, template: str, spec: dict, title: str = "",
@@ -454,9 +498,13 @@ def upload_media(db: Session, user_id: str, data: bytes, filename: str, alt_text
 def delete_media(db: Session, m: SocialMedia) -> None:
     in_use = db.query(SocialPost).filter(SocialPost.media_id == m.id, SocialPost.status.in_(ACTIVE)).count()
     if in_use:
-        raise SocialError("This graphic is used by a scheduled or published post.")
+        raise SocialError(f"This {'video' if m.kind == 'video' else 'graphic'} is used by a scheduled or "
+                          "published post.")
     slides, pdf = media_paths(m)
-    for f in [*slides, *([pdf] if pdf else [])]:
+    clip = video_file(m)
+    source = (loads(m.spec, {}) or {}).get("source") if m.kind == "video" else None
+    for f in [*slides, *([pdf] if pdf else []), *([clip] if clip else []),
+              *([media_dir(m.user_id) / source] if source else [])]:
         f.unlink(missing_ok=True)
     db.delete(m)
     db.commit()
@@ -497,7 +545,9 @@ def post_dict(p: SocialPost, accounts: dict[str, SocialAccount] | None = None,
             "error": p.error, "attempts": p.attempts, "next_retry_at": iso(p.next_retry_at),
             "approved_by": p.approved_by, "approved_at": iso(p.approved_at), "metrics": loads(p.metrics, {}),
             "metrics_at": iso(p.metrics_at), "created_at": iso(p.created_at), "updated_at": iso(p.updated_at),
-            "can_publish": bool(plat and plat.publish), "final_text": loads(p.checks, {}).get("text", "")}
+            # YouTube takes videos only: without one the person uploads by hand and pastes the URL
+            "can_publish": bool(plat and plat.publish and (p.platform != "youtube" or (med and med.kind == "video"))),
+            "final_text": loads(p.checks, {}).get("text", "")}
 
 
 def posts_payload(db: Session, posts: list[SocialPost]) -> list[dict]:
@@ -522,10 +572,21 @@ def run_checks(db: Session, p: SocialPost) -> dict:
     s = get_settings(db, p.user_id)
     if link and s.utm_tracking and p.platform not in {"sandbox"}:
         link = rules.with_utm(link, p.platform, p.group_id[:8])
+    clip = _video_of(db, p)
+    spec = (loads(clip.spec, {}) or {}) if clip else {}
     result = rules.validate(p.platform, p.caption, loads(p.hashtags, []), link, p.alt_text, _media_count(db, p),
-                            loads(p.extra, {}))
+                            loads(p.extra, {}), video={"seconds": spec.get("seconds"), "bytes": clip.bytes,
+                                                       "width": clip.width, "height": clip.height} if clip else None)
+    if clip and video_file(clip) is None:
+        result["errors"].append("The video is not ready yet.")
+        result["ok"] = False
+    if clip and p.platform == "telegram" and result["length"] > 1024:
+        result["errors"].append(f"Telegram video captions can be at most 1024 characters ({result['length']} now).")
+        result["ok"] = False
+    # what the video says and shows is published too, so it gets the same risk check as the caption
+    spoken = "\n".join(f"{x.get('headline', '')}\n{x.get('say', '')}" for x in spec.get("scenes") or [])
     allowed_contacts = [brand.get("website", ""), *brand.get("links", {}).values()]
-    flags = rules.risk_flags(f"{p.title}\n{p.caption}", brand.get("avoid"), allowed_contacts)
+    flags = rules.risk_flags(f"{p.title}\n{p.caption}\n{spoken}", brand.get("avoid"), allowed_contacts)
     if p.account_id:
         recent = db.query(SocialPost).filter(
             SocialPost.user_id == p.user_id, SocialPost.account_id == p.account_id, SocialPost.id != p.id,
@@ -566,7 +627,8 @@ def _fields(p: SocialPost, data: dict) -> None:
     if data.get("alt_text") is not None:
         p.alt_text = str(data["alt_text"]).strip()
     if data.get("extra") is not None:
-        p.extra = dumps({k: v for k, v in data["extra"].items() if k in {"pin_title", "video_title", "tags"}})
+        p.extra = dumps({k: v for k, v in data["extra"].items() if k in {"pin_title", "video_title", "tags",
+                                                                             "privacy", "made_for_kids"}})
     if data.get("category") is not None:
         if data["category"] not in rules.CATEGORIES:
             raise SocialError("Unknown category.")
@@ -604,7 +666,7 @@ def create_group(db: Session, user_id: str, *, title: str, category: str, varian
     for v in variants:
         rules.platform(v.get("platform", ""))
         data = {**v, "title": v.get("title") or title, "category": v.get("category") or category,
-                "media_id": v.get("media_id", media_id), "sources": sources or []}
+                "media_id": v.get("media_id") or media_id, "sources": sources or []}
         _check_refs(db, user_id, data)
         if not data.get("account_id"):
             data["account_id"] = _default_account(db, user_id, v["platform"])
@@ -732,11 +794,18 @@ def next_slot(db: Session, p: SocialPost, after: datetime | None = None) -> date
     raise SocialError("No free posting slot in the next 60 days: add posting times or lower the minimum gap.")
 
 
+def _needs_video(db: Session, p: SocialPost) -> None:
+    if p.platform == "youtube" and _video_of(db, p) is None:
+        raise SocialError("YouTube takes videos only: attach a video, or upload it yourself and use 'Mark as "
+                          "published'.")
+
+
 def schedule(db: Session, p: SocialPost, when: datetime | None, actor: str = "you") -> SocialPost:
     if p.status not in {"approved", "scheduled"}:
         raise SocialError("Approve the post before scheduling it.")
     if not rules.PLATFORMS[p.platform].publish:
         raise SocialError(f"{rules.PLATFORMS[p.platform].name} posts are published by hand: use 'Mark as published'.")
+    _needs_video(db, p)
     if not p.account_id:
         raise SocialError("Choose the account to publish to.")
     if when is None:
@@ -786,6 +855,28 @@ def _public_media_urls(m: SocialMedia, count: int) -> list[str]:
     return [f"{base}/api/social/public-media/{m.public_token}/{i}.jpg" for i in range(count)]
 
 
+async def _send_video(db: Session, a: SocialAccount, p: SocialPost, m: SocialMedia, text: str, link: str) -> dict:
+    path = video_file(m)
+    if path is None or not path.is_file():
+        raise ConnectorError("The video file is no longer on the server: make or upload it again.", "invalid")
+    slides, _ = media_paths(m)
+    video = {"path": path, "bytes": path.stat().st_size, "width": m.width, "height": m.height,
+             "seconds": (loads(m.spec, {}) or {}).get("seconds") or 0,
+             "url": _public_media_urls(m, 1)[0].removesuffix("0.jpg") + "video.mp4"
+             if p.platform in video_connectors.NEEDS_URL else "",
+             "cover": _jpeg(slides[0].read_bytes()) if slides else b""}
+    account = {"handle": a.handle, "external_id": a.external_id}
+    send = video_connectors.VIDEO[p.platform]
+    return await _with_token(db, a, lambda creds: send(creds, account, text, video=video, link=link, title=p.title,
+                                                       alt_text=p.alt_text, extra=loads(p.extra, {})))
+
+
+def _fetcher(db: Session, p: SocialPost):
+    if p.platform == "facebook" and _video_of(db, p):  # a Page video has other fields than a Page post
+        return video_connectors.facebook_video_fetch
+    return connectors.CONNECTORS[p.platform]["fetch"]
+
+
 async def _send(db: Session, a: SocialAccount, p: SocialPost, text: str, link: str) -> dict:
     if p.platform == "sandbox":
         m = db.get(SocialMedia, p.media_id) if p.media_id else None
@@ -795,6 +886,8 @@ async def _send(db: Session, a: SocialAccount, p: SocialPost, text: str, link: s
         db.commit()
         return {"post_id": f"sandbox-{row.id}", "url": ""}
     conn = connectors.CONNECTORS[p.platform]
+    if clip := _video_of(db, p):
+        return await _send_video(db, a, p, clip, text, link)
     m = db.get(SocialMedia, p.media_id) if p.media_id else None
     slides, pdf = media_paths(m) if m else ([], None)
     kwargs: dict[str, Any] = {"link": link, "alt_text": p.alt_text, "extra": loads(p.extra, {}), "title": p.title,
@@ -825,6 +918,7 @@ async def publish(db: Session, p: SocialPost, actor: str = "system", force: bool
         return await verify(db, p)
     if not plat.publish:
         raise SocialError(f"{plat.name}: {plat.note}")
+    _needs_video(db, p)
     if publishing_paused(db, p.user_id):
         raise SocialError("All publishing is stopped. Resume publishing first (Creator Studio > Publishing or "
                           "say \"resume publishing\").")
@@ -878,13 +972,38 @@ async def publish(db: Session, p: SocialPost, actor: str = "system", force: bool
     return await verify(db, p)
 
 
+_background: set[asyncio.Task] = set()
+
+
+async def publish_soon(db: Session, p: SocialPost, actor: str, force: bool = False, wait: float = 8.0) -> SocialPost:
+    """Publish without holding the request open: uploading and processing a video can take minutes. Quick outcomes
+    (refusals, small videos) are still returned directly; later ones arrive as live updates."""
+    post_id = p.id
+
+    async def run() -> None:
+        with SessionLocal() as s:
+            await publish(s, s.get(SocialPost, post_id), actor=actor, force=force)
+
+    task = asyncio.create_task(run())
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+    await asyncio.wait({task}, timeout=wait)
+    if task.done():
+        task.result()
+    else:
+        task.add_done_callback(lambda t: t.cancelled() or not t.exception() or log.error(
+            "Background publish of %s failed", post_id, exc_info=t.exception()))
+    db.refresh(p)
+    return p
+
+
 def _verify_echo(db: Session, p: SocialPost, echo: dict, expected: str) -> SocialPost:
     name = rules.PLATFORMS[p.platform].name
     problems = []
     if not rules.text_matches(expected, echo.get("text", "")):
         problems.append("the stored text differs from what was sent")
     if p.media_id and not echo.get("media_count"):
-        problems.append("the image is missing")
+        problems.append("the video is missing" if _video_of(db, p) else "the image is missing")
     if problems:
         p.status = "verification_required"
         _verification(p, "verification_required", "platform response", "Sent, but " + " and ".join(problems) + ".",
@@ -930,7 +1049,7 @@ async def verify(db: Session, p: SocialPost) -> SocialPost:
     name = rules.PLATFORMS[p.platform].name
     expected = loads(p.checks, {}).get("text") or p.caption
     p.verify_attempts += 1
-    if p.platform == "youtube":
+    if p.platform == "youtube" and not p.attempts:  # uploaded by hand: only the public page can be checked
         return await _verify_public_url(db, p)
     if p.platform == "telegram":  # verified from Telegram's reply when sent; it cannot be read back later
         if p.status != "success":
@@ -948,9 +1067,9 @@ async def verify(db: Session, p: SocialPost) -> SocialPost:
         else:
             if a is None:
                 raise ConnectorError("The account was removed, so the post cannot be read back.", "permission")
-            conn = connectors.CONNECTORS[p.platform]
+            fetch = _fetcher(db, p)
             account = {"handle": a.handle, "external_id": a.external_id}
-            fetched = await _with_token(db, a, lambda creds: conn["fetch"](creds, account, p.platform_post_id))
+            fetched = await _with_token(db, a, lambda creds: fetch(creds, account, p.platform_post_id))
     except ConnectorError as exc:
         if exc.kind in {"transient", "rate_limit"} and p.verify_attempts < 5:
             p.status, p.next_retry_at = "pending", _now() + timedelta(seconds=exc.retry_after or 120)
@@ -979,11 +1098,15 @@ async def verify(db: Session, p: SocialPost) -> SocialPost:
         return p
     if fetched.get("url"):
         p.post_url = fetched["url"]
-    problems = []
+    problems = list(fetched.get("problems") or [])
+    wanted = loads(p.extra, {}).get("privacy") or "public"
+    if fetched.get("privacy") and fetched["privacy"] != wanted:
+        problems.append(f"{name} set the video to {fetched['privacy']} instead of {wanted} (it does this for API "
+                        "projects Google has not audited; change it in YouTube Studio)")
     if not rules.text_matches(expected, fetched.get("text", "")):
         problems.append("the text on the platform differs from what was sent")
     if p.media_id and fetched.get("media_count") == 0 and p.platform in {"x", "bluesky", "sandbox"}:
-        problems.append("the image is missing")
+        problems.append("the image or video is missing")
     if fetched.get("metrics"):
         _store_metrics(db, p, fetched["metrics"])
     if problems:
@@ -1035,7 +1158,7 @@ async def mark_published(db: Session, p: SocialPost, url: str, actor: str) -> So
     if not m:
         raise SocialError("Paste the YouTube video URL (youtube.com/watch?v=…, youtu.be/… or /shorts/…).")
     p.platform_post_id, p.post_url, p.published_at = m.group(1), url.strip(), _now()
-    p.status = "pending"
+    p.status, p.attempts = "pending", 0
     db.commit()
     activity(db, p.user_id, "publish.manual", f"YouTube video recorded by {actor}: {url}", post_id=p.id)
     p.verify_attempts = 0
@@ -1076,8 +1199,8 @@ def _store_metrics(db: Session, p: SocialPost, values: dict) -> None:
 
 
 async def refresh_metrics(db: Session, p: SocialPost) -> SocialPost:
-    if p.status != "success" or not p.platform_post_id or p.platform in {"youtube", "telegram"} \
-            or p.platform_post_id.startswith("manual:"):
+    if p.status != "success" or not p.platform_post_id or p.platform == "telegram" \
+            or (p.platform == "youtube" and not p.attempts) or p.platform_post_id.startswith("manual:"):
         return p
     a = db.get(SocialAccount, p.account_id) if p.account_id else None
     try:
@@ -1087,9 +1210,9 @@ async def refresh_metrics(db: Session, p: SocialPost) -> SocialPost:
         elif a is None or a.status != "connected":
             return p
         else:
-            conn = connectors.CONNECTORS[p.platform]
+            fetch = _fetcher(db, p)
             account = {"handle": a.handle, "external_id": a.external_id}
-            fetched = await _with_token(db, a, lambda creds: conn["fetch"](creds, account, p.platform_post_id))
+            fetched = await _with_token(db, a, lambda creds: fetch(creds, account, p.platform_post_id))
     except ConnectorError as exc:
         activity(db, p.user_id, "metrics.failed", f"{p.platform}: {exc}", post_id=p.id, level="warn")
         return p
@@ -1141,13 +1264,16 @@ def overview(db: Session, user_id: str) -> dict:
                          "scheduled": planned})
     upcoming = sorted((p for p in posts if p.status == "scheduled" and p.scheduled_at),
                       key=lambda p: _aware(p.scheduled_at))[:6]
+    waiting = sorted((p for p in posts if p.status == "pending_approval"), key=lambda p: _aware(p.created_at),
+                     reverse=True)[:6]
     recent = db.query(SocialActivity).filter(SocialActivity.user_id == user_id).order_by(
         SocialActivity.created_at.desc()).limit(12).all()
     leads = db.query(SocialLead).filter(SocialLead.user_id == user_id).all()
     return {"by_status": by_status, "total": len(posts),
             "accounts": [account_dict(a) for a in accounts],
             "accounts_attention": sum(1 for a in accounts if a.status in {"expired", "error"}),
-            "mode": s.mode, "autopilot_enabled": s.autopilot_enabled,
+            "mode": s.mode, "autopilot_enabled": s.autopilot_enabled, "video_plan": video_plan(s),
+            "publishing_paused": s.publishing_paused, "waiting": posts_payload(db, waiting),
             "week_progress": progress, "upcoming": posts_payload(db, upcoming),
             "activity": [activity_dict(x) for x in recent],
             "leads": {"total": len(leads), "new": sum(1 for x in leads if x.status == "new")},
@@ -1167,8 +1293,8 @@ def hub(db: Session, user_id: str) -> dict:
     for pid in HUB_ORDER:
         plat = rules.PLATFORMS[pid]
         mine = [a for a in accounts if a.platform == pid]
-        state = ("manual" if pid == "youtube" else "connected" if any(a.status == "connected" for a in mine)
-                 else "attention" if mine else "not_connected")
+        state = ("connected" if any(a.status == "connected" for a in mine) else "attention" if mine
+                 else "manual" if pid == "youtube" else "not_connected")
         channels.append({"id": pid, "name": plat.name, "state": state, "kind": "post",
                          "accounts": [account_dict(a) for a in mine], "can_publish": plat.publish,
                          "connect": list(plat.connect), "docs": plat.docs, "note": plat.note, "metrics": plat.metrics})
@@ -1191,7 +1317,7 @@ def hub(db: Session, user_id: str) -> dict:
     return {"channels": channels,
             "settings": {k: v for k, v in settings_dict(s).items() if k in {
                 "mode", "autopilot_enabled", "autopilot_time", "autopilot_ideas", "publishing_paused",
-                "last_autopilot_at"}},
+                "last_autopilot_at", "video_plan"}},
             "waiting": posts_payload(db, waiting), "upcoming": posts_payload(db, upcoming), "problems": problems,
             "results": {"published": stats["published"], "engagement": stats["engagement"], "reach": stats["reach"],
                         "insights": stats["insights"], "best_times": stats["best_times"][:3],
@@ -1392,7 +1518,7 @@ async def draft_reply(db: Session, lead: SocialLead) -> SocialLead:
 # ===================================================================== worker
 async def run_due_once() -> dict:
     """Publish due posts, retry safe failures, re-verify pending posts, refresh metrics, run autopilot."""
-    stats = {"published": 0, "retried": 0, "verified": 0, "metrics": 0, "autopilot": 0}
+    stats = {"published": 0, "retried": 0, "verified": 0, "metrics": 0, "autopilot": 0, "videos": 0}
     now = _now()
     with SessionLocal() as db:
         # paused workspaces keep their scheduled posts and retries untouched until publishing resumes
@@ -1432,8 +1558,28 @@ async def run_due_once() -> dict:
         for p in fresh:
             await refresh_metrics(db, p)
             stats["metrics"] += 1
+        # a restart in the middle of an upload leaves a post "publishing": its outcome is unknown, so a person decides
+        for p in db.query(SocialPost).filter(SocialPost.status == "publishing",
+                                             SocialPost.updated_at <= now - timedelta(minutes=45)).limit(20).all():
+            a = db.get(SocialAccount, p.account_id) if p.account_id else None
+            if a is not None:
+                _publish_failed(db, p, a, ConnectorError("Publishing was interrupted before the platform answered.",
+                                                         "ambiguous"))
+        for s in db.query(SocialSettings).filter(SocialSettings.video_plan.like('%"enabled"%true%')).all():
+            plan = video_plan(s)
+            if plan["enabled"] and _due(s, plan["time"], s.last_video_at, now):
+                from .video import run_daily
+
+                s.last_video_at = now  # one attempt a day
+                db.commit()
+                try:
+                    run_daily(db, s.user_id, actor="daily video")
+                    stats["videos"] += 1
+                except SocialError as exc:
+                    activity(db, s.user_id, "video.failed", str(exc), level="error")
+                    notify(db, s.user_id, "social.failed", "Today's video was not made", str(exc), link="social-video")
         for s in db.query(SocialSettings).filter(SocialSettings.autopilot_enabled.is_(True)).all():
-            if _autopilot_due(s, now):
+            if _due(s, s.autopilot_time, s.last_autopilot_at, now):
                 from .content import autopilot_run  # local import: content imports this module
 
                 s.last_autopilot_at = now
@@ -1446,12 +1592,12 @@ async def run_due_once() -> dict:
     return stats
 
 
-def _autopilot_due(s: SocialSettings, now: datetime) -> bool:
+def _due(s: SocialSettings, at: str, last: datetime | None, now: datetime) -> bool:
     local = _local(now, s.utc_offset_minutes)
-    hh, mm = (int(x) for x in s.autopilot_time.split(":"))
+    hh, mm = (int(x) for x in at.split(":"))
     if (local.hour, local.minute) < (hh, mm):
         return False
-    last = _aware(s.last_autopilot_at)
+    last = _aware(last)
     return last is None or _local(last, s.utc_offset_minutes).date() < local.date()
 
 

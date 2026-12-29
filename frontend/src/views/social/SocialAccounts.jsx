@@ -51,7 +51,7 @@ export function SocialAccounts() {
   const active = (accounts || []).filter((a) => a.status !== 'disconnected')
   return (
     <div className="page">
-      <PageHeader id="social-accounts" />
+      <PageHeader id="social-accounts" cards={false} />
       <section className="panel stack">
         <div className="panel-head">
           <h3>Connected accounts</h3>
@@ -116,20 +116,24 @@ export function SocialAccounts() {
           {(ref?.platforms || []).map((p) => (
             <article key={p.id} className="panel stack platform-card">
               <PlatformName id={p.id} name={p.name} size={30} />
-              <dl className="kv small">
-                <dt>Publishing</dt>
-                <dd>{p.publish ? 'Official API' : 'You upload; the app prepares and verifies'}</dd>
-                <dt>Verification</dt>
-                <dd>{p.verify}</dd>
-                <dt>Metrics</dt>
-                <dd>{p.metrics}</dd>
-                <dt>Limits</dt>
-                <dd>
-                  {p.max_chars.toLocaleString()} characters · up to {p.max_hashtags} hashtags
-                  {p.needs_media ? ' · image required' : ''}
-                </dd>
-              </dl>
-              {p.note && <p className="small muted">{p.note}</p>}
+              <span className="small muted">
+                {[p.id === 'youtube' ? '' : 'Posts', p.video ? 'Videos' : ''].filter(Boolean).join(' and ')}
+              </span>
+              <details className="small">
+                <summary>Limits and details</summary>
+                <dl className="kv small">
+                  <dt>Verification</dt>
+                  <dd>{p.verify}</dd>
+                  <dt>Metrics</dt>
+                  <dd>{p.metrics}</dd>
+                  <dt>Limits</dt>
+                  <dd>
+                    {p.max_chars.toLocaleString()} characters · up to {p.max_hashtags} hashtags
+                    {p.needs_media ? ' · image required' : ''}
+                  </dd>
+                </dl>
+                {p.note && <p className="small muted">{p.note}</p>}
+              </details>
               <div className="row wrap" style={{ gap: 8, marginTop: 'auto' }}>
                 {p.publish && (
                   <button className="btn sm primary" onClick={() => setConnecting(p)}>

@@ -269,7 +269,7 @@ async function request(path, { json, form, auth = true, retry = true, headers, t
     throw new ApiError(`Cannot reach the server at ${base}. Is the backend running?`, 0)
   }
   if (res.status === 401 && auth && retry && (await refreshSession())) {
-    return request(path, { json, form, auth, retry: false, headers, ...rest })
+    return request(path, { json, form, auth, retry: false, headers, timeout, ...rest })
   }
   const text = await res.text()
   let data = null

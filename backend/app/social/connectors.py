@@ -596,7 +596,8 @@ async def bluesky_fetch(creds: dict, account: dict, post_id: str) -> dict:
     handle = (p.get("author") or {}).get("handle", "")
     return {"found": True, "text": (p.get("record") or {}).get("text", ""),
             "url": f"https://bsky.app/profile/{handle}/post/{post_id.rsplit('/', 1)[-1]}",
-            "media_count": len(((p.get("embed") or {}).get("images")) or []),
+            "media_count": 1 if str((p.get("embed") or {}).get("$type", "")).startswith("app.bsky.embed.video")
+            else len(((p.get("embed") or {}).get("images")) or []),
             "metrics": {"likes": p.get("likeCount"), "reposts": p.get("repostCount"), "comments": p.get("replyCount"),
                         "quotes": p.get("quoteCount")}}
 

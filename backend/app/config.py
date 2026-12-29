@@ -213,6 +213,7 @@ class Settings(BaseSettings):
     cyber_allow_local_targets: bool = True
     cyber_max_concurrent: int = 3  # assessments running at once per installation
     cyber_lab_runtime: str = "docker"  # container CLI used for practice labs (labs need it installed)
+    social_video_max_mb: int = 300  # largest video a person may upload to the social studio
     social_max_retries: int = 3  # automatic retries for failures that are safe to retry
     meta_graph_version: str = "v23.0"  # Facebook / Instagram Graph API version
     linkedin_api_version: str = ""  # YYYYMM; empty = two months ago (LinkedIn supports roughly a year back)

@@ -886,6 +886,8 @@ class SocialSettings(Base):
     autopilot_time: Mapped[str] = mapped_column(String(5), default="08:00")
     autopilot_ideas: Mapped[int] = mapped_column(Integer, default=1)  # content ideas per daily run
     last_autopilot_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    video_plan: Mapped[str] = mapped_column(Text, default="{}")  # JSON daily video plan, see service.video_plan
+    last_video_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # "Stop all publishing": nothing is sent to any platform (scheduled, retried or manual) until resumed
     publishing_paused: Mapped[bool] = mapped_column(Boolean, default=False)
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -918,7 +920,7 @@ class SocialMedia(Base):
     __tablename__ = "social_media"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str | None] = _owner()
-    kind: Mapped[str] = mapped_column(String(12), default="image")  # image | carousel | upload
+    kind: Mapped[str] = mapped_column(String(12), default="image")  # image | carousel | upload | video
     title: Mapped[str] = mapped_column(String(200), default="")
     template: Mapped[str] = mapped_column(String(30), default="")
     size: Mapped[str] = mapped_column(String(30), default="square")

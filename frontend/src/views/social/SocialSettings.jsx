@@ -1,15 +1,28 @@
-import { Bot, Loader2, Palette, Save, ShieldCheck } from 'lucide-react'
+import { Bot, CalendarClock, Clapperboard, Loader2, Palette, Save, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
+import { DailyVideoForm } from './DailyVideo'
 import { PlatformName, toList, useSocialRef } from './shared'
 
 const MODES = [
-  ['approval', 'Approval', 'Every post waits for you. Recommended to start.'],
-  ['semi', 'Semi-automatic', 'Posts in the categories you choose go out on their own; everything else waits for you.'],
-  ['autopilot', 'Autopilot', 'Routine posts are approved and scheduled automatically.'],
+  ['approval', 'I approve everything', 'Every post waits for you. Recommended to start.'],
+  [
+    'semi',
+    'Some go out by themselves',
+    'Posts in the categories you choose go out on their own; everything else waits for you.',
+  ],
+  ['autopilot', 'Fully automatic', 'Routine videos and posts are approved and scheduled for you.'],
 ]
+const TABS = [
+  ['video', 'Daily video', Clapperboard],
+  ['posts', 'Daily posts', Bot],
+  ['approval', 'Approval & times', CalendarClock],
+  ['brand', 'Brand', Palette],
+]
+const zone = (min) =>
+  `UTC${min < 0 ? '−' : '+'}${Math.floor(Math.abs(min) / 60)}:${String(Math.abs(min) % 60).padStart(2, '0')}`
 const LISTS = [
   ['roles', 'Professional roles'],
   ['goals', 'Goals'],
@@ -32,6 +45,7 @@ export function SocialSettings() {
   const [brand, setBrand] = useState(null)
   const [s, setS] = useState(null)
   const [busy, setBusy] = useState('')
+  const [tab, setTab] = useState('video')
   useEffect(() => {
     api('/api/social/brand')
       .then((b) =>
@@ -90,7 +104,9 @@ export function SocialSettings() {
   const saveSettings = async () => {
     setBusy('settings')
     try {
-      setS(await api('/api/social/settings', { method: 'PUT', json: s }))
+      // the video plan is saved by its own form: sending this older copy could bring used topics back
+      const { video_plan: _plan, ...rest } = s
+      setS(await api('/api/social/settings', { method: 'PUT', json: rest }))
       toast.ok('Automation settings saved')
     } catch (e) {
       toast.err(e)
@@ -102,12 +118,69 @@ export function SocialSettings() {
   const set = (k) => (e) => setBrand({ ...brand, [k]: e.target.value })
   return (
     <div className="page">
-      <PageHeader id="social-settings" />
-      {s && (
+      <PageHeader id="social-settings" cards={false} />
+      <div className="tabbar" role="tablist">
+        {TABS.map(([id, label, Icon]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? 'on' : ''}
+            onClick={() => setTab(id)}
+          >
+            <Icon size={14} /> {label}
+          </button>
+        ))}
+      </div>
+      {!s && tab !== 'brand' && <div className="skeleton" style={{ height: 260 }} />}
+      {s && tab === 'video' && <DailyVideoForm settings={s} onSaved={setS} />}
+
+      {s && tab === 'posts' && (
         <section className="panel stack">
-          <h3>
-            <Bot size={15} /> Automation
-          </h3>
+          <div className="panel-head">
+            <h3>
+              <Bot size={15} /> Daily posts
+            </h3>
+            <label className="switch big">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={s.autopilot_enabled}
+                onChange={(e) => setS({ ...s, autopilot_enabled: e.target.checked })}
+              />
+              {s.autopilot_enabled ? 'On' : 'Off'}
+            </label>
+          </div>
+          <p className="small muted">
+            Every day the studio finds ideas, writes a post for each connected platform and designs a graphic.
+          </p>
+          <div className="form-grid">
+            <label className="field">
+              Write them at
+              <input
+                type="time"
+                value={s.autopilot_time}
+                onChange={(e) => setS({ ...s, autopilot_time: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              Ideas per day
+              <input
+                type="number"
+                min={1}
+                max={5}
+                value={s.autopilot_ideas}
+                onChange={(e) => setS({ ...s, autopilot_ideas: Number(e.target.value) })}
+              />
+            </label>
+          </div>
+          <SaveButton busy={busy === 'settings'} onClick={saveSettings} />
+        </section>
+      )}
+
+      {s && tab === 'approval' && (
+        <section className="panel stack">
+          <h3>What needs your OK?</h3>
           <div className="mode-cards" role="radiogroup" aria-label="Operating mode">
             {MODES.map(([id, label, text]) => (
               <button
@@ -123,12 +196,12 @@ export function SocialSettings() {
             ))}
           </div>
           <p className="small">
-            <ShieldCheck size={13} /> In every mode, posts that mention prices, guarantees, achievements or clients,
-            politics or religion, personal contact details or news always wait for your approval.
+            <ShieldCheck size={13} /> Whatever you choose, prices, guarantees, achievements, politics, religion,
+            personal details and news always wait for you.
           </p>
           {s.mode === 'semi' && (
             <div className="row wrap" style={{ gap: 6 }}>
-              <span className="small">Publish automatically:</span>
+              <span className="small">Goes out by itself:</span>
               {(ref?.categories || []).map((c) => (
                 <label key={c} className="chip-check">
                   <input
@@ -148,115 +221,87 @@ export function SocialSettings() {
               ))}
             </div>
           )}
-          <div className="form-grid">
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={s.autopilot_enabled}
-                onChange={(e) => setS({ ...s, autopilot_enabled: e.target.checked })}
-              />
-              Daily autopilot: research, write, design and schedule
-            </label>
-            <label className="field">
-              Autopilot runs at (your time)
-              <input
-                type="time"
-                value={s.autopilot_time}
-                onChange={(e) => setS({ ...s, autopilot_time: e.target.value })}
-              />
-            </label>
-            <label className="field">
-              Ideas per autopilot run
-              <input
-                type="number"
-                min={1}
-                max={5}
-                value={s.autopilot_ideas}
-                onChange={(e) => setS({ ...s, autopilot_ideas: Number(e.target.value) })}
-              />
-            </label>
-            <label className="field">
-              Your time zone (minutes from UTC; India = 330)
-              <input
-                type="number"
-                value={s.utc_offset_minutes}
-                onChange={(e) => setS({ ...s, utc_offset_minutes: Number(e.target.value) })}
-              />
-            </label>
-            <label className="field">
-              Minimum gap between posts on one account (minutes)
-              <input
-                type="number"
-                min={0}
-                value={s.min_gap_minutes}
-                onChange={(e) => setS({ ...s, min_gap_minutes: Number(e.target.value) })}
-              />
-            </label>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={s.utm_tracking}
-                onChange={(e) => setS({ ...s, utm_tracking: e.target.checked })}
-              />
-              Add UTM tags to links (see which platform sends website visitors)
-            </label>
-          </div>
-          <h4>Posting plan per platform</h4>
-          <div className="table-wrap">
-            <table className="table compact">
-              <thead>
-                <tr>
-                  <th>Platform</th>
-                  <th>Posts per week (a guide, not a quota)</th>
-                  <th>Posting times (comma-separated, your time)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {platforms.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <PlatformName id={p.id} name={p.name} size={18} />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        min={0}
-                        max={50}
-                        aria-label={`${p.name} posts per week`}
-                        value={s.frequency[p.id] ?? 0}
-                        onChange={(e) => setS({ ...s, frequency: { ...s.frequency, [p.id]: Number(e.target.value) } })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        aria-label={`${p.name} posting times`}
-                        defaultValue={(s.posting_times[p.id] || p.times).join(', ')}
-                        onBlur={(e) =>
-                          setS({ ...s, posting_times: { ...s.posting_times, [p.id]: toList(e.target.value) } })
-                        }
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="muted small">
-            Failed posts are retried automatically at most {s.max_retries} times, and only when retrying is safe. The
-            scheduler checks every {s.worker_seconds || 'n/a'} seconds.
+          <p className="small">
+            All times here use {zone(s.utc_offset_minutes)}.{' '}
+            {s.utc_offset_minutes !== -new Date().getTimezoneOffset() && (
+              <button
+                className="linkish"
+                onClick={() => setS({ ...s, utc_offset_minutes: -new Date().getTimezoneOffset() })}
+              >
+                Use this device’s time ({zone(-new Date().getTimezoneOffset())})
+              </button>
+            )}
           </p>
-          <button
-            className="btn primary"
-            style={{ alignSelf: 'flex-start' }}
-            disabled={busy === 'settings'}
-            onClick={saveSettings}
-          >
-            {busy === 'settings' ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Save automation
-          </button>
+          <details>
+            <summary>Posting times for each platform</summary>
+            <div className="stack" style={{ marginTop: 12 }}>
+              <div className="table-wrap">
+                <table className="table compact">
+                  <thead>
+                    <tr>
+                      <th>Platform</th>
+                      <th>Posts per week</th>
+                      <th>Times, separated by commas</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {platforms.map((p) => (
+                      <tr key={p.id}>
+                        <td>
+                          <PlatformName id={p.id} name={p.name} size={18} />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            aria-label={`${p.name} posts per week`}
+                            value={s.frequency[p.id] ?? 0}
+                            onChange={(e) =>
+                              setS({ ...s, frequency: { ...s.frequency, [p.id]: Number(e.target.value) } })
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            aria-label={`${p.name} posting times`}
+                            defaultValue={(s.posting_times[p.id] || p.times).join(', ')}
+                            onBlur={(e) =>
+                              setS({ ...s, posting_times: { ...s.posting_times, [p.id]: toList(e.target.value) } })
+                            }
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="form-grid">
+                <label className="field">
+                  Shortest gap between posts on one account (minutes)
+                  <input
+                    type="number"
+                    min={0}
+                    value={s.min_gap_minutes}
+                    onChange={(e) => setS({ ...s, min_gap_minutes: Number(e.target.value) })}
+                  />
+                </label>
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    checked={s.utm_tracking}
+                    onChange={(e) => setS({ ...s, utm_tracking: e.target.checked })}
+                  />
+                  Tag links, so website statistics show which platform sent a visitor
+                </label>
+              </div>
+            </div>
+          </details>
+          <SaveButton busy={busy === 'settings'} onClick={saveSettings} />
         </section>
       )}
 
-      {brand && (
+      {brand && tab === 'brand' && (
         <section className="panel stack">
           <h3>
             <Palette size={15} /> Brand
@@ -342,5 +387,13 @@ export function SocialSettings() {
         </section>
       )}
     </div>
+  )
+}
+
+function SaveButton({ busy, onClick }) {
+  return (
+    <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={onClick}>
+      {busy ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Save
+    </button>
   )
 }

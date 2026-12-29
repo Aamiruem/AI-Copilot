@@ -5,20 +5,23 @@ token: Instagram and Threads download images from a public URL when publishing.
 """
 import csv
 import io
+import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import get_db
 from ..models import SocialAccount, SocialActivity, SocialLead, SocialMedia, SocialPost, User
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
-from ..social import content, graphics, rules, service
+from ..social import content, graphics, rules, service, video
 from ..social.service import SocialError
 
 router = APIRouter(prefix="/api/social", tags=["social"])
@@ -61,6 +64,7 @@ def _ai_rate(user: User) -> None:
 def platforms(user: User = Depends(current_user)):
     return {"platforms": [{"id": p.id, "name": p.name, "max_chars": p.max_chars, "max_hashtags": p.max_hashtags,
                            "best_hashtags": list(p.best_hashtags), "needs_media": p.needs_media,
+                           "video": p.id in rules.VIDEO, "video_seconds": rules.VIDEO.get(p.id, (0, 0))[0],
                            "media": list(p.media), "publish": p.publish, "verify": p.verify, "metrics": p.metrics,
                            "connect": list(p.connect), "docs": p.docs, "note": p.note, "weekly": p.weekly,
                            "times": list(p.times)} for p in rules.PLATFORMS.values()],
@@ -121,6 +125,7 @@ class SettingsIn(BaseModel):
     autopilot_enabled: bool | None = None
     autopilot_time: str | None = None
     autopilot_ideas: int | None = None
+    video_plan: dict[str, Any] | None = None
 
 
 @router.get("/settings")
@@ -212,7 +217,8 @@ class GraphicIn(BaseModel):
 
 @router.get("/media")
 def list_media(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    rows = db.query(SocialMedia).filter(SocialMedia.user_id == user.id).order_by(SocialMedia.created_at.desc()).limit(200)
+    rows = db.query(SocialMedia).filter(SocialMedia.user_id == user.id, SocialMedia.kind != "video").order_by(
+        SocialMedia.created_at.desc()).limit(200)
     return [service.media_dict(m) for m in rows]
 
 
@@ -262,6 +268,8 @@ def delete_media(media_id: str, user: User = Depends(current_user), db: Session 
     m = db.get(SocialMedia, media_id)
     if m is None or m.user_id != user.id:
         raise HTTPException(404, "Graphic not found")
+    if video.is_running(m.id):
+        raise HTTPException(409, "This video is still being made: stop it first.")
     try:
         service.delete_media(db, m)
     except SocialError as exc:
@@ -269,7 +277,7 @@ def delete_media(media_id: str, user: User = Depends(current_user), db: Session 
 
 
 @router.get("/public-media/{token}/{name}")
-def public_media(token: str, name: str, db: Session = Depends(get_db)):
+def public_media(token: str, name: str, download: bool = False, db: Session = Depends(get_db)):
     m = db.query(SocialMedia).filter(SocialMedia.public_token == token).first()
     if m is None:
         raise HTTPException(404, "Not found")
@@ -277,6 +285,12 @@ def public_media(token: str, name: str, db: Session = Depends(get_db)):
     headers = {"Cache-Control": "public, max-age=86400", "X-Robots-Tag": "noindex"}
     if name == "carousel.pdf" and pdf and pdf.exists():
         return Response(pdf.read_bytes(), media_type="application/pdf", headers=headers)
+    if name == "video.mp4":
+        clip = service.video_file(m)
+        if clip is None or not clip.is_file():
+            raise HTTPException(404, "Not found")
+        extra = {"Content-Disposition": f'attachment; filename="{m.id}.mp4"'} if download else {}
+        return FileResponse(clip, media_type="video/mp4", headers={**headers, **extra})  # answers Range requests
     stem, _, ext = name.partition(".")
     if not stem.isdigit() or int(stem) >= len(slides) or ext not in {"png", "jpg"}:
         raise HTTPException(404, "Not found")
@@ -286,6 +300,139 @@ def public_media(token: str, name: str, db: Session = Depends(get_db)):
     if ext == "jpg":
         return Response(service._jpeg(path.read_bytes(), limit=7_500_000), media_type="image/jpeg", headers=headers)
     return Response(path.read_bytes(), media_type="image/png", headers=headers)
+
+
+# ------------------------------------------------------------------ video studio
+class SceneIn(BaseModel):
+    headline: str = Field(default="", max_length=200)
+    say: str = Field(default="", max_length=2000)
+    media_id: str = Field(default="", max_length=36)
+
+
+class VideoIn(BaseModel):
+    title: str = Field(default="", max_length=200)
+    topic: str = Field(default="", max_length=400)
+    format: str = "vertical"
+    language: str = "en"
+    voice: str = "female"
+    captions: bool = True
+    scenes: list[SceneIn] = Field(max_length=video.MAX_SCENES)
+
+
+class ScriptIn(BaseModel):
+    topic: str = Field(max_length=400)
+    language: str = "en"
+    seconds: int = Field(default=35, ge=15, le=180)
+    notes: str = Field(default="", max_length=2000)
+
+
+class ClipIn(BaseModel):
+    start: float = Field(default=0, ge=0)
+    end: float | None = Field(default=None, gt=0)
+    format: str = "original"
+    fit: str = "blur"
+    speed: float = 1
+    mute: bool = False
+    text: str = Field(default="", max_length=120)
+    logo: bool = False
+
+
+class DailyIn(BaseModel):
+    topic: str = Field(default="", max_length=300)
+
+
+def _video(db: Session, user: User, media_id: str) -> SocialMedia:
+    m = db.get(SocialMedia, media_id)
+    if m is None or m.user_id != user.id or m.kind != "video":
+        raise HTTPException(404, "Video not found")
+    return m
+
+
+@router.get("/videos")
+def list_videos(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.query(SocialMedia).filter(SocialMedia.user_id == user.id, SocialMedia.kind == "video").order_by(
+        SocialMedia.created_at.desc()).limit(100).all()
+    return {"items": [video.video_dict(db, m) for m in rows], "options": video.options()}
+
+
+@router.get("/videos/{media_id}")
+def get_video(media_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return video.video_dict(db, _video(db, user, media_id))
+
+
+@router.post("/videos/script")
+async def video_script(body: ScriptIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _ai_rate(user)
+    try:
+        return await video.write_script(db, user.id, body.topic, language=body.language, seconds=body.seconds,
+                                        notes=body.notes)
+    except SocialError as exc:
+        raise _err(exc) from exc
+
+
+@router.post("/videos/daily", status_code=202)
+async def video_daily(body: DailyIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Make a video now exactly the way the daily plan does it."""
+    _ai_rate(user)
+    try:
+        return video.video_dict(db, video.run_daily(db, user.id, _actor(user), body.topic.strip()))
+    except SocialError as exc:
+        raise _err(exc) from exc
+
+
+@router.post("/videos/upload", status_code=202)
+async def video_upload(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if not video.valid_upload_name(name):
+        raise HTTPException(415, "Choose a video file: MP4, MOV, M4V, WebM, MKV or AVI.")
+    limit = settings.social_video_max_mb
+    partial = service.media_dir(user.id) / f"upload-{uuid.uuid4().hex}{Path(name).suffix.lower()}"
+    try:
+        size = 0
+        with partial.open("wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > limit * 1024 * 1024:
+                    raise HTTPException(413, f"Videos can be at most {limit} MB.")
+                out.write(chunk)
+        return video.video_dict(db, await video.import_upload(db, user.id, partial, name))
+    except SocialError as exc:
+        raise _err(exc) from exc
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+@router.post("/videos", status_code=202)
+async def create_video(body: VideoIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        return video.video_dict(db, video.create(db, user.id, body.model_dump()))
+    except SocialError as exc:
+        raise _err(exc) from exc
+
+
+@router.put("/videos/{media_id}", status_code=202)
+async def update_video(media_id: str, body: VideoIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        return video.video_dict(db, video.update(db, _video(db, user, media_id), body.model_dump()))
+    except SocialError as exc:
+        raise _err(exc) from exc
+
+
+@router.post("/videos/{media_id}/edit", status_code=202)
+async def edit_video(media_id: str, body: ClipIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        return video.video_dict(db, video.edit_clip(db, _video(db, user, media_id), body.model_dump()))
+    except SocialError as exc:
+        raise _err(exc) from exc
+
+
+@router.post("/videos/{media_id}/stop", status_code=202)
+async def stop_video(media_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    try:
+        video.stop(_video(db, user, media_id))
+    except SocialError as exc:
+        raise _err(exc) from exc
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ AI: research, generation, autopilot
@@ -374,13 +521,16 @@ class CheckIn(BaseModel):
     alt_text: str = ""
     media_count: int = 0
     extra: dict[str, Any] = Field(default_factory=dict)
+    media_id: str | None = None
 
 
 @router.post("/check")
 def check_text(body: CheckIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    m = db.get(SocialMedia, body.media_id) if body.media_id else None
+    clip = service.media_dict(m) if m is not None and m.user_id == user.id and m.kind == "video" else None
     try:
         out = rules.validate(body.platform, body.caption, rules.normalize_hashtags(body.hashtags), body.link,
-                             body.alt_text, body.media_count, body.extra)
+                             body.alt_text, body.media_count, body.extra, video=clip)
     except ValueError as exc:
         raise _err(exc) from exc
     brand = service.brand_dict(service.get_brand(db, user.id))
@@ -479,7 +629,11 @@ async def post_action(post_id: str, action: str, body: dict[str, Any] | None = N
         elif action == "unschedule":
             service.unschedule(db, p)
         elif action == "publish":
-            await service.publish(db, p, actor=actor, force=PublishIn(**body).force)
+            force = PublishIn(**body).force
+            if service._video_of(db, p):
+                await service.publish_soon(db, p, actor, force)
+            else:
+                await service.publish(db, p, actor=actor, force=force)
         elif action == "verify":
             p.verify_attempts = 0
             await service.verify(db, p)

@@ -56,6 +56,31 @@ export const SETUP_STEPS = {
   ],
 }
 
+SETUP_STEPS.youtube = [
+  [
+    'In Google Cloud create a project and turn on the YouTube Data API v3.',
+    'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
+  ],
+  [
+    'Set up the OAuth consent screen, then publish the app (“In production”). While it is in “Testing”, Google ends the refresh token after 7 days.',
+    'https://console.cloud.google.com/auth/audience',
+  ],
+  [
+    'Create an OAuth client of type “Web application” with the redirect address https://developers.google.com/oauthplayground and copy its client ID and secret.',
+    'https://console.cloud.google.com/auth/clients',
+  ],
+  [
+    'In the OAuth Playground open the settings, tick “Use your own OAuth credentials” and enter both. Authorize the scope https://www.googleapis.com/auth/youtube with your channel’s account, then exchange the code and copy the refresh token.',
+    'https://developers.google.com/oauthplayground/',
+  ],
+  ['Until Google has audited the project, YouTube may keep videos uploaded through it private.'],
+]
+SETUP_STEPS.telegram = [
+  ['In Telegram open @BotFather, send /newbot and copy the token it gives you.', 'https://t.me/BotFather'],
+  ['Add the bot to your channel as an administrator that may post messages.'],
+  ['Enter the channel username, for example @mychannel.'],
+]
+
 const ID_KEYS = new Set(['page_id', 'ig_user_id', 'threads_user_id', 'board_id', 'organization_id'])
 
 /** A plain-language problem with one field's value, or '' when it looks right. Empty optional fields are fine. */
@@ -69,6 +94,14 @@ export function fieldProblem(key, value) {
   if (key.endsWith('token'))
     return v.length < 40 || /\s|@/.test(v)
       ? 'This is not an access token. Tokens are long codes (usually 100+ characters) made with the developer tool in the steps below. Never enter your account password here.'
+      : ''
+  if (key === 'client_id')
+    return v.endsWith('.apps.googleusercontent.com')
+      ? ''
+      : 'A Google client ID ends in .apps.googleusercontent.com. Never enter your email address or password here.'
+  if (key === 'client_secret')
+    return v.length < 20 || /\s|@/.test(v)
+      ? 'This is not a client secret. Copy it from the OAuth client in Google Cloud, never your password.'
       : ''
   if (ID_KEYS.has(key)) return /^\d+$/.test(v) ? '' : 'This should be a number (the ID only, not a name or a link).'
   return ''

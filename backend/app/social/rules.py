@@ -104,11 +104,15 @@ PLATFORMS: dict[str, Platform] = {p.id: p for p in (
              "https://core.telegram.org/bots/api#sendmessage",
              "Create a bot with @BotFather, add it to your channel as an administrator who can post messages, "
              "then paste the bot token and the channel username.", weekly=5, times=("09:00", "19:00")),
-    Platform("youtube", "YouTube", 5000, 15, (3, 5), False, ("youtube",), False,
-             "Upload the video yourself, then paste its URL: the post is marked 'verification required' "
-             "until you confirm it.", "Not collected (video upload is not automated here).",
-             (), "https://developers.google.com/youtube/v3/guides/uploading_a_video",
-             "This app writes titles, descriptions, tags and thumbnails. Video upload is not automated.",
+    Platform("youtube", "YouTube", 5000, 15, (3, 5), False, ("youtube",), True,
+             "The video is read back with videos.list (title, description, privacy). A video you upload yourself is "
+             "checked publicly from its URL.", "Views, likes and comments.",
+             ({"key": "client_id", "label": "Google OAuth client ID"},
+              {"key": "client_secret", "label": "Google OAuth client secret", "secret": True},
+              {"key": "refresh_token", "label": "Refresh token (scope youtube)", "secret": True}),
+             "https://developers.google.com/youtube/v3/guides/uploading_a_video",
+             "YouTube takes videos only. Until Google has audited your API project, YouTube keeps videos uploaded "
+             "through it private: open YouTube Studio to check.",
              weekly=1, times=("17:00",)),
     Platform("sandbox", "Sandbox (test)", 3000, 10, (1, 5), False, ("square", "landscape", "portrait", "carousel"),
              True, "The post is read back from the sandbox store.", "Likes recorded in the sandbox.",
@@ -116,6 +120,13 @@ PLATFORMS: dict[str, Platform] = {p.id: p for p in (
              "", "Nothing leaves this app. Use it to try the whole workflow before connecting real accounts.",
              weekly=3, times=("10:00",)),
 )}
+
+# Platforms that take video here: (longest seconds, largest MB). The tighter of the API's and a normal account's limit.
+VIDEO: dict[str, tuple[int, int]] = {
+    "instagram": (900, 300), "youtube": (43200, 2000), "facebook": (14400, 1000), "threads": (300, 1000),
+    "linkedin": (1800, 500), "x": (140, 512), "telegram": (3600, 50), "bluesky": (180, 100), "pinterest": (900, 1000),
+    "sandbox": (3600, 2000),
+}
 
 HASHTAG_RE = re.compile(r"(?<![\w#])#([\wऀ-ॿ]+)", re.UNICODE)
 URL_RE = re.compile(r"https?://[^\s)>\]]+", re.IGNORECASE)
@@ -223,7 +234,7 @@ _GENERIC = ("in today's fast-paced world", "unlock the power", "game-changer", "
 
 
 def validate(pid: str, caption: str, hashtags: list[str], link: str = "", alt_text: str = "",
-             media_count: int = 0, extra: dict[str, Any] | None = None) -> dict:
+             media_count: int = 0, extra: dict[str, Any] | None = None, video: dict[str, Any] | None = None) -> dict:
     """Check a post against the platform's limits and basic writing quality."""
     p = platform(pid)
     extra = extra or {}
@@ -244,13 +255,30 @@ def validate(pid: str, caption: str, hashtags: list[str], link: str = "", alt_te
         warnings.append(f"{len(tags)} hashtags: {p.best_hashtags[0]}–{p.best_hashtags[1]} usually read better.")
     if p.needs_media and media_count == 0:
         errors.append(f"{p.name} posts need an image. Create or attach a graphic.")
-    if media_count and not (alt_text or "").strip():
+    if video:
+        if pid not in VIDEO:
+            errors.append(f"{p.name} videos are not supported here.")
+        else:
+            longest, largest = VIDEO[pid]
+            if (video.get("seconds") or 0) > longest:
+                errors.append(f"{p.name} videos can be at most {longest} seconds; this one is "
+                              f"{round(video['seconds'])}. Trim it or make a shorter one.")
+            if (video.get("bytes") or 0) > largest * 1024 * 1024:
+                errors.append(f"{p.name} videos can be at most {largest} MB.")
+            if pid == "instagram" and (video.get("width") or 0) >= (video.get("height") or 1):
+                warnings.append("Instagram posts videos as Reels: vertical 9:16 fills the screen.")
+    elif media_count and not (alt_text or "").strip():
         warnings.append("Add alt text so people using screen readers can understand the image.")
     if pid == "pinterest" and not (extra.get("pin_title") or "").strip():
         warnings.append("Pinterest: add a pin title (up to 100 characters).")
     if pid == "pinterest" and len(extra.get("pin_title") or "") > 100:
         errors.append("Pinterest pin titles are limited to 100 characters.")
     if pid == "youtube":
+        if not video:
+            warnings.append("No video attached: attach one to upload it from here, or upload it yourself and paste "
+                            "its URL.")
+        if re.search(r"[<>]", f"{text}{extra.get('video_title') or ''}"):
+            errors.append("YouTube does not allow < or > in titles and descriptions.")
         title = extra.get("video_title") or ""
         if not title.strip():
             errors.append("YouTube: add a video title.")

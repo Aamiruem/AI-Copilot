@@ -137,6 +137,7 @@ const SocialCreate = lazyView(() => import('./views/social/SocialCreate'), 'Soci
 const SocialLeads = lazyView(() => import('./views/social/SocialLeads'), 'SocialLeads')
 const SocialOverview = lazyView(() => import('./views/social/SocialOverview'), 'SocialOverview')
 const SocialPosts = lazyView(() => import('./views/social/SocialPosts'), 'SocialPosts')
+const SocialVideo = lazyView(() => import('./views/social/SocialVideo'), 'SocialVideo')
 const SocialSettings = lazyView(() => import('./views/social/SocialSettings'), 'SocialSettings')
 const Knowledge = lazyView(() => import('./views/Knowledge'), 'Knowledge')
 const Mcp = lazyView(() => import('./views/Mcp'), 'Mcp')
@@ -461,6 +462,7 @@ function Shell({ user, setUser }) {
 
   const [supportIssue, setSupportIssue] = useState(null)
   const [socialTarget, setSocialTarget] = useState(null)
+  const [videoTarget, setVideoTarget] = useState(null)
   const [travelTarget, setTravelTarget] = useState(null)
   const [supportCall, setSupportCall] = useState(null)
   const [cyberTarget, setCyberTarget] = useState(null)
@@ -474,6 +476,7 @@ function Shell({ user, setUser }) {
     if (['cyber-hack', 'cyber-reports', 'cyber-devices', 'cyber-incidents'].includes(v)) setCyberTarget(target ?? null)
     if (v === 'support-issues') setSupportIssue(target ?? null)
     if (v === 'social-posts') setSocialTarget(target ?? null)
+    if (v === 'social-video') setVideoTarget(target ?? null)
     if (v === 'travel-search' || v === 'travel-bookings') setTravelTarget(target ?? null)
     if (v === 'support-calls' && target !== undefined) setSupportCall(target)
     if (v === 'assistant-history') setHistoryBox(target ?? null)
@@ -515,6 +518,8 @@ function Shell({ user, setUser }) {
       }
       return next
     })
+
+  const [moreOpen, setMoreOpen] = useState([]) // categories whose "More tools" are shown
 
   // opening a page (from search, a link or a command) unfolds its category so the active item is visible
   const viewCategory = CATEGORY_OF[view]?.id
@@ -683,7 +688,22 @@ function Shell({ user, setUser }) {
                     </button>
                     {open && (
                       <div id={`nav-${g.id}`} className="nav-group-items">
-                        {g.items.map((n) => navItem(n, g.id))}
+                        {g.items
+                          .filter((n) => !n.more || moreOpen.includes(g.id) || n.id === view)
+                          .map((n) => navItem(n, g.id))}
+                        {g.items.some((n) => n.more) && (
+                          <button
+                            className="nav-more"
+                            aria-expanded={moreOpen.includes(g.id)}
+                            onClick={() =>
+                              setMoreOpen((cur) =>
+                                cur.includes(g.id) ? cur.filter((x) => x !== g.id) : [...cur, g.id],
+                              )
+                            }
+                          >
+                            {moreOpen.includes(g.id) ? t('Fewer tools') : t('More tools')}
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -923,6 +943,7 @@ function Shell({ user, setUser }) {
             {view === 'nexora' && <NexoraStudio />}
             {view === 'crm' && <CrmStudio />}
             {(view === 'life' || view.startsWith('life-')) && <LifeOS page={view} />}
+            {view === 'social-video' && <SocialVideo go={go} target={videoTarget} />}
             {view === 'social-create' && <SocialCreate go={go} />}
             {view === 'social-posts' && <SocialPosts initialStatus={socialTarget} />}
             {view === 'social-calendar' && <SocialCalendar />}

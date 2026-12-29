@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, ExternalLink, Loader2, Search } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, Film, Loader2, Search } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
 import { api, download } from '../../lib/api'
@@ -70,7 +70,7 @@ export function SocialPosts({ initialStatus, initialPost }) {
   const toggle = (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   return (
     <div className="page">
-      <PageHeader id="social-posts" />
+      <PageHeader id="social-posts" cards={false} />
       <div className="tabbar" role="tablist">
         {TABS.map(([id, label]) => (
           <button
@@ -160,7 +160,9 @@ export function SocialPosts({ initialStatus, initialPost }) {
                       <button className="post-cell" onClick={() => setOpen(p.id)}>
                         {p.media?.slides?.[0] && <img src={mediaUrl(p.media.slides[0])} alt="" />}
                         <span>
-                          <b>{p.title || '(untitled)'}</b>
+                          <b>
+                            {p.media?.video && <Film size={13} aria-label="Video" />} {p.title || '(untitled)'}
+                          </b>
                           <small className="muted">{p.caption.slice(0, 110)}</small>
                           {p.risk_flags.length > 0 && (
                             <small className="warn-text">{p.risk_flags.length} item(s) need your review</small>

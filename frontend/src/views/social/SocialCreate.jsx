@@ -218,7 +218,7 @@ export function SocialCreate({ go }) {
   const allPlatforms = ref?.platforms || []
   return (
     <div className="page">
-      <PageHeader id="social-create" />
+      <PageHeader id="social-create" cards={false} />
 
       <div className="grid-2 create-top">
         <section className="panel stack">

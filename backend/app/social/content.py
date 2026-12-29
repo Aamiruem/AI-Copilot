@@ -264,7 +264,7 @@ async def autopilot_run(db: Session, user_id: str, actor: str = "you", topic: st
     s = service.get_settings(db, user_id)
     accounts = db.query(SocialAccount).filter(SocialAccount.user_id == user_id,
                                               SocialAccount.status == "connected").all()
-    connected = sorted({a.platform for a in accounts})
+    connected = sorted({a.platform for a in accounts} - {"youtube"})  # YouTube takes videos only: see video.py
     if not connected:
         raise SocialError("Connect at least one account (or a Sandbox account to test) before running autopilot.")
     asked = [p for p in (platforms or []) if p in rules.PLATFORMS]

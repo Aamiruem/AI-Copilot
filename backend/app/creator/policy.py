@@ -415,6 +415,11 @@ def emergency_stop(db: Session, user_id: str, actor: str) -> dict:
     if autopilot_was_on:
         s.autopilot_enabled = False
         db.commit()
+    plan = social.video_plan(s)
+    video_was_on = plan["enabled"]
+    if video_was_on:
+        s.video_plan = dumps({**plan, "enabled": False})
+        db.commit()
     paused = []
     for p in db.query(CreatorPackage).filter(CreatorPackage.user_id == user_id,
                                              CreatorPackage.stage.in_(pipeline.RUNNING)).all():
@@ -424,6 +429,8 @@ def emergency_stop(db: Session, user_id: str, actor: str) -> dict:
     parts = ["Publishing is stopped"]
     if autopilot_was_on:
         parts.append("the daily Social autopilot is off")
+    if video_was_on:
+        parts.append("the daily video is off")
     parts.append(f"{len(paused)} package{'' if len(paused) == 1 else 's'} will pause after the current step"
                  if paused else "no packages were being prepared")
     summary = ", ".join(parts[:-1]) + " and " + parts[-1] + "."

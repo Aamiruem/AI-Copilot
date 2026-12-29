@@ -52,7 +52,7 @@ export function SocialCalendar() {
 
   return (
     <div className="page">
-      <PageHeader id="social-calendar" />
+      <PageHeader id="social-calendar" cards={false} />
       <section className="panel stack">
         <div className="panel-head">
           <div className="row" style={{ gap: 6 }}>

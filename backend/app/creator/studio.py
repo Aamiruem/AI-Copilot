@@ -105,7 +105,7 @@ def status() -> dict:
         "video_detail": ("FFmpeg: 1080p video + 9:16 Short, voice, subtitles"
                          + (" burned in" if video_ok and media.burns_subtitles(video_ok) else "")
                          if video_ok else "FFmpeg not found: install imageio-ffmpeg"),
-        "publishing": "drafts only — you approve, then review and publish from Social; YouTube upload is manual",
+        "publishing": "drafts only — you approve, then review and publish from Social (with the rendered videos attached)",
     }
 
 
@@ -764,14 +764,32 @@ def approve(db: Session, pkg: CreatorPackage, actor: str = "you",
     if c.get("chapters") and len(c["chapters"]) >= 3:
         desc += "\n\nChapters\n" + "\n".join(f"{x['time']} {x['title']}" for x in c["chapters"])
     reel = c.get("reel") or {}
+    from . import media as studio_media
+
+    def clip(kind: str, script: str) -> str | None:
+        """The rendered video as library media, so the approved post publishes the video itself."""
+        from ..social import video
+
+        try:
+            path = studio_media.video_path(pkg, kind)
+        except CreatorError:
+            return None
+        try:
+            return video.adopt(db, pkg.user_id, path, c["title"], script).id
+        except SocialError as exc:
+            raise CreatorError(f"The {kind} video could not be handed over: {exc}") from exc
+
     variants = []
     if "youtube" in platforms:
         variants.append({"platform": "youtube", "title": c["title"], "caption": desc,
                          "hashtags": c.get("hashtags", []), "extra": {"video_title": c["title"],
                                                                       "tags": c.get("tags", [])}})
+        if long_id := clip("long", c.get("narration", "")):
+            variants[-1]["media_id"] = long_id
     if "instagram" in platforms and reel.get("caption"):
         variants.append({"platform": "instagram", "title": c["title"], "caption": reel["caption"],
-                         "hashtags": reel.get("hashtags", []), "media_id": None})
+                         "hashtags": reel.get("hashtags", []),
+                         "media_id": clip("short", (c.get("short") or {}).get("script", ""))})
     if not variants:
         raise CreatorError("Choose at least one platform (Instagram needs a Reel caption).")
     sources = [{"title": s.get("title", ""), "url": s["url"]} for s in loads(pkg.sources, []) if s.get("url")]

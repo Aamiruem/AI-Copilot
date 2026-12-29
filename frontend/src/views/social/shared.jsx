@@ -1,6 +1,6 @@
 // Shared bits for the social media studio pages.
 import { X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../../lib/api'
 
@@ -28,6 +28,7 @@ export const PLATFORM_COLOR = {
   pinterest: '#E60023',
   bluesky: '#1185FE',
   youtube: '#DC2626',
+  telegram: '#229ED9',
   sandbox: '#7C3AED',
 }
 const SHORT = {
@@ -39,6 +40,7 @@ const SHORT = {
   pinterest: 'P',
   bluesky: 'B',
   youtube: 'YT',
+  telegram: 'TG',
   sandbox: 'SB',
 }
 
@@ -134,12 +136,21 @@ export function Metrics({ metrics, at }) {
   )
 }
 
+const openModals = [] // Escape closes only the window on top, not the one behind it
+
 export function Modal({ title, onClose, children, footer, wide }) {
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose()
+    const me = {}
+    openModals.push(me)
+    const onKey = (e) => e.key === 'Escape' && openModals.at(-1) === me && close.current()
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      openModals.splice(openModals.indexOf(me), 1)
+    }
+  }, [])
   return createPortal(
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>

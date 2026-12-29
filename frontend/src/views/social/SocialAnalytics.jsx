@@ -128,7 +128,7 @@ export function SocialAnalytics() {
   const delta = (n) => (n > 0 ? `+${n}` : String(n))
   return (
     <div className="page">
-      <PageHeader id="social-analytics" />
+      <PageHeader id="social-analytics" cards={false} />
       <div className="row wrap toolbar" style={{ gap: 8 }}>
         <div className="seg" role="group" aria-label="Period">
           {[7, 30, 90].map((d) => (

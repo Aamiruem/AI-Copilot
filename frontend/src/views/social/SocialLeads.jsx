@@ -33,7 +33,7 @@ export function SocialLeads() {
   const counts = (leads || []).reduce((acc, l) => ({ ...acc, [l.status]: (acc[l.status] || 0) + 1 }), {})
   return (
     <div className="page">
-      <PageHeader id="social-leads" />
+      <PageHeader id="social-leads" cards={false} />
       <div className="row wrap toolbar" style={{ gap: 8 }}>
         <div className="seg" role="group" aria-label="Stage">
           <button className={!filter ? 'on' : ''} aria-pressed={!filter} onClick={() => setFilter('')}>

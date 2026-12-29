@@ -106,7 +106,7 @@ def public(ch: OtpChallenge, *, note: str = "") -> dict:
     if purpose_safe:
         message = f"If an account exists for {mask(ch.destination)}, we sent a code {CHANNEL_WORDS[ch.channel]}."
     elif ch.delivery_status == "console":
-        message = "Development mode: no email server is configured, so the code was written to the backend log."
+        message = "Development mode: email is not set up yet, so the code was written to the backend log."
     else:
         message = f"We sent a {settings.otp_length}-digit code to {where}."
     if purpose_safe and otp_delivery.email_provider() == "console" and ch.channel == "email":

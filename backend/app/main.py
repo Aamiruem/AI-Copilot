@@ -40,6 +40,7 @@ from .api.platform import router as platform_router
 from .api.profile import router as profile_router
 from .api.routes import router as api_router
 from .api.search import router as search_router
+from .api.signin_setup import router as signin_setup_router
 from .api.site import router as site_router
 from .api.social import router as social_router
 from .api.webhooks import router as webhooks_router
@@ -59,6 +60,7 @@ from .config import settings
 from .db import init_db
 from .llm import get_provider
 from .mcp.service import monitor as mcp_monitor
+from .security.client_address import RealClientAddress
 from .services.jobs import manager as job_manager
 from .services.workflows import scheduler as workflow_scheduler
 from .social.service import worker as social_worker
@@ -80,12 +82,13 @@ async def lifespan(_app: FastAPI):
     init_db()
     from .agents.custom import load_all as load_custom_agents
     from .db import SessionLocal
-    from .services import ai_connection, control, mail_connection
+    from .services import ai_connection, control, mail_connection, signin_connection
 
     with SessionLocal() as db:
         control.load_state(db)
         ai_connection.load(db)  # a Gemini key saved on the AI Models page
         mail_connection.load(db)  # a mailbox connected on ALTRON's Inbox tab
+        signin_connection.load(db)  # code senders and Google sign-in connected on the Admin page
         from .cyber import runner as cyber_runner
 
         cyber_runner.recover(db)  # assessments interrupted by a restart become retryable "failed" runs
@@ -157,7 +160,8 @@ app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=li
 LOCAL_DEV_ORIGINS = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$" if settings.environment != "production" else None
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_origin_regex=LOCAL_DEV_ORIGINS,
                    allow_credentials=False, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-                   allow_headers=["Content-Type", "Authorization"])
+                   allow_headers=["Content-Type", "Authorization"], expose_headers=["Retry-After"])
+app.add_middleware(RealClientAddress)
 
 
 @app.middleware("http")
@@ -206,6 +210,7 @@ app.include_router(profile_router)
 app.include_router(mcp_router)
 app.include_router(ml_router)
 app.include_router(search_router)
+app.include_router(signin_setup_router)
 app.include_router(site_router)
 app.include_router(social_router)
 app.include_router(webhooks_router)

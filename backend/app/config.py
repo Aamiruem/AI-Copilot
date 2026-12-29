@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     llm_fallback_api_key: str = ""
     llm_fallback_model: str = ""
     # Strong model for hard requests (complex reasoning, code, maths, long multi-step work). Simple chat stays on
-    # LLM_MODEL, which is faster. Empty = automatic: gemini-3.5-flash on Gemini, otherwise no routing. "off" disables.
+    # LLM_MODEL, which is faster. Empty = automatic: gemini-4-helium on Gemini, otherwise no routing. "off" disables.
     # When the strong model is busy or over its limit, the request falls back to LLM_MODEL (then LLM_FALLBACK_MODEL).
     llm_model_strong: str = ""
     llm_strong_reasoning_effort: str = "high"  # Gemini "thinking" budget on the strong model: none|low|medium|high
@@ -109,15 +109,15 @@ class Settings(BaseSettings):
     open_meteo_api_key: str = ""
 
     # --- Account verification and one-time codes (OTP) -----------------------
-    # auto = email verification is required whenever an email channel exists (SMTP, or the dev console)
+    # auto = email verification is required whenever an email channel exists (Brevo, SMTP, or the dev console)
     require_verification: str = "auto"  # auto | true | false
     otp_length: int = 6
     otp_ttl_seconds: int = 600
     otp_max_attempts: int = 5
     otp_resend_seconds: int = 60
     otp_max_sends_per_hour: int = 5  # per destination (email address / phone number)
-    # Email codes: smtp (needs SMTP_*), console (development only: code goes to the server log), none
-    email_otp_provider: str = "auto"  # auto | smtp | console | none
+    # Email codes: smtp (needs SMTP_*), brevo, console (development only: code goes to the server log), none
+    email_otp_provider: str = "auto"  # auto | smtp | brevo | console | none
     default_country_code: str = ""  # e.g. +91: lets users type 10-digit local numbers
     public_api_url: str = ""  # public https URL of this API, for provider delivery-status webhooks
     # SMS: twilio | msg91 | "" (disabled)
@@ -247,6 +247,8 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_use_tls: bool = True
+    # Brevo (brevo.com) sends over HTTPS, for hosts that block SMTP (Render's free plan). SMTP_FROM is the sender.
+    brevo_api_key: str = ""
 
     @model_validator(mode="after")
     def _gemini_from_key(self):

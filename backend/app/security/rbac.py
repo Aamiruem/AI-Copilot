@@ -17,6 +17,7 @@ PERMISSIONS: dict[str, set[str]] = {
     "users.view": {"super_admin", "admin"},
     "users.manage": {"super_admin", "admin"},  # enable/disable accounts, assign non-privileged roles
     "roles.assign_privileged": {"super_admin"},  # grant or revoke Admin / Super Admin
+    "signin.manage": {"super_admin"},  # who sends sign-in codes, and Google sign-in
     "system.view": {"super_admin", "admin"},  # system status, all-user audit log
     "system.control": {"super_admin", "admin"},  # emergency stop / resume, circuit breaker resets
     "agents.manage": {"super_admin", "admin", "developer", "operator"},  # enable / disable agents

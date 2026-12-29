@@ -58,10 +58,20 @@ export function setApiBase(url) {
   storageSet(BASE_KEY, url.trim().replace(/\/+$/, '') || null)
 }
 
+/** The API is on another computer. A free online server sleeps when unused and needs up to a minute to wake up. */
+export const serverIsRemote = () => !isLoopbackUrl(getApiBase())
+const WAKE_TIMEOUT = 75000
+
+/** Start waking the online server while the visitor is still reading the public pages. */
+export function wakeServer() {
+  if (serverIsRemote()) fetch(`${getApiBase()}/health`, { mode: 'no-cors' }).catch(() => {})
+}
+
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, retryAfter = 0) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter // seconds, when the server says how long to wait
   }
 }
 
@@ -125,7 +135,7 @@ async function refreshSession() {
   refreshing ??= (async () => {
     try {
       const res = await fetchWithTimeout(`${getApiBase()}/api/auth/refresh`, {
-        timeout: 10000,
+        timeout: serverIsRemote() ? WAKE_TIMEOUT : 10000,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: token }),
@@ -258,12 +268,14 @@ async function request(path, { json, form, auth = true, retry = true, headers, t
     res = await fetchWithTimeout(`${base}${path}`, {
       ...rest,
       // sign-in style calls are quick; everything else gets a generous safety limit (long jobs stay under it)
-      timeout: timeout ?? (auth ? 120000 : 20000),
+      timeout: timeout ?? (auth ? 120000 : serverIsRemote() ? WAKE_TIMEOUT : 20000),
       headers: h,
       body: form ?? (json === undefined ? undefined : JSON.stringify(json)),
     })
   } catch (err) {
     if (err?.name === 'AbortError') throw err // the caller cancelled on purpose
+    if (serverIsRemote())
+      throw new ApiError('The server did not answer. Check your internet connection and try again in a minute.', 0)
     if (err?.name === 'TimeoutError')
       throw new ApiError(`The server at ${base} is not responding. Restart the backend and try again.`, 0)
     throw new ApiError(`Cannot reach the server at ${base}. Is the backend running?`, 0)
@@ -293,7 +305,7 @@ async function request(path, { json, form, auth = true, retry = true, headers, t
       : typeof detail === 'string'
         ? detail
         : JSON.stringify(detail)
-    throw new ApiError(message, res.status)
+    throw new ApiError(message, res.status, Number(res.headers.get('Retry-After')) || 0)
   }
   return data
 }

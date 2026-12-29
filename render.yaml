@@ -67,7 +67,10 @@ services:
         value: gemini-embedding-001
       - key: SEARCH_PROVIDER
         value: duckduckgo
-      # Email: needed for email verification codes and email alerts in production.
+      # Sign-in codes and Google sign-in: easiest inside the app (Admin page > Sign-in options), no key needed here.
+      # Email: Render's free plan blocks the SMTP ports, so use Brevo (HTTPS) there; SMTP_FROM is the sender.
+      - key: BREVO_API_KEY
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
@@ -78,6 +81,8 @@ services:
         sync: false
       - key: SMTP_FROM
         sync: false
+      - key: DEFAULT_COUNTRY_CODE
+        value: "+91"
       # Optional: SMS / WhatsApp one-time codes (see backend/.env.example for every option).
       - key: SMS_PROVIDER
         sync: false
@@ -145,19 +150,6 @@ services:
       - path: /assets/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
-    headers:
-      - path: /*
-        name: X-Frame-Options
-        value: DENY
-      - path: /*
-        name: X-Content-Type-Options
-        value: nosniff
-      - path: /*
-        name: Referrer-Policy
-        value: no-referrer
       - path: /*
         name: Strict-Transport-Security
         value: max-age=31536000; includeSubDomains
-      - path: /assets/*
-        name: Cache-Control
-        value: public, max-age=31536000, immutable

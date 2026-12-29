@@ -26,7 +26,7 @@ from ..security.rbac import has
 from ..security.rate_limit import chat_limiter
 from ..services import approvals as approval_service
 from ..services import chat_models
-from ..services import knowledge_ask
+from ..services import knowledge_ask, mailer
 from ..services import metrics
 from ..services.audit import record
 from ..services.chat_service import ConversationNotFound, execute_chat
@@ -54,7 +54,7 @@ def system_info(user: User = Depends(current_user)):
         "provider": provider.name, "model": provider.model, "model_available": provider.available,
         "model_setup": "" if provider.available else setup_problem(),  # what to configure, in one sentence
         "auto_approve_tools": sorted(settings.auto_approve_set), "search_provider": settings.search_provider,
-        "smtp_configured": bool(settings.smtp_host and settings.smtp_from),
+        "smtp_configured": mailer.configured(),
         "max_plan_steps": settings.max_plan_steps, "max_tool_iterations": settings.max_tool_iterations,
         "job_concurrency": settings.job_max_concurrency,
         "model_settings": {
@@ -93,9 +93,9 @@ def integrations(user: User = Depends(current_user), db: Session = Depends(get_d
         item("web_search", "Web search", "Data", search_ok,
              settings.search_provider if search_ok else f"{settings.search_provider}: not configured",
              "SEARCH_PROVIDER=duckduckgo (no key) or tavily with TAVILY_API_KEY."),
-        item("email", "Email (SMTP)", "Communication", bool(settings.smtp_host and settings.smtp_from),
-             settings.smtp_host or "Not configured",
-             "Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM. Sending always needs approval."),
+        item("email", "Email", "Communication", mailer.configured(),
+             {"brevo": "Brevo", "smtp": settings.smtp_host}.get(mailer.provider(), "Not configured"),
+             "Connect it on the Admin page, under Sign-in options. Sending always needs approval."),
         item("mcp", "MCP servers", "Tools", online > 0, f"{online} of {len(servers)} online" if servers
              else "No servers connected", "Add servers on the MCP Servers page (admin).", "mcp"),
     ]

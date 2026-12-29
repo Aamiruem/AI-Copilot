@@ -22,7 +22,7 @@ def test_gmail_is_saved_only_when_the_code_arrives(monkeypatch, works, typed, sa
         monkeypatch.setattr(settings, key, getattr(settings, key))  # restored afterwards
     sent, stored = [], []
 
-    def send(to, subject, body):
+    def send(to, subject, body, cfg=None):
         if not works:
             raise mailer.MailError("bad login")
         sent.append((to, body.split()[0]))

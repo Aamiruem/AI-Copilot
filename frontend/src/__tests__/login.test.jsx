@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Login } from '../views/Login'
 
@@ -32,4 +32,25 @@ it('offers password, email, SMS, WhatsApp and Google, and says when one is not s
   expect(password).toHaveAttribute('type', 'password')
   fireEvent.click(screen.getByRole('button', { name: 'Show characters' }))
   expect(password).toHaveAttribute('type', 'text')
+})
+
+it('counts down after too many tries, then lets the person try again', async () => {
+  const config = globalThis.fetch
+  render(<Login />)
+  await screen.findByRole('button', { name: /Continue with Google/ })
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@example.com' } })
+  fireEvent.change(document.getElementById('login-password'), { target: { value: 'wrong-password-1' } })
+  globalThis.fetch = vi.fn(async () =>
+    Response.json(
+      { detail: 'Too many attempts. Try again in 2 seconds.' },
+      { status: 429, headers: { 'Retry-After': '2' } },
+    ),
+  )
+  const button = screen.getAllByRole('button', { name: 'Sign in' }).at(-1)
+  fireEvent.click(button)
+  expect(await screen.findByRole('alert')).toHaveTextContent('try again in 2 seconds')
+  expect(button).toBeDisabled()
+  await waitFor(() => expect(button).toBeEnabled(), { timeout: 4000 })
+  expect(screen.queryByRole('alert')).toBeNull()
+  globalThis.fetch = config
 })

@@ -29,7 +29,18 @@ from ..services import otp_delivery
 from ..services.audit import record
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
-auth_limiter = RateLimiter(settings.auth_rate_limit_per_minute)
+# Each kind of request has its own count per address, so asking for a code or a page refreshing its session in the
+# background never uses up somebody's sign-in tries.
+_per_minute = settings.auth_rate_limit_per_minute
+limiters = {
+    "register": RateLimiter(_per_minute),
+    "codes": RateLimiter(_per_minute),  # sending codes (each address or number also has an hourly limit)
+    "verify": RateLimiter(_per_minute),  # entering codes, and the second sign-in step
+    "session": RateLimiter(_per_minute * 6),  # automatic session renewals: several tabs or people on one network
+}
+# Only wrong passwords count: per address and account, and per address over all accounts (many people can share one)
+login_limiter = RateLimiter(_per_minute)
+login_address_limiter = RateLimiter(_per_minute * 3)
 mfa_limiter = RateLimiter(settings.mfa_attempts_per_minute)  # per account: bounds guessing of 6-digit codes
 # Constant-time-ish login: verify against a dummy hash when the user doesn't exist.
 _DUMMY_HASH = hash_password("dummy-password-for-timing-1")
@@ -40,9 +51,18 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _limit(request: Request) -> None:
-    if not auth_limiter.allow(f"auth:{_client_ip(request)}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again in a minute.")
+def _too_many(wait: int) -> HTTPException:
+    return HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                         f"Too many attempts. Try again in {wait} second{'s' if wait != 1 else ''}.",
+                         headers={"Retry-After": str(wait)})
+
+
+def _limit(kind: str):
+    def dependency(request: Request) -> None:
+        if wait := limiters[kind].take(_client_ip(request)):
+            raise _too_many(wait)
+
+    return Depends(dependency)
 
 
 def user_dict(u: User) -> dict:
@@ -92,7 +112,7 @@ def auth_config(db: Session = Depends(get_db)):
             "default_country_code": settings.default_country_code, "google_enabled": oauth.google_enabled()}
 
 
-@router.post("/register", status_code=201, dependencies=[Depends(_limit)])
+@router.post("/register", status_code=201, dependencies=[_limit("register")])
 async def register(req: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     first_user = db.query(User).count() == 0
     if not (settings.allow_registration or first_user):
@@ -101,7 +121,7 @@ async def register(req: RegisterRequest, request: Request, db: Session = Depends
         raise HTTPException(422, problem)
     needs_verification = otp.verification_required()
     if needs_verification and not otp.channel_available("email"):
-        raise HTTPException(503, "Email verification is required but no email provider is configured (SMTP).")
+        raise HTTPException(503, "Email verification is required but email is not set up on this server.")
     email = req.email.strip().lower()
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists.")
@@ -120,13 +140,22 @@ async def register(req: RegisterRequest, request: Request, db: Session = Depends
     return _verification_pending(otp.public(ch), status_code=201)
 
 
-@router.post("/login", dependencies=[Depends(_limit)])
+@router.post("/login")
 async def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == req.email.strip().lower()).first()
+    email, address = req.email.strip().lower(), _client_ip(request)
+    account = f"{address}|{hashlib.sha256(email.encode()).hexdigest()}"
+    if wait := login_limiter.take(account):
+        raise _too_many(wait)
+    if wait := login_address_limiter.take(address):
+        login_limiter.give_back(account)
+        raise _too_many(wait)
+    user = db.query(User).filter(User.email == email).first()
     ok = verify_password(req.password, user.password_hash if user else _DUMMY_HASH)
     if not user or not ok:
         record(db, "auth.login_failed", f"email={req.email[:100]}", actor="anonymous")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password.")
+    login_limiter.give_back(account)  # the right password is not a guess
+    login_address_limiter.give_back(address)
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is disabled.")
     if otp.verification_required() and not user.email_verified:
@@ -157,7 +186,7 @@ class OtpVerify(BaseModel):
     new_password: str | None = Field(default=None, max_length=256)
 
 
-@router.post("/otp/send", dependencies=[Depends(_limit)])
+@router.post("/otp/send", dependencies=[_limit("codes")])
 async def otp_send(req: OtpSend, request: Request, db: Session = Depends(get_db)):
     """Sign in with a code, or start a password reset. Never reveals whether the account exists."""
     try:
@@ -175,7 +204,7 @@ async def otp_send(req: OtpSend, request: Request, db: Session = Depends(get_db)
     return otp.public(ch)
 
 
-@router.post("/otp/resend", dependencies=[Depends(_limit)])
+@router.post("/otp/resend", dependencies=[_limit("codes")])
 async def otp_resend(req: OtpResend, db: Session = Depends(get_db)):
     try:
         ch = await otp.resend(db, req.challenge_id)
@@ -184,7 +213,7 @@ async def otp_resend(req: OtpResend, db: Session = Depends(get_db)):
     return otp.public(ch)
 
 
-@router.post("/otp/verify", dependencies=[Depends(_limit)])
+@router.post("/otp/verify", dependencies=[_limit("verify")])
 def otp_verify(req: OtpVerify, db: Session = Depends(get_db)):
     pending = db.get(otp.OtpChallenge, req.challenge_id)
     if pending is not None and pending.purpose == "reset_password":
@@ -223,7 +252,7 @@ def otp_verify(req: OtpVerify, db: Session = Depends(get_db)):
     return _complete_login(db, user, f"otp_{ch.channel}")
 
 
-@router.post("/refresh", dependencies=[Depends(_limit)])
+@router.post("/refresh", dependencies=[_limit("session")])
 def refresh(req: RefreshRequest, db: Session = Depends(get_db)):
     try:
         user, new_refresh = rotate_refresh_token(db, req.refresh_token)
@@ -257,7 +286,7 @@ class PhoneStart(BaseModel):
     channel: Literal["sms", "whatsapp"] = "sms"
 
 
-@router.post("/me/phone", dependencies=[Depends(_limit)])
+@router.post("/me/phone", dependencies=[_limit("codes")])
 async def start_phone_verification(req: PhoneStart, request: Request, user: User = Depends(current_user),
                                    db: Session = Depends(get_db)):
     try:
@@ -357,7 +386,7 @@ def _check_second_factor(db: Session, user: User, code: str, allow_recovery: boo
     raise HTTPException(400, "That code is not valid. Check the time on your phone, or use a recovery code.")
 
 
-@router.post("/mfa/verify", dependencies=[Depends(_limit)])
+@router.post("/mfa/verify", dependencies=[_limit("verify")])
 def mfa_verify(req: MfaVerify, db: Session = Depends(get_db)):
     """Second step of sign-in when MFA is enabled."""
     try:
@@ -457,8 +486,7 @@ def _google_user(db: Session, identity: dict) -> User:
             if not user.email_verified:
                 # someone could have registered this address without owning it: don't hand them a Google link
                 raise oauth.OAuthError("An account with this email exists but its address is not verified yet. "
-                                       "Sign in with your password or an email code once, then Google sign-in "
-                                       "will work.")
+                                       "Sign in once with an email code, then Google sign-in will work.")
             user.google_sub = identity["sub"]
             db.commit()
             record(db, "auth.google_linked", f"user={user.id}", actor=user.email, user_id=user.id)
@@ -519,7 +547,7 @@ class TicketExchange(BaseModel):
     ticket: str = Field(min_length=20, max_length=100)
 
 
-@router.post("/oauth/exchange", dependencies=[Depends(_limit)])
+@router.post("/oauth/exchange", dependencies=[_limit("session")])
 def oauth_exchange(req: TicketExchange, db: Session = Depends(get_db)):
     row = db.query(LoginTicket).filter(LoginTicket.ticket_hash == _hash_ticket(req.ticket)).first()
     if row is None or row.used:

@@ -353,3 +353,12 @@ def test_status_shows_what_jiwa_is_doing(monkeypatch):
     monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": {"ok": True, "review": {"q": "send?"}, "task": task})
     out = agents.jiwa_status()
     assert out["instant"] and out["asking"] and out["task"] == {"id": 7, "state": "done", "text": "", "ms": 90}
+
+
+@pytest.mark.parametrize(("said", "plain"), [
+    ("Notepad kholo aur Hello Jiwa likho", "open Notepad and type Hello Jiwa"),
+    ("notepad khol do aur usme namaste likh do", "open notepad and type namaste"),
+    ("notepad kholo", "notepad kholo"), ("ek kahani likho", "ek kahani likho"),
+])
+def test_open_and_type_in_hinglish_takes_the_instant_path(said, plain):
+    assert agents._plain_english(said) == plain

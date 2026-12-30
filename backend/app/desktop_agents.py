@@ -282,7 +282,19 @@ def jiwa_instant(text: str, wait: float = 4.0) -> dict | None:
         _one_at_a_time.release()
 
 
+_OPEN_TYPE = re.compile(r"(.+?)\s+(?:ko\s+)?(?:kholo|khol do|kholkar)(?:\s+(?:aur|or|phir|and))?\s+(?:(?:usme|usmein|isme)\s+)?"
+                        r"(.+?)\s+(?:likho|likh do|type karo|type kar do)[.!।]?", re.I)
+
+
+def _plain_english(text: str) -> str:
+    """"Notepad kholo aur hello likho" -> "open Notepad and type hello": Jiwa's instant engine knows only the English
+    form, so the Hinglish one used to wait for its AI."""
+    m = _OPEN_TYPE.fullmatch(text)
+    return f"open {m[1]} and type {m[2]}" if m else text
+
+
 def _jiwa_instant(text: str, wait: float) -> dict | None:
+    text = _plain_english(text)
     from . import pc_quick  # it uses the ULTRON controls, which load a lot the PC bridge may not need
 
     if done := pc_quick.run(text):  # volume, settings pages, sites, the time: no other program needed

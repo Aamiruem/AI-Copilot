@@ -1,70 +1,65 @@
-// SkyDive AI: "one AI, one interface" inside Autopilot. SkyDive answers on the ULTRON engine (command router,
-// execution modes, memory, multitasking) as its own persona, and this page gathers the brief around it: measured
-// status lights, a live system monitor, the dashboard counts, every module (each opens the Autopilot page that does
-// the work), the three permission levels, desktop control through Jiwa, recent activity, an on-demand setup report
-// and one global STOP. Every status shown is measured by the backend; nothing is assumed.
+// SkyDive AI: "one AI, one interface" inside Autopilot. Say or type anything, several things at once if you like. PC work
+// runs on this computer through Jiwa in milliseconds, everything else is answered by the ULTRON engine as persona
+// "skydive", and separate tasks run side by side (useSkydive.js). Commands for the page itself ("louder", "stop") need
+// no server at all (skydiveBrain.js). Around it: measured status, PC control, saved workflows, every module, the three
+// permission levels and one global STOP. Every status shown is measured; nothing is assumed.
 import {
-  Activity,
-  AlertTriangle,
   BrainCircuit,
-  CheckCircle2,
-  ChevronDown,
-  Cpu,
-  Gauge,
-  HardDrive,
   LayoutGrid,
-  ListChecks,
   Loader2,
-  Lock,
-  MemoryStick,
   Mic,
   MicOff,
-  MonitorSmartphone,
-  OctagonX,
-  Play,
   RefreshCw,
   Send,
-  ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
   Square,
   Volume2,
   VolumeX,
-  XCircle,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Markdown } from '../../components/Markdown'
 import { api } from '../../lib/api'
-import { jiwaAction, jiwaInstant, useDeskStatus } from '../../lib/desktopAgents'
+import { deskVia, jiwaAction, useDeskStatus } from '../../lib/desktopAgents'
 import { toast } from '../../lib/toast'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
-import { openClient, Result } from '../ultron/UltronDeck'
+import { Result } from '../ultron/UltronDeck'
 import { MODES, modeOf } from '../ultron/UltronModes'
-import { useUltronTalk, useUltronVoice } from '../ultron/ultronTalk'
+import { spokenForm, useUltronVoice } from '../ultron/ultronTalk'
 import '../ultron/deck.css'
 import { PcTools } from './PcTools'
+import { deskFacts, mergeHealth, mergeModules, mergePerms, pageCommand, SKYDIVE_VOICE } from './skydiveBrain'
+import {
+  ActivityPanel,
+  AutomationPanel,
+  DesktopPanel,
+  Panel,
+  PermissionsPanel,
+  PulsePanel,
+  SetupPanel,
+  StatusPanel,
+  took,
+  TrailPanel,
+  usePulse,
+} from './SkydivePanels'
 import { SkydiveOS } from './SkydiveOS'
+import { SkyHero } from './SkyHero'
+import { turnStatus, useSkydive, useSpeaker } from './useSkydive'
+import { BOOSTS, voiceName, VoicePanel } from './VoicePanel'
 import './skydive.css'
 
-const ENDPOINT = '/api/skydive/command'
-const LISTEN_KEY = 'skydive.listen'
-const SPEAK_KEY = 'skydive.speak'
-const FOCUS_KEY = 'skydive.focus'
-const LANG_KEY = 'skydive.lang'
-const TAB_KEY = 'skydive.tab'
-const WAKE = /^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:sky ?dive|sky ?drive|skydiving)\b[\s,.:!-]*/i
-const LANGS = [
-  ['en-IN', 'English (India)'],
-  ['hi-IN', 'हिन्दी / Hinglish'],
-  ['en-US', 'English (US)'],
+const TABS = [
+  ['assistant', 'Talk'],
+  ['control', 'PC & automations'],
+  ['system', 'System'],
+  ['os', 'Skydive OS'],
 ]
-const ICON = { ok: CheckCircle2, warn: AlertTriangle, fail: XCircle }
-const SUGGESTIONS = [
-  'Plan my day: tasks, meetings and a focus block',
-  'Research the best open-source vector databases and compare them',
-  'Explain this error and how to fix it: ModuleNotFoundError',
-  'Write a professional reply declining a meeting politely',
-  'Mere aaj ke tasks summarize karo',
-  'Open Chrome and search the weather in Delhi',
+const TRY = [
+  ['Two at once', 'Open Chrome and tell me today’s top AI news'],
+  ['On this PC', 'Open notepad and type Hello from SkyDive'],
+  ['Plan', 'Plan my day: tasks, meetings and a focus block'],
+  ['हिन्दी', 'Mere aaj ke tasks batao'],
+  ['Code', 'Explain this error and how to fix it: ModuleNotFoundError'],
+  ['Write', 'Write a polite reply declining a meeting'],
 ]
 // dashboard tiles: count key, label, page it opens
 const TILES = [
@@ -76,11 +71,36 @@ const TILES = [
   ['memories', 'Memories', 'memory'],
   ['unread', 'Notifications', 'notifications'],
 ]
-const uptime = (s) => {
-  const d = Math.floor(s / 86400)
-  const h = Math.floor((s % 86400) / 3600)
-  return d ? `${d} d ${h} h` : `${h} h ${Math.floor((s % 3600) / 60)} m`
+// what people call the pages when they say "open the ... page"
+const PAGES = {
+  tasks: 'tasks',
+  task: 'tasks',
+  calendar: 'life',
+  jobs: 'jobs',
+  automation: 'jobs',
+  approvals: 'approvals',
+  documents: 'knowledge',
+  knowledge: 'knowledge',
+  memory: 'memory',
+  notifications: 'notifications',
+  social: 'social',
+  crm: 'crm',
+  security: 'cyber',
+  models: 'models',
+  'ai models': 'models',
+  settings: 'settings',
+  jiwa: 'jiwa',
+  jarvis: 'jarvis',
+  ultron: 'ultron',
+  chat: 'workspace',
 }
+const HELP = `**Say or type, no waiting:**
+
+- *Voice:* “louder”, “softer”, “your volume 60”, “speak faster”, “change voice”, “repeat”, “voice off”
+- *Control:* “stop”, “stop everything”, “clear chat”, “always listen”, “mic off”
+- *Go:* “open the tasks page”, “developer mode”
+- *PC:* “open Chrome”, “volume 100”, “take a screenshot”, “wifi settings kholo”
+- *Several at once:* “open Chrome and tell me today’s news”`
 
 function useStored(key, initial) {
   const [v, set] = useState(() => localStorage.getItem(key) ?? initial)
@@ -90,26 +110,38 @@ function useStored(key, initial) {
 
 export function SkyDive({ go }) {
   const [boot, setBoot] = useState(null)
-  const [health, setHealth] = useState(null)
-  const [mods, setMods] = useState(null)
-  const [perms, setPerms] = useState(null)
-  const [focusRaw, setFocusRaw] = useStored(FOCUS_KEY, 'assistant')
+  const [rawHealth, setHealth] = useState(null)
+  const [rawMods, setMods] = useState(null)
+  const [rawPerms, setPerms] = useState(null)
+  const [focusRaw, setFocusRaw] = useStored('skydive.focus', 'assistant')
   const focus = modeOf(focusRaw).id
   const setFocus = useCallback((id) => setFocusRaw(modeOf(id).id), [setFocusRaw])
-  const [speak, setSpeak] = useStored(SPEAK_KEY, 'on')
+  const [speak, setSpeak] = useStored('skydive.speak', 'on')
   const speakOn = speak !== 'off'
-  // Listening is never on by itself: the wake word and the open microphone are switched on by the user here.
-  const [listen, setListen] = useStored(LISTEN_KEY, 'push')
-  const [lang, setLang] = useStored(LANG_KEY, localStorage.getItem('life.sttLang') || 'en-IN')
-  const [tab, setTab] = useStored(TAB_KEY, 'assistant')
-  const [turns, setTurns] = useState([])
+  // Listening is never on by itself: the person switches voice control on here, and the choice is kept.
+  const [listen, setListen] = useStored('skydive.listen', 'push')
+  const [lang, setLang] = useStored('skydive.lang', localStorage.getItem('life.sttLang') || 'en-IN')
+  const [wakeJiwa, setWakeJiwa] = useStored('skydive.wakeJiwa', 'on')
+  const [tabRaw, setTab] = useStored('skydive.tab', 'assistant')
+  const tab = TABS.some(([id]) => id === tabRaw) ? tabRaw : 'assistant'
   const [text, setText] = useState('')
-  const [hud, setHud] = useState('COGNITION')
   const [tick, setTick] = useState(0)
   const [stopping, setStopping] = useState(false)
-  const { jv } = useUltronVoice()
-  const runRef = useRef(null)
+  const [showVoice, setShowVoice] = useState(false)
+  const [ignored, setIgnored] = useState('')
+  const { jv, prefs, setVoice, catalog } = useUltronVoice('skydive.voice', SKYDIVE_VOICE)
+  const speaker = useSpeaker(jv)
+  const pulse = usePulse()
+  const desk = useDeskStatus(8000)
   const listRef = useRef(null)
+  const handleRef = useRef(null)
+
+  // what the page really reaches (the PC bridge or your linked PC) corrects what the server can see from where it is
+  const facts = useMemo(() => deskFacts(desk.status), [desk.status])
+  const health = useMemo(() => mergeHealth(rawHealth, facts), [rawHealth, facts])
+  const mods = useMemo(() => mergeModules(rawMods, facts), [rawMods, facts])
+  const perms = useMemo(() => mergePerms(rawPerms, facts), [rawPerms, facts])
+  const halted = health?.halted
 
   // 'ok' | 'updating' (the server does not have SkyDive yet, e.g. while a new version deploys) | 'down'
   const [server, setServer] = useState('ok')
@@ -160,98 +192,41 @@ export function SkyDive({ go }) {
     return () => clearInterval(id)
   }, [loadHealth, tick])
 
-  const voice = useVoiceCommand({
-    onCommand: (c) => {
-      if (c) void runRef.current?.(c, 'voice')
-      else if (speakOn) void jv.speak('Yes? I am listening.') // the wake word alone
-    },
-    wakeWord: listen === 'wake' ? 'skydive' : '',
-    lang,
-    // after "Hey SkyDive" and an answer, keep talking for 10 s without the wake word
-    followUpMs: listen === 'wake' ? 10000 : 0,
-    handsFree: listen !== 'push',
-    paused: jv.speaking, // never obey its own voice coming back through the microphone
-    minWords: listen === 'always' ? 2 : 1,
-    onBargeIn: () => jv.stop(),
-    name: 'skydive',
-    isUser: jv.isUser,
-    isEcho: jv.isEcho,
-  })
+  // Start Jiwa quietly once per visit, so the first PC command does not wait for it. Only on the PC itself: opening
+  // this page on a phone starts nothing at home.
+  const woke = useRef(false)
+  const closed = facts && desk.status?.jiwa?.installed && !facts.jiwaOk && !desk.status.stale
+  const { refresh: refreshDesk } = desk
+  useEffect(() => {
+    if (!closed || halted !== false || wakeJiwa === 'off' || woke.current || deskVia() === 'relay') return
+    woke.current = true
+    jiwaAction('wake')
+      .then(refreshDesk)
+      .catch(() => {}) // an older PC part: the first PC command starts it
+  }, [closed, halted, wakeJiwa, refreshDesk])
 
-  const {
-    ask: talk,
-    busy,
-    answer,
-  } = useUltronTalk({
+  const { turns, run, stop, note, clear, active } = useSkydive({
     focus,
     setFocus,
-    jv,
+    speaker,
     aloud: speakOn,
-    endpoint: ENDPOINT,
-    onDone: (r) => {
-      if (r.hud) setHud(r.hud)
-      if (r.client?.length) openClient(r.client, go)
-      setTick((t) => t + 1)
-    },
+    halted,
+    go,
+    onDone: useCallback(() => setTick((t) => t + 1), []),
   })
-
-  // On the online site the server cannot reach this PC: desktop work Jiwa can do instantly goes through the PC
-  // bridge first, and only the rest goes to the AI. (This PC's own backend does the same thing itself.)
-  const ask = useCallback(
-    async (q, source) => {
-      if (!health?.halted) {
-        const desk = await jiwaInstant(q.replace(WAKE, '').trim() || q)
-        if (desk) {
-          const r = { kind: 'chat', hud: 'GHOST', desktop: true, ...desk }
-          setHud('GHOST')
-          if (speakOn || source === 'voice') void jv.speak(desk.reply.split('\n')[0])
-          setTick((t) => t + 1)
-          return r
-        }
-      }
-      return talk(q, source)
-    },
-    [health?.halted, jv, speakOn, talk],
-  )
-
-  const run = useCallback(
-    async (raw, source = 'text') => {
-      const q = raw?.trim()
-      if (!q) return
-      const id = `${Date.now()}`
-      const started = performance.now()
-      setTurns((t) => [...t.slice(-30), { id, q, r: null, at: new Date() }])
-      const r = await ask(q, source)
-      const ms = Math.round(performance.now() - started)
-      setTurns((t) =>
-        t.map((x) => (x.id === id ? { ...x, ms, r: r || { kind: 'chat', status: 'failed', reply: '' } } : x)),
-      )
-    },
-    [ask],
-  )
-  runRef.current = run
-
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
-  }, [turns, answer])
-
-  const submit = (e) => {
-    e?.preventDefault()
-    if (!text.trim() || busy) return
-    void run(text)
-    setText('')
-  }
 
   const stopAll = async () => {
     setStopping(true)
-    jv.stop()
-    voice.stopListening?.()
+    stop()
+    speaker.hush()
     try {
       const r = await api('/api/skydive/stop', { method: 'POST', json: {} })
       toast.ok(r.message)
     } catch (err) {
       toast.err(err.message)
     } finally {
+      // the server cannot reach this PC from the online site, so the page stops Jiwa itself
+      if (facts?.jiwaOk && deskVia() !== 'api') await jiwaAction('stop').catch(() => {})
       setStopping(false)
       setTick((t) => t + 1)
     }
@@ -267,59 +242,152 @@ export function SkyDive({ go }) {
     }
   }
 
-  const state = busy ? 'thinking' : jv.speaking ? 'speaking' : voice.listening || voice.pushing ? 'listening' : 'idle'
-  const mode = modeOf(focus)
-  const halted = health?.halted
+  const doPage = (c, q) => {
+    const reply = (line, shown = line) => {
+      note(q, shown)
+      if (speakOn && c.do !== 'voiceOff') void speaker.say(line)
+    }
+    const level = BOOSTS.findIndex(([id]) => id === prefs.boost)
+    switch (c.do) {
+      case 'hush':
+        stop()
+        speaker.hush()
+        if (active && facts?.jiwaOk) void jiwaAction('stop').catch(() => {})
+        return undefined
+      case 'stopAll':
+        return void stopAll()
+      case 'louder':
+        if (prefs.volume < 100) setVoice({ volume: Math.min(100, prefs.volume + 20) })
+        else if (level < BOOSTS.length - 1) setVoice({ boost: BOOSTS[level + 1][0] })
+        else if (facts && !halted) return void run('volume 100')
+        else return reply('This is my loudest. Please turn up the speaker.')
+        return reply('Louder now.')
+      case 'quieter':
+        if (prefs.volume > 40) setVoice({ volume: prefs.volume - 20 })
+        else if (level > 0) setVoice({ boost: BOOSTS[level - 1][0] })
+        return reply('Softer now.')
+      case 'volume':
+        setVoice({ volume: Math.max(10, c.value) })
+        return reply(`My volume is ${Math.max(10, c.value)}.`)
+      case 'faster':
+      case 'slower':
+        setVoice({ rate: Math.max(-20, Math.min(40, prefs.rate + (c.do === 'faster' ? 12 : -12))) })
+        return reply(c.do === 'faster' ? 'Speaking faster.' : 'Speaking slower.')
+      case 'voiceOff':
+        speaker.hush()
+        setSpeak('off')
+        return reply('Voice is off. Say or type “voice on” to hear me again.')
+      case 'voiceOn':
+        setSpeak('on')
+        note(q, 'Voice is on.')
+        return void speaker.say('Voice is on.')
+      case 'nextVoice': {
+        const all = catalog?.personas || []
+        const next = all[(all.findIndex((p) => p.id === prefs.persona) + 1) % (all.length || 1)]
+        if (!next) return reply('The voices are still loading. Try again in a moment.')
+        setVoice({ persona: next.id })
+        note(q, `Voice: ${voiceName(next.label)}`)
+        // spoken after the new voice is in place
+        return void setTimeout(() => speakOn && speaker.say(`This is my ${voiceName(next.label)} voice.`), 60)
+      }
+      case 'repeat': {
+        const last = turns.flatMap((t) => t.parts).findLast((p) => p.r?.reply && !p.r.page)
+        return void speaker.say(last ? spokenForm(last.r.reply, true) : 'There is nothing to repeat yet.')
+      }
+      case 'clear':
+        return void clear()
+      case 'listen':
+        setListen(c.value)
+        return reply(c.value === 'push' ? 'The mic is off.' : 'I am always listening now.')
+      case 'mode':
+        setFocus(c.value)
+        return reply(`${c.label} mode.`)
+      case 'page':
+        return void go(c.value)
+      default:
+        return reply('Here is what you can say.', HELP)
+    }
+  }
+
+  const handle = (raw, source = 'text') => {
+    const q = raw?.trim()
+    if (!q) return
+    setIgnored('')
+    const c = pageCommand(q, { pages: PAGES, modes: MODES })
+    if (c) doPage(c, q)
+    else void run(q, source)
+  }
+  handleRef.current = handle
+
+  const voice = useVoiceCommand({
+    onCommand: (c) => {
+      if (!c) return speakOn && void speaker.say('Yes?') // the wake word alone
+      // an open microphone also hears coughs and stray words: one word must be a real command
+      const stray = listen === 'always' && !/\s/.test(c.trim()) && !pageCommand(c, { modes: MODES })
+      if (!stray) handleRef.current?.(c, 'voice')
+      return undefined
+    },
+    wakeWord: listen === 'wake' ? 'skydive' : '',
+    lang,
+    // after "Hey SkyDive" and an answer, keep talking for 10 s without the wake word
+    followUpMs: listen === 'wake' ? 10000 : 0,
+    handsFree: listen !== 'push',
+    paused: jv.speaking, // never obey its own voice coming back through the microphone
+    onBargeIn: speaker.hush,
+    onIgnored: (heard) => {
+      if (pageCommand(heard)?.do === 'hush') handleRef.current?.(heard, 'voice')
+      else setIgnored(heard)
+    },
+    name: 'skydive',
+    isUser: jv.isUser,
+    isEcho: jv.isEcho,
+  })
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: 0, behavior: 'smooth' }) // newest first, right under the input
+  }, [turns.length])
+
+  const submit = (e) => {
+    e?.preventDefault()
+    if (!text.trim()) return
+    jv.unlock()
+    handle(text)
+    setText('')
+  }
+
+  const hearing = voice.listening || voice.pushing
+  const state = active ? 'thinking' : jv.speaking ? 'speaking' : hearing ? 'listening' : 'idle'
+  const handsFree = listen !== 'push'
+  const lastMs = turns.flatMap((t) => t.parts).findLast((p) => p.ms != null && p.r?.status === 'ok' && !p.r.page)?.ms
+  const hint = voice.interim
+    ? `“${voice.interim}”`
+    : listen === 'wake'
+      ? 'Say “Hey SkyDive”, then your request.'
+      : listen === 'always'
+        ? 'Listening. Just speak.'
+        : voice.pushing
+          ? 'Listening…'
+          : modeOf(focus).hint.replaceAll('ULTRON', 'SkyDive')
 
   return (
     <div className="sd">
-      <header className="sd-top">
-        <Sky />
-        <div className="sd-brand">
-          <Orb state={state} />
-          <div>
-            <p className="sd-eyebrow">Intelligent AI operating assistant</p>
-            <h1>SkyDive AI</h1>
-            <p className="sd-greet">{boot?.greeting || 'Starting SkyDive…'}</p>
-          </div>
-        </div>
-        <div className="sd-top-side">
-          <div className="sd-chips">
-            <Chip tone={health ? (health.ok === health.total ? 'ok' : 'warn') : 'wait'}>
-              {health ? `${health.ok}/${health.total} systems online` : 'Checking systems…'}
-            </Chip>
-            <Chip tone={health ? (health.model ? 'ok' : 'fail') : 'wait'}>
-              {health ? (health.model ? health.model : 'No AI model') : 'Model…'}
-            </Chip>
-            {health && <Chip tone="info">{health.where}</Chip>}
-            {halted && <Chip tone="fail">STOP is on: actions blocked</Chip>}
-          </div>
-          <div className="sd-stop-row">
-            {halted && perms?.can_stop_all && (
-              <button type="button" className="sd-resume" onClick={resume}>
-                <Play size={15} /> Resume
-              </button>
-            )}
-            <button
-              type="button"
-              className="sd-stop"
-              onClick={stopAll}
-              disabled={stopping}
-              title={
-                perms?.can_stop_all
-                  ? 'Stops all background work, Jiwa and Freefall on this PC, and SkyDive’s voice'
-                  : 'Stops Jiwa and Freefall on this PC and SkyDive’s voice'
-              }
-            >
-              {stopping ? <Loader2 size={17} className="sd-spin" /> : <OctagonX size={17} />} STOP
-            </button>
-          </div>
-        </div>
-      </header>
+      <SkyHero
+        state={state}
+        greeting={boot?.greeting || 'Starting SkyDive…'}
+        health={health}
+        pulse={pulse}
+        lastMs={lastMs}
+        active={active}
+        halted={halted}
+        canStopAll={perms?.can_stop_all}
+        stopping={stopping}
+        onStop={stopAll}
+        onResume={resume}
+      />
 
       {server !== 'ok' && (
         <p className={`sd-banner b-${server}`} role="status">
-          <RefreshCw size={15} className="sd-spin" aria-hidden="true" />
+          <RefreshCw size={16} className="sd-spin" aria-hidden="true" />
           {server === 'updating'
             ? 'The server is updating to the version with SkyDive. This page fills itself in as soon as it is ready.'
             : 'The server is not answering right now (it may be restarting). Retrying every 15 seconds.'}
@@ -327,10 +395,7 @@ export function SkyDive({ go }) {
       )}
 
       <div className="sd-tabs" role="tablist" aria-label="SkyDive">
-        {[
-          ['assistant', 'Assistant'],
-          ['os', 'Skydive OS'],
-        ].map(([id, label]) => (
+        {TABS.map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -344,68 +409,102 @@ export function SkyDive({ go }) {
         ))}
       </div>
 
-      {tab === 'os' ? (
-        <SkydiveOS go={go} />
-      ) : (
+      {tab === 'os' && <SkydiveOS go={go} />}
+
+      {tab === 'assistant' && (
         <>
           <div className="sd-grid">
             <section className="sd-panel sd-chat" aria-label="Talk to SkyDive">
               <div className="sd-chat-head">
-                <div>
-                  <h2>Conversation</h2>
-                  <p>
-                    {state === 'thinking'
-                      ? 'Thinking…'
-                      : state === 'speaking'
-                        ? 'Speaking'
-                        : state === 'listening'
-                          ? voice.interim || 'Listening…'
-                          : listen === 'wake'
-                            ? 'Say “Hey SkyDive” and your request, then keep talking: no wake word for 10 s'
-                            : listen === 'always'
-                              ? 'Listening for your request'
-                              : 'Type, or press the mic and speak'}
-                  </p>
-                </div>
-                <div className="sd-tools">
-                  <select
-                    value={listen}
-                    onChange={(e) => setListen(e.target.value)}
-                    aria-label="How SkyDive listens"
-                    title="Voice input uses your browser's speech recognition"
-                  >
-                    <option value="push">Push to talk</option>
-                    <option value="wake">Wake word: Hey SkyDive</option>
-                    <option value="always">Always listening</option>
-                  </select>
-                  <select
-                    value={lang}
-                    onChange={(e) => setLang(e.target.value)}
-                    aria-label="Language you speak"
-                    title="Language for voice input"
-                  >
-                    {LANGS.map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
+                <button
+                  type="button"
+                  className={`sd-handsfree ${handsFree ? 'on' : ''}`}
+                  aria-pressed={handsFree}
+                  disabled={!voice.sttSupported}
+                  title={voice.sttSupported ? '' : 'Voice input needs Chrome or Edge'}
+                  onClick={() => {
+                    jv.unlock()
+                    setListen(handsFree ? 'push' : 'wake')
+                    if (!handsFree && speakOn) void speaker.say('Voice control is on. Say, Hey SkyDive.')
+                  }}
+                >
+                  {handsFree ? <Mic size={18} /> : <MicOff size={18} />}
+                  Voice control {handsFree ? 'on' : 'off'}
+                </button>
+                <div className="sd-row">
                   <button
                     type="button"
                     className="sd-icon"
                     onClick={() => {
-                      if (speakOn) jv.stop()
+                      if (speakOn) speaker.hush()
                       setSpeak(speakOn ? 'off' : 'on')
                     }}
                     aria-pressed={speakOn}
+                    aria-label={speakOn ? 'Spoken replies on' : 'Spoken replies off'}
                     title={speakOn ? 'Spoken replies on' : 'Spoken replies off'}
                   >
-                    {speakOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                    {speakOn ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                  </button>
+                  <button
+                    type="button"
+                    className={`sd-btn ${showVoice ? 'on' : ''}`}
+                    aria-expanded={showVoice}
+                    onClick={() => setShowVoice((v) => !v)}
+                  >
+                    <SlidersHorizontal size={16} /> Voice settings
                   </button>
                 </div>
               </div>
+              <form className="sd-composer" onSubmit={submit}>
+                <button
+                  type="button"
+                  className={`sd-mic ${hearing ? 'on' : ''}`}
+                  onClick={() => {
+                    jv.unlock()
+                    if (voice.pushing) voice.stopListening()
+                    else voice.listenOnce()
+                  }}
+                  disabled={!voice.sttSupported || voice.blocked}
+                  title={voice.sttSupported ? 'Speak a request' : 'Voice input needs Chrome or Edge'}
+                  aria-label="Speak a request"
+                >
+                  <Mic size={22} />
+                </button>
+                <input
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Ask, or give me tasks…"
+                  aria-label="Your request"
+                  maxLength={2000}
+                />
+                {jv.speaking && (
+                  <button type="button" className="sd-icon" onClick={speaker.hush} aria-label="Stop speaking">
+                    <Square size={18} />
+                  </button>
+                )}
+                <button type="submit" className="sd-send" disabled={!text.trim()} aria-label="Send">
+                  <Send size={20} />
+                </button>
+              </form>
+              <p className="sd-hint" aria-live="polite">
+                {hint}
+              </p>
+              {voice.error && <p className="sd-note t-warn">{voice.error}</p>}
+              {ignored && handsFree && (
+                <p className="sd-note">Heard “{ignored}”. Start with “Hey SkyDive” so I know it is for me.</p>
+              )}
+              {showVoice && (
+                <VoicePanel
+                  {...{ prefs, setVoice, catalog, listen, setListen, lang, setLang }}
+                  notice={jv.notice}
+                  onTest={() => {
+                    jv.unlock()
+                    void speaker.say('Hello! SkyDive here, loud and clear. Main aapki kaise madad karoon?')
+                  }}
+                />
+              )}
 
-              <div className="sd-modes" role="radiogroup" aria-label="Execution mode">
+              <div className="sd-modes" role="radiogroup" aria-label="How SkyDive works on it">
                 {MODES.map(({ id, label, Icon, hue, hint }) => (
                   <button
                     key={id}
@@ -414,119 +513,107 @@ export function SkyDive({ go }) {
                     aria-checked={focus === id}
                     className={focus === id ? 'on' : ''}
                     style={{ '--h': hue }}
-                    title={hint}
-                    disabled={busy}
+                    title={hint.replaceAll('ULTRON', 'SkyDive')}
                     onClick={() => setFocus(id)}
                   >
-                    <Icon size={13} aria-hidden="true" /> {label}
+                    <Icon size={15} aria-hidden="true" /> {label}
                   </button>
                 ))}
               </div>
-              <p className="sd-hint">{mode.hint.replaceAll('ULTRON', 'SkyDive')}</p>
 
               <div className="sd-turns" ref={listRef} aria-live="polite">
                 {turns.length === 0 && (
                   <div className="sd-empty">
-                    <BrainCircuit size={28} aria-hidden="true" />
-                    <p>Ask in English, Hindi or Hinglish. Several tasks in one sentence run in order.</p>
+                    <BrainCircuit size={34} aria-hidden="true" />
+                    <h2>What should we do?</h2>
+                    <p>English, Hindi or Hinglish. Give several tasks in one sentence and they run at the same time.</p>
                     <div className="sd-suggest">
-                      {SUGGESTIONS.map((s) => (
-                        <button key={s} type="button" onClick={() => void run(s)} disabled={busy}>
+                      {TRY.map(([tag, s]) => (
+                        <button key={s} type="button" onClick={() => handle(s)}>
+                          <em>{tag}</em>
                           {s}
                         </button>
                       ))}
                     </div>
                   </div>
                 )}
-                {turns.map((t, i) => {
-                  const live = !t.r && i === turns.length - 1 && answer?.q === t.q ? answer : null
-                  const r = t.r || live
-                  return (
-                    <div key={t.id} className="sd-turn">
-                      <p className="sd-q">{t.q}</p>
-                      <div className={`sd-a s-${r?.status || 'wait'}`}>
-                        <span className="sd-who">SkyDive</span>
-                        {!r && (
-                          <p className="sd-wait">
-                            <Loader2 size={14} className="sd-spin" /> Working on it…
-                          </p>
-                        )}
-                        {r && (r.kind === 'chat' || !r.kind || r.streaming) && (
-                          <Markdown
-                            text={r.reply || (r.status === 'failed' ? 'That did not work. Try again.' : '')}
-                            streaming={Boolean(r.streaming)}
-                          />
-                        )}
-                        {r && r.kind && r.kind !== 'chat' && !r.streaming && (
-                          <Result
-                            r={r}
-                            go={go}
-                            onClose={() => {}}
-                            setHud={setHud}
-                            onChange={() => setTick((x) => x + 1)}
-                          />
-                        )}
-                      </div>
+                {[...turns].reverse().map((t) => (
+                  <div key={t.id} className="sd-turn">
+                    <p className="sd-q">{t.q}</p>
+                    <div className={t.parts.length > 1 ? 'sd-lanes' : ''}>
+                      {t.parts.map((p, i) => (
+                        <Answer
+                          key={i}
+                          part={p}
+                          title={t.parts.length > 1 ? p.q : ''}
+                          go={go}
+                          onChange={() => setTick((x) => x + 1)}
+                        />
+                      ))}
                     </div>
-                  )
-                })}
+                    {turnStatus(t) === 'wait' && (
+                      <button type="button" className="sd-link" onClick={() => stop(t.id)}>
+                        Stop this request
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
-
-              <form className="sd-composer" onSubmit={submit}>
-                <button
-                  type="button"
-                  className={`sd-mic ${voice.listening || voice.pushing ? 'on' : ''}`}
-                  onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())}
-                  disabled={!voice.sttSupported || voice.blocked}
-                  title={voice.sttSupported ? 'Speak a request' : 'Voice input needs Chrome or Edge'}
-                  aria-label="Speak a request"
-                >
-                  {voice.listening || voice.pushing ? <MicOff size={18} /> : <Mic size={18} />}
-                </button>
-                <input
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder="Ask SkyDive anything, or tell it what to get done…"
-                  aria-label="Your request"
-                  maxLength={2000}
-                />
-                {jv.speaking && (
-                  <button type="button" className="sd-icon" onClick={() => jv.stop()} title="Stop speaking">
-                    <Square size={15} />
-                  </button>
-                )}
-                <button type="submit" className="sd-send" disabled={busy || !text.trim()} aria-label="Send">
-                  {busy ? <Loader2 size={17} className="sd-spin" /> : <Send size={17} />}
-                </button>
-              </form>
-              {voice.error && <p className="sd-note">{voice.error}</p>}
-              {listen !== 'push' && (
-                <p className="sd-note">
-                  Voice input uses your browser’s speech recognition, which may process audio on the browser maker’s
-                  servers. Push to talk keeps the microphone off between requests.
-                </p>
-              )}
             </section>
 
             <div className="sd-side">
-              <StatusPanel health={health} refresh={loadHealth} hud={hud} />
-              <TrailPanel turns={turns} busy={busy} />
-              <PulsePanel />
+              <TrailPanel turns={turns} onStop={stop} />
+              <DesktopPanel
+                desk={desk}
+                go={go}
+                run={(c) => run(c, 'button')}
+                wake={wakeJiwa !== 'off'}
+                setWake={(on) => setWakeJiwa(on ? 'on' : 'off')}
+              />
             </div>
           </div>
 
-          <section className="sd-tiles" aria-label="Dashboard">
+          <section className="sd-tiles" aria-label="Your work">
             {TILES.map(([key, label, view]) => (
               <button key={key} type="button" className="sd-tile" onClick={() => go(view)} title={`Open ${label}`}>
-                <b>{health ? (health.counts[key] ?? 0) : '—'}</b>
+                <b>{health ? (health.counts[key] ?? 0) : '…'}</b>
                 <span>{label}</span>
               </button>
             ))}
           </section>
+        </>
+      )}
 
+      {tab === 'control' && (
+        <>
+          <div className="sd-grid sd-grid-2">
+            <AutomationPanel enabled={Boolean(facts)} go={go} tick={tick} />
+            <DesktopPanel
+              desk={desk}
+              go={go}
+              run={(c) => {
+                setTab('assistant')
+                return run(c, 'button')
+              }}
+              wake={wakeJiwa !== 'off'}
+              setWake={(on) => setWakeJiwa(on ? 'on' : 'off')}
+            />
+          </div>
           {perms?.pc_tools && <PcTools />}
+          <PermissionsPanel perms={perms} halted={halted} />
+        </>
+      )}
 
-          <Panel icon={LayoutGrid} title="Modules" note="Each one opens the Autopilot page that does the work">
+      {tab === 'system' && (
+        <>
+          <div className="sd-grid sd-grid-2">
+            <StatusPanel health={health} refresh={loadHealth} go={go} />
+            <div className="sd-side">
+              <PulsePanel p={pulse} />
+              <ActivityPanel tick={tick} />
+            </div>
+          </div>
+          <Panel icon={LayoutGrid} title="Modules" note="Each one opens the page that does the work">
             {!mods && <p className="sd-muted">Loading modules…</p>}
             <div className="sd-mods">
               {mods?.map((m) => (
@@ -541,15 +628,6 @@ export function SkyDive({ go }) {
               ))}
             </div>
           </Panel>
-
-          <div className="sd-grid sd-grid-2">
-            <PermissionsPanel perms={perms} halted={halted} />
-            <div className="sd-side">
-              <DesktopPanel go={go} />
-              <ActivityPanel tick={tick} />
-            </div>
-          </div>
-
           <SetupPanel />
         </>
       )}
@@ -557,396 +635,23 @@ export function SkyDive({ go }) {
   )
 }
 
-/** The header's sky: horizon glow and three cloud layers drifting at different speeds (still when motion is off). */
-function Sky() {
+/** One task's answer: written while it arrives, then the result with how long it took. */
+function Answer({ part, title, go, onChange }) {
+  const { r, live, ms } = part
+  const chat = r && (r.kind === 'chat' || !r.kind)
   return (
-    <div className="sd-sky" aria-hidden="true">
-      <span className="sd-sun" />
-      <span className="sd-clouds c1" />
-      <span className="sd-clouds c2" />
-      <span className="sd-clouds c3" />
-      <span className="sd-horizon" />
+    <div className={`sd-a s-${r?.status || 'wait'}`}>
+      <span className="sd-who">
+        {title || 'SkyDive'}
+        {ms > 0 && <em>{r?.desktop ? `PC · ${took(ms)}` : took(ms)}</em>}
+      </span>
+      {!r && !live && (
+        <p className="sd-wait">
+          <Loader2 size={16} className="sd-spin" /> Working on it…
+        </p>
+      )}
+      {(live || chat) && <Markdown text={r ? r.reply || '' : live} streaming={!r} />}
+      {r && !chat && <Result r={r} go={go} onClose={() => {}} setHud={() => {}} onChange={onChange} />}
     </div>
-  )
-}
-
-const STATUS_LABEL = { ok: 'Done', pending: 'Needs you', failed: 'Failed', wait: 'Working' }
-const took = (ms) => (ms == null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`)
-
-/** Every request this visit, how it ended and how long it took; multi-part requests list their parts. */
-function TrailPanel({ turns, busy }) {
-  const items = turns.slice(-8).reverse()
-  const done = turns.filter((t) => t.r?.status === 'ok').length
-  return (
-    <Panel
-      icon={ListChecks}
-      title="Task trail"
-      note={turns.length ? `${done}/${turns.length} done${busy ? ' · working' : ''}` : 'This visit'}
-    >
-      {!items.length && <p className="sd-muted">Each request you give appears here with its outcome and time.</p>}
-      <ol className="sd-trail">
-        {items.map((t) => {
-          const st = t.r?.status || 'wait'
-          const parts = t.r?.parts || []
-          const steps = t.r?.steps || []
-          return (
-            <li key={t.id} className={`st-${st}`}>
-              <div className="sd-trail-top">
-                <span className="sd-trail-dot" />
-                <b title={t.q}>{t.q}</b>
-                <em>
-                  {STATUS_LABEL[st] || st}
-                  {t.ms != null && ` · ${took(t.ms)}`}
-                  {t.r?.desktop && ' · PC'}
-                </em>
-              </div>
-              {parts.length > 0 && (
-                <ul>
-                  {parts.map((p, i) => (
-                    <li key={i} className={`st-${p.status}`}>
-                      {p.q}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {!parts.length && steps.length > 1 && (
-                <ul>
-                  {steps.map((x, i) => (
-                    <li key={i} className={`st-${st}`}>
-                      {x}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          )
-        })}
-      </ol>
-    </Panel>
-  )
-}
-
-function Chip({ tone, children }) {
-  return <span className={`sd-chip t-${tone}`}>{children}</span>
-}
-
-/** The animated orb: idle glow, listening ripple, thinking spin, speaking pulse. */
-function Orb({ state }) {
-  return (
-    <div className={`sd-orb is-${state}`} role="img" aria-label={`SkyDive is ${state}`}>
-      <span className="sd-ring r1" />
-      <span className="sd-ring r2" />
-      <span className="sd-core" />
-    </div>
-  )
-}
-
-function Panel({ icon: Icon, title, note, action, children, className = '' }) {
-  return (
-    <section className={`sd-panel ${className}`}>
-      <div className="sd-panel-head">
-        <h2>
-          <Icon size={16} aria-hidden="true" /> {title}
-        </h2>
-        {action || (note && <span className="sd-muted">{note}</span>)}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-function StatusPanel({ health, refresh, hud }) {
-  return (
-    <Panel
-      icon={Gauge}
-      title="System status"
-      action={
-        <span className="sd-row">
-          <span className="sd-hud">{hud}</span>
-          <button type="button" className="sd-icon" onClick={refresh} title="Check again">
-            <RefreshCw size={14} />
-          </button>
-        </span>
-      }
-    >
-      {!health && <p className="sd-muted">Measuring every service…</p>}
-      <ul className="sd-lights">
-        {health?.services.map((s) => (
-          <li key={s.id} className={s.ok ? 't-ok' : 't-warn'}>
-            <i aria-label={s.ok ? 'ok' : 'needs attention'} />
-            <b>{s.name}</b>
-            <span>{s.detail}</span>
-          </li>
-        ))}
-      </ul>
-      {health && <p className="sd-muted">Measured now · Autopilot {health.version} · refreshes every 15 s</p>}
-    </Panel>
-  )
-}
-
-function Meter({ icon: Icon, label, value, detail }) {
-  const v = Math.max(0, Math.min(100, Number(value) || 0))
-  return (
-    <div className="sd-meter">
-      <div>
-        <span>
-          <Icon size={14} aria-hidden="true" /> {label}
-        </span>
-        <b>{value == null ? '—' : `${Math.round(v)}%`}</b>
-      </div>
-      <i className={v > 85 ? 'hot' : v > 65 ? 'warm' : ''} style={{ '--v': `${v}%` }} />
-      {detail && <small>{detail}</small>}
-    </div>
-  )
-}
-
-function PulsePanel() {
-  const [p, setP] = useState(null)
-  useEffect(() => {
-    let alive = true
-    const load = () =>
-      !document.hidden &&
-      api('/api/skydive/pulse')
-        .then((x) => alive && setP(x))
-        .catch(() => {})
-    load()
-    const id = setInterval(() => !document.hidden && load(), 5000)
-    return () => {
-      alive = false
-      clearInterval(id)
-    }
-  }, [])
-  return (
-    <Panel icon={Activity} title={`System monitor${p ? ` · ${p.where}` : ''}`}>
-      <Meter icon={Cpu} label="Processor" value={p?.cpu} detail={p && `${p.cores} threads`} />
-      <Meter
-        icon={MemoryStick}
-        label="Memory"
-        value={p?.memory.percent}
-        detail={p && `${p.memory.used_gb} of ${p.memory.total_gb} GB`}
-      />
-      <Meter
-        icon={HardDrive}
-        label="Storage"
-        value={p?.disk?.percent}
-        detail={p?.disk && `${p.disk.free_gb} GB free`}
-      />
-      {p && (
-        <p className="sd-muted">
-          {p.processes} processes · up {uptime(p.uptime_s)} · every 5 s
-        </p>
-      )}
-    </Panel>
-  )
-}
-
-function PermissionsPanel({ perms, halted }) {
-  return (
-    <Panel icon={Lock} title="Permissions" note="How SkyDive decides what may run">
-      {!perms && <p className="sd-muted">Loading…</p>}
-      <div className="sd-levels">
-        {perms?.levels.map((lv) => (
-          <div key={lv.id} className={`sd-level lv-${lv.id}`}>
-            <b>{lv.name}</b>
-            <p>{lv.rule}</p>
-            <ul>
-              {lv.examples.map((x) => (
-                <li key={x}>{x}</li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-      {perms && (
-        <p className="sd-muted">
-          Now: STOP is {halted ? 'ON' : 'off'} · PC control:{' '}
-          {perms.computer ? 'on for this PC' : `off. ${perms.computer_reason}`}
-          {perms.can_stop_all ? ' · you can stop and resume all background work' : ''}
-        </p>
-      )}
-    </Panel>
-  )
-}
-
-function DesktopPanel({ go }) {
-  const { status, error, refresh } = useDeskStatus(8000)
-  const [cmd, setCmd] = useState('')
-  const [sending, setSending] = useState(false)
-  const access = status?.access
-  const jiwa = status?.jiwa
-  const send = async (action, json) => {
-    setSending(true)
-    try {
-      const r = await jiwaAction(action, json)
-      toast.ok(r?.message || 'Sent to Jiwa')
-      if (action === 'command') setCmd('')
-      void refresh()
-    } catch (err) {
-      toast.err(err.message)
-    } finally {
-      setSending(false)
-    }
-  }
-  const ready = access?.enabled !== false && jiwa?.installed
-  return (
-    <Panel
-      icon={MonitorSmartphone}
-      title="Desktop control"
-      action={
-        <button type="button" className="sd-btn" onClick={() => go('jiwa')}>
-          Jiwa page
-        </button>
-      }
-    >
-      {!status && !error && <p className="sd-muted">Checking the Jiwa desktop app…</p>}
-      {error && <p className="sd-muted">{error}</p>}
-      {status && !ready && (
-        <p className="sd-muted">
-          {access && !access.enabled
-            ? access.bridgeError || access.reason || 'Desktop control is off for this computer.'
-            : 'The Jiwa desktop app is not installed on this PC.'}
-        </p>
-      )}
-      {ready && (
-        <>
-          <div className="sd-tally">
-            <span className={jiwa.running ? 't-ok' : 't-warn'}>
-              {jiwa.running ? 'Jiwa running' : 'Jiwa not running'}
-            </span>
-            {jiwa.running && jiwa.instant && <span className="t-ok">Instant commands</span>}
-          </div>
-          <form
-            className="sd-inline"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (cmd.trim()) void send('command', { text: cmd.trim() })
-            }}
-          >
-            <input
-              value={cmd}
-              onChange={(e) => setCmd(e.target.value)}
-              placeholder="e.g. wifi settings kholo, brightness 60"
-              aria-label="Command for the Jiwa desktop app"
-              maxLength={2000}
-            />
-            <button type="submit" className="sd-btn" disabled={sending || !cmd.trim()}>
-              {sending ? <Loader2 size={14} className="sd-spin" /> : <Sparkles size={14} />} Do it
-            </button>
-          </form>
-          <div className="sd-row">
-            <button type="button" className="sd-btn" onClick={() => send('open')} disabled={sending}>
-              Open Jiwa
-            </button>
-            <button type="button" className="sd-btn" onClick={() => send('stop')} disabled={sending || !jiwa.running}>
-              <Square size={13} /> Stop task
-            </button>
-          </div>
-          <p className="sd-muted">Jiwa asks first before anything that sends, deletes, buys or moves.</p>
-        </>
-      )}
-    </Panel>
-  )
-}
-
-function ActivityPanel({ tick }) {
-  const [items, setItems] = useState(null)
-  useEffect(() => {
-    api('/api/ultron/log')
-      .then((r) => setItems(r.items.slice(0, 6)))
-      .catch(() => {})
-  }, [tick])
-  return (
-    <Panel icon={Activity} title="Recent activity">
-      {!items && <p className="sd-muted">Loading…</p>}
-      {items && items.length === 0 && <p className="sd-muted">Nothing yet. Your requests will appear here.</p>}
-      <ul className="sd-log">
-        {items?.map((x) => (
-          <li key={x.id} className={`t-${x.status === 'ok' ? 'ok' : x.status === 'failed' ? 'fail' : 'warn'}`}>
-            <time>{new Date(x.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-            <span>{x.text}</span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  )
-}
-
-/** The full verified setup report, run only when asked (it takes a few seconds). */
-function SetupPanel() {
-  const [report, setReport] = useState(null)
-  const [checking, setChecking] = useState(false)
-  const check = async () => {
-    setChecking(true)
-    try {
-      setReport((await api('/api/skydive/boot?check=true')).report)
-    } catch (e) {
-      toast.err(e.message)
-    } finally {
-      setChecking(false)
-    }
-  }
-  return (
-    <Panel
-      icon={ShieldCheck}
-      title="Setup report"
-      action={
-        <button type="button" className="sd-btn" onClick={check} disabled={checking}>
-          {checking ? <Loader2 size={14} className="sd-spin" /> : <RefreshCw size={14} />}{' '}
-          {report ? 'Check again' : 'Run setup check'}
-        </button>
-      }
-    >
-      {!report && (
-        <p className="sd-muted">
-          Checks hardware, software, developer tools, network, AI, voice, desktop control, connected services and
-          safety. Read-only: nothing is installed or changed.
-        </p>
-      )}
-      {report && (
-        <>
-          <div className="sd-tally">
-            <span className="t-ok">{report.ok} ready</span>
-            <span className="t-warn">{report.warn} optional</span>
-            <span className="t-fail">{report.fail} need attention</span>
-            <small>
-              {report.where} · {new Date(report.checked_at).toLocaleTimeString()}
-            </small>
-          </div>
-          {report.actions.length > 0 && (
-            <ol className="sd-actions">
-              {report.actions.map((a) => (
-                <li key={a}>{a}</li>
-              ))}
-            </ol>
-          )}
-          <div className="sd-sections">
-            {report.sections.map((s) => {
-              const bad = s.checks.filter((c) => c.status !== 'ok').length
-              return (
-                <details key={s.title} open={s.checks.some((c) => c.status === 'fail')}>
-                  <summary>
-                    <ChevronDown size={14} aria-hidden="true" /> {s.title}
-                    <em className={bad ? 't-warn' : 't-ok'}>{bad ? `${bad} to review` : 'all ready'}</em>
-                  </summary>
-                  <ul>
-                    {s.checks.map((c) => {
-                      const I = ICON[c.status] || AlertTriangle
-                      return (
-                        <li key={c.check} className={`t-${c.status}`}>
-                          <I size={14} aria-label={c.status} />
-                          <b>{c.check}</b>
-                          <span>{c.detail}</span>
-                          {c.fix && <small>{c.fix}</small>}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </details>
-              )
-            })}
-          </div>
-        </>
-      )}
-    </Panel>
   )
 }

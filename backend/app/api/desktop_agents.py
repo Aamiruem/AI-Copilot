@@ -99,6 +99,13 @@ async def jiwa_command(req: JiwaCommandIn, request: Request, user: User = Depend
     return out
 
 
+@router.post("/jiwa/wake")
+async def jiwa_wake(request: Request, user: User = Depends(current_user)):
+    """Start Jiwa quietly in the tray when it is closed."""
+    _gate(request, user)
+    return await _call(agents.jiwa_wake)
+
+
 @router.post("/jiwa/listen")
 async def jiwa_listen(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _gate(request, user)

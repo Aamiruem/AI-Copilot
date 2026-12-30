@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOOST, chunkSentences, speakable } from '../lib/jarvisVoice'
+import { BOOST, chunkSentences, softTop, speakable } from '../lib/jarvisVoice'
 
 describe('JARVIS voice text pipeline', () => {
   it('strips markdown, code and URLs before speaking', () => {
@@ -23,5 +23,9 @@ describe('JARVIS voice text pipeline', () => {
   it('has increasing loudness boost levels', () => {
     expect(BOOST.normal).toBeLessThan(BOOST.loud)
     expect(BOOST.loud).toBeLessThan(BOOST.max)
+    expect(BOOST.max).toBeLessThan(BOOST.ultra)
+    const c = softTop()
+    expect(Math.max(...c)).toBeLessThan(1) // the loudest level never clips
+    expect(c[2048 + 1024]).toBeCloseTo(0.5) // and leaves normal speech alone
   })
 })

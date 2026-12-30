@@ -11,7 +11,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiBlob } from './api'
 
-export const BOOST = { normal: 1, loud: 1.8, max: 2.8 }
+export const BOOST = { normal: 1, loud: 1.8, max: 2.8, ultra: 4 }
+// 'ultra' also pushes the evened-out voice into the limiter and rounds off the last peaks: 5 dB over 'loud' on real
+// speech, and it never clips
+const DRIVE = { ultra: 2.4 }
+/** Leaves sound below 0.7 alone and bends anything above it smoothly under 1. */
+export function softTop(n = 4097) {
+  return Float32Array.from({ length: n }, (_, i) => {
+    const x = (i * 2) / (n - 1) - 1
+    const a = Math.abs(x)
+    return a < 0.7 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28))
+  })
+}
 const TARGET_RMS = 0.12 // ≈ -18 dBFS speech loudness before the master volume
 const PERSONA_PROSODY = {
   professional: { rate: 0, pitch: -2 },
@@ -191,6 +202,7 @@ export function useJarvisVoice(prefs) {
   const gen = useRef(0)
   const current = useRef(null) // playing AudioBufferSourceNode
   const neuralDownUntil = useRef(0)
+  const streamOver = useRef(null) // tells the caller of speakStream() that its reply was said or cut off
 
   const graph = useCallback(() => {
     if (audio.current) return audio.current
@@ -212,6 +224,9 @@ export function useJarvisVoice(prefs) {
     comp.attack.value = 0.003
     comp.release.value = 0.25
     const limiter = ctx.createDynamicsCompressor()
+    const drive = ctx.createGain()
+    const soft = ctx.createWaveShaper()
+    soft.oversample = '4x'
     limiter.threshold.value = -1.5
     limiter.knee.value = 0
     limiter.ratio.value = 20
@@ -251,9 +266,9 @@ export function useJarvisVoice(prefs) {
     }
     ring.connect(wet)
     wet.connect(master)
-    master.connect(comp).connect(limiter).connect(analyser)
+    master.connect(comp).connect(drive).connect(limiter).connect(soft).connect(analyser)
     analyser.connect(ctx.destination)
-    audio.current = { ctx, hp, presence, air, dry, wet, bass, ringDepth, master, comp, limiter, analyser }
+    audio.current = { ctx, hp, presence, air, dry, wet, bass, ringDepth, master, comp, drive, limiter, soft, analyser }
     return audio.current
   }, [])
 
@@ -269,6 +284,8 @@ export function useJarvisVoice(prefs) {
     a.bass.gain.setTargetAtTime(9 * warp, t, 0.03)
     a.ringDepth.gain.setTargetAtTime(0.7 * warp, t, 0.03)
     a.master.gain.setTargetAtTime(muted ? 0 : (volume / 100) * (BOOST[boost] || 1), t, 0.03)
+    if (Boolean(a.soft.curve) !== Boolean(DRIVE[boost])) a.soft.curve = DRIVE[boost] ? softTop() : null
+    a.drive.gain.setTargetAtTime(DRIVE[boost] || 1, t, 0.03)
     a.hp.frequency.setTargetAtTime(clarity ? 90 : 20, t, 0.03)
     a.presence.gain.setTargetAtTime(clarity ? 4.5 : 0, t, 0.03)
     a.air.gain.setTargetAtTime(clarity ? 2.5 : 0, t, 0.03)
@@ -317,6 +334,8 @@ export function useJarvisVoice(prefs) {
 
   const stop = useCallback(() => {
     gen.current += 1
+    streamOver.current?.()
+    streamOver.current = null
     try {
       current.current?.stop()
     } catch {
@@ -410,18 +429,22 @@ export function useJarvisVoice(prefs) {
   /**
    * Speak a reply while it is still being written: `push(delta)` as tokens arrive, `end()` when done. Each finished
    * sentence is voiced (and the next one synthesized) immediately, so JARVIS starts talking after the first
-   * sentence instead of after the whole answer. Code blocks are never read out.
+   * sentence instead of after the whole answer. Code blocks are never read out. `finished` resolves when it was all
+   * said, or cut off.
    */
   const speakStream = useCallback(
     ({ lang: hint } = {}) => {
       stop()
       const myGen = gen.current
       const prefs = p.current
-      const none = { push: () => {}, end: () => {}, cancel: stop }
+      const none = { push: () => {}, end: () => {}, cancel: stop, finished: Promise.resolve() }
       if (prefs.muted) return none
       let neural = prefs.engine === 'neural' && Date.now() > neuralDownUntil.current ? graph() : null
       const body = (t) => ({ text: t, persona: prefs.persona, lang: prefs.lang, rate: prefs.rate, pitch: prefs.pitch })
       const items = []
+      let over
+      const finished = new Promise((r) => (over = r))
+      streamOver.current = over
       let buf = ''
       let ended = false
       let started = false
@@ -480,6 +503,7 @@ export function useJarvisVoice(prefs) {
           }
         } finally {
           if (myGen === gen.current) setSpeaking(false)
+          over()
         }
       }
       // the longest prefix ending a sentence, never inside an unfinished ``` code block
@@ -512,8 +536,10 @@ export function useJarvisVoice(prefs) {
           buf = ''
           ended = true
           wake?.()
+          if (!started) over() // there was nothing to say
         },
         cancel: stop,
+        finished,
       }
     },
     [stop, graph, apply, speakBrowser],

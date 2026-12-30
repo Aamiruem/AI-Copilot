@@ -288,7 +288,7 @@ async def desk_status(request: Request):
     return out
 
 
-_JIWA = {"open", "listen", "settings", "stop", "close"}  # looked up on agents when called
+_JIWA = {"open", "wake", "listen", "settings", "stop", "close"}  # looked up on agents when called
 
 
 @desk.post("/jiwa/command")

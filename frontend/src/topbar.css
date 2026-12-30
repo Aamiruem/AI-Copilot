@@ -138,6 +138,13 @@
   }
 }
 
+/* the narrowest phones: Alexa stays in the menu, so the account button is not pushed off the screen */
+@media (max-width: 400px) {
+  .app .topbar .topbar-right .alexa-top {
+    display: none;
+  }
+}
+
 /* ---- stacking. The bar is its own layer, so its menus can never rise above the bar itself: at rest it sits above
    page headers and sticky toolbars (up to 30), and while one of its menus is open it sits above everything but dialogs
    and the phone menu. */
@@ -165,4 +172,17 @@
     right: 10px;
     width: auto;
   }
+}
+
+/* a page that could not be shown (components/PageGuard.jsx) */
+.page-guard {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  max-width: 560px;
+  margin: 40px auto;
+  padding: 24px;
+}
+.page-guard :is(h2, p) {
+  margin: 0;
 }

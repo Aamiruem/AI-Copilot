@@ -51,11 +51,12 @@ import { toast } from './lib/toast'
 import './shell-clean.css'
 import './topbar.css'
 import { BottomNav } from './components/BottomNav'
+import { loadPage, PageGuard } from './components/PageGuard'
 import { JarvisHome } from './views/home/JarvisHome'
 
 // Signed-in people never need the public site, the sign-in screen or a shared conversation, so those are their own
 // chunks and the app's first download stays small.
-const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
+const named = (load, name) => lazy(() => loadPage(load).then((m) => ({ default: m[name] })))
 const PublicSite = named(() => import('./site/PublicSite'), 'PublicSite')
 const Login = named(() => import('./views/Login'), 'Login')
 const SharedConversation = named(() => import('./views/SharedConversation'), 'SharedConversation')
@@ -65,7 +66,7 @@ const SharedConversation = named(() => import('./views/SharedConversation'), 'Sh
 const VIEW_LOADERS = []
 function lazyView(load, name) {
   VIEW_LOADERS.push(load)
-  return lazy(() => load().then((m) => ({ default: m[name] })))
+  return lazy(() => loadPage(load).then((m) => ({ default: m[name] })))
 }
 // AI Chat first: it is the page most people open next, so the idle prefetch fetches it before the others.
 const Workspace = lazyView(() => import('./views/Workspace'), 'Workspace')
@@ -233,9 +234,11 @@ function BootSpinner() {
 
 function Routes(props) {
   return (
-    <Suspense fallback={<BootSpinner />}>
-      <RoutesInner {...props} />
-    </Suspense>
+    <PageGuard>
+      <Suspense fallback={<BootSpinner />}>
+        <RoutesInner {...props} />
+      </Suspense>
+    </PageGuard>
   )
 }
 
@@ -810,148 +813,156 @@ function Shell({ user, setUser }) {
         <div className="content">
           {chatOpened && (
             <div hidden={view !== 'workspace'} className="workspace-host">
-              <Suspense fallback={view === 'workspace' ? <PageLoading /> : null}>
-                <Workspace
+              <PageGuard>
+                <Suspense fallback={view === 'workspace' ? <PageLoading /> : null}>
+                  <Workspace
+                    agents={agents}
+                    agent={agent}
+                    setAgent={setAgent}
+                    visible={view === 'workspace'}
+                    conversationToOpen={conversationToOpen}
+                    onConversationOpened={() => setConversationToOpen(null)}
+                    promptToSend={promptToSend}
+                    draftToFill={draftToFill}
+                    onPromptSent={() => setPromptToSend(null)}
+                    onOpenApprovals={() => go('approvals')}
+                    onRunFinished={() => void refresh()}
+                  />
+                </Suspense>
+              </PageGuard>
+            </div>
+          )}
+          <PageGuard key={view}>
+            <Suspense fallback={<PageLoading />}>
+              {view === 'home' && (
+                <JarvisHome
+                  go={go}
+                  user={user}
+                  health={health}
+                  feed={feed}
                   agents={agents}
                   agent={agent}
                   setAgent={setAgent}
-                  visible={view === 'workspace'}
-                  conversationToOpen={conversationToOpen}
-                  onConversationOpened={() => setConversationToOpen(null)}
-                  promptToSend={promptToSend}
-                  draftToFill={draftToFill}
-                  onPromptSent={() => setPromptToSend(null)}
-                  onOpenApprovals={() => go('approvals')}
-                  onRunFinished={() => void refresh()}
+                  openConversation={openConversation}
                 />
-              </Suspense>
-            </div>
-          )}
-          <Suspense fallback={<PageLoading />}>
-            {view === 'home' && (
-              <JarvisHome
-                go={go}
-                user={user}
-                health={health}
-                feed={feed}
-                agents={agents}
-                agent={agent}
-                setAgent={setAgent}
-                openConversation={openConversation}
-              />
-            )}
-            {view === 'tour' && <Home go={go} agentsCount={agents.length} />}
-            {view === 'overview' && (
-              <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
-            )}
-            {view === 'nova-ai' && <NovaAI go={go} health={health} />}
-            {view === 'jiwa-ai' && <JiwaAI go={go} />}
-            {view === 'skydive' && <SkyDive go={go} />}
-            {view === 'visionx' && <VisionX />}
-            {view === 'fairness' && <Fairness />}
-            {view === 'alexa' && <AlexaNexus go={go} />}
-            {view === 'jiwa' && <JiwaPage go={go} />}
-            {view === 'freefall' && <FreefallPage go={go} />}
-            {view === 'freefall-ai' && <FreefallAI go={go} user={user} />}
-            {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} go={go} />}
-            {view === 'support' && <SupportOverview go={go} openIssue={(id) => go('support-issues', id)} />}
-            {view === 'support-issues' && <SupportCases issueId={supportIssue} setIssueId={setSupportIssue} go={go} />}
-            {view === 'support-customers' && <SupportCustomers openIssue={(id) => go('support-issues', id)} />}
-            {view === 'support-calls' && <CallCenter callId={supportCall} setCallId={setSupportCall} />}
-            {view === 'support-leads' && <SalesLeads openCall={(id) => go('support-calls', id)} />}
-            {view === 'support-catalog' && <CallCatalog />}
-            {view === 'support-settings' && <SupportSettings />}
-            {view === 'assistant' && <AssistantDashboard go={go} />}
-            {view === 'assistant-instructions' && <AssistantInstructions />}
-            {view === 'assistant-history' && <CallHistory box={historyBox} go={go} />}
-            {view === 'assistant-followups' && <FollowUps />}
-            {view === 'assistant-agents' && <HumanAgents />}
-            {view === 'assistant-analytics' && <CallAnalytics />}
-            {view === 'ml' && <MlStudio />}
-            {view === 'autopilot' && <AutopilotHome go={go} />}
-            {view === 'projects' && <Projects go={go} />}
-            {view === 'project' &&
-              (path.split('/')[3] ? <ProjectView id={path.split('/')[3]} go={go} /> : <Projects go={go} />)}
-            {view === 'model-router' && <ModelRouter />}
-            {view === 'admin-content' && allowed('content.manage') && <SiteContent />}
-            {view === 'agents' && (
-              <Agents
-                pickAgent={pickAgent}
-                isAdmin={allowed('agents.manage')}
-                canEditModel={allowed('models.manage')}
-              />
-            )}
-            {view === 'builder' && <ControlCenter key="builder" go={go} user={user} initialTab="agents" />}
-            {view === 'command' && <CommandCenter go={go} openConversation={openConversation} />}
-            {view === 'control' && (
-              <ControlCenter key="control" go={go} user={user} openConversation={openConversation} />
-            )}
-            {view === 'approvals' && <Approvals onChange={() => void refresh()} />}
-            {view === 'tasks' && <Tasks />}
-            {view === 'knowledge' && <Knowledge />}
-            {view === 'memory' && <Memory />}
-            {view === 'models' && (
-              <Models system={system} isAdmin={allowed('models.manage')} onModelChanged={refresh} />
-            )}
-            {view === 'mcp' && <Mcp isAdmin={allowed('mcp.manage')} />}
-            {view === 'integrations' && <Integrations go={go} />}
-            {view === 'jarvis' && <Jarvis go={go} />}
-            {view === 'agent-control' && <FleetCenter go={go} user={user} visible />}
-            {view === 'cyber' && <CyberDashboard go={go} />}
-            {view === 'cyber-hack' && <HackCenter go={go} initialAssessment={cyberTarget} />}
-            {view === 'cyber-soc' && <CyberSoc go={go} />}
-            {view === 'cyber-alerts' && <CyberAlerts go={go} />}
-            {view === 'agent-network' && <AgentNetwork go={go} />}
-            {view === 'agent-observability' && <AgentObservability go={go} />}
-            {view === 'memory-center' && <MemoryGraph go={go} />}
-            {view === 'ultron' && <UltronCore go={go} />}
-            {view === 'altron' && <Altron go={go} />}
-            {view === 'cyber-network' && <CyberNetworkMap go={go} />}
-            {view === 'cyber-devices' && (
-              <CyberDevices key={cyberTarget || 'all'} go={go} initialDevice={cyberTarget} />
-            )}
-            {view === 'cyber-vulns' && <CyberVulns go={go} />}
-            {view === 'cyber-incidents' && (
-              <CyberIncidents key={cyberTarget || 'all'} go={go} initialIncident={cyberTarget} />
-            )}
-            {view === 'cyber-library' && <CyberLibrary go={go} />}
-            {view === 'cyber-targets' && <CyberTargets go={go} />}
-            {view === 'cyber-tools' && <CyberTools go={go} />}
-            {view === 'cyber-terminal' && <CyberTerminal go={go} />}
-            {view === 'cyber-lab' && <CyberLab go={go} />}
-            {view === 'cyber-academy' && <CyberAcademy go={go} />}
-            {view === 'cyber-reports' && (
-              <CyberReports key={cyberTarget || 'all'} go={go} initialAssessment={cyberTarget} />
-            )}
-            {view === 'cyber-control' && <CyberControl go={go} />}
-            {view === 'travel' && <TravelOverview go={go} />}
-            {view === 'travel-search' && <TravelSearch go={go} initialCategory={travelTarget} />}
-            {view === 'travel-compare' && <TravelCompare />}
-            {view === 'travel-destinations' && <TravelDestinations />}
-            {view === 'travel-bookings' && <TravelBookings key={travelTarget || 'all'} initialStatus={travelTarget} />}
-            {view === 'travel-settings' && <TravelSettings />}
-            {view === 'social' && <SocialOverview go={go} />}
-            {view === 'creator' && <CreatorStudio go={go} />}
-            {view === 'nexora' && <NexoraStudio go={go} />}
-            {view === 'crm' && <CrmStudio />}
-            {(view === 'life' || view.startsWith('life-')) && <LifeOS page={view} />}
-            {view === 'social-video' && <SocialVideo go={go} target={videoTarget} />}
-            {view === 'social-create' && <SocialCreate go={go} target={createTarget} />}
-            {view === 'social-posts' && <SocialPosts initialStatus={socialTarget} />}
-            {view === 'social-calendar' && <SocialCalendar go={go} />}
-            {view === 'social-accounts' && <SocialAccounts />}
-            {view === 'social-analytics' && <SocialAnalytics go={go} />}
-            {view === 'social-leads' && <SocialLeads />}
-            {view === 'social-settings' && <SocialSettings />}
-            {view === 'analytics' && <Analytics />}
-            {view === 'notifications' && <NotificationCenter go={go} />}
-            {view === 'audit' && <Audit />}
-            {view === 'settings' && <Settings system={system} onSaved={() => void refresh()} go={go} />}
-            {view === 'help' && <Help go={go} system={system} user={user} />}
-            {view === 'profile' && <Profile me={user} onUpdated={setUser} />}
-            {view === 'my-profile' && <MyProfile />}
-            {view === 'admin' && allowed('users.view') && <Admin me={user} />}
-          </Suspense>
+              )}
+              {view === 'tour' && <Home go={go} agentsCount={agents.length} />}
+              {view === 'overview' && (
+                <Overview agents={agents} system={system} go={go} pickAgent={pickAgent} user={user} pending={pending} />
+              )}
+              {view === 'nova-ai' && <NovaAI go={go} health={health} />}
+              {view === 'jiwa-ai' && <JiwaAI go={go} />}
+              {view === 'skydive' && <SkyDive go={go} />}
+              {view === 'visionx' && <VisionX />}
+              {view === 'fairness' && <Fairness />}
+              {view === 'alexa' && <AlexaNexus go={go} />}
+              {view === 'jiwa' && <JiwaPage go={go} />}
+              {view === 'freefall' && <FreefallPage go={go} />}
+              {view === 'freefall-ai' && <FreefallAI go={go} user={user} />}
+              {view === 'jobs' && <Automation agents={agents} openConversation={openConversation} go={go} />}
+              {view === 'support' && <SupportOverview go={go} openIssue={(id) => go('support-issues', id)} />}
+              {view === 'support-issues' && (
+                <SupportCases issueId={supportIssue} setIssueId={setSupportIssue} go={go} />
+              )}
+              {view === 'support-customers' && <SupportCustomers openIssue={(id) => go('support-issues', id)} />}
+              {view === 'support-calls' && <CallCenter callId={supportCall} setCallId={setSupportCall} />}
+              {view === 'support-leads' && <SalesLeads openCall={(id) => go('support-calls', id)} />}
+              {view === 'support-catalog' && <CallCatalog />}
+              {view === 'support-settings' && <SupportSettings />}
+              {view === 'assistant' && <AssistantDashboard go={go} />}
+              {view === 'assistant-instructions' && <AssistantInstructions />}
+              {view === 'assistant-history' && <CallHistory box={historyBox} go={go} />}
+              {view === 'assistant-followups' && <FollowUps />}
+              {view === 'assistant-agents' && <HumanAgents />}
+              {view === 'assistant-analytics' && <CallAnalytics />}
+              {view === 'ml' && <MlStudio />}
+              {view === 'autopilot' && <AutopilotHome go={go} />}
+              {view === 'projects' && <Projects go={go} />}
+              {view === 'project' &&
+                (path.split('/')[3] ? <ProjectView id={path.split('/')[3]} go={go} /> : <Projects go={go} />)}
+              {view === 'model-router' && <ModelRouter />}
+              {view === 'admin-content' && allowed('content.manage') && <SiteContent />}
+              {view === 'agents' && (
+                <Agents
+                  pickAgent={pickAgent}
+                  isAdmin={allowed('agents.manage')}
+                  canEditModel={allowed('models.manage')}
+                />
+              )}
+              {view === 'builder' && <ControlCenter key="builder" go={go} user={user} initialTab="agents" />}
+              {view === 'command' && <CommandCenter go={go} openConversation={openConversation} />}
+              {view === 'control' && (
+                <ControlCenter key="control" go={go} user={user} openConversation={openConversation} />
+              )}
+              {view === 'approvals' && <Approvals onChange={() => void refresh()} />}
+              {view === 'tasks' && <Tasks />}
+              {view === 'knowledge' && <Knowledge />}
+              {view === 'memory' && <Memory />}
+              {view === 'models' && (
+                <Models system={system} isAdmin={allowed('models.manage')} onModelChanged={refresh} />
+              )}
+              {view === 'mcp' && <Mcp isAdmin={allowed('mcp.manage')} />}
+              {view === 'integrations' && <Integrations go={go} />}
+              {view === 'jarvis' && <Jarvis go={go} />}
+              {view === 'agent-control' && <FleetCenter go={go} user={user} visible />}
+              {view === 'cyber' && <CyberDashboard go={go} />}
+              {view === 'cyber-hack' && <HackCenter go={go} initialAssessment={cyberTarget} />}
+              {view === 'cyber-soc' && <CyberSoc go={go} />}
+              {view === 'cyber-alerts' && <CyberAlerts go={go} />}
+              {view === 'agent-network' && <AgentNetwork go={go} />}
+              {view === 'agent-observability' && <AgentObservability go={go} />}
+              {view === 'memory-center' && <MemoryGraph go={go} />}
+              {view === 'ultron' && <UltronCore go={go} />}
+              {view === 'altron' && <Altron go={go} />}
+              {view === 'cyber-network' && <CyberNetworkMap go={go} />}
+              {view === 'cyber-devices' && (
+                <CyberDevices key={cyberTarget || 'all'} go={go} initialDevice={cyberTarget} />
+              )}
+              {view === 'cyber-vulns' && <CyberVulns go={go} />}
+              {view === 'cyber-incidents' && (
+                <CyberIncidents key={cyberTarget || 'all'} go={go} initialIncident={cyberTarget} />
+              )}
+              {view === 'cyber-library' && <CyberLibrary go={go} />}
+              {view === 'cyber-targets' && <CyberTargets go={go} />}
+              {view === 'cyber-tools' && <CyberTools go={go} />}
+              {view === 'cyber-terminal' && <CyberTerminal go={go} />}
+              {view === 'cyber-lab' && <CyberLab go={go} />}
+              {view === 'cyber-academy' && <CyberAcademy go={go} />}
+              {view === 'cyber-reports' && (
+                <CyberReports key={cyberTarget || 'all'} go={go} initialAssessment={cyberTarget} />
+              )}
+              {view === 'cyber-control' && <CyberControl go={go} />}
+              {view === 'travel' && <TravelOverview go={go} />}
+              {view === 'travel-search' && <TravelSearch go={go} initialCategory={travelTarget} />}
+              {view === 'travel-compare' && <TravelCompare />}
+              {view === 'travel-destinations' && <TravelDestinations />}
+              {view === 'travel-bookings' && (
+                <TravelBookings key={travelTarget || 'all'} initialStatus={travelTarget} />
+              )}
+              {view === 'travel-settings' && <TravelSettings />}
+              {view === 'social' && <SocialOverview go={go} />}
+              {view === 'creator' && <CreatorStudio go={go} />}
+              {view === 'nexora' && <NexoraStudio go={go} />}
+              {view === 'crm' && <CrmStudio />}
+              {(view === 'life' || view.startsWith('life-')) && <LifeOS page={view} />}
+              {view === 'social-video' && <SocialVideo go={go} target={videoTarget} />}
+              {view === 'social-create' && <SocialCreate go={go} target={createTarget} />}
+              {view === 'social-posts' && <SocialPosts initialStatus={socialTarget} />}
+              {view === 'social-calendar' && <SocialCalendar go={go} />}
+              {view === 'social-accounts' && <SocialAccounts />}
+              {view === 'social-analytics' && <SocialAnalytics go={go} />}
+              {view === 'social-leads' && <SocialLeads />}
+              {view === 'social-settings' && <SocialSettings />}
+              {view === 'analytics' && <Analytics />}
+              {view === 'notifications' && <NotificationCenter go={go} />}
+              {view === 'audit' && <Audit />}
+              {view === 'settings' && <Settings system={system} onSaved={() => void refresh()} go={go} />}
+              {view === 'help' && <Help go={go} system={system} user={user} />}
+              {view === 'profile' && <Profile me={user} onUpdated={setUser} />}
+              {view === 'my-profile' && <MyProfile />}
+              {view === 'admin' && allowed('users.view') && <Admin me={user} />}
+            </Suspense>
+          </PageGuard>
         </div>
       </main>
 

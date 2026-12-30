@@ -1,6 +1,8 @@
 """SkyDive AI: greeting + setup report, measured health lights, modules that point at real pages, the three
 permission levels, the global STOP / Resume (admins only for platform work), and answers as persona "skydive"."""
 import json
+import threading
+import time
 
 import pytest
 
@@ -195,4 +197,44 @@ def test_closed_jiwa_is_started_in_the_tray_once_a_minute(monkeypatch, tmp_path)
     out = desktop_agents.jiwa_instant("Hey SkyDive, what time is it")
     assert launched == [("--login",)] and out["reply"] == "It's 9:00 am"
     up["on"] = False
+    desktop_agents._woke["at"] -= 30
     assert desktop_agents.jiwa_instant("what time is it") is None and len(launched) == 1  # not again this minute
+
+
+def test_a_question_never_waits_for_a_closed_jiwa(monkeypatch):
+    waited = []
+    monkeypatch.setattr(desktop_agents, "_jiwa_talk", lambda op, text="": None)
+    monkeypatch.setattr(desktop_agents, "_jiwa_wake", lambda wait=15.0: bool(waited.append(threading.current_thread().name)))
+    assert desktop_agents.jiwa_instant("Explain recursion") is None
+    for t in threading.enumerate():
+        if t.name == "jiwa-wake":
+            t.join(5)
+    assert waited == ["jiwa-wake"]  # started in the background
+    assert desktop_agents.jiwa_instant("open notepad") is None
+    assert waited[1:] == [threading.current_thread().name]  # a PC command does wait for it
+
+
+def test_wake_starts_jiwa_only_when_it_is_closed(monkeypatch, tmp_path):
+    exe = tmp_path / "electron.exe"
+    monkeypatch.setattr(desktop_agents, "jiwa_paths", lambda: (tmp_path, exe))
+    monkeypatch.setattr(desktop_agents, "_jiwa_pipe", lambda op, text="": False)
+    monkeypatch.setattr(desktop_agents, "_jiwa_wake", lambda wait=15.0: True)
+    assert desktop_agents.jiwa_wake()["ok"] is False  # not installed
+    exe.write_bytes(b"")
+    (tmp_path / "package.json").write_text("{}")
+    assert desktop_agents.jiwa_wake() == {"ok": True, "running": True, "message": "Jiwa is ready."}
+
+
+def test_a_question_does_not_wait_behind_a_running_pc_command(monkeypatch):
+    monkeypatch.setattr(desktop_agents, "_jiwa_talk", lambda op, text="": pytest.fail("must not be asked"))
+    with desktop_agents._one_at_a_time:
+        assert desktop_agents.jiwa_instant("Explain recursion") is None
+
+
+def test_a_pc_command_waits_while_jiwa_is_still_starting(monkeypatch):
+    pings = []
+    monkeypatch.setattr(desktop_agents, "WIN", True)
+    monkeypatch.setattr(desktop_agents, "_woke", {"at": time.monotonic()})  # started a moment ago
+    monkeypatch.setattr(desktop_agents, "_jiwa_launch", lambda *f: pytest.fail("must not start twice"))
+    monkeypatch.setattr(desktop_agents, "_jiwa_pipe", lambda op, text="": bool(pings.append(op)) or len(pings) > 2)
+    assert desktop_agents._jiwa_wake() is True and len(pings) == 3

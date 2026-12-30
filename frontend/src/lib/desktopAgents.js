@@ -218,7 +218,7 @@ export async function jiwaInstant(text) {
 }
 
 export const jiwaAction = (action, json) =>
-  call(`/jiwa/${action}`, { method: 'POST', json, timeout: action === 'close' ? 20000 : 15000 })
+  call(`/jiwa/${action}`, { method: 'POST', json, timeout: action === 'close' || action === 'wake' ? 20000 : 15000 })
 const flowPost = (path, json = {}) => call(`/jiwa${path}`, { method: 'POST', json })
 /** Jiwa workflows (backend app/jiwa_flows.py): saved steps Jiwa carries out one after another. */
 export const jiwaFlows = {

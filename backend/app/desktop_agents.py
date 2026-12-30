@@ -222,23 +222,34 @@ def jiwa_command(text: str, wait: float = 1.5) -> dict:
 
 _woke = {"at": 0.0}
 # "Hey SkyDive, ..." / "Jiwa, ...": the assistant's name is not part of the task
+# Questions and writing: the AI answers these, so they never wait for a closed Jiwa to start ("what time is it" may).
+_ASKS = re.compile(
+    r"^(?:please\s+)?(?:hi|hello|hey|thanks?|explain|describe|define|why|how|who|which|when|where|tell|give|write|draft|plan|"
+    r"research|compare|summari[sz]e|translate|analy[sz]e|suggest|recommend|create|build|make|fix|debug|solve|calculate|teach|"
+    r"are|is|do|does|can|could|should|would|what(?!\s+(?:time|day|date)\b))\b", re.I)
+_one_at_a_time = threading.Lock()  # Jiwa does one command at a time; a second one would take over from the first
 _WAKE = re.compile(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:sky ?dive|sky ?drive|skydiving|jiwa|jeeva)\b[\s,.:!-]*", re.I)
 
 
 def _jiwa_wake(wait: float = 15.0) -> bool:
     """Jiwa is installed but not running (closed, or the PC just started): start it in the tray, as at sign-in, and
-    wait for its command pipe. At most one try a minute, so a broken install never starts Electron again and again."""
-    if not WIN or time.monotonic() - _woke["at"] < 60:
+    wait for its command pipe. At most one try a minute, so a broken install never starts Electron again and again.
+    When it was started a moment ago and is still loading, this waits for that start."""
+    if not WIN:
         return False
-    root, exe = jiwa_paths()
-    if not (exe.is_file() and (root / "package.json").is_file()) or _jiwa_main():
-        return False
-    _woke["at"] = time.monotonic()
-    try:
-        _jiwa_launch("--login")
-    except AgentError:
-        return False
-    deadline = time.monotonic() + wait
+    age = time.monotonic() - _woke["at"]
+    if age >= wait:
+        if age < 60:
+            return False
+        root, exe = jiwa_paths()
+        if not (exe.is_file() and (root / "package.json").is_file()) or _jiwa_main():
+            return False
+        _woke["at"] = time.monotonic()
+        try:
+            _jiwa_launch("--login")
+        except AgentError:
+            return False
+    deadline = _woke["at"] + wait
     while time.monotonic() < deadline:
         if _jiwa_pipe("ping"):
             return True
@@ -254,9 +265,23 @@ def jiwa_instant(text: str, wait: float = 4.0) -> dict | None:
     text = _WAKE.sub("", " ".join((text or "").split()), count=1).strip()[:600]
     if not text:
         return None
+    # a question goes straight to the AI while a PC command is still running; another PC command waits its turn
+    if not _one_at_a_time.acquire(blocking=not _ASKS.match(text)):
+        return None
+    try:
+        return _jiwa_instant(text, wait)
+    finally:
+        _one_at_a_time.release()
+
+
+def _jiwa_instant(text: str, wait: float) -> dict | None:
     plan = _jiwa_talk("plan", text)
-    if plan is None and _jiwa_wake():
-        plan = _jiwa_talk("plan", text)
+    if plan is None:
+        if _ASKS.match(text):
+            threading.Thread(target=_jiwa_wake, name="jiwa-wake", daemon=True).start()  # ready for the next request
+            return None
+        if _jiwa_wake():
+            plan = _jiwa_talk("plan", text)
     plan = plan or {}
     steps = plan.get("steps") if plan.get("ok") and plan.get("instant") else None
     if not steps or not isinstance(steps, list):
@@ -282,6 +307,17 @@ def jiwa_instant(text: str, wait: float = 4.0) -> dict | None:
         return {"reply": "Stopped: you took over the keyboard or mouse, so Jiwa let go.", "status": "failed",
                 "steps": steps}
     return {"reply": f"That did not work on your PC{': ' + said if said else '.'}", "status": "failed", "steps": steps}
+
+
+def jiwa_wake() -> dict:
+    """Start Jiwa quietly in the tray, so the first PC command does not wait for it. Nothing happens when it runs."""
+    if _jiwa_pipe("ping"):
+        return {"ok": True, "running": True, "message": "Jiwa is running."}
+    root, exe = jiwa_paths()
+    if not (exe.is_file() and (root / "package.json").is_file()):
+        return {"ok": False, "running": False, "message": "The Jiwa desktop app is not installed on this PC."}
+    up = _jiwa_wake()
+    return {"ok": True, "running": up, "message": "Jiwa is ready." if up else "Jiwa is still starting."}
 
 
 def jiwa_listen() -> dict:

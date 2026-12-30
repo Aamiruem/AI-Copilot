@@ -62,7 +62,7 @@ export function openingOf(markdown, done = true) {
   return sentences.slice(0, 3).join('').trim().slice(0, 420)
 }
 
-const withPointer = (opening) =>
+export const withPointer = (opening) =>
   `${opening} ${isHinglish(opening) ? 'Poora jawab aapki screen par hai.' : 'The full answer is on your screen.'}`
 
 export function spokenForm(markdown, written) {

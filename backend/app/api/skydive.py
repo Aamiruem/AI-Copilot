@@ -324,8 +324,8 @@ async def pc_command_confirm(sid: str, request: Request, user: User = Depends(cu
     return out
 
 
-def _desk_route(db: Session, user: User, body: CommandIn, host: str | None) -> dict | None:
-    """Desktop work SkyDive can finish itself: when Jiwa runs on this PC and its instant engine understands EVERY
+def desk_first(db: Session, user: User, body: CommandIn, host: str | None) -> dict | None:
+    """Desktop work SkyDive (or JIWA) can finish itself: when Jiwa runs on this PC and its instant engine understands EVERY
     step ("wifi settings kholo", "open chrome and search X", "notepad kholo aur hello likho"), Jiwa does it in
     milliseconds and the reply is the measured outcome. None means the request goes to the AI as usual: Jiwa is not
     running, a step needs judgement, STOP is on, or this user may not drive the PC."""
@@ -343,7 +343,7 @@ def _desk_route(db: Session, user: User, body: CommandIn, host: str | None) -> d
 async def command(body: CommandIn, request: Request, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
     _limit(user)
-    done = await asyncio.to_thread(_desk_route, db, user, body, _host(request))
+    done = await asyncio.to_thread(desk_first, db, user, body, _host(request))
     if done:
         return done
     return await commands.handle(db, user, body.text, _host(request), body.source, _history(body), body.focus,
@@ -355,13 +355,17 @@ async def command_stream(body: CommandIn, request: Request, user: User = Depends
     """Same NDJSON stream as /api/ultron/command/stream, answered by SkyDive. Desktop work Jiwa can do instantly
     arrives as a single "done"."""
     _limit(user)
-    host = _host(request)
+    return await desk_or_stream(body, user, _host(request), "skydive")
+
+
+async def desk_or_stream(body: CommandIn, user: User, host: str | None, persona: str) -> StreamingResponse:
+    """PC work done at once, else the AI's answer as it is written. Shared with the JIWA page."""
     db = SessionLocal()
     try:
-        done = await asyncio.to_thread(_desk_route, db, db.get(User, user.id), body, host)
+        done = await asyncio.to_thread(desk_first, db, db.get(User, user.id), body, host)
     finally:
         db.close()
     if done:
         line = json.dumps({"type": "done", "result": done}, default=str) + "\n"
         return StreamingResponse(iter([line]), media_type="application/x-ndjson", headers={"Cache-Control": "no-cache"})
-    return stream_reply(body, user, host, "skydive")
+    return stream_reply(body, user, host, persona)

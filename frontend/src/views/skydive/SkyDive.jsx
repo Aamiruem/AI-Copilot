@@ -21,23 +21,12 @@ import { Markdown } from '../../components/Markdown'
 import { api } from '../../lib/api'
 import { deskVia, jiwaAction, useDeskStatus } from '../../lib/desktopAgents'
 import { toast } from '../../lib/toast'
-import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { Result } from '../ultron/UltronDeck'
 import { MODES, modeOf } from '../ultron/UltronModes'
 import { spokenForm, useUltronVoice } from '../ultron/ultronTalk'
 import '../ultron/deck.css'
 import { PcTools } from './PcTools'
-import {
-  deskFacts,
-  mergeHealth,
-  mergeModules,
-  mergePerms,
-  pageCommand,
-  SKYDIVE_VOICE,
-  understand,
-  unfinished,
-  yesNo,
-} from './skydiveBrain'
+import { deskFacts, mergeHealth, mergeModules, mergePerms, pageCommand, SKYDIVE_VOICE } from './skydiveBrain'
 import {
   AccessPanel,
   ActivityPanel,
@@ -55,6 +44,7 @@ import {
 } from './SkydivePanels'
 import { onThisPc, SkydiveOS } from './SkydiveOS'
 import { SkyHero } from './SkyHero'
+import { DidYouSay, useCarefulVoice } from './useCarefulVoice'
 import { turnStatus, useSkydive, useSpeaker } from './useSkydive'
 import { BOOSTS, voiceName, VoicePanel } from './VoicePanel'
 import './skydive.css'
@@ -166,10 +156,7 @@ export function SkyDive({ go }) {
   const [tick, setTick] = useState(0)
   const [stopping, setStopping] = useState(false)
   const [showVoice, setShowVoice] = useState(false)
-  const [ignored, setIgnored] = useState('')
-  const [check, setCheck] = useState(null) // an unclear spoken request, waiting for yes or no
-  const half = useRef({ text: '', timer: 0 })
-  const lastHeard = useRef({ q: '', at: 0 })
+  const forgetRef = useRef(null)
   const { jv, prefs, setVoice, catalog } = useUltronVoice('skydive.voice', SKYDIVE_VOICE)
   const speaker = useSpeaker(jv)
   const pulse = usePulse()
@@ -356,69 +343,24 @@ export function SkyDive({ go }) {
   const handle = (raw, source = 'text') => {
     const q = raw?.trim()
     if (!q) return
-    setIgnored('')
-    setCheck(null)
+    forgetRef.current?.()
     const c = pageCommand(q, SAY)
     if (c) doPage(c, q)
     else void run(q, source)
   }
   handleRef.current = handle
 
-  // Careful listening: the most sensible reading is used, half a sentence waits for its other half, and an unclear
-  // request that would do something is asked back ("Did you say …?") instead of done.
-  const act = (q) => {
-    setCheck(null)
-    const now = Date.now()
-    // phones sometimes report the same phrase twice ("louder, louder" is meant twice)
-    if (!pageCommand(q, SAY) && q === lastHeard.current.q && now - lastHeard.current.at < 2000) return
-    lastHeard.current = { q, at: now }
-    handleRef.current?.(q, 'voice')
-  }
-  const hear = (c, conf, readings) => {
-    clearTimeout(half.current.timer)
-    const start = half.current.text
-    half.current.text = ''
-    if (!start && check) {
-      const answer = yesNo(c)
-      if (answer === true) return act(check.text)
-      if (answer === false) return setCheck(null)
-    }
-    // an open microphone also hears coughs and stray words: one word must be a real command
-    if (!start && listen === 'always' && !/\s/.test(c.trim()) && !pageCommand(c, SAY)) return undefined
-    const all = (readings?.length ? readings : [c]).map((r) => (start ? `${start} ${r}` : r))
-    if (listen !== 'push' && unfinished(all[0])) {
-      half.current.text = all[0]
-      half.current.timer = setTimeout(() => {
-        half.current.text = ''
-        act(all[0])
-      }, 3500)
-      return undefined
-    }
-    const u = understand(all, conf, SAY)
-    if (u.sure) return act(u.text)
-    setCheck(u)
-    if (speakOn) void speaker.say(`Did you say: ${u.text}?`)
-    return undefined
-  }
-  useEffect(() => () => clearTimeout(half.current.timer), [])
-
-  const voice = useVoiceCommand({
-    onCommand: (c, _source, conf, readings) => (c ? hear(c, conf, readings) : speakOn && void speaker.say('Yes?')), // the wake word alone
-    wakeWord: listen === 'wake' ? 'skydive' : '',
+  const { voice, check, act, dismiss, ignored, forget } = useCarefulVoice({
+    wake: 'skydive',
+    listen,
     lang,
-    // after "Hey SkyDive" and an answer, keep talking for 10 s without the wake word
-    followUpMs: listen === 'wake' ? 10000 : 0,
-    handsFree: listen !== 'push',
-    paused: jv.speaking, // never obey its own voice coming back through the microphone
-    onBargeIn: speaker.hush,
-    onIgnored: (heard) => {
-      if (pageCommand(heard)?.do === 'hush') handleRef.current?.(heard, 'voice')
-      else setIgnored(heard)
-    },
-    name: 'skydive',
-    isUser: jv.isUser,
-    isEcho: jv.isEcho,
+    env: SAY,
+    jv,
+    speaker,
+    aloud: speakOn,
+    onCommand: (q) => handleRef.current?.(q, 'voice'),
   })
+  forgetRef.current = forget
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: 0, behavior: 'smooth' }) // newest first, right under the input
@@ -486,26 +428,7 @@ export function SkyDive({ go }) {
         ))}
       </div>
 
-      {check && (
-        <section className="sd-check-ask" role="alertdialog" aria-label="Did I hear that right?">
-          <p>
-            Did you say <b>“{check.text}”</b>?
-          </p>
-          <div className="sd-row">
-            <button type="button" className="sd-btn on" onClick={() => act(check.text)}>
-              Yes, do it
-            </button>
-            {check.others.map((o) => (
-              <button key={o} type="button" className="sd-btn" onClick={() => act(o)}>
-                {o}
-              </button>
-            ))}
-            <button type="button" className="sd-btn" onClick={() => setCheck(null)}>
-              No
-            </button>
-          </div>
-        </section>
-      )}
+      <DidYouSay {...{ check, act, dismiss }} cls={{ box: 'sd-check-ask', row: 'sd-row', button: 'sd-btn' }} />
 
       {tab === 'assistant' && (
         <>

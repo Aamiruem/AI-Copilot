@@ -6,7 +6,6 @@ import {
   Activity,
   AlertTriangle,
   Bot,
-  BrainCircuit,
   CheckCircle2,
   ChevronDown,
   Cpu,
@@ -15,7 +14,6 @@ import {
   Loader2,
   MemoryStick,
   Mic,
-  MicOff,
   MonitorSmartphone,
   Plus,
   RefreshCw,
@@ -28,16 +26,22 @@ import {
   VolumeX,
   XCircle,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Markdown } from '../../components/Markdown'
 import { api } from '../../lib/api'
 import { jiwaAction, useDeskStatus } from '../../lib/desktopAgents'
 import { toast } from '../../lib/toast'
-import { useVoiceCommand } from '../../lib/useVoiceCommand'
-import { openClient, Result } from '../ultron/UltronDeck'
+import { bridgeGet } from '../../lib/pcSource'
+import { brief, upNext } from '../home/HomeSimple'
+import { deskFacts, pageCommand } from '../skydive/skydiveBrain'
+import { took } from '../skydive/SkydivePanels'
+import { DidYouSay, useCarefulVoice } from '../skydive/useCarefulVoice'
+import { turnStatus, useSkydive, useSpeaker } from '../skydive/useSkydive'
+import { Result } from '../ultron/UltronDeck'
 import { MODES, modeOf } from '../ultron/UltronModes'
-import { useUltronTalk, useUltronVoice } from '../ultron/ultronTalk'
+import { useUltronVoice } from '../ultron/ultronTalk'
 import '../ultron/deck.css'
+import { AutomationsPanel } from './JiwaAutomations'
 import './jiwa-ai.css'
 
 const ENDPOINT = '/api/jiwa/command'
@@ -45,14 +49,36 @@ const LISTEN_KEY = 'jiwa.listen'
 const SPEAK_KEY = 'jiwa.speak'
 const FOCUS_KEY = 'jiwa.focus'
 const ICON = { ok: CheckCircle2, warn: AlertTriangle, fail: XCircle }
-const SUGGESTIONS = [
-  'Analyze my PC and tell me what is slowing it down',
-  'Research the latest AI agent frameworks and compare them',
-  'Plan my day: tasks, meetings and a learning block',
-  'Design a RAG chatbot: architecture and first steps',
-  'Mere development tasks organize karo',
-  'Prepare me for a Python interview with a mock question',
+// picture (images/home-*.webp), title, what you get, what JIWA is asked
+const TALENTS = [
+  ['pc', 'Check my PC', 'Find what makes it slow', 'Analyze my PC and tell me what is slowing it down'],
+  ['tasks', 'Plan my day', 'Tasks, meetings, focus time', 'Plan my day: tasks, meetings and a learning block'],
+  ['workspace', 'Research', 'Today’s AI news with sources', 'Research today’s most important AI news with sources'],
+  ['social', 'Write a post', 'Ready for LinkedIn', 'Write a short LinkedIn post about a useful AI skill to learn'],
+  ['jarvis', 'Two things at once', 'Opens Chrome and tells the date', 'Open Chrome and tell me today’s date'],
+  ['code', 'Build something', 'Architecture and first steps', 'Design a RAG chatbot: architecture and first steps'],
+  ['knowledge', 'My documents', 'Ask your own files', 'What do my documents say? Give me a short summary'],
+  ['learn', 'Interview practice', 'Python mock question', 'Prepare me for a Python interview with a mock question'],
 ]
+// page names people say ("open the tasks page")
+const PAGES = {
+  tasks: 'tasks',
+  task: 'tasks',
+  calendar: 'life',
+  automation: 'jobs',
+  jobs: 'jobs',
+  approvals: 'approvals',
+  documents: 'knowledge',
+  knowledge: 'knowledge',
+  memory: 'memory',
+  notifications: 'notifications',
+  social: 'social',
+  settings: 'settings',
+  skydive: 'skydive',
+  jarvis: 'jarvis',
+  chat: 'workspace',
+}
+const SAY = { pages: PAGES, modes: MODES }
 const short = (id) => (id || '').slice(0, 8)
 const seconds = (j) => {
   if (!j.started_at) return null
@@ -111,39 +137,116 @@ export function JiwaAI({ go }) {
   const [boot, setBoot] = useState(null)
   const [device, setDevice] = useState(null)
   const [checking, setChecking] = useState(false)
-  const [agents, setAgents] = useState(null)
+  const [rawAgents, setAgents] = useState(null)
+  const [summary, setSummary] = useState(null)
   const [focus, setFocus] = useFocusJiwa()
   const [speakOn, setSpeakOn] = useState(() => localStorage.getItem(SPEAK_KEY) !== 'off')
   // Listening is never on by itself: "Hey JIWA" and the open microphone are switched on by the user here.
   const [listen, setListen] = useState(() => localStorage.getItem(LISTEN_KEY) || 'push')
-  const [turns, setTurns] = useState([])
   const [text, setText] = useState('')
   const [hud, setHud] = useState('COGNITION')
   const [refreshTick, setRefreshTick] = useState(0)
-  const { jv } = useUltronVoice()
-  const runRef = useRef(null)
+  const { jv, prefs, setVoice } = useUltronVoice()
+  const speaker = useSpeaker(jv)
+  const desk = useDeskStatus(8000)
   const listRef = useRef(null)
+  const handleRef = useRef(null)
+  const forgetRef = useRef(null)
 
   useEffect(() => localStorage.setItem(SPEAK_KEY, speakOn ? 'on' : 'off'), [speakOn])
   useEffect(() => localStorage.setItem(LISTEN_KEY, listen), [listen])
 
-  const voice = useVoiceCommand({
-    onCommand: (c) => {
-      if (c) void runRef.current?.(c, 'voice')
-      else if (speakOn) void jv.speak('Yes? I am listening.') // the wake word alone
-    },
-    wakeWord: listen === 'wake' ? 'jiwa' : '',
-    lang: localStorage.getItem('life.sttLang') || 'en-IN',
-    handsFree: listen !== 'push',
-    paused: jv.speaking, // never obey its own voice coming back through the microphone
-    minWords: listen === 'always' ? 2 : 1,
-    onBargeIn: () => jv.stop(),
-    name: 'jiwa',
-    isUser: jv.isUser,
-    isEcho: jv.isEcho,
+  // what the page really reaches (this PC, or your linked PC) corrects what a cloud server can see
+  const pc = useMemo(() => deskFacts(desk.status), [desk.status])
+  const agents = useMemo(() => withPc(rawAgents, pc), [rawAgents, pc])
+
+  const { turns, run, stop, note, clear, active } = useSkydive({
+    endpoint: ENDPOINT,
+    focus,
+    setFocus,
+    speaker,
+    aloud: speakOn,
+    halted: rawAgents?.halted,
+    go,
+    onDone: useCallback((r) => {
+      if (r.hud) setHud(r.hud)
+      setRefreshTick((t) => t + 1)
+    }, []),
   })
 
-  const check = useCallback(async () => {
+  /** Commands for the page itself ("louder", "stop", "open the tasks page"): done here at once. */
+  const doPage = (c, q) => {
+    const reply = (line) => {
+      note(q, line)
+      if (speakOn) void speaker.say(line)
+      return true
+    }
+    switch (c.do) {
+      case 'hush':
+      case 'stopAll':
+        stop()
+        speaker.hush()
+        if (active && pc?.jiwaOk) void jiwaAction('stop').catch(() => {})
+        return true
+      case 'louder':
+        setVoice({ volume: Math.min(100, prefs.volume + 20), ...(prefs.volume >= 100 && { boost: 'ultra' }) })
+        return reply('Louder now.')
+      case 'quieter':
+        setVoice({ volume: Math.max(20, prefs.volume - 20) })
+        return reply('Softer now.')
+      case 'volume':
+        setVoice({ volume: Math.max(10, c.value) })
+        return reply(`My volume is ${Math.max(10, c.value)}.`)
+      case 'voiceOff':
+        speaker.hush()
+        setSpeakOn(false)
+        note(q, 'Voice is off.')
+        return true
+      case 'voiceOn':
+        setSpeakOn(true)
+        note(q, 'Voice is on.')
+        void speaker.say('Voice is on.')
+        return true
+      case 'clear':
+        clear()
+        return true
+      case 'listen':
+        setListen(c.value)
+        return reply(c.value === 'push' ? 'The mic is off.' : 'I am always listening now.')
+      case 'mode':
+        setFocus(c.value)
+        return reply(`${c.label} mode.`)
+      case 'page':
+        go(c.value)
+        return true
+      default:
+        return false
+    }
+  }
+  const handle = (raw, source = 'text') => {
+    const q = String(raw || '')
+      .replace(/^\s*(?:(?:hey|hi|ok|okay)\s+)?jiwa\s*[,:!]\s*/i, '')
+      .trim()
+    if (!q) return
+    forgetRef.current?.()
+    const c = pageCommand(q, SAY)
+    if (!c || !doPage(c, q)) void run(q, source)
+  }
+  handleRef.current = handle
+
+  const { voice, check, act, dismiss, ignored, forget } = useCarefulVoice({
+    wake: 'jiwa',
+    listen,
+    lang: localStorage.getItem('life.sttLang') || 'en-IN',
+    env: SAY,
+    jv,
+    speaker,
+    aloud: speakOn,
+    onCommand: (q) => handleRef.current?.(q, 'voice'),
+  })
+  forgetRef.current = forget
+
+  const checkAll = useCallback(async () => {
     setChecking(true)
     try {
       const [b, d] = await Promise.all([api('/api/jiwa/boot?check=true'), deviceChecks(voice)])
@@ -160,11 +263,18 @@ export function JiwaAI({ go }) {
     api('/api/jiwa/boot?check=false')
       .then((b) => setBoot((old) => old || b))
       .catch(() => {})
-    void check()
     api('/api/jiwa/agents')
       .then(setAgents)
       .catch(() => {})
+    // the full check starts many programs to read their versions: after the page is up, so it opens fast
+    const id = setTimeout(() => void checkAll(), 3000)
+    return () => clearTimeout(id)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    api('/api/home/summary')
+      .then(setSummary)
+      .catch(() => {})
+  }, [refreshTick])
 
   // Greet once per visit, as soon as the browser allows sound (after the first click or key press).
   const greeted = useRef(sessionStorage.getItem('jiwa.greeted') === '1')
@@ -177,7 +287,7 @@ export function JiwaAI({ go }) {
       greeted.current = true
       sessionStorage.setItem('jiwa.greeted', '1')
       jv.unlock()
-      void jv.speak(greeting)
+      void speaker.say(greeting)
     }
     if (navigator.userActivation?.hasBeenActive) {
       say()
@@ -190,71 +300,67 @@ export function JiwaAI({ go }) {
       window.removeEventListener('pointerdown', say, opts)
       window.removeEventListener('keydown', say, opts)
     }
-  }, [greeting, jv, speakOn])
-
-  const { ask, busy, answer } = useUltronTalk({
-    focus,
-    setFocus,
-    jv,
-    aloud: speakOn,
-    endpoint: ENDPOINT,
-    onDone: (r) => {
-      if (r.hud) setHud(r.hud)
-      if (r.client?.length) openClient(r.client, go)
-      setRefreshTick((t) => t + 1)
-    },
-  })
-
-  const run = useCallback(
-    async (raw, source = 'text') => {
-      const q = raw?.trim()
-      if (!q) return
-      const id = `${Date.now()}`
-      setTurns((t) => [...t.slice(-30), { id, q, r: null }])
-      const r = await ask(q, source)
-      setTurns((t) => t.map((x) => (x.id === id ? { ...x, r: r || { kind: 'chat', status: 'failed', reply: '' } } : x)))
-    },
-    [ask],
-  )
-  runRef.current = run
+  }, [greeting, jv, speaker, speakOn])
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
-  }, [turns, answer])
+    listRef.current?.scrollTo({ top: 0, behavior: 'smooth' }) // newest first, right under the input
+  }, [turns.length])
 
   const submit = (e) => {
     e?.preventDefault()
-    if (!text.trim() || busy) return
-    void run(text)
+    if (!text.trim()) return
+    jv.unlock()
+    handle(text)
     setText('')
   }
 
-  const state = busy ? 'thinking' : jv.speaking ? 'speaking' : voice.listening || voice.pushing ? 'listening' : 'idle'
+  const hearing = voice.listening || voice.pushing
+  const state = active ? 'thinking' : jv.speaking ? 'speaking' : hearing ? 'listening' : 'idle'
   const report = boot?.report
   const sections = report ? [device, ...report.sections].filter(Boolean) : []
   const all = sections.flatMap((s) => s.checks)
   const tally = (st) => all.filter((c) => c.status === st).length
-  const mode = modeOf(focus)
+  const line =
+    voice.interim ||
+    (state === 'thinking'
+      ? `Working on ${active} request${active === 1 ? '' : 's'}. You can give me the next one.`
+      : state === 'speaking'
+        ? 'Speaking'
+        : listen === 'wake'
+          ? 'Say “Hey JIWA” and your request'
+          : listen === 'always'
+            ? 'Listening. Just speak.'
+            : voice.pushing
+              ? 'Listening…'
+              : 'Type, or press the mic and speak')
 
   return (
     <div className="jx">
       <header className="jx-hero">
         <picture className="jx-hero-art" aria-hidden="true">
           <source media="(max-width: 700px)" srcSet="/images/jiwa-core-800.webp" />
-          <img src="/images/jiwa-core.webp" alt="" />
+          <img src="/images/jiwa-core.webp" width={1600} height={914} alt="" decoding="async" />
         </picture>
         <div className="jx-hero-text">
           <p className="jx-eyebrow">Personal AI operating system</p>
-          <h1>
-            JIWA <span>Just Intelligent Workflow Assistant</span>
-          </h1>
-          <p className="jx-greet">{greeting || 'Initializing JIWA…'}</p>
+          <h1>JIWA</h1>
+          <p className="jx-greet">{greeting || 'Starting JIWA…'}</p>
+          {brief(summary) && <p className="jx-brief">{brief(summary)}</p>}
           <div className="jx-chips">
             <Chip tone={agents ? (agents.model ? 'ok' : 'fail') : 'wait'}>
               {agents ? (agents.model ? 'AI online' : 'AI not connected') : 'Starting…'}
             </Chip>
+            <Chip tone={pc ? (pc.jiwaOk ? 'ok' : 'warn') : desk.status ? 'warn' : 'wait'}>
+              {pc
+                ? pc.jiwaOk
+                  ? 'PC connected'
+                  : 'PC connected, Jiwa app closed'
+                : desk.status
+                  ? 'PC not connected'
+                  : 'Looking for your PC…'}
+            </Chip>
             <Chip tone={agents ? (agents.ready === agents.total ? 'ok' : 'warn') : 'wait'}>
-              {agents ? `${agents.ready} agents ready` : 'Agents…'}
+              {agents ? `${agents.ready} of ${agents.total} agents ready` : 'Agents…'}
             </Chip>
             {report && tally('fail') > 0 && <Chip tone="fail">{tally('fail')} need attention</Chip>}
             {agents?.halted && <Chip tone="fail">Emergency stop on</Chip>}
@@ -262,53 +368,90 @@ export function JiwaAI({ go }) {
         </div>
       </header>
 
+      <DidYouSay {...{ check, act, dismiss }} cls={{ box: 'jx-ask', row: 'jx-row', button: 'jx-btn' }} />
+
       <div className="jx-grid">
         <section className="jx-panel jx-chat" aria-label="Talk to JIWA">
           <div className="jx-chat-head">
             <Core state={state} />
             <div className="jx-chat-title">
-              <h2>JIWA conversation</h2>
-              <p>
-                {state === 'thinking'
-                  ? 'Thinking…'
-                  : state === 'speaking'
-                    ? 'Speaking'
-                    : state === 'listening'
-                      ? voice.interim || 'Listening…'
-                      : listen === 'wake'
-                        ? 'Say “Hey JIWA” and your request'
-                        : listen === 'always'
-                          ? 'Listening for your request'
-                          : 'Type, or press the mic and speak'}
-              </p>
+              <h2>What should I do?</h2>
+              <p aria-live="polite">{line}</p>
             </div>
             <div className="jx-chat-tools">
-              <select
-                value={listen}
-                onChange={(e) => setListen(e.target.value)}
-                aria-label="How JIWA listens"
-                title="Voice input uses your browser's speech recognition"
-              >
+              <select value={listen} onChange={(e) => setListen(e.target.value)} aria-label="How JIWA listens">
                 <option value="push">Push to talk</option>
-                <option value="wake">Wake word: Hey JIWA</option>
+                <option value="wake">“Hey JIWA”</option>
                 <option value="always">Always listening</option>
               </select>
               <button
                 type="button"
                 className="jx-icon"
                 onClick={() => {
-                  if (speakOn) jv.stop()
+                  if (speakOn) speaker.hush()
                   setSpeakOn(!speakOn)
                 }}
                 aria-pressed={speakOn}
+                aria-label={speakOn ? 'Spoken replies on' : 'Spoken replies off'}
                 title={speakOn ? 'Spoken replies on' : 'Spoken replies off'}
               >
-                {speakOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                {speakOn ? <Volume2 size={18} /> : <VolumeX size={18} />}
               </button>
             </div>
           </div>
 
-          <div className="jx-modes" role="radiogroup" aria-label="Execution mode">
+          <form className="jx-composer" onSubmit={submit}>
+            <button
+              type="button"
+              className={`jx-mic ${hearing ? 'on' : ''}`}
+              onClick={() => {
+                jv.unlock()
+                if (voice.pushing) voice.stopListening()
+                else voice.listenOnce()
+              }}
+              disabled={!voice.sttSupported || voice.blocked}
+              title={voice.sttSupported ? 'Speak a request' : 'Voice input needs Chrome or Edge'}
+              aria-label="Speak a request"
+            >
+              <Mic size={20} />
+            </button>
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Tell JIWA what to do. Several tasks at once are fine."
+              aria-label="Your request"
+              maxLength={2000}
+            />
+            {(active > 0 || jv.speaking) && (
+              <button
+                type="button"
+                className="jx-icon"
+                onClick={() => {
+                  stop()
+                  speaker.hush()
+                }}
+                aria-label="Stop"
+                title="Stop"
+              >
+                <Square size={16} />
+              </button>
+            )}
+            <button type="submit" className="jx-send" disabled={!text.trim()} aria-label="Send">
+              <Send size={18} />
+            </button>
+          </form>
+          {voice.error && <p className="jx-note t-warn">{voice.error}</p>}
+          {ignored && listen === 'wake' && (
+            <p className="jx-note">Heard “{ignored}”. Start with “Hey JIWA” so I know it is for me.</p>
+          )}
+          {listen !== 'push' && (
+            <p className="jx-note">
+              Your browser turns speech into text, and may use its maker’s servers for that. “Push to talk” keeps the
+              microphone off.
+            </p>
+          )}
+
+          <div className="jx-modes" role="radiogroup" aria-label="How JIWA works on it">
             {MODES.map(({ id, label, Icon, hue, hint }) => (
               <button
                 key={id}
@@ -317,116 +460,126 @@ export function JiwaAI({ go }) {
                 aria-checked={focus === id}
                 className={focus === id ? 'on' : ''}
                 style={{ '--h': hue }}
-                title={hint}
-                disabled={busy}
+                title={hint.replaceAll('ULTRON', 'JIWA')}
                 onClick={() => setFocus(id)}
               >
-                <Icon size={13} aria-hidden="true" /> {label}
+                <Icon size={15} aria-hidden="true" /> {label}
               </button>
             ))}
           </div>
-          <p className="jx-mode-hint">{mode.hint.replaceAll('ULTRON', 'JIWA')}</p>
+          <p className="jx-mode-hint">{modeOf(focus).hint.replaceAll('ULTRON', 'JIWA')}</p>
 
-          <div className="jx-turns" ref={listRef} aria-live="polite">
-            {turns.length === 0 && (
-              <div className="jx-empty">
-                <BrainCircuit size={28} aria-hidden="true" />
-                <p>Ask in English, Hindi or Hinglish. Several tasks in one sentence are run in order.</p>
-                <div className="jx-suggest">
-                  {SUGGESTIONS.map((s) => (
-                    <button key={s} type="button" onClick={() => void run(s)} disabled={busy}>
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {turns.map((t, i) => {
-              const live = !t.r && i === turns.length - 1 && answer?.q === t.q ? answer : null
-              const r = t.r || live
-              return (
-                <div key={t.id} className="jx-turn">
-                  <p className="jx-q">{t.q}</p>
-                  <div className={`jx-a s-${r?.status || 'wait'}`}>
-                    <span className="jx-who">JIWA</span>
-                    {!r && (
-                      <p className="jx-wait">
-                        <Loader2 size={14} className="jx-spin" /> Working on it…
-                      </p>
-                    )}
-                    {r && (r.kind === 'chat' || !r.kind || r.streaming) && (
-                      <Markdown
-                        text={r.reply || (r.status === 'failed' ? 'That did not work. Try again.' : '')}
-                        streaming={Boolean(r.streaming)}
-                      />
-                    )}
-                    {r && r.kind && r.kind !== 'chat' && !r.streaming && (
-                      <Result
-                        r={r}
-                        go={go}
-                        onClose={() => {}}
-                        setHud={setHud}
-                        onChange={() => setRefreshTick((x) => x + 1)}
-                      />
+          {turns.length === 0 ? (
+            <div className="jx-talents">
+              {TALENTS.map(([image, title, about, command]) => (
+                <button key={title} type="button" onClick={() => handle(command)} title={command}>
+                  <img src={`/images/home-${image}.webp`} width={480} height={240} alt="" decoding="async" />
+                  <b>{title}</b>
+                  <span>{about}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="jx-turns" ref={listRef} aria-live="polite">
+                {[...turns].reverse().map((t) => (
+                  <div key={t.id} className="jx-turn">
+                    <p className="jx-q">{t.q}</p>
+                    <div className={t.parts.length > 1 ? 'jx-lanes' : ''}>
+                      {t.parts.map((p, i) => (
+                        <Answer
+                          key={i}
+                          part={p}
+                          title={t.parts.length > 1 ? p.q : ''}
+                          go={go}
+                          setHud={setHud}
+                          onChange={() => setRefreshTick((x) => x + 1)}
+                        />
+                      ))}
+                    </div>
+                    {turnStatus(t) === 'wait' && (
+                      <button type="button" className="jx-link" onClick={() => stop(t.id)}>
+                        Stop this request
+                      </button>
                     )}
                   </div>
-                </div>
-              )
-            })}
-          </div>
-
-          <form className="jx-composer" onSubmit={submit}>
-            <button
-              type="button"
-              className={`jx-mic ${voice.listening || voice.pushing ? 'on' : ''}`}
-              onClick={() => (voice.listening ? voice.stopListening() : voice.listenOnce())}
-              disabled={!voice.sttSupported || voice.blocked}
-              title={voice.sttSupported ? 'Speak a request' : 'Voice input needs Chrome or Edge'}
-              aria-label="Speak a request"
-            >
-              {voice.listening || voice.pushing ? <MicOff size={18} /> : <Mic size={18} />}
-            </button>
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Tell JIWA what you want to accomplish…"
-              aria-label="Your request"
-              maxLength={2000}
-            />
-            {jv.speaking && (
-              <button type="button" className="jx-icon" onClick={() => jv.stop()} title="Stop speaking">
-                <Square size={15} />
-              </button>
-            )}
-            <button type="submit" className="jx-send" disabled={busy || !text.trim()} aria-label="Send">
-              {busy ? <Loader2 size={17} className="jx-spin" /> : <Send size={17} />}
-            </button>
-          </form>
-          {voice.error && <p className="jx-note">{voice.error}</p>}
-          {listen !== 'push' && (
-            <p className="jx-note">
-              Voice input uses your browser’s speech recognition, which may process audio on the browser maker’s
-              servers. Switch to push to talk to keep the microphone off between requests.
-            </p>
+                ))}
+              </div>
+              {active === 0 && (
+                <button type="button" className="jx-link" onClick={clear}>
+                  New conversation
+                </button>
+              )}
+            </>
           )}
         </section>
 
         <div className="jx-side">
-          <SetupPanel {...{ report, sections, all, tally, check, checking }} />
-          <PulsePanel />
+          <TodayPanel summary={summary} go={go} />
+          <PulsePanel here={Boolean(pc) && !desk.status?.remote} />
+          <DesktopPanel desk={desk} go={go} run={(c) => handle(c, 'button')} />
+          <SetupPanel {...{ report, sections, all, tally, check: checkAll, checking }} />
         </div>
       </div>
 
+      <AutomationsPanel go={go} />
       <AgentsPanel agents={agents} go={go} />
 
-      <div className="jx-grid jx-grid-2">
+      <div className="jx-grid">
         <TasksPanel go={go} tick={refreshTick} />
-        <div className="jx-side">
-          <DesktopPanel go={go} />
-          <ActivityPanel tick={refreshTick} hud={hud} />
-        </div>
+        <ActivityPanel tick={refreshTick} hud={hud} />
       </div>
     </div>
+  )
+}
+
+/** A cloud server cannot see your PC, so it reports the Computer agent as limited; the page knows better. */
+export function withPc(agents, pc) {
+  if (!agents || !pc?.jiwaOk || agents.halted) return agents
+  const list = agents.agents.map((a) =>
+    a.id === 'computer' && a.state !== 'online' ? { ...a, state: 'online', detail: `Connected: ${pc.where}` } : a,
+  )
+  return { ...agents, agents: list, ready: list.filter((a) => a.state === 'online').length }
+}
+
+/** One task's answer: written while it arrives, then the result with how long it took. */
+function Answer({ part, title, go, setHud, onChange }) {
+  const { r, live, ms } = part
+  const chat = r && (r.kind === 'chat' || !r.kind)
+  return (
+    <div className={`jx-a s-${r?.status || 'wait'}`}>
+      <span className="jx-who">
+        {title || 'JIWA'}
+        {ms > 0 && <em>{r?.desktop ? `PC · ${took(ms)}` : took(ms)}</em>}
+      </span>
+      {!r && !live && (
+        <p className="jx-wait">
+          <Loader2 size={16} className="jx-spin" /> Working on it…
+        </p>
+      )}
+      {(live || chat) && <Markdown text={r ? r.reply || '' : live} streaming={!r} />}
+      {r && !chat && <Result r={r} go={go} onClose={() => {}} setHud={setHud} onChange={onChange} />}
+    </div>
+  )
+}
+
+/** What needs you now, from your real tasks, approvals and automations. */
+function TodayPanel({ summary, go }) {
+  const items = upNext(summary).slice(0, 5)
+  return (
+    <Panel icon={ListChecks} title="Up next">
+      {!summary && <p className="jx-muted">Loading…</p>}
+      {summary && items.length === 0 && <p className="jx-health t-ok">Nothing is waiting for you.</p>}
+      <ul className="jx-next">
+        {items.map(([Icon, text, view, tone]) => (
+          <li key={text}>
+            <button type="button" className={tone ? 't-warn' : ''} onClick={() => go(view)}>
+              <Icon size={17} aria-hidden="true" /> <span>{text}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   )
 }
 
@@ -561,24 +714,51 @@ function Meter({ icon: Icon, label, value, detail }) {
   )
 }
 
-function PulsePanel() {
+const HERE = 'This PC'
+/** The bridge's reading of this PC, in the shape /api/jiwa/pulse has. */
+const fromBridge = (l) => ({
+  where: HERE,
+  cpu: l.cpu.percent,
+  cores: l.cpu.per_core.length,
+  memory: l.mem,
+  disk: l.system_disk,
+  processes: l.processes,
+  uptime_s: l.uptime_h * 3600,
+})
+/** `here`: the page is open on the PC it controls, so its own readings are shown, not the cloud server's. */
+function PulsePanel({ here }) {
   const [p, setP] = useState(null)
   useEffect(() => {
     let alive = true
-    const load = () =>
-      !document.hidden &&
-      api('/api/jiwa/pulse')
-        .then((x) => alive && setP(x))
-        .catch(() => {})
-    load()
-    const id = setInterval(() => !document.hidden && load(), 5000)
+    let busy = false
+    const load = async () => {
+      if (document.hidden || busy) return
+      busy = true
+      try {
+        let x = await api('/api/jiwa/pulse')
+        if (here && x.where !== HERE)
+          x = await bridgeGet('/bridge/pc/live', 6000)
+            .then(fromBridge)
+            .catch(() => x)
+        if (alive) setP(x)
+      } catch {
+        /* keep the last reading */
+      } finally {
+        busy = false
+      }
+    }
+    void load()
+    const id = setInterval(load, 6000)
     return () => {
       alive = false
       clearInterval(id)
     }
-  }, [])
+  }, [here])
   return (
-    <Panel icon={Activity} title={`System monitor${p ? ` · ${p.where}` : ''}`}>
+    <Panel
+      icon={Activity}
+      title={p ? (p.where === HERE ? 'This PC right now' : 'Autopilot’s server') : 'System monitor'}
+    >
       <Meter icon={Cpu} label="Processor" value={p?.cpu} detail={p && `${p.cores} threads`} />
       <Meter
         icon={MemoryStick}
@@ -594,7 +774,7 @@ function PulsePanel() {
       />
       {p && (
         <p className="jx-muted">
-          {p.processes} processes · up {uptime(p.uptime_s)} · updates every 5 s
+          {p.processes} processes · up {uptime(p.uptime_s)}
         </p>
       )}
     </Panel>
@@ -771,18 +951,24 @@ function TasksPanel({ go, tick }) {
   )
 }
 
-function DesktopPanel({ go }) {
-  const { status, error, refresh } = useDeskStatus(8000)
-  const [cmd, setCmd] = useState('')
+const PC_QUICK = [
+  ['Chrome', 'open chrome'],
+  ['File Explorer', 'open file explorer'],
+  ['Notepad', 'open notepad'],
+  ['Volume 100', 'volume 100'],
+  ['Screenshot', 'take a screenshot'],
+  ['Lock PC', 'lock the pc'],
+]
+function DesktopPanel({ desk, go, run }) {
+  const { status, error, refresh } = desk
   const [sending, setSending] = useState(false)
   const access = status?.access
   const jiwa = status?.jiwa
-  const send = async (action, json) => {
+  const send = async (action) => {
     setSending(true)
     try {
-      const r = await jiwaAction(action, json)
+      const r = await jiwaAction(action)
       toast.ok(r?.message || 'Sent to Jiwa')
-      if (action === 'command') setCmd('')
       void refresh()
     } catch (err) {
       toast.err(err.message)
@@ -790,69 +976,53 @@ function DesktopPanel({ go }) {
       setSending(false)
     }
   }
-  const ready = access?.enabled !== false && jiwa?.installed
   return (
     <Panel
       icon={MonitorSmartphone}
-      title="Desktop control · Jiwa app"
+      title="PC control"
       action={
         <button type="button" className="jx-btn" onClick={() => go('jiwa')}>
-          Open Jiwa page
+          More
         </button>
       }
     >
-      {!status && !error && <p className="jx-muted">Checking the Jiwa desktop app…</p>}
+      {!status && !error && <p className="jx-muted">Looking for your PC…</p>}
       {error && <p className="jx-muted">{error}</p>}
-      {status && !ready && (
-        <p className="jx-muted">
-          {access && !access.enabled
-            ? access.bridgeError || access.reason || 'Desktop control is off for this computer.'
-            : 'The Jiwa desktop app is not installed on this PC.'}
-        </p>
+      {status && !access?.enabled && (
+        <p className="jx-muted">{access?.bridgeError || access?.reason || 'PC control is off for this computer.'}</p>
       )}
-      {ready && (
+      {access?.enabled && (
         <>
-          <div className="jx-tally">
-            <span className={jiwa.running ? 't-ok' : 't-warn'}>{jiwa.running ? 'Running' : 'Not running'}</span>
-            {jiwa.running && (
-              <span className={jiwa.instant ? 't-ok' : 't-warn'}>
-                {jiwa.instant ? 'Instant commands' : 'Slow hand-off'}
+          <div className="jx-quick">
+            {PC_QUICK.map(([label, command]) => (
+              <button key={label} type="button" className="jx-btn" onClick={() => run(command)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {jiwa?.installed && (
+            <div className="jx-row">
+              <span className={jiwa.running ? 't-ok' : 't-warn'}>
+                {jiwa.running ? 'Jiwa app is ready' : 'Jiwa app is closed'}
               </span>
-            )}
-            <span className={jiwa.key ? 't-ok' : 't-warn'}>{jiwa.key ? 'Gemini key shared' : 'No Gemini key'}</span>
-          </div>
-          <form
-            className="jx-task-add"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (cmd.trim()) void send('command', { text: cmd.trim() })
-            }}
-          >
-            <input
-              value={cmd}
-              onChange={(e) => setCmd(e.target.value)}
-              placeholder="e.g. Notepad kholo aur likho hello"
-              aria-label="Command for the Jiwa desktop app"
-              maxLength={2000}
-            />
-            <button type="submit" className="jx-btn" disabled={sending || !cmd.trim()}>
-              {sending ? <Loader2 size={14} className="jx-spin" /> : <Sparkles size={14} />} Do it
-            </button>
-          </form>
-          <div className="jx-row">
-            <button type="button" className="jx-btn" onClick={() => send('open')} disabled={sending}>
-              Open
-            </button>
-            <button type="button" className="jx-btn" onClick={() => send('listen')} disabled={sending || !jiwa.running}>
-              <Mic size={14} /> Listen
-            </button>
-            <button type="button" className="jx-btn" onClick={() => send('stop')} disabled={sending || !jiwa.running}>
-              <Square size={13} /> Stop
-            </button>
-          </div>
-          <p className="jx-muted">
-            Jiwa clicks and types in your apps. It asks first before anything that sends, deletes, buys or moves.
-          </p>
+              <button
+                type="button"
+                className="jx-btn"
+                onClick={() => send(jiwa.running ? 'stop' : 'wake')}
+                disabled={sending}
+              >
+                {sending ? (
+                  <Loader2 size={15} className="jx-spin" />
+                ) : jiwa.running ? (
+                  <Square size={14} />
+                ) : (
+                  <Sparkles size={15} />
+                )}
+                {jiwa.running ? 'Stop PC task' : 'Start it'}
+              </button>
+            </div>
+          )}
+          <p className="jx-muted">Say “open” and any app’s name. JIWA asks before it sends, deletes, buys or moves.</p>
         </>
       )}
     </Panel>

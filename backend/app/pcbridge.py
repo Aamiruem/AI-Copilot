@@ -136,7 +136,7 @@ def _simple(name: str, fn):
     app.get(f"/bridge/pc/{name}")(endpoint)
 
 
-for _name, _fn in {"windows": pcinfo.windows, "services": pcinfo.services, "apps": pcinfo.installed_apps,
+for _name, _fn in {"live": pcinfo.live, "windows": pcinfo.windows, "services": pcinfo.services, "apps": pcinfo.installed_apps,
                    "startup": pcinfo.startup_apps, "network": pcinfo.network, "tools": pcinfo.dev_tools,
                    "temps": pcinfo.temperatures}.items():
     _simple(_name, _fn)

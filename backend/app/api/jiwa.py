@@ -24,7 +24,8 @@ from ..models import KnowledgeDoc, User
 from ..security.auth import current_user
 from ..ultron import agents as ultron_agents
 from ..ultron import boot, commands
-from .ultron import CommandIn, _history, _host, _limit, stream_reply
+from .skydive import desk_first, desk_or_stream
+from .ultron import CommandIn, _history, _host, _limit
 
 router = APIRouter(prefix="/api/jiwa", tags=["jiwa"])
 
@@ -179,12 +180,16 @@ def pulse(request: Request, user: User = Depends(current_user)):
 async def command(body: CommandIn, request: Request, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
     _limit(user)
+    done = await asyncio.to_thread(desk_first, db, user, body, _host(request))
+    if done:
+        return done
     return await commands.handle(db, user, body.text, _host(request), body.source, _history(body), body.focus,
                                  commands.Live(spoken=body.source == "voice", persona="jiwa"))
 
 
 @router.post("/command/stream")
 async def command_stream(body: CommandIn, request: Request, user: User = Depends(current_user)):
-    """Same NDJSON stream as /api/ultron/command/stream, answered by JIWA."""
+    """Same NDJSON stream as /api/ultron/command/stream, answered by JIWA. Desktop work that can be done instantly
+    ("open Excel", "volume 60") arrives as a single "done"."""
     _limit(user)
-    return stream_reply(body, user, _host(request), "jiwa")
+    return await desk_or_stream(body, user, _host(request), "jiwa")

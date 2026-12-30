@@ -11,7 +11,7 @@ export function setPcBridge(on) {
 }
 export const pcViaBridge = () => viaBridge
 
-async function bridgeGet(path, timeout = 20000) {
+export async function bridgeGet(path, timeout = 20000) {
   let res
   try {
     res = await fetch(BRIDGE + path, { signal: AbortSignal.timeout(timeout), cache: 'no-store' })

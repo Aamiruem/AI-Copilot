@@ -60,10 +60,11 @@ export function turnStatus(turn) {
         : 'pending'
 }
 
-export function useSkydive({ focus, setFocus, speaker, aloud, halted, go, onDone }) {
+/** `endpoint` is who answers: SkyDive, or JIWA on its own page. */
+export function useSkydive({ endpoint = ENDPOINT, focus, setFocus, speaker, aloud, halted, go, onDone }) {
   const [turns, setTurns] = useState([])
   const opts = useRef({})
-  opts.current = { focus, setFocus, speaker, aloud, halted, go, onDone }
+  opts.current = { endpoint, focus, setFocus, speaker, aloud, halted, go, onDone }
   const seq = useRef(0)
   const history = useRef([])
   const pcLine = useRef(Promise.resolve())
@@ -97,7 +98,7 @@ export function useSkydive({ focus, setFocus, speaker, aloud, halted, go, onDone
     (turn, part, text, source, signal) =>
       slot(async () => {
         if (signal.aborted) return null
-        const { speaker, aloud, focus } = opts.current
+        const { endpoint, speaker, aloud, focus } = opts.current
         const body = { text, source, focus, history: history.current.slice(-10) }
         let shown = ''
         let written = false
@@ -128,10 +129,10 @@ export function useSkydive({ focus, setFocus, speaker, aloud, halted, go, onDone
             }
           }
         }
-        const r = await apiStream(`${ENDPOINT}/stream`, body, {
+        const r = await apiStream(`${endpoint}/stream`, body, {
           signal,
           onEvent,
-          fallback: () => api(ENDPOINT, { method: 'POST', json: body }), // an older server
+          fallback: () => api(endpoint, { method: 'POST', json: body }), // an older server
         })
         if (signal.aborted) return null
         if (aloud && r.reply) {

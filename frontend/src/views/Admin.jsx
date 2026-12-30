@@ -1,9 +1,10 @@
 import { Activity, Cpu, Database, HeartPulse, Loader2, RefreshCw, Server, Shield, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../lib/api'
+import { api, can } from '../lib/api'
 import { timeAgo } from '../lib/agents'
 import { toast } from '../lib/toast'
 import { PageHeader } from '../components/PageHeader'
+import { SignInSetup } from './SignInSetup'
 
 function uptime(s) {
   const d = Math.floor(s / 86400)
@@ -144,6 +145,8 @@ export function Admin({ me }) {
           </div>
         </div>
       </section>
+
+      {can(me, 'signin.manage') && <SignInSetup me={me} />}
 
       <div className="panel">
         <div className="panel-head">

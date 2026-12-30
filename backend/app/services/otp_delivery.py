@@ -1,8 +1,8 @@
-"""Delivery of one-time codes by email (SMTP), SMS (Twilio or MSG91) and WhatsApp (Meta Cloud API).
+"""Delivery of one-time codes by email (Brevo or SMTP), SMS (Twilio or MSG91) and WhatsApp (Meta Cloud API).
 
 Every provider reports its real outcome: a failure raises DeliveryError with the provider's message and
 is never shown to the user as success. The development-only "console" email provider writes the code to
-the server log (clearly labelled) so a local install works before SMTP is set up; it is refused in production.
+the server log (clearly labelled) so a local install works before email is set up; it is refused in production.
 """
 import asyncio
 import logging
@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from ..config import settings
+from ..config import Settings, settings
 from . import mailer
 
 log = logging.getLogger("copilot.otp")
@@ -38,24 +38,24 @@ def email_provider() -> str | None:
     dev = settings.environment != "production"
     if choice == "none":
         return None
-    if choice == "smtp":
-        return "smtp" if mailer.configured() else None
+    if choice in {"smtp", "brevo"}:
+        return choice if mailer.provider() == choice else None
     if choice == "console":
         return "console" if dev else None
-    return "smtp" if mailer.configured() else ("console" if dev else None)
+    return mailer.provider() or ("console" if dev else None)
 
 
-def sms_provider() -> str | None:
-    if settings.sms_provider == "twilio" and settings.twilio_account_sid and settings.twilio_auth_token and (
-            settings.twilio_from_number or settings.twilio_messaging_service_sid):
+def sms_provider(cfg: Settings = settings) -> str | None:
+    if cfg.sms_provider == "twilio" and cfg.twilio_account_sid and cfg.twilio_auth_token and (
+            cfg.twilio_from_number or cfg.twilio_messaging_service_sid):
         return "twilio"
-    if settings.sms_provider == "msg91" and settings.msg91_auth_key and settings.msg91_otp_template_id:
+    if cfg.sms_provider == "msg91" and cfg.msg91_auth_key and cfg.msg91_otp_template_id:
         return "msg91"
     return None
 
 
-def whatsapp_provider() -> str | None:
-    if settings.whatsapp_token and settings.whatsapp_phone_number_id and settings.whatsapp_otp_template:
+def whatsapp_provider(cfg: Settings = settings) -> str | None:
+    if cfg.whatsapp_token and cfg.whatsapp_phone_number_id and cfg.whatsapp_otp_template:
         return "whatsapp_cloud"
     return None
 
@@ -89,33 +89,33 @@ def _status_callback(path: str) -> str:
 
 
 # --------------------------------------------------------------- providers
-async def _email(destination: str, code: str, purpose: str) -> Delivery:
-    provider = email_provider()
+async def _email(cfg: Settings, destination: str, code: str, purpose: str) -> Delivery:
+    provider = email_provider() if cfg is settings else mailer.provider(cfg)
     if provider == "console":
-        log.warning("DEV ONLY (no SMTP configured) - one-time code for %s [%s]: %s", destination, purpose, code)
+        log.warning("DEV ONLY (email is not set up) - one-time code for %s [%s]: %s", destination, purpose, code)
         return Delivery("console", "console")
-    if provider != "smtp":
-        raise DeliveryError("Email delivery is not configured (set SMTP_HOST, SMTP_FROM, SMTP_USER, SMTP_PASSWORD).")
+    if not provider:
+        raise DeliveryError("Email codes are not set up (Admin page, Sign-in options).")
     subject = f"Your {settings.app_name} code: {code}"
     try:
-        await asyncio.to_thread(mailer.send, [destination], subject, message_text(code, purpose))
+        await asyncio.to_thread(mailer.send, [destination], subject, message_text(code, purpose), cfg)
     except mailer.MailError as exc:
         raise DeliveryError(str(exc)) from exc
-    return Delivery("smtp", "sent")
+    return Delivery(provider, "sent")
 
 
-async def _twilio(destination: str, code: str, purpose: str) -> Delivery:
+async def _twilio(cfg: Settings, destination: str, code: str, purpose: str) -> Delivery:
     data = {"To": destination, "Body": message_text(code, purpose)}
-    if settings.twilio_messaging_service_sid:
-        data["MessagingServiceSid"] = settings.twilio_messaging_service_sid
+    if cfg.twilio_messaging_service_sid:
+        data["MessagingServiceSid"] = cfg.twilio_messaging_service_sid
     else:
-        data["From"] = settings.twilio_from_number
+        data["From"] = cfg.twilio_from_number
     if callback := _status_callback("/api/webhooks/twilio/status"):
         data["StatusCallback"] = callback
-    url = f"{TWILIO_API}/Accounts/{settings.twilio_account_sid}/Messages.json"
+    url = f"{TWILIO_API}/Accounts/{cfg.twilio_account_sid}/Messages.json"
     try:
         async with _client() as client:
-            res = await client.post(url, data=data, auth=(settings.twilio_account_sid, settings.twilio_auth_token))
+            res = await client.post(url, data=data, auth=(cfg.twilio_account_sid, cfg.twilio_auth_token))
     except httpx.HTTPError as exc:
         raise DeliveryError(f"Twilio unreachable: {type(exc).__name__}") from exc
     body = _json(res)
@@ -124,12 +124,12 @@ async def _twilio(destination: str, code: str, purpose: str) -> Delivery:
     return Delivery("twilio", body.get("status", "queued"), body.get("sid", ""))
 
 
-async def _msg91(destination: str, code: str, purpose: str) -> Delivery:
-    params = {"template_id": settings.msg91_otp_template_id, "mobile": destination.lstrip("+"), "otp": code,
+async def _msg91(cfg: Settings, destination: str, code: str, purpose: str) -> Delivery:
+    params = {"template_id": cfg.msg91_otp_template_id, "mobile": destination.lstrip("+"), "otp": code,
               "otp_expiry": max(1, settings.otp_ttl_seconds // 60)}
     try:
         async with _client() as client:
-            res = await client.post(MSG91_API, params=params, headers={"authkey": settings.msg91_auth_key})
+            res = await client.post(MSG91_API, params=params, headers={"authkey": cfg.msg91_auth_key})
     except httpx.HTTPError as exc:
         raise DeliveryError(f"MSG91 unreachable: {type(exc).__name__}") from exc
     body = _json(res)
@@ -138,19 +138,19 @@ async def _msg91(destination: str, code: str, purpose: str) -> Delivery:
     return Delivery("msg91", "sent", str(body.get("request_id", "")))
 
 
-async def _whatsapp(destination: str, code: str, purpose: str) -> Delivery:
+async def _whatsapp(cfg: Settings, destination: str, code: str, purpose: str) -> Delivery:
     components = [{"type": "body", "parameters": [{"type": "text", "text": code}]}]
-    if settings.whatsapp_otp_copy_button:
+    if cfg.whatsapp_otp_copy_button:
         components.append({"type": "button", "sub_type": "url", "index": "0",
                            "parameters": [{"type": "text", "text": code}]})
     payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": destination.lstrip("+"),
                "type": "template",
-               "template": {"name": settings.whatsapp_otp_template,
-                            "language": {"code": settings.whatsapp_template_language}, "components": components}}
-    url = f"{GRAPH_API}/{settings.whatsapp_api_version}/{settings.whatsapp_phone_number_id}/messages"
+               "template": {"name": cfg.whatsapp_otp_template,
+                            "language": {"code": cfg.whatsapp_template_language}, "components": components}}
+    url = f"{GRAPH_API}/{cfg.whatsapp_api_version}/{cfg.whatsapp_phone_number_id}/messages"
     try:
         async with _client() as client:
-            res = await client.post(url, json=payload, headers={"Authorization": f"Bearer {settings.whatsapp_token}"})
+            res = await client.post(url, json=payload, headers={"Authorization": f"Bearer {cfg.whatsapp_token}"})
     except httpx.HTTPError as exc:
         raise DeliveryError(f"WhatsApp API unreachable: {type(exc).__name__}") from exc
     body = _json(res)
@@ -169,19 +169,21 @@ def _json(res: httpx.Response) -> dict:
         return {}
 
 
-async def send(channel: str, destination: str, code: str, purpose: str) -> Delivery:
+async def send(channel: str, destination: str, code: str, purpose: str, cfg: Settings | None = None) -> Delivery:
+    """`cfg` tries settings that are not in use yet (setup)."""
+    cfg = cfg or settings
     if channel == "email":
-        return await _email(destination, code, purpose)
+        return await _email(cfg, destination, code, purpose)
     if channel == "sms":
-        provider = sms_provider()
+        provider = sms_provider(cfg)
         if provider == "twilio":
-            return await _twilio(destination, code, purpose)
+            return await _twilio(cfg, destination, code, purpose)
         if provider == "msg91":
-            return await _msg91(destination, code, purpose)
+            return await _msg91(cfg, destination, code, purpose)
         raise DeliveryError("SMS is not configured (set SMS_PROVIDER and its credentials).")
     if channel == "whatsapp":
-        if whatsapp_provider():
-            return await _whatsapp(destination, code, purpose)
+        if whatsapp_provider(cfg):
+            return await _whatsapp(cfg, destination, code, purpose)
         raise DeliveryError("WhatsApp is not configured (set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, "
                             "WHATSAPP_OTP_TEMPLATE).")
     raise DeliveryError(f"Unknown channel '{channel}'.")

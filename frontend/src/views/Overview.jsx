@@ -241,7 +241,7 @@ export function Overview({ agents, system, go, pickAgent, user, pending = 0 }) {
             </dd>
             <dt>Web search</dt>
             <dd>{system?.search_provider ?? '—'}</dd>
-            <dt>Email (SMTP)</dt>
+            <dt>Email</dt>
             <dd>{system ? (system.smtp_configured ? 'configured' : 'not configured') : '—'}</dd>
             <dt>Auto-approved tools</dt>
             <dd>{system?.auto_approve_tools.length ? system.auto_approve_tools.join(', ') : 'none'}</dd>

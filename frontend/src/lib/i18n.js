@@ -54,6 +54,15 @@ const HI = {
   'Cannot reach the Autopilot server at {url}. Start the backend (python run.py in the backend folder), then retry.':
     '{url} पर Autopilot सर्वर से जुड़ नहीं पा रहे। बैकएंड शुरू करें (backend फ़ोल्डर में python run.py), फिर दोबारा कोशिश करें।',
   Retry: 'दोबारा कोशिश करें',
+  'The server was asleep and is starting. This can take up to a minute.':
+    'सर्वर सो रहा था और अब शुरू हो रहा है। इसमें एक मिनट तक लग सकता है।',
+  'The server did not answer. Check your internet connection and try again in a minute.':
+    'सर्वर ने जवाब नहीं दिया। अपना इंटरनेट कनेक्शन देखें और एक मिनट बाद फिर कोशिश करें।',
+  'Waiting for the server…': 'सर्वर का इंतज़ार है…',
+  'Too many attempts. You can try again in {seconds} seconds.':
+    'बहुत ज़्यादा कोशिशें हुईं। आप {seconds} सेकंड बाद फिर कोशिश कर सकते हैं।',
+  'If this is your site: sign in with your password, then open Admin and turn it on under Sign-in options.':
+    'अगर यह आपकी साइट है: पासवर्ड से साइन इन करें, फिर Admin खोलें और Sign-in options में इसे चालू करें।',
   Dismiss: 'बंद करें',
 
   'Customer support': 'ग्राहक सहायता',

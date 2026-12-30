@@ -1,0 +1,69 @@
+/* "Sign-in options" panel on the Admin page (sis-) */
+.sis {
+  scroll-margin-top: 80px;
+}
+.sis h3,
+.sis p {
+  margin: 0;
+}
+.sis > p {
+  margin: 4px 0 8px;
+}
+.sis-row {
+  padding: 14px 0;
+  border-top: 1px solid var(--line-2);
+}
+.sis-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+.sis-head > div {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sis-form {
+  display: grid;
+  gap: 14px;
+  max-width: 560px;
+  margin-top: 14px;
+}
+.sis-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+.sis-steps a {
+  white-space: nowrap;
+}
+.sis-copy {
+  display: block;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.sis-choice,
+.sis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sis-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+.sis-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+}

@@ -27,6 +27,7 @@ import {
   login,
   register,
   sendCode,
+  serverIsRemote,
   setApiBase,
   verifyCode,
   verifyMfa,
@@ -103,6 +104,8 @@ export function Login({ initialMode = 'login' }) {
   const [back, setBack] = useState('login')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [wait, setWait] = useState(0) // seconds until the server accepts another try
+  const [waking, setWaking] = useState(false)
   const [config, setConfig] = useState(null)
   const signup = mode === 'register'
   useSeo({
@@ -116,14 +119,35 @@ export function Login({ initialMode = 'login' }) {
   const [server, setServer] = useState(getApiBase())
   const [showServer, setShowServer] = useState(false)
 
-  const loadConfig = () =>
-    api('/api/auth/config', { auth: false })
+  useEffect(() => {
+    if (!wait) return undefined
+    const timer = setTimeout(() => {
+      setWait(wait - 1)
+      if (wait === 1) setError('')
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [wait])
+
+  /** Show why it failed. After too many tries: count down, then allow the next one. */
+  function fail(err) {
+    setError(err.message)
+    if (err.status === 429 && err.retryAfter > 0 && err.retryAfter <= 120) setWait(err.retryAfter)
+  }
+
+  const loadConfig = () => {
+    const slow = setTimeout(() => setWaking(true), 3000)
+    return api('/api/auth/config', { auth: false })
       .then((c) => {
         setConfig(c)
         setError('')
         if (!c.has_users) setMode((m) => (m === 'login' ? 'register' : m))
       })
       .catch((e) => setError(e.message))
+      .finally(() => {
+        clearTimeout(slow)
+        setWaking(false)
+      })
+  }
 
   useEffect(() => {
     void loadConfig()
@@ -145,6 +169,7 @@ export function Login({ initialMode = 'login' }) {
 
   function go(next) {
     setError('')
+    setWait(0) // each way of signing in has its own count on the server
     setMode(next)
     // keep the address bar in step with the form (without remounting it)
     const url = { login: '/login', register: '/register', forgot: '/forgot-password' }[next]
@@ -178,7 +203,7 @@ export function Login({ initialMode = 'login' }) {
       if (r.verification) needCode(r.verification, mode)
       else if (r.mfa) needMfa(r.mfa)
     } catch (err) {
-      setError(err.message)
+      fail(err)
     } finally {
       setBusy(false)
     }
@@ -196,7 +221,7 @@ export function Login({ initialMode = 'login' }) {
       setNewPassword('')
       go('verify')
     } catch (err) {
-      setError(err.message)
+      fail(err)
     } finally {
       setBusy(false)
     }
@@ -219,7 +244,7 @@ export function Login({ initialMode = 'login' }) {
     try {
       await verifyMfa(mfa.mfa_token, mfaCode.trim())
     } catch (err) {
-      setError(err.message)
+      fail(err)
       if (err.status === 401) setTimeout(() => go('login'), 1500) // the 5-minute sign-in attempt expired
       setMfaCode('')
     } finally {
@@ -234,6 +259,14 @@ export function Login({ initialMode = 'login' }) {
     void loadConfig()
   }
 
+  const errorBox = error && (
+    <div className="alert" role="alert">
+      {wait > 0 ? t('Too many attempts. You can try again in {seconds} seconds.', { seconds: wait }) : error}
+    </div>
+  )
+  const howToTurnOn = t(
+    'If this is your site: sign in with your password, then open Admin and turn it on under Sign-in options.',
+  )
   const firstRun = config && !config.has_users
   const canRegister = config?.registration_open
   // every channel is offered; one the server has no provider for says so instead of being hidden
@@ -246,6 +279,7 @@ export function Login({ initialMode = 'login' }) {
   const method = mode === 'login' ? 'password' : channel
   function pickMethod(id) {
     setError('')
+    setWait(0)
     if (id === 'password') return go('login')
     setChannel(id)
     if (mode !== 'forgot') go('code')
@@ -345,8 +379,7 @@ export function Login({ initialMode = 'login' }) {
           )}
           {config?.email_dev_console && mode === 'register' && (
             <div className="banner" style={{ margin: 0 }}>
-              Development mode: no email server is configured, so codes are written to the backend log (search for “DEV
-              ONLY”). Configure SMTP to email them.
+              Email is not set up yet, so codes are written to the backend log (search for “DEV ONLY”).
             </div>
           )}
 
@@ -430,12 +463,8 @@ export function Login({ initialMode = 'login' }) {
                   <small className="muted">{t('At least 10 characters, mixing letters and numbers.')}</small>
                 )}
               </div>
-              {error && (
-                <div className="alert" role="alert">
-                  {error}
-                </div>
-              )}
-              <button className="btn primary lg" disabled={busy || !config}>
+              {errorBox}
+              <button className="btn primary lg" disabled={busy || !config || wait > 0}>
                 {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />}
                 {mode === 'login' ? t('Sign in') : firstRun ? t('Create the Super Admin account') : t('Create account')}
               </button>
@@ -447,7 +476,7 @@ export function Login({ initialMode = 'login' }) {
               {config && !ready(channel) && (
                 <div className="banner" style={{ margin: 0 }} role="status">
                   {channelLabel} codes are not set up on this server yet. Use another option, or sign in with your
-                  password.
+                  password. {howToTurnOn}
                 </div>
               )}
               {channel === 'email' ? (
@@ -478,12 +507,8 @@ export function Login({ initialMode = 'login' }) {
                   />
                 </label>
               )}
-              {error && (
-                <div className="alert" role="alert">
-                  {error}
-                </div>
-              )}
-              <button className="btn primary lg" disabled={busy || !ready(channel)}>
+              {errorBox}
+              <button className="btn primary lg" disabled={busy || !ready(channel) || wait > 0}>
                 {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />} {t('Send code')}
               </button>
               {mode === 'forgot' && (
@@ -510,7 +535,7 @@ export function Login({ initialMode = 'login' }) {
               )}
               {googleNote && !config.google_enabled && (
                 <div className="banner" style={{ margin: 0 }} role="status">
-                  Google sign-in is not set up on this server yet. Use another option.
+                  Google sign-in is not set up on this server yet. Use another option. {howToTurnOn}
                 </div>
               )}
             </>
@@ -569,12 +594,8 @@ export function Login({ initialMode = 'login' }) {
                   }
                 />
               </label>
-              {error && (
-                <div className="alert" role="alert">
-                  {error}
-                </div>
-              )}
-              <button className="btn primary lg" disabled={busy || (!mfaRecovery && mfaCode.length !== 6)}>
+              {errorBox}
+              <button className="btn primary lg" disabled={busy || wait > 0 || (!mfaRecovery && mfaCode.length !== 6)}>
                 {busy ? <Loader2 size={16} className="spin" /> : <ShieldCheck size={16} />} {t('Verify')}
               </button>
               <button
@@ -596,10 +617,16 @@ export function Login({ initialMode = 'login' }) {
 
           {!config && (
             <p className="auth-switch">
-              <span className="muted">Waiting for the server…</span>{' '}
-              <button className="link-btn" onClick={() => void loadConfig()}>
-                Retry connection
-              </button>
+              <span className="muted" role="status">
+                {waking && serverIsRemote()
+                  ? t('The server was asleep and is starting. This can take up to a minute.')
+                  : t('Waiting for the server…')}
+              </span>{' '}
+              {error && (
+                <button className="link-btn" onClick={() => void loadConfig()}>
+                  {t('Retry')}
+                </button>
+              )}
             </p>
           )}
           {config && !firstRun && (signingIn || mode === 'register') && (

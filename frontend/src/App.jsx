@@ -31,7 +31,9 @@ import {
   onSessionChange,
   openEventFeed,
   restoreSession,
+  serverIsRemote,
   serverUnreachable,
+  wakeServer,
 } from './lib/api'
 import { trackPage } from './lib/analytics'
 import { navigate, usePath } from './lib/router'
@@ -273,6 +275,7 @@ export default function App() {
 
   useEffect(() => {
     const off = onSessionChange(setUser)
+    if (!currentUser()) wakeServer()
     void boot()
     return off
   }, [boot])
@@ -286,7 +289,11 @@ export default function App() {
         </div>
         {slow && (
           <div className="boot-slow">
-            <p>{t('Still waiting for the server at {url}. It may be starting up or stuck.', { url: getApiBase() })}</p>
+            <p>
+              {serverIsRemote()
+                ? t('The server was asleep and is starting. This can take up to a minute.')
+                : t('Still waiting for the server at {url}. It may be starting up or stuck.', { url: getApiBase() })}
+            </p>
             <button className="btn" onClick={() => setBooting(false)}>
               {t('Continue without waiting')}
             </button>
@@ -319,12 +326,12 @@ function ServerOfflineBanner({ onRetry, onDismiss }) {
   return (
     <div className="server-offline" role="alert">
       <span>
-        {t(
-          'Cannot reach the Autopilot server at {url}. Start the backend (python run.py in the backend folder), then retry.',
-          {
-            url: getApiBase(),
-          },
-        )}
+        {serverIsRemote()
+          ? t('The server did not answer. Check your internet connection and try again in a minute.')
+          : t(
+              'Cannot reach the Autopilot server at {url}. Start the backend (python run.py in the backend folder), then retry.',
+              { url: getApiBase() },
+            )}
       </span>
       <div className="server-offline-actions">
         <button

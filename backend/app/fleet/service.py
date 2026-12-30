@@ -21,6 +21,7 @@ from ..agents.registry import AgentSpec
 from ..models import (AgentMessage, Approval, AuditEvent, FleetAgentState, FleetPermission, Job, Run, iso, loads,
                       now_utc)
 from ..security.policy import READ, needs_approval
+from ..services import mailer
 from ..services.audit import record
 from ..tools import REGISTRY
 from .catalog import AGENTS, BY_ID, CATEGORIES, CATEGORY_OF, GROUPS, LEAD, PREFIX, REVIEWER, consequence
@@ -584,8 +585,9 @@ async def tool_availability() -> dict[str, dict]:
     for name in ("web_search", "web_fetch", "seo_audit"):
         out[name] = {"available": search_ok or name != "web_search",
                      "detail": settings.search_provider if search_ok else "Set SEARCH_PROVIDER to enable web search."}
-    out["send_email"] = {"available": bool(settings.smtp_host),
-                         "detail": "SMTP configured" if settings.smtp_host else "Set SMTP_HOST to send email."}
+    out["send_email"] = {"available": mailer.configured(),
+                         "detail": "Email is set up" if mailer.configured() else
+                         "Connect email on the Admin page, under Sign-in options."}
     for name in ("mcp_list_tools", "mcp_call"):
         out[name] = {"available": mcp > 0, "detail": f"{mcp} MCP server(s) connected" if mcp else
                      "No MCP server connected (Integrations → MCP)."}

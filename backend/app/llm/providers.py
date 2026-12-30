@@ -481,7 +481,7 @@ def _build(provider: str, base_url: str, api_key: str, model: str) -> LLMProvide
     return DemoProvider()
 
 
-STRONG_GEMINI = "gemini-3.5-flash"  # the strongest Gemini model a free AI Studio key answers reliably (2026-12)
+STRONG_GEMINI = "gemini-4-helium"  # the strongest Gemini model a free AI Studio key answers reliably (2026-12)
 _EFFORTS = {"none", "low", "medium", "high"}
 
 

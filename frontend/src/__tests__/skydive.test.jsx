@@ -162,3 +162,36 @@ it('speaks one answer at a time, and hush drops the ones still waiting', async (
   await act(async () => void result.current.say('three'))
   expect(said).toEqual(['one', 'three'])
 })
+
+it('asks back when a spoken action was unclear, and does it only after yes', async () => {
+  let rec
+  window.SpeechRecognition = class {
+    constructor() {
+      rec = this
+    }
+    start() {}
+    stop() {}
+    abort() {}
+  }
+  vi.mocked(jiwaInstant).mockResolvedValue({ reply: 'Deleted.', status: 'ok' })
+  localStorage.setItem('skydive.listen', 'always')
+  const hear = (transcript, confidence) =>
+    act(() =>
+      rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript, confidence }], { isFinal: true })] }),
+    )
+  try {
+    render(<SkyDive go={vi.fn()} />)
+    await screen.findByLabelText('Systems ready: 3/3')
+    hear('delete the old report', 0.4)
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('delete the old report')
+    expect(jiwaInstant).not.toHaveBeenCalled()
+    hear('no', 0.9)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    hear('delete the new report', 0.4)
+    hear('haan', 0.9)
+    await waitFor(() => expect(jiwaInstant).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(jiwaInstant).mock.calls[0][0]).toBe('delete the new report')
+  } finally {
+    delete window.SpeechRecognition
+  }
+})

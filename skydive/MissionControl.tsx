@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Wifi,
 } from "lucide-react";
-import { autopilot } from "./bridge";
+import { autopilot, EMBED } from "./bridge";
 import { usePolling } from "./ui";
 import { TelemetryChart } from "./TelemetryChart";
 import { VoiceCopilot } from "./VoiceCopilot";
@@ -172,7 +172,7 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
         </div>
       </div>
 
-      <div className="grid-main">
+      <div className={EMBED ? undefined : "grid-main"}>
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <div className="card">
             <div className="card-header">
@@ -274,7 +274,8 @@ export const MissionControl: React.FC<Props> = ({ snapshot, history, forecast, o
           </div>
         </div>
 
-        <VoiceCopilot onNavigate={onNavigate} />
+        {/* the SkyDive page has its own Talk tab: one assistant, one microphone */}
+        {!EMBED && <VoiceCopilot onNavigate={onNavigate} />}
       </div>
     </div>
   );

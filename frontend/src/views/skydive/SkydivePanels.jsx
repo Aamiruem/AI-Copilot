@@ -195,6 +195,20 @@ export function DesktopPanel({ desk, go, run, wake, setWake }) {
       setSending('')
     }
   }
+  // Jiwa opened by its own shortcut has no fast link: closing it and starting it from here adds the link
+  const relink = async () => {
+    setSending('relink')
+    try {
+      await jiwaAction('close')
+      await jiwaAction('wake')
+      toast.ok('Jiwa is starting again with fast commands.')
+    } catch (err) {
+      toast.err(err.message)
+    } finally {
+      setSending('')
+      void refresh()
+    }
+  }
   const ready = access?.enabled && jiwa?.installed
   return (
     <Panel
@@ -244,6 +258,14 @@ export function DesktopPanel({ desk, go, run, wake, setWake }) {
               <Square size={14} /> Stop PC task
             </button>
           </div>
+          {jiwa.running && jiwa.instant === false && (
+            <p className="sd-row">
+              <span className="sd-muted">Jiwa was opened by itself, so PC commands are slower.</span>
+              <button type="button" className="sd-btn" onClick={relink} disabled={!!sending}>
+                {sending === 'relink' && <Loader2 size={15} className="sd-spin" />} Restart it for fast commands
+              </button>
+            </p>
+          )}
           <label className="sd-check">
             <input type="checkbox" checked={wake} onChange={(e) => setWake(e.target.checked)} />
             Start Jiwa quietly when I open SkyDive

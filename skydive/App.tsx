@@ -8,7 +8,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { api, type TelemetryForecast, type TelemetrySnapshot } from "./api";
-import { autopilot } from "./bridge";
+import { autopilot, EMBED, onSection, tellPage } from "./bridge";
 import { AILabSettings } from "./AILabSettings";
 import { MissionControl } from "./MissionControl";
 import { NeuralMemory } from "./NeuralMemory";
@@ -27,10 +27,33 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; about: string; icon: React.R
 
 export const App: React.FC = () => {
   const [tab, setTab] = useState<NavTab>(() => {
-    const saved = localStorage.getItem("skydive.tab");
+    const saved = EMBED ?? localStorage.getItem("skydive.tab");
     return NAV_ITEMS.find((n) => n.id === saved)?.id ?? "overview";
   });
-  useEffect(() => localStorage.setItem("skydive.tab", tab), [tab]);
+  useEffect(() => {
+    if (!EMBED) localStorage.setItem("skydive.tab", tab);
+  }, [tab]);
+  // Inside Autopilot's SkyDive page the section is chosen there, so a jump goes through it and its tabs stay right.
+  const openTab = (next: NavTab) => (EMBED ? tellPage({ tab: next }) : setTab(next));
+  useEffect(() => {
+    if (!EMBED) return undefined;
+    document.documentElement.classList.add("embed");
+    const box = document.getElementById("root")!;
+    const size = new ResizeObserver(() => tellPage({ height: Math.ceil(box.getBoundingClientRect().height) }));
+    size.observe(box);
+    // the frame is as tall as its content, so dialogs open next to where the person clicked, not in its far middle
+    const near = (e: PointerEvent) => document.documentElement.style.setProperty("--near", `${e.pageY}px`);
+    window.addEventListener("pointerdown", near, true);
+    const stop = onSection((next) => {
+      const found = NAV_ITEMS.find((n) => n.id === next);
+      if (found) setTab(found.id);
+    });
+    return () => {
+      stop();
+      size.disconnect();
+      window.removeEventListener("pointerdown", near, true);
+    };
+  }, []);
   const [linked, setLinked] = useState(false);
   useEffect(() => void autopilot.linked().then(setLinked), []);
   const [snapshot, setSnapshot] = useState<TelemetrySnapshot | null>(null);
@@ -77,7 +100,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      {!EMBED && <aside className="sidebar">
         <div className="brand">
           <div className="brand-orb">SD</div>
           <div>
@@ -111,7 +134,7 @@ export const App: React.FC = () => {
             <strong>{snapshot ? `${snapshot.health_score}/100` : "--"}</strong>
           </div>
         </div>
-      </aside>
+      </aside>}
 
       <main className="main-area">
         <header className="topbar">
@@ -129,7 +152,7 @@ export const App: React.FC = () => {
             )}
             {snapshot?.is_anomaly ? (
               snapshot.anomaly_reasons.map((r) => (
-                <button key={r} className="pill danger" style={{ cursor: "pointer" }} onClick={() => setTab("pc")}>
+                <button key={r} className="pill danger" style={{ cursor: "pointer" }} onClick={() => openTab("pc")}>
                   {r}
                 </button>
               ))
@@ -144,7 +167,7 @@ export const App: React.FC = () => {
             snapshot={snapshot}
             history={history}
             forecast={forecast}
-            onNavigate={(next) => setTab(next as NavTab)}
+            onNavigate={(next) => openTab(next as NavTab)}
           />
         )}
         {tab === "pc" && <PCAutomation />}

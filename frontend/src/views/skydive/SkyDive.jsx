@@ -27,7 +27,17 @@ import { MODES, modeOf } from '../ultron/UltronModes'
 import { spokenForm, useUltronVoice } from '../ultron/ultronTalk'
 import '../ultron/deck.css'
 import { PcTools } from './PcTools'
-import { deskFacts, mergeHealth, mergeModules, mergePerms, pageCommand, SKYDIVE_VOICE } from './skydiveBrain'
+import {
+  deskFacts,
+  mergeHealth,
+  mergeModules,
+  mergePerms,
+  pageCommand,
+  SKYDIVE_VOICE,
+  understand,
+  unfinished,
+  yesNo,
+} from './skydiveBrain'
 import {
   ActivityPanel,
   AutomationPanel,
@@ -41,7 +51,7 @@ import {
   TrailPanel,
   usePulse,
 } from './SkydivePanels'
-import { SkydiveOS } from './SkydiveOS'
+import { onThisPc, SkydiveOS } from './SkydiveOS'
 import { SkyHero } from './SkyHero'
 import { turnStatus, useSkydive, useSpeaker } from './useSkydive'
 import { BOOSTS, voiceName, VoicePanel } from './VoicePanel'
@@ -49,10 +59,15 @@ import './skydive.css'
 
 const TABS = [
   ['assistant', 'Talk'],
+  ['overview', 'Mission Control'],
   ['control', 'PC & automations'],
+  ['social', 'Social studio'],
+  ['rag', 'Memory'],
+  ['ailab', 'AI lab'],
   ['system', 'System'],
-  ['os', 'Skydive OS'],
 ]
+// tabs that show a part working directly on this PC (SkydiveOS), and the name that part has there
+const ON_PC = { overview: 'overview', control: 'pc', social: 'social', rag: 'rag', ailab: 'ailab' }
 const TRY = [
   ['Two at once', 'Open Chrome and tell me today’s top AI news'],
   ['On this PC', 'Open notepad and type Hello from SkyDive'],
@@ -94,6 +109,20 @@ const PAGES = {
   ultron: 'ultron',
   chat: 'workspace',
 }
+// "open mission control", "social studio kholo": the tabs of this page
+const TAB_NAMES = {
+  talk: 'assistant',
+  'mission control': 'overview',
+  'pc control': 'control',
+  'pc tools': 'control',
+  automations: 'control',
+  'social studio': 'social',
+  'my memory': 'rag',
+  'ai lab': 'ailab',
+  system: 'system',
+  'system status': 'system',
+}
+const SAY = { pages: PAGES, tabs: TAB_NAMES, modes: MODES }
 const HELP = `**Say or type, no waiting:**
 
 - *Voice:* “louder”, “softer”, “your volume 60”, “speak faster”, “change voice”, “repeat”, “voice off”
@@ -123,12 +152,22 @@ export function SkyDive({ go }) {
   const [lang, setLang] = useStored('skydive.lang', localStorage.getItem('life.sttLang') || 'en-IN')
   const [wakeJiwa, setWakeJiwa] = useStored('skydive.wakeJiwa', 'on')
   const [tabRaw, setTab] = useStored('skydive.tab', 'assistant')
-  const tab = TABS.some(([id]) => id === tabRaw) ? tabRaw : 'assistant'
+  const local = onThisPc()
+  const tabs = TABS.filter(([id]) => local || id === 'control' || !ON_PC[id])
+  const tab = tabs.some(([id]) => id === tabRaw) ? tabRaw : 'assistant'
+  // The PC part is loaded when first needed and then kept, so every later change of tab is instant.
+  const [pcSection, setPcSection] = useState('')
+  useEffect(() => {
+    if (local && ON_PC[tab]) setPcSection(ON_PC[tab])
+  }, [local, tab])
   const [text, setText] = useState('')
   const [tick, setTick] = useState(0)
   const [stopping, setStopping] = useState(false)
   const [showVoice, setShowVoice] = useState(false)
   const [ignored, setIgnored] = useState('')
+  const [check, setCheck] = useState(null) // an unclear spoken request, waiting for yes or no
+  const half = useRef({ text: '', timer: 0 })
+  const lastHeard = useRef({ q: '', at: 0 })
   const { jv, prefs, setVoice, catalog } = useUltronVoice('skydive.voice', SKYDIVE_VOICE)
   const speaker = useSpeaker(jv)
   const pulse = usePulse()
@@ -302,6 +341,9 @@ export function SkyDive({ go }) {
       case 'mode':
         setFocus(c.value)
         return reply(`${c.label} mode.`)
+      case 'tab':
+        setTab(tabs.some(([id]) => id === c.value) ? c.value : 'assistant')
+        return tabs.some(([id]) => id === c.value) ? undefined : reply('That part opens only on your own PC.')
       case 'page':
         return void go(c.value)
       default:
@@ -313,20 +355,53 @@ export function SkyDive({ go }) {
     const q = raw?.trim()
     if (!q) return
     setIgnored('')
-    const c = pageCommand(q, { pages: PAGES, modes: MODES })
+    setCheck(null)
+    const c = pageCommand(q, SAY)
     if (c) doPage(c, q)
     else void run(q, source)
   }
   handleRef.current = handle
 
-  const voice = useVoiceCommand({
-    onCommand: (c) => {
-      if (!c) return speakOn && void speaker.say('Yes?') // the wake word alone
-      // an open microphone also hears coughs and stray words: one word must be a real command
-      const stray = listen === 'always' && !/\s/.test(c.trim()) && !pageCommand(c, { modes: MODES })
-      if (!stray) handleRef.current?.(c, 'voice')
+  // Careful listening: the most sensible reading is used, half a sentence waits for its other half, and an unclear
+  // request that would do something is asked back ("Did you say …?") instead of done.
+  const act = (q) => {
+    setCheck(null)
+    const now = Date.now()
+    // phones sometimes report the same phrase twice ("louder, louder" is meant twice)
+    if (!pageCommand(q, SAY) && q === lastHeard.current.q && now - lastHeard.current.at < 2000) return
+    lastHeard.current = { q, at: now }
+    handleRef.current?.(q, 'voice')
+  }
+  const hear = (c, conf, readings) => {
+    clearTimeout(half.current.timer)
+    const start = half.current.text
+    half.current.text = ''
+    if (!start && check) {
+      const answer = yesNo(c)
+      if (answer === true) return act(check.text)
+      if (answer === false) return setCheck(null)
+    }
+    // an open microphone also hears coughs and stray words: one word must be a real command
+    if (!start && listen === 'always' && !/\s/.test(c.trim()) && !pageCommand(c, SAY)) return undefined
+    const all = (readings?.length ? readings : [c]).map((r) => (start ? `${start} ${r}` : r))
+    if (listen !== 'push' && unfinished(all[0])) {
+      half.current.text = all[0]
+      half.current.timer = setTimeout(() => {
+        half.current.text = ''
+        act(all[0])
+      }, 3500)
       return undefined
-    },
+    }
+    const u = understand(all, conf, SAY)
+    if (u.sure) return act(u.text)
+    setCheck(u)
+    if (speakOn) void speaker.say(`Did you say: ${u.text}?`)
+    return undefined
+  }
+  useEffect(() => () => clearTimeout(half.current.timer), [])
+
+  const voice = useVoiceCommand({
+    onCommand: (c, _source, conf, readings) => (c ? hear(c, conf, readings) : speakOn && void speaker.say('Yes?')), // the wake word alone
     wakeWord: listen === 'wake' ? 'skydive' : '',
     lang,
     // after "Hey SkyDive" and an answer, keep talking for 10 s without the wake word
@@ -395,7 +470,7 @@ export function SkyDive({ go }) {
       )}
 
       <div className="sd-tabs" role="tablist" aria-label="SkyDive">
-        {TABS.map(([id, label]) => (
+        {tabs.map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -409,7 +484,26 @@ export function SkyDive({ go }) {
         ))}
       </div>
 
-      {tab === 'os' && <SkydiveOS go={go} />}
+      {check && (
+        <section className="sd-check-ask" role="alertdialog" aria-label="Did I hear that right?">
+          <p>
+            Did you say <b>“{check.text}”</b>?
+          </p>
+          <div className="sd-row">
+            <button type="button" className="sd-btn on" onClick={() => act(check.text)}>
+              Yes, do it
+            </button>
+            {check.others.map((o) => (
+              <button key={o} type="button" className="sd-btn" onClick={() => act(o)}>
+                {o}
+              </button>
+            ))}
+            <button type="button" className="sd-btn" onClick={() => setCheck(null)}>
+              No
+            </button>
+          </div>
+        </section>
+      )}
 
       {tab === 'assistant' && (
         <>
@@ -630,6 +724,16 @@ export function SkyDive({ go }) {
           </Panel>
           <SetupPanel />
         </>
+      )}
+
+      {pcSection && (
+        <div hidden={!ON_PC[tab]}>
+          <SkydiveOS
+            go={go}
+            section={ON_PC[tab] || pcSection}
+            onSection={(s) => setTab(Object.keys(ON_PC).find((id) => ON_PC[id] === s) || tab)}
+          />
+        </div>
       )}
     </div>
   )

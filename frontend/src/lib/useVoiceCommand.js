@@ -9,6 +9,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  *   hears (and obeys) its own voice, and `minWords` to ignore stray one-word noise
  * - follow-up: with `followUpMs`, once the wake word started a conversation the next phrases need no wake word
  *   until the user stays quiet that long after the assistant finished (pass `paused` while it works and talks)
+ * - other readings: onCommand(text, 'voice', confidence, readings) also gets the recogniser's other guesses, best first,
+ *   so the page can pick the one that makes sense or ask when it is not sure
  * Speech is processed by the browser; nothing is recorded by this app.
  */
 // Speech engines often hear a rare name as something else; these spellings count as the same wake word.
@@ -43,6 +45,15 @@ export function wakeLabel(setting) {
     .filter((w) => w.length >= 2)
   const cap = (w) => w.replace(/\b\w/g, (c) => c.toUpperCase())
   return (words.length ? words : ['jarvis']).map((w) => `Hey ${cap(w)}`).join(' or ')
+}
+
+/** The fourth argument of onCommand: every different reading, the first guess first; nothing when there is only one. */
+const readings = (first, others) => {
+  const seen = new Set()
+  const all = [first, ...others]
+    .map((t) => t.trim())
+    .filter((t) => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
+  return all.length > 1 ? [all] : []
 }
 
 export function useVoiceCommand({
@@ -132,6 +143,7 @@ export function useVoiceCommand({
       rec.lang = lang
       rec.interimResults = true
       rec.continuous = continuous
+      rec.maxAlternatives = 4
       // barge-in: push-to-talk interrupts on any speech; hands-free only on the wake word or "stop", so the
       // assistant's own (loud) voice coming back through the microphone cannot cut itself off
       const interrupts = (t) =>
@@ -150,11 +162,15 @@ export function useVoiceCommand({
         setBlocked(false)
         let finalText = ''
         let interimText = ''
+        let others = [] // other readings, when the phrase came in one piece
+        let pieces = 0
         let conf = 1 // lowest recogniser confidence of the final pieces (0 = the browser did not say)
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const r = e.results[i]
           if (r.isFinal) {
             finalText += r[0].transcript
+            pieces += 1
+            others = Array.from({ length: r.length || 1 }, (_, n) => r[n]?.transcript?.trim()).filter(Boolean)
             if (r[0].confidence > 0) conf = Math.min(conf, r[0].confidence)
           } else interimText += r[0].transcript
         }
@@ -167,11 +183,15 @@ export function useVoiceCommand({
         }
         if (finalText.trim()) {
           setInterim('')
+          if (pieces > 1) others = [finalText.trim()]
           if (opts.current.handsFree && continuous) {
             const overlap = pausedRef.current || Date.now() < quietUntil.current
             if (overlap && !barged.current) return // its own voice coming back
             barged.current = false
             if (opts.current.isEcho?.(finalText)) return // its own words, heard late through the speakers
+            // the wake word is a rare name: when only another reading has it, that reading is the right one
+            const named = others.find((o) => stripWake(o) !== null)
+            if (named && stripWake(finalText) === null) finalText = named
             let cmd = stripWake(finalText)
             if (cmd === null && opts.current.followUpMs && Date.now() < convoUntil.current) cmd = finalText.trim()
             const words = cmd ? cmd.trim().split(/\s+/).filter(Boolean).length : 0
@@ -180,12 +200,21 @@ export function useVoiceCommand({
               engaged.current = true // the conversation continues after this reply
               convoUntil.current = Date.now() + opts.current.followUpMs
             }
-            if (cmd && cmd.trim()) cbRef.current(cmd.trim(), 'voice', conf)
+            if (cmd && cmd.trim())
+              cbRef.current(
+                cmd.trim(),
+                'voice',
+                conf,
+                ...readings(
+                  cmd,
+                  others.map((o) => stripWake(o) ?? o),
+                ),
+              )
             else if (cmd === ' ')
               cbRef.current('', 'voice') // wake word alone: "I'm listening"
             else if (cmd === null) opts.current.onIgnored?.(finalText.trim()) // never silently: say why
           } else {
-            cbRef.current(finalText.trim(), 'voice', conf)
+            cbRef.current(finalText.trim(), 'voice', conf, ...readings(finalText, others))
           }
         }
       }

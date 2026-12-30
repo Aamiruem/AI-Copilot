@@ -78,7 +78,7 @@ const VOLUME = /^(?:set\s+)?(?:your|skydive|voice|reply)\s+(?:voice\s+)?volume\s
  * A command SkyDive carries out in the page at once, or null. `pages` maps a spoken page name to its id, `modes` the
  * working modes. Volume of the PC itself ("volume 80") is not here: that is the PC's work.
  */
-export function pageCommand(text, { pages = {}, modes = [] } = {}) {
+export function pageCommand(text, { pages = {}, tabs = {}, modes = [] } = {}) {
   const t = stripWake(text)
     .toLowerCase()
     .replace(/[.!?,।]+/g, ' ')
@@ -115,7 +115,39 @@ export function pageCommand(text, { pages = {}, modes = [] } = {}) {
     t,
   )
   const name = page && (page[1] || page[3])
+  const tab = tabs[name] || tabs[t] || tabs[t.replace(/ (?:kholo|khol do|dikhao)$/, '')]
+  if (tab) return { do: 'tab', value: tab }
   if (name && pages[name] && (page[2] || page[3])) return { do: 'page', value: pages[name], label: name }
+  return null
+}
+
+// ------------------------------------------------------------------ careful listening
+const PC_KNOWN =
+  /^(?:(?:open|close|start|launch) (?:chrome|edge|notepad|calculator|paint|word|excel|powerpoint|whatsapp|youtube|gmail|google|spotify|settings|file explorer|downloads|task manager|vs code|camera|(?:wifi|wi-fi|bluetooth|display|sound) settings)|(?:set )?(?:the )?(?:volume|brightness)(?: to)? \d{1,3}(?: ?%| percent)?|(?:volume|brightness) (?:up|down|full)|mute|unmute|(?:play|pause|next|previous)(?: (?:music|song|track))?|take a screenshot|show desktop|lock (?:the |my )?(?:pc|computer|screen)|what(?:'s| is) the (?:time|date)|what time is it)$/i
+/**
+ * Which reading of a spoken phrase to act on, and whether to ask first. `conf` is the recogniser's own confidence (0-1;
+ * exactly 1 means it gave none). A known command among the readings wins over a doubtful first guess; an unclear phrase
+ * that would DO something is checked with the person, an unclear question is simply answered.
+ */
+export function understand(readings, conf = 1, env = {}) {
+  const all = readings.filter(Boolean)
+  const known = (t) => Boolean(pageCommand(t, env)) || PC_KNOWN.test(t.replace(/[.!?]+$/, ''))
+  const first = all[0] || ''
+  const text = known(first) || conf >= 0.85 ? first : all.find(known) || first
+  const least = known(text) ? 0.45 : asksAi(text) ? 0.3 : 0.6
+  return { text, sure: conf >= least, others: all.filter((t) => t !== text).slice(0, 2) }
+}
+/** The sentence stops in the middle ("open Chrome and …"): wait for the rest instead of acting on half of it. */
+export const unfinished = (text) =>
+  /\s(?:and|also|then|or|to|for|with|the|a|an|my|about|aur|phir|ki|ke|ka)$/i.test(String(text || '').trim())
+export const yesNo = (text) => {
+  const t = String(text || '')
+    .toLowerCase()
+    .replace(/[.!?,।]/g, '')
+    .trim()
+  if (/^(?:yes|yes please|yeah|yep|ok|okay|correct|right|sure|do it|haan?|haan ji|ji|sahi hai|हाँ|हां)$/.test(t))
+    return true
+  if (/^(?:no|nope|no no|wrong|cancel|stop|nahi|nahin|na|galat|नहीं)$/.test(t)) return false
   return null
 }
 

@@ -81,7 +81,7 @@ it('ignores other windows and addresses, and unknown requests', async () => {
 it('asks in the Autopilot page itself when Skydive wants to publish', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({}))
   render(<SkydiveOS go={vi.fn()} />)
-  const frame = await screen.findByTitle('Skydive OS')
+  const frame = await screen.findByTitle('SkyDive on this PC')
   const reply = vi.spyOn(frame.contentWindow, 'postMessage').mockImplementation(() => {})
   const e = new MessageEvent('message', {
     data: { skydive: 1, id: 9, call: 'send', args: { platform: 'x', caption: 'My words', when: 'now' } },

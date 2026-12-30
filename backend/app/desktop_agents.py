@@ -161,12 +161,17 @@ def _jiwa_pipe(op: str, text: str = "") -> bool:
     return (_jiwa_talk(op, text) or {}).get("ok") is True
 
 
+# Loaded into Jiwa when it starts: the named pipe below. It lives here, so downloading Jiwa again never removes it.
+JIWA_LINK = Path(__file__).with_name("jiwa_link.js")
+
+
 def _jiwa_launch(*flags: str) -> None:
     root, exe = jiwa_paths()
     if not (exe.is_file() and (root / "package.json").is_file()):
         raise AgentError(f"Jiwa is not installed in {root}. Clone it there and run npm install, or set JIWA_DIR.", 404)
+    link = ["-r", str(JIWA_LINK)] if WIN and JIWA_LINK.is_file() else []
     try:
-        subprocess.Popen([str(exe), str(root), *flags], cwd=str(root), env=child_env(gemini_key()),
+        subprocess.Popen([str(exe), *link, str(root), *flags], cwd=str(root), env=child_env(gemini_key()),
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=_DETACHED, close_fds=True)
     except OSError as exc:
@@ -275,6 +280,10 @@ def jiwa_instant(text: str, wait: float = 4.0) -> dict | None:
 
 
 def _jiwa_instant(text: str, wait: float) -> dict | None:
+    from . import pc_quick  # it uses the ULTRON controls, which load a lot the PC bridge may not need
+
+    if done := pc_quick.run(text):  # volume, settings pages, sites, the time: no other program needed
+        return done
     plan = _jiwa_talk("plan", text)
     if plan is None:
         if _ASKS.match(text):
@@ -295,6 +304,8 @@ def _jiwa_instant(text: str, wait: float) -> dict | None:
     state, said, ms = task.get("state"), (task.get("text") or "").strip(), task.get("ms")
     took = (f" in {ms} ms" if ms < 1000 else f" in {ms / 1000:.1f} s") if isinstance(ms, int) else ""
     listed = "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
+    if state == "answered" and said:
+        return {"reply": said, "status": "ok", "steps": steps, "ms": ms}
     if state == "done":
         plain = not said or said.startswith("Done")
         reply = f"Done on your PC{took}." if plain else said
@@ -358,6 +369,7 @@ def jiwa_close(wait: float = 8.0) -> dict:
             p.kill()
         except psutil.Error:
             pass
+    psutil.wait_procs(left, timeout=3)  # really gone, so it can be started again at once
     return {"ok": True, "message": "Jiwa was closed." if not left else "Jiwa did not answer, so it was ended."}
 
 

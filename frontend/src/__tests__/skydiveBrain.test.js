@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { asksAi, deskFacts, mergeHealth, pageCommand, splitTasks, stripWake } from '../views/skydive/skydiveBrain'
+import {
+  asksAi,
+  deskFacts,
+  mergeHealth,
+  pageCommand,
+  splitTasks,
+  stripWake,
+  understand,
+  unfinished,
+  yesNo,
+} from '../views/skydive/skydiveBrain'
 
 describe('several tasks in one sentence', () => {
   it.each([
@@ -58,6 +68,23 @@ it('knows the commands for the page itself, and leaves the PC volume to the PC',
   ])
     expect(pageCommand(t, env)).toBeNull()
   expect(stripWake('Hey Sky Dive, open chrome')).toBe('open chrome')
+})
+
+it('listens carefully: takes the reading that makes sense and doubts an unclear action', () => {
+  expect(understand(['open crome', 'open chrome', 'open home'], 0.7)).toMatchObject({ text: 'open chrome', sure: true })
+  expect(understand(['open crome', 'open chrome'], 0.95).text).toBe('open crome') // heard clearly: leave it as said
+  expect(understand(['delete the old report'], 0.5).sure).toBe(false)
+  expect(understand(['why is the sky blue'], 0.5).sure).toBe(true) // a question changes nothing
+  expect(understand(['send it to Ravi'], 1).sure).toBe(true) // the browser gave no confidence
+  expect(['open chrome and', 'mail likho ki', 'open chrome'].map(unfinished)).toEqual([true, true, false])
+  expect(['Yes.', 'haan', 'nahi', 'open chrome'].map(yesNo)).toEqual([true, true, false, null])
+})
+
+it('opens the tabs of the page by name', () => {
+  const env = { tabs: { 'mission control': 'overview' }, pages: { tasks: 'tasks' } }
+  for (const t of ['mission control', 'open mission control', 'mission control kholo'])
+    expect(pageCommand(t, env)).toEqual({ do: 'tab', value: 'overview' })
+  expect(pageCommand('explain mission control', env)).toBeNull()
 })
 
 it('shows the PC as connected when the page really reaches it', () => {

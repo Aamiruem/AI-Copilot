@@ -104,15 +104,16 @@ def test_jiwa_runs_its_own_electron_with_an_encoded_command(client, desk, monkey
     r = client.post(f"{URL}/jiwa/command", headers=desk["h"], json={"text": text})
     assert r.status_code == 200, r.text
     args, kw = launched[-1]
-    assert args[:2] == [str(desk["exe"]), str(desk["jiwa"])] and len(args) == 3
-    flag = args[2]
+    link = ["-r", str(agents.JIWA_LINK)] if agents.WIN else []  # the pipe is loaded into Jiwa, not written into it
+    assert args[:-1] == [str(desk["exe"]), *link, str(desk["jiwa"])]
+    flag = args[-1]
     assert flag.startswith("--jiwa-do=")  # the text is one encoded flag: it cannot become --jiwa-quit
     padded = flag[len("--jiwa-do="):] + "=" * (-len(flag) % 4)
     assert base64.urlsafe_b64decode(padded).decode() == text
     assert kw["env"]["GEMINI_API_KEY"] == "test-gemini-key" and "JWT_SECRET" not in kw["env"]
     assert "shell" not in kw
     client.post(f"{URL}/jiwa/listen", headers=desk["h"])
-    assert launched[-1][0][2:] == ["--jiwa-listen"]
+    assert launched[-1][0][-2:] == [str(desk["jiwa"]), "--jiwa-listen"]
     assert client.post(f"{URL}/jiwa/close", headers=desk["h"]).json()["message"] == "Jiwa is not running."
     assert len(launched) == 2  # nothing started just to close it
     assert client.post(f"{URL}/jiwa/command", headers=desk["h"], json={"text": ""}).status_code == 422

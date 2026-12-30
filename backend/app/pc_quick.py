@@ -1,0 +1,134 @@
+"""Everyday PC commands Autopilot does itself in milliseconds, with no AI and no other program: volume, brightness, media
+keys, Windows Settings pages, well-known sites, searches, the time and locking the PC. In English and Hinglish.
+
+The WHOLE sentence must be one of these commands. "volume 40" is one; "write about volume 40" is not, and goes on to
+Jiwa or the AI. The caller has already checked that this PC may be controlled. Nothing here can delete, send, buy or
+close anything; a search goes to a fixed address with the words encoded into it.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import time
+from datetime import datetime
+from urllib.parse import quote_plus
+
+from .services import control
+from .ultron import system
+
+GO = r"(?:please\s+)?"
+END = r"(?:\s+(?:please|karo|kar do|kardo|kar dijiye))?"
+OPEN = r"(?:open|launch|start|show|go to)\s+(?:the\s+|my\s+)?"
+KHOLO = r"\s+(?:ko\s+)?(?:kholo|khol do|open karo|open kar do|dikhao)"
+
+SETTINGS = {
+    "network-wifi": ("Wi-Fi", r"wi-?\s?fi"), "bluetooth": ("Bluetooth", r"bluetooth"),
+    "display": ("Display", r"display|screen|brightness"), "sound": ("Sound", r"sound|audio|volume"),
+    "windowsupdate": ("Windows Update", r"windows update|update"), "appsfeatures": ("Apps", r"apps?|installed apps"),
+    "batterysaver": ("Battery", r"battery"), "storagesense": ("Storage", r"storage|disk"),
+    "network-status": ("Network", r"network|internet"), "privacy": ("Privacy", r"privacy"),
+    "notifications": ("Notifications", r"notifications?"), "personalization": ("Personalisation", r"wallpaper|theme|personali[sz]ation"),
+    "mousetouchpad": ("Mouse", r"mouse|touchpad"), "dateandtime": ("Date and time", r"date and time|date|time"),
+    "privacy-microphone": ("Microphone", r"mic|microphone"), "privacy-webcam": ("Camera", r"camera|webcam"),
+}
+SITES = {
+    "youtube": "https://www.youtube.com/", "google": "https://www.google.com/", "gmail": "https://mail.google.com/",
+    "google maps": "https://maps.google.com/", "maps": "https://maps.google.com/", "google drive": "https://drive.google.com/",
+    "google calendar": "https://calendar.google.com/", "github": "https://github.com/", "linkedin": "https://www.linkedin.com/",
+    "instagram": "https://www.instagram.com/", "facebook": "https://www.facebook.com/", "twitter": "https://x.com/",
+    "x": "https://x.com/", "whatsapp web": "https://web.whatsapp.com/", "chatgpt": "https://chatgpt.com/",
+    "gemini": "https://gemini.google.com/", "claude": "https://claude.ai/", "netflix": "https://www.netflix.com/",
+    "amazon": "https://www.amazon.in/", "flipkart": "https://www.flipkart.com/", "kaggle": "https://www.kaggle.com/",
+    "stack overflow": "https://stackoverflow.com/", "wikipedia": "https://www.wikipedia.org/",
+}
+SEARCH = {"youtube": "https://www.youtube.com/results?search_query=", "google": "https://www.google.com/search?q="}
+
+
+def _rx(body: str) -> re.Pattern:
+    return re.compile(rf"{GO}(?:{body}){END}", re.I)
+
+
+_sites = "|".join(sorted(map(re.escape, SITES), key=len, reverse=True))
+VOLUME = _rx(r"(?:set\s+)?(?:the\s+)?(?:pc\s+|system\s+)?(?:volume|awaaz)\s*(?:to|at|par|=)?\s*(\d{1,3})\s*(?:%|percent)?")
+VOLUME_FULL = _rx(r"(?:full|max(?:imum)?) volume|volume (?:full|max(?:imum)?)")
+VOLUME_STEP = _rx(r"(?:turn (?:the )?)?volume (up|down)|(?:turn (?:the )?volume )(up|down)|(increase|decrease) (?:the )?volume"
+                  r"|(?:volume|awaaz) (badhao|kam)")
+MUTE = _rx(r"(un)?mute(?: (?:the )?(?:pc|sound|volume))?|awaaz band")
+BRIGHT = _rx(r"(?:set\s+)?(?:the\s+)?(?:screen\s+)?brightness\s*(?:to|at|par|=)?\s*(\d{1,3})\s*(?:%|percent)?")
+MEDIA = {
+    "media_next": _rx(r"next (?:song|track|gaana)|skip (?:this )?(?:song|track)|agla gaana(?: chalao)?"),
+    "media_prev": _rx(r"previous (?:song|track)|last (?:song|track)|pichhla gaana(?: chalao)?"),
+    "media_play_pause": _rx(r"(?:pause|resume|play)(?: (?:the )?(?:music|song|video))|gaana (?:roko|chalao)"),
+}
+LOCK = _rx(r"lock (?:the |my |this )?(?:pc|computer|screen|laptop)|(?:pc|computer|laptop) lock")
+CLOCK = _rx(r"what(?:'s| is)? (?:the )?time(?: is it)?(?: now)?|(?:kitne baje|kitna time|time kya)(?: hai| hua| hua hai)?|time batao")
+DAY = _rx(r"what(?:'s| is)? (?:the |today'?s )?(?:date|day)(?: is it)?(?: today)?|aaj (?:kya|kaun ?sa) (?:din|date)(?: hai)?")
+SITE = _rx(rf"{OPEN}({_sites})(?: website| site)?|({_sites}){KHOLO}")
+FIND = _rx(rf"(?:{OPEN}(?:google )?(?:chrome|edge|browser|google) and )?(?:search|google|look up)\s+(?:for\s+)?(.+?)"
+           r"(?:\s+on\s+(youtube|google))?")
+FIND_ON = _rx(rf"(?:{OPEN})?(youtube|google) (?:and|par|pe) (?:search|play)?\s*(?:for\s+)?(.+?)(?: search| chalao| dhundo)?")
+PLAY = _rx(r"play\s+(.+?)\s+on\s+youtube|youtube (?:par|pe) (.+?) (?:chalao|bajao)")
+
+
+def _open(url: str) -> None:
+    os.startfile(url)  # type: ignore[attr-defined]  # noqa: S606 - fixed https and ms-settings addresses only
+
+
+def _find(site: str, words: str) -> tuple[str, str]:
+    _open(SEARCH[site] + quote_plus(words[:200]))
+    return f"Searching {site.capitalize()} for {words}.", f"Search {site.capitalize()}: {words}"
+
+
+def _do(t: str) -> tuple[str, str] | None:
+    """(what to say, the step) of a command that was carried out, or None when `t` is not one of them."""
+    if m := VOLUME.fullmatch(t):
+        return system.set_volume(int(m[1])), "Set the volume"
+    if VOLUME_FULL.fullmatch(t):
+        return system.set_volume(100), "Set the volume"
+    if m := VOLUME_STEP.fullmatch(t):
+        up = next(g for g in m.groups() if g).lower() in ("up", "increase", "badhao")
+        return system.volume_step(up, 5), "Change the volume"
+    if MUTE.fullmatch(t):
+        return system.media("volume_mute"), "Mute or unmute"
+    if m := BRIGHT.fullmatch(t):
+        return system.set_brightness(int(m[1])), "Set the brightness"
+    for action, rx in MEDIA.items():
+        if rx.fullmatch(t):
+            return system.media(action), "Media key"
+    if LOCK.fullmatch(t):
+        return system.lock(), "Lock the PC"
+    now = datetime.now()
+    if CLOCK.fullmatch(t):
+        return f"It is {now.strftime('%I:%M %p').lstrip('0')}.", "Read the clock"
+    if DAY.fullmatch(t):
+        return f"Today is {now.strftime('%A')}, {now.day} {now.strftime('%B %Y')}.", "Read the date"
+    for page, (name, words) in SETTINGS.items():
+        if re.fullmatch(rf"{GO}(?:{OPEN}(?:{words}) settings?|(?:{words}) settings?(?:{KHOLO})?){END}", t, re.I):
+            _open(f"ms-settings:{page}")
+            return f"{name} settings are open.", f"Open {name} settings"
+    if m := SITE.fullmatch(t):
+        name = (m[1] or m[2]).lower()
+        _open(SITES[name])
+        return f"{name.title() if name != 'x' else 'X'} is open.", f"Open {name}"
+    if m := PLAY.fullmatch(t):
+        return _find("youtube", m[1] or m[2])
+    if m := FIND.fullmatch(t):
+        return _find((m[2] or "google").lower(), m[1])
+    if m := FIND_ON.fullmatch(t):
+        return _find(m[1].lower(), m[2])
+    return None
+
+
+def run(text: str) -> dict | None:
+    """Do `text` when it is exactly one of these commands and say how it ended; None when it is not."""
+    if sys.platform != "win32" or control.is_halted():
+        return None
+    started = time.perf_counter()
+    try:
+        done = _do(re.sub(r"\s+", " ", text or "").strip(" .!?,।"))
+    except (system.SystemError_, OSError) as exc:
+        return {"reply": f"That did not work on your PC: {exc}", "status": "failed", "steps": [text]}
+    if not done:
+        return None
+    return {"reply": done[0], "status": "ok", "steps": [done[1]], "ms": round((time.perf_counter() - started) * 1000)}

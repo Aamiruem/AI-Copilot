@@ -1133,14 +1133,33 @@
   color: var(--sd-warn);
 }
 
-/* the whole Skydive app, in a frame */
+/* the sections that work directly on this PC: part of the page, no border or scrollbar of their own */
 .sd-os {
   display: block;
   width: 100%;
-  height: max(640px, calc(100dvh - 150px));
-  border: 1px solid var(--sd-line);
-  border-radius: 18px;
-  background: #050814;
+  min-height: 320px;
+  border: 0;
+  background: none;
+  color-scheme: normal; /* the same as inside the frame, or the browser paints it white */
+}
+
+/* an unclear spoken request, asked back before anything is done */
+.sd-check-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--sd-warn);
+  border-radius: 16px;
+  background: #3a2c08;
+  color: #fff;
+  font-size: 17px;
+}
+.sd-check-ask p {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* PC tools */

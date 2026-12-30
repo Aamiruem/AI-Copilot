@@ -60,6 +60,18 @@ describe('open-mic voice commands', () => {
     expect(onCommand).toHaveBeenLastCalledWith('open you tube', 'voice', 0.41)
   })
 
+  it('gives the other readings too, and finds the wake word in any of them', () => {
+    window.SpeechRecognition = FakeRecognition
+    const onCommand = vi.fn()
+    renderHook(() => useVoiceCommand({ onCommand, wakeWord: 'skydive', handsFree: true }))
+    const phrase = ['hey sky dye open crome', 'hey skydive open chrome'].map((transcript) => ({
+      transcript,
+      confidence: 0.6,
+    }))
+    act(() => rec.onresult({ resultIndex: 0, results: [Object.assign(phrase, { isFinal: true })] }))
+    expect(onCommand).toHaveBeenCalledWith('open chrome', 'voice', 0.6, ['open chrome', 'hey sky dye open crome'])
+  })
+
   it('wake-word mode only acts on phrases that start with the name', () => {
     window.SpeechRecognition = FakeRecognition
     const onCommand = vi.fn()

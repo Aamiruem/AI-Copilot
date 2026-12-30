@@ -46,6 +46,24 @@ const parentOrigin = (): string | null => {
 };
 
 const ORIGIN = parentOrigin();
+
+/** Autopilot's SkyDive page shows one section at a time (?embed=pc) and has the menu, the title and the voice itself. */
+export const EMBED = new URLSearchParams(window.location.search).get("embed");
+
+/** Tells the SkyDive page something about this one: its height, or the section it wants to go to. */
+export function tellPage(message: { height: number } | { tab: string }): void {
+  if (ORIGIN) window.parent.postMessage({ skydive: 1, ...message }, ORIGIN);
+}
+
+/** Runs fn when the SkyDive page asks for a section. */
+export function onSection(fn: (tab: string) => void): () => void {
+  const listen = (e: MessageEvent) => {
+    if (e.source === window.parent && e.origin === ORIGIN && e.data?.skydive === 1 && typeof e.data.show === "string")
+      fn(e.data.show);
+  };
+  window.addEventListener("message", listen);
+  return () => window.removeEventListener("message", listen);
+}
 const waiting = new Map<number, Waiting>();
 let nextId = 1;
 

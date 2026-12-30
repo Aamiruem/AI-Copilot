@@ -715,3 +715,54 @@ a.btn {
 .item {
   min-width: 0;
 }
+
+/* one section inside Autopilot's SkyDive page: no menu of its own, larger text, as tall as its content */
+html.embed {
+  --bg-card: #0b1f3f;
+  --border-subtle: rgba(125, 200, 255, 0.22);
+  --text-primary: #f4f9ff;
+  --text-secondary: #bdd3ec;
+  --text-muted: #9db8d6;
+  font-size: 17.5px;
+  overflow: hidden;
+}
+
+html.embed,
+.embed body,
+.embed #root {
+  min-height: 0;
+  background: none;
+}
+
+.embed .app-shell {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.embed .main-area {
+  max-width: none;
+  padding: 0;
+  gap: 16px;
+}
+
+.embed .page-title {
+  font-size: 1.2rem;
+}
+
+.embed :is(.metric-sub, .label, th, table, .pill, .btn-sm, .terminal-box) {
+  font-size: 0.86rem;
+}
+
+.embed .ask-back {
+  position: absolute;
+  place-items: start center;
+  padding-top: max(16px, calc(var(--near, 0px) - 220px));
+}
+
+.embed .notice {
+  position: absolute;
+  z-index: 40;
+  top: calc(var(--near, 0px) + 28px);
+  left: 16px;
+  right: 16px;
+}

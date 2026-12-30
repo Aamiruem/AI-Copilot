@@ -146,7 +146,10 @@ def summary(user: User = Depends(current_user), db: Session = Depends(get_db)):
         "files": _files(user.id),
         "activity": [{"id": e.id, "event": e.event, "detail": e.detail[:300], "created_at": iso(e.created_at)}
                      for e in activity],
-        "tasks": {"open": task_counts.get("open", 0), "done": task_counts.get("done", 0)},
+        # `due` is the person's own local time as they typed it, so the browser decides what is late
+        "tasks": {"open": task_counts.get("open", 0), "done": task_counts.get("done", 0),
+                  "due": [{"id": t.id, "title": t.title, "due": t.due} for t in
+                          tasks.filter(Task.status == "open", Task.due != "").order_by(Task.due).limit(50)]},
         "notifications_unread": db.query(func.count(Notification.id))
         .filter(Notification.user_id == user.id, Notification.read.is_(False)).scalar() or 0,
         "approvals_pending": db.query(func.count(Approval.id))

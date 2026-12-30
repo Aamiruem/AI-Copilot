@@ -1272,19 +1272,30 @@ small.jh-muted {
   border-radius: 26px;
   border: 1px solid var(--jh-line-2);
   overflow: hidden;
-  background: radial-gradient(420px 280px at 86% 30%, rgb(139 92 246 / 0.3), transparent 70%),
-    radial-gradient(420px 260px at 0% 0%, rgb(59 130 246 / 0.24), transparent 70%),
-    radial-gradient(360px 220px at 55% 130%, rgb(236 72 153 / 0.18), transparent 70%), var(--jh-glass-2);
+  isolation: isolate;
+  background: #0c0d33;
   box-shadow: 0 20px 50px rgb(2 6 23 / 0.3);
 }
-:root[data-theme='light'] .jhs-hero {
-  border-color: #e1e7f3;
-  background: radial-gradient(420px 280px at 86% 30%, rgb(139 92 246 / 0.16), transparent 70%),
-    radial-gradient(420px 260px at 0% 0%, rgb(59 130 246 / 0.14), transparent 70%),
-    radial-gradient(360px 220px at 55% 130%, rgb(236 72 153 / 0.1), transparent 70%), #ffffff;
-  box-shadow:
-    0 1px 2px rgb(15 23 42 / 0.05),
-    0 18px 44px rgb(79 124 255 / 0.12);
+/* the picture keeps its night colours in both themes, so everything on it is light text on a dark shade */
+.jhs-hero {
+  --jh-text: #fff;
+  --jh-muted: #d9dcf5;
+}
+.jhs-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 100% 40%;
+}
+.jhs-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(8 9 38 / 0.86) 0%, rgb(8 9 38 / 0.74) 52%, rgb(8 9 38 / 0.08) 86%);
 }
 .jhs-hero-text {
   display: grid;
@@ -1298,13 +1309,9 @@ small.jh-muted {
   gap: 6px;
   padding: 5px 12px;
   border-radius: 999px;
-  background: rgb(99 102 241 / 0.16);
-  color: #a5b4fc;
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
   font-weight: 650;
-}
-:root[data-theme='light'] .jhs-hello {
-  background: #eef0ff;
-  color: #4f46e5;
 }
 .jhs-greet time {
   color: var(--jh-muted);
@@ -1449,8 +1456,8 @@ small.jh-muted {
   width: 100%;
   padding: 8px 10px;
   border-radius: 14px;
-  border: 1px solid var(--jh-line);
-  background: rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(14 15 56 / 0.72);
   color: var(--jh-text);
   font: inherit;
   text-align: left;
@@ -1459,10 +1466,6 @@ small.jh-muted {
     transform 0.15s,
     box-shadow 0.15s,
     border-color 0.15s;
-}
-:root[data-theme='light'] .jhs-stats button {
-  background: rgb(255 255 255 / 0.8);
-  border-color: #e6eaf2;
 }
 .jhs-stats button:hover,
 .jhs-stats button:focus-visible {
@@ -1505,10 +1508,8 @@ small.jh-muted {
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.12;
-  background: linear-gradient(92deg, #3b82f6, #8b5cf6 50%, #ec4899);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #fff;
+  text-wrap: balance;
 }
 .jhs-sub {
   margin: 0 0 4px;
@@ -1524,8 +1525,8 @@ small.jh-muted {
   gap: 8px;
   padding: 5px 13px 5px 11px;
   border-radius: 999px;
-  border: 1px solid var(--jh-line-2);
-  background: var(--jh-glass-2);
+  border: 1px solid rgb(255 255 255 / 0.28);
+  background: rgb(14 15 56 / 0.72);
   color: var(--jh-text);
   font: inherit;
   font-size: 0.84rem;
@@ -1544,11 +1545,8 @@ small.jh-muted {
 }
 .jhs-state.warn {
   border-color: rgb(245 158 11 / 0.45);
-  color: #b45309;
-  background: rgb(245 158 11 / 0.1);
-}
-:root:not([data-theme='light']) .jhs-state.warn {
-  color: #fbbf24;
+  color: #fcd34d;
+  background: rgb(60 36 4 / 0.8);
 }
 .jhs-state.warn i {
   background: #f59e0b;
@@ -1556,14 +1554,6 @@ small.jh-muted {
 .jhs-state.wait {
   cursor: default;
   color: var(--jh-muted);
-}
-:root[data-theme='light'] .jhs-state {
-  background: #fff;
-  border-color: #e2e8f0;
-}
-:root[data-theme='light'] .jhs-state.warn {
-  background: #fffbeb;
-  border-color: #fcd34d;
 }
 
 /* the ask box */
@@ -1635,11 +1625,11 @@ small.jh-muted {
   width: 100%;
 }
 .jhs-apps button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  display: grid;
+  align-content: start;
   min-width: 0;
-  padding: 11px 12px;
+  padding: 0;
+  overflow: hidden;
   border-radius: 16px;
   border: 1px solid var(--jh-line);
   background: var(--jh-glass-2);
@@ -1663,6 +1653,24 @@ small.jh-muted {
   border-color: color-mix(in srgb, var(--c1) 45%, transparent);
   box-shadow: 0 10px 24px color-mix(in srgb, var(--c1) 20%, transparent);
 }
+.jhs-pic {
+  position: relative;
+  display: block;
+  aspect-ratio: 2.3;
+  background: linear-gradient(135deg, var(--c1), var(--c2)); /* until the picture is there */
+}
+.jhs-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.jhs-pic .jhs-ico {
+  position: absolute;
+  left: 12px;
+  bottom: -14px;
+}
 .jhs-ico {
   display: grid;
   flex: none;
@@ -1677,6 +1685,7 @@ small.jh-muted {
 .jhs-app-text {
   display: grid;
   min-width: 0;
+  padding: 20px 14px 13px;
 }
 .jhs-app-text b {
   font-size: 0.95rem;
@@ -1878,9 +1887,11 @@ small.jh-muted {
   .jhs-cards {
     grid-template-columns: minmax(0, 1fr);
   }
-  .jhs-apps button {
-    padding: 10px;
-    gap: 10px;
+  .jhs-hero::after {
+    background: linear-gradient(rgb(8 9 38 / 0.25), rgb(8 9 38 / 0.84) 34%);
+  }
+  .jhs-app-text {
+    padding: 18px 10px 11px;
   }
   .jhs-ico {
     width: 36px;

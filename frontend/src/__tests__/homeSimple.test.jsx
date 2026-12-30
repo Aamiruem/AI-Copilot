@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { HomeSimple, nextStep } from '../views/home/HomeSimple'
+import { brief, HomeSimple, nextStep, upNext } from '../views/home/HomeSimple'
 
 const SUMMARY = {
   conversations: [{ id: 'c1', title: 'Forward deployed engineer roadmap', updated_at: new Date().toISOString() }],
@@ -57,6 +57,34 @@ describe('simple home', () => {
     expect(go).toHaveBeenCalledWith('models')
     rerender(<HomeSimple {...base} llm={null} health="offline" />)
     expect(screen.getByRole('button', { name: /Server offline/ })).toBeTruthy()
+  })
+
+  it('puts what is late first and says the day in one sentence, from real data only', () => {
+    const now = new Date('2026-12-30T10:00:00')
+    const summary = {
+      ...SUMMARY,
+      tasks: {
+        open: 4,
+        due: [
+          { id: '1', title: 'Send invoice', due: '2026-12-29T18:00' },
+          { id: '2', title: 'Call Ravi', due: '2026-12-30T12:00' },
+          { id: '3', title: 'Any time today', due: '2026-12-30' },
+          { id: '4', title: 'Someday', due: 'next week' },
+        ],
+      },
+      jobs: { counts: {}, recent: [{ title: 'Report', status: 'failed', finished_at: '2026-12-30T08:00:00' }] },
+    }
+    expect(upNext(summary, now).map(([, text]) => text)).toEqual([
+      'Late: Send invoice',
+      '1 waiting for your approval',
+      'Did not finish: Report',
+      'Call Ravi · in 2 h',
+    ])
+    expect(brief(summary, now)).toBe(
+      'You have 1 late task, 2 tasks due today, 1 approval waiting and 1 job to look at. Tell me what to do first.',
+    )
+    expect(brief({ ...SUMMARY, approvals_pending: 0 }, now)).toBe('')
+    expect(upNext(null)).toEqual([])
   })
 
   it('suggests one useful next step and hides apps the account cannot open', () => {

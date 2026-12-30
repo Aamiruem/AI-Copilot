@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from .. import desktop_agents as agents
+from .. import pc_apps
 from ..db import get_db
 from ..jarvis import computer, pcinfo
 from ..models import User
@@ -72,9 +73,19 @@ async def status(request: Request, user: User = Depends(current_user)):
         jiwa, freefall = await asyncio.gather(asyncio.to_thread(agents.jiwa_status),
                                               asyncio.to_thread(agents.freefall_status))
         out |= {"jiwa": jiwa, "freefall": freefall}
+        pc_apps.warm()
         if freefall.get("installed"):
             agents.warm_models(agents.gemini_key())
     return out
+
+
+@router.get("/apps")
+async def apps(request: Request, user: User = Depends(current_user)):
+    """The names of the apps installed on this PC. "open <name>" opens one (app/pc_quick.py)."""
+    a = _access(request, user)
+    if not a["enabled"]:
+        raise HTTPException(403, a["reason"])
+    return await asyncio.to_thread(pc_apps.names)
 
 
 # ------------------------------------------------------------------ Jiwa

@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import get_db, init_db
 from . import desktop_agents as agents
+from . import pc_apps
 from .api.jiwa_flows import make_router
 from .jarvis import computer, pcinfo
 from .pc_relay_client import relay
@@ -283,9 +284,16 @@ async def desk_status(request: Request):
         jiwa, freefall = await asyncio.gather(asyncio.to_thread(agents.jiwa_status),
                                               asyncio.to_thread(agents.freefall_status))
         out |= {"jiwa": jiwa, "freefall": freefall}
+        pc_apps.warm()
         if freefall.get("installed"):
             agents.warm_models(agents.gemini_key())
     return out
+
+
+@desk.get("/apps")
+async def desk_apps(request: Request):
+    await _desk(request)
+    return await _call(pc_apps.names)
 
 
 _JIWA = {"open", "wake", "listen", "settings", "stop", "close"}  # looked up on agents when called

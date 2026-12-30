@@ -113,6 +113,7 @@ def call(name: str, args: dict, cid: str = "c1") -> LLMResult:
 @pytest.fixture(autouse=True)
 def _never_touch_this_pc(monkeypatch):
     """No test may change the volume or open a window on the computer it runs on (test_pc_quick uses stand-ins)."""
-    from app import pc_quick
+    from app import pc_apps, pc_quick
 
     monkeypatch.setattr(pc_quick, "run", lambda text: None)
+    monkeypatch.setattr(pc_apps, "installed", lambda: [])

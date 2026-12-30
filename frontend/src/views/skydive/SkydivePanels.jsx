@@ -7,6 +7,8 @@ import {
   ChevronDown,
   Cpu,
   Gauge,
+  AppWindow,
+  KeyRound,
   HardDrive,
   ListChecks,
   Loader2,
@@ -24,7 +26,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
-import { jiwaAction, jiwaFlows } from '../../lib/desktopAgents'
+import { jiwaAction, jiwaFlows, pcApps } from '../../lib/desktopAgents'
 import { toast } from '../../lib/toast'
 import { turnStatus } from './useSkydive'
 
@@ -414,6 +416,158 @@ function Meter({ icon: Icon, label, value, detail }) {
       <i className={v > 85 ? 'hot' : v > 65 ? 'warm' : ''} style={{ '--v': `${v}%` }} />
       {detail && <small>{detail}</small>}
     </div>
+  )
+}
+
+/** Every app installed on the PC: find it and open it with one click (or say "open" and its name). */
+export function AppsPanel({ enabled, run }) {
+  const [apps, setApps] = useState(null)
+  const [error, setError] = useState('')
+  const [find, setFind] = useState('')
+  const [all, setAll] = useState(false)
+  const load = useCallback(() => {
+    setError('')
+    pcApps()
+      .then(setApps)
+      .catch((e) =>
+        setError(e.status === 404 ? 'The Autopilot app on the PC is still updating. Try again soon.' : e.message),
+      )
+  }, [])
+  useEffect(() => {
+    if (enabled) load()
+  }, [enabled, load])
+  const q = find.trim().toLowerCase()
+  const found = (apps || []).filter((a) => a.toLowerCase().includes(q))
+  const shown = all || q ? found : found.slice(0, 24)
+  return (
+    <Panel icon={AppWindow} title="All apps" note={apps ? `${apps.length} on this PC` : ''}>
+      {!enabled && <p className="sd-muted">Your apps appear here when PC control is on.</p>}
+      {enabled && !apps && !error && <p className="sd-muted">Reading your apps…</p>}
+      {error && (
+        <p className="sd-row">
+          <span className="sd-muted">{error}</span>
+          <button type="button" className="sd-btn" onClick={load}>
+            Try again
+          </button>
+        </p>
+      )}
+      {apps && (
+        <>
+          <div className="sd-inline">
+            <input
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && found[0] && void run(`open ${found[0]}`)}
+              placeholder="Find an app, Enter opens the first one"
+              aria-label="Find an app"
+            />
+          </div>
+          <div className="sd-apps">
+            {shown.map((a) => (
+              <button
+                key={a}
+                type="button"
+                className="sd-btn"
+                title={`Open ${a}`}
+                onClick={() => void run(`open ${a}`)}
+              >
+                {a}
+              </button>
+            ))}
+          </div>
+          {!found.length && <p className="sd-muted">No app with that name is installed.</p>}
+          {!q && found.length > 24 && (
+            <button type="button" className="sd-link" onClick={() => setAll((v) => !v)}>
+              {all ? 'Show fewer' : `Show all ${found.length}`}
+            </button>
+          )}
+        </>
+      )}
+    </Panel>
+  )
+}
+
+const ASK = 'Not asked yet'
+/** All the access SkyDive uses, in one place. "Allow everything" asks the browser and starts Jiwa; the browser and
+ *  Windows show their own question, and only the person can answer it. */
+export function AccessPanel({ desk, refresh, voiceOn, setVoiceOn }) {
+  const [mic, setMic] = useState('')
+  const [note, setNote] = useState(() => globalThis.Notification?.permission || 'unsupported')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let status
+    const read = () => setMic(status.state)
+    navigator.permissions
+      ?.query({ name: 'microphone' })
+      .then((s) => {
+        status = s
+        read()
+        s.addEventListener?.('change', read)
+      })
+      .catch(() => {})
+    return () => status?.removeEventListener?.('change', read)
+  }, [])
+  const pc = Boolean(desk?.access?.enabled)
+  const jiwa = desk?.jiwa
+  const word = (s) => ({ granted: 'Allowed', denied: 'Blocked' })[s] || (s === 'unsupported' ? 'Not here' : ASK)
+  const rows = [
+    ['PC control', pc, pc ? 'On' : 'Off', 'Opens apps, sites, settings; volume and media'],
+    [
+      'Mouse, keyboard and screen',
+      pc && jiwa?.running,
+      jiwa?.running ? 'Ready' : 'Jiwa is closed',
+      'Works inside apps',
+    ],
+    ['Microphone', mic === 'granted', word(mic), 'Voice control'],
+    ['Notifications', note === 'granted', word(note), 'Tells you when work is done'],
+  ]
+  const allow = async () => {
+    setBusy(true)
+    let heard = false
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream.getTracks().forEach((t) => t.stop())
+      heard = true
+      setMic('granted')
+    } catch (e) {
+      if (e.name === 'NotAllowedError') setMic('denied')
+      toast.err(e.name === 'NotFoundError' ? 'No microphone was found.' : 'The microphone is not allowed yet.')
+    }
+    try {
+      if (note === 'default') setNote(await Notification.requestPermission())
+      if (pc && jiwa?.installed && !jiwa.running) await jiwaAction('wake')
+    } catch (e) {
+      toast.err(e.message)
+    }
+    if (heard && !voiceOn) setVoiceOn()
+    setBusy(false)
+    void refresh?.()
+  }
+  const everything = rows.every(([, ok]) => ok)
+  return (
+    <Panel icon={KeyRound} title="Access" note={everything ? 'Everything is allowed' : 'What SkyDive may use'}>
+      <ul className="sd-access">
+        {rows.map(([name, ok, state, why]) => (
+          <li key={name}>
+            {ok ? <CheckCircle2 size={18} className="t-ok" /> : <AlertTriangle size={18} className="t-warn" />}
+            <b>{name}</b>
+            <em className={ok ? 't-ok' : 't-warn'}>{state}</em>
+            <span>{why}</span>
+          </li>
+        ))}
+      </ul>
+      {!everything && (
+        <button type="button" className="sd-btn on" onClick={allow} disabled={busy}>
+          {busy ? <Loader2 size={16} className="sd-spin" /> : <KeyRound size={16} />} Allow everything
+        </button>
+      )}
+      {(mic === 'denied' || note === 'denied') && (
+        <p className="sd-muted">
+          Blocked in the browser: click the icon left of the address, set it to Allow, then reload this page.
+        </p>
+      )}
+      <p className="sd-muted">When an app needs administrator rights, Windows asks you itself.</p>
+    </Panel>
   )
 }
 

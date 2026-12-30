@@ -463,6 +463,47 @@
   margin-bottom: 12px;
 }
 
+/* All apps, and what SkyDive may use */
+.sd-apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  max-height: 420px;
+  margin-bottom: 10px;
+  overflow: auto;
+}
+.sd-apps .sd-btn {
+  justify-content: flex-start;
+  height: auto;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.sd-access {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.sd-access ~ .sd-btn {
+  margin-bottom: 10px;
+}
+.sd-access li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+}
+.sd-access li em {
+  font-style: normal;
+  font-weight: 600;
+}
+.sd-access li span {
+  grid-column: 2 / -1;
+  color: var(--sd-dim);
+  font-size: 14.5px;
+}
+
 /* Tasks */
 .sd-trail {
   list-style: none;

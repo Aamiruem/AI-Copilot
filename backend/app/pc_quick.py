@@ -1,5 +1,6 @@
 """Everyday PC commands Autopilot does itself in milliseconds, with no AI and no other program: volume, brightness, media
-keys, Windows Settings pages, well-known sites, searches, the time and locking the PC. In English and Hinglish.
+keys, Windows Settings pages, every installed app (pc_apps.py), well-known sites, searches, the time and locking the PC.
+In English and Hinglish.
 
 The WHOLE sentence must be one of these commands. "volume 40" is one; "write about volume 40" is not, and goes on to
 Jiwa or the AI. The caller has already checked that this PC may be controlled. Nothing here can delete, send, buy or
@@ -14,6 +15,7 @@ import time
 from datetime import datetime
 from urllib.parse import quote_plus
 
+from . import pc_apps
 from .services import control
 from .ultron import system
 
@@ -71,6 +73,9 @@ FIND_ON = _rx(rf"(?:{OPEN})?(youtube|google) (?:and|par|pe) (?:search|play)?\s*(
 PLAY = _rx(r"play\s+(.+?)\s+on\s+youtube|youtube (?:par|pe) (.+?) (?:chalao|bajao)")
 
 
+APP = _rx(r"(?:open|launch|start|run)(?: up)?\s+(?:the\s+|my\s+)?(.+?)|(.+?)\s+(?:ko\s+)?(?:kholo|khol do|chalu karo|start karo)")
+
+
 def _open(url: str) -> None:
     os.startfile(url)  # type: ignore[attr-defined]  # noqa: S606 - fixed https and ms-settings addresses only
 
@@ -78,6 +83,32 @@ def _open(url: str) -> None:
 def _find(site: str, words: str) -> tuple[str, str]:
     _open(SEARCH[site] + quote_plus(words[:200]))
     return f"Searching {site.capitalize()} for {words}.", f"Search {site.capitalize()}: {words}"
+
+
+def _apps(t: str) -> tuple[str, str] | None:
+    """Open the app, or every app and site, that `t` names. All of them must be known, else nothing is opened."""
+    m = APP.fullmatch(t)
+    if not m:
+        return None
+    said = m[1] or m[2]
+    whole = pc_apps.find(said)
+    parts = [said] if whole else [p for p in re.split(r"\s*,\s*(?:and\s+|aur\s+)?|\s+(?:and|aur|plus)\s+", said) if p]
+    if len(parts) > 6:
+        return None
+    todo = []
+    for part in parts:
+        site = SITES.get(part.lower())
+        hit = whole or ([] if site else pc_apps.find(part))
+        if len(hit) > 1:
+            options = ", ".join(a["name"] for a in hit)
+            return f"Which one do you mean: {options}?", ""
+        if not hit and not site:
+            return None
+        todo.append((hit[0]["name"], hit[0]) if hit else (part.title(), site))
+    for _name, what in todo:
+        _open(what) if isinstance(what, str) else pc_apps.start(what)
+    listed = " and ".join(filter(None, [", ".join(n for n, _ in todo[:-1]), todo[-1][0]]))
+    return f"Opening {listed}.", f"Open {listed}"
 
 
 def _do(t: str) -> tuple[str, str] | None:
@@ -107,6 +138,8 @@ def _do(t: str) -> tuple[str, str] | None:
         if re.fullmatch(rf"{GO}(?:{OPEN}(?:{words}) settings?|(?:{words}) settings?(?:{KHOLO})?){END}", t, re.I):
             _open(f"ms-settings:{page}")
             return f"{name} settings are open.", f"Open {name} settings"
+    if re.search(r"\bapp\b", t, re.I) and (done := _apps(t)):  # "open the whatsapp app", not its website
+        return done
     if m := SITE.fullmatch(t):
         name = (m[1] or m[2]).lower()
         _open(SITES[name])
@@ -117,7 +150,7 @@ def _do(t: str) -> tuple[str, str] | None:
         return _find((m[2] or "google").lower(), m[1])
     if m := FIND_ON.fullmatch(t):
         return _find(m[1].lower(), m[2])
-    return None
+    return _apps(t)
 
 
 def run(text: str) -> dict | None:
@@ -131,4 +164,6 @@ def run(text: str) -> dict | None:
         return {"reply": f"That did not work on your PC: {exc}", "status": "failed", "steps": [text]}
     if not done:
         return None
+    if not done[1]:  # a question back: nothing was opened
+        return {"reply": done[0], "status": "pending", "steps": [text]}
     return {"reply": done[0], "status": "ok", "steps": [done[1]], "ms": round((time.perf_counter() - started) * 1000)}

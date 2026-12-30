@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 # Desk routes the relay may carry, relative to /bridge/desk. Everything else stays local to the PC.
 ALLOWED = re.compile(
-    r"^/(?:status"
+    r"^/(?:status|apps"
     r"|freefall/(?:run|answer|stop|models)"
     r"|jiwa/(?:command|instant|open|wake|listen|settings|stop|close)"
     r"|jiwa/flows(?:/[A-Za-z0-9-]{1,40}(?:/(?:run|delete))?)?"

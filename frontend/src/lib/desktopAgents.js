@@ -217,6 +217,9 @@ export async function jiwaInstant(text) {
   }
 }
 
+/** Names of the apps installed on the PC; the command "open <name>" opens one. */
+export const pcApps = () => call('/apps', { timeout: 45000 }).then((r) => r.apps || [])
+
 export const jiwaAction = (action, json) =>
   call(`/jiwa/${action}`, { method: 'POST', json, timeout: action === 'close' || action === 'wake' ? 20000 : 15000 })
 const flowPost = (path, json = {}) => call(`/jiwa${path}`, { method: 'POST', json })

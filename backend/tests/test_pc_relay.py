@@ -18,7 +18,7 @@ from conftest import make_user
 
 
 def test_only_desk_commands_on_the_list_travel():
-    for method, path in [("GET", "/status"), ("POST", "/freefall/run"), ("GET", "/freefall/run?since=12"),
+    for method, path in [("GET", "/status"), ("GET", "/apps"), ("POST", "/freefall/run"), ("GET", "/freefall/run?since=12"),
                          ("POST", "/freefall/answer"), ("POST", "/jiwa/command"), ("POST", "/jiwa/close"),
                          ("GET", "/jiwa/flows"), ("POST", "/jiwa/flows/abc-123/run"),
                          ("POST", "/jiwa/flow-runs/abc-123/answer")]:

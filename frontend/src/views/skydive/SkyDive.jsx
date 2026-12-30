@@ -39,7 +39,9 @@ import {
   yesNo,
 } from './skydiveBrain'
 import {
+  AccessPanel,
   ActivityPanel,
+  AppsPanel,
   AutomationPanel,
   DesktopPanel,
   Panel,
@@ -691,6 +693,18 @@ export function SkyDive({ go }) {
               }}
               wake={wakeJiwa !== 'off'}
               setWake={(on) => setWakeJiwa(on ? 'on' : 'off')}
+            />
+          </div>
+          <div className="sd-grid sd-grid-2">
+            <AppsPanel enabled={Boolean(facts)} run={(c) => run(c, 'button')} />
+            <AccessPanel
+              desk={desk.status}
+              refresh={desk.refresh}
+              voiceOn={handsFree}
+              setVoiceOn={() => {
+                jv.unlock()
+                setListen('wake')
+              }}
             />
           </div>
           {perms?.pc_tools && !local && <PcTools />} {/* on this PC the same tools are in the part below */}

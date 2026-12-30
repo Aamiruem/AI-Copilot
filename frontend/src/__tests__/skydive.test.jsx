@@ -12,6 +12,7 @@ vi.mock('../lib/desktopAgents', () => ({
   deskVia: vi.fn(() => 'bridge'),
   jiwaInstant: vi.fn(),
   jiwaAction: vi.fn(() => Promise.resolve({ ok: true })),
+  pcApps: vi.fn(() => Promise.resolve(['Calculator', 'Google Chrome'])),
   jiwaFlows: { list: vi.fn(() => Promise.resolve({ flows: [] })) },
   useDeskStatus: () => ({ status: desk.status, error: '', refresh: vi.fn() }),
 }))
@@ -193,5 +194,34 @@ it('asks back when a spoken action was unclear, and does it only after yes', asy
     expect(vi.mocked(jiwaInstant).mock.calls[0][0]).toBe('delete the new report')
   } finally {
     delete window.SpeechRecognition
+  }
+})
+
+it('lists every installed app and opens one with a click', async () => {
+  localStorage.setItem('skydive.tab', 'control')
+  vi.mocked(jiwaInstant).mockResolvedValue({ reply: 'Opening Google Chrome.', status: 'ok' })
+  render(<SkyDive go={vi.fn()} />)
+  await screen.findByTitle('Open Calculator')
+  fireEvent.change(screen.getByLabelText('Find an app'), { target: { value: 'chro' } })
+  expect(screen.queryByTitle('Open Calculator')).toBeNull()
+  fireEvent.click(screen.getByTitle('Open Google Chrome'))
+  await waitFor(() => expect(jiwaInstant).toHaveBeenCalled())
+  expect(vi.mocked(jiwaInstant).mock.calls[0][0]).toBe('open Google Chrome')
+})
+
+it('asks for the microphone only when "Allow everything" is pressed, then turns voice control on', async () => {
+  localStorage.setItem('skydive.tab', 'control')
+  const stop = vi.fn()
+  const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] })
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } })
+  try {
+    render(<SkyDive go={vi.fn()} />)
+    const button = await screen.findByText('Allow everything')
+    expect(getUserMedia).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    await waitFor(() => expect(localStorage.getItem('skydive.listen')).toBe('wake'))
+    expect(stop).toHaveBeenCalled()
+  } finally {
+    delete navigator.mediaDevices
   }
 })

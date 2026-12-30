@@ -328,3 +328,8 @@ def test_model_check_warms_in_the_background(monkeypatch):
     asyncio.run(go())
     assert calls == ["k"]
     agents.warm_models("")  # no key, no loop: never raises
+
+
+def test_app_list_needs_pc_control(client, user):
+    assert client.get("/api/desktop-agents/apps").status_code == 401
+    assert client.get("/api/desktop-agents/apps", headers=user["headers"]).status_code == 403

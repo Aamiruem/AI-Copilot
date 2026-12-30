@@ -399,7 +399,7 @@
   display: grid;
   align-content: start;
   gap: 14px;
-  padding: 6px 2px 10px;
+  padding: 6px 10px 10px 2px;
   scrollbar-width: thin;
 }
 .jx-turn {
@@ -1139,5 +1139,132 @@
   }
   .jx-composer input {
     width: 0;
+  }
+}
+
+/* the conversation: your words on the right, JIWA's answer beside its icon */
+.jx-turn {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--jx-line);
+}
+.jx-turn:last-child {
+  border-bottom: 0;
+}
+.jx-you {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+}
+.jx-you time {
+  font-size: 13px;
+  color: var(--jx-dim);
+}
+.jx-reply {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 10px;
+}
+.jx-face {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, #7c3aed, #0891b2);
+}
+.jx-face.busy {
+  animation: jx-breathe 1.4s ease-in-out infinite;
+}
+.jx-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.jx-acts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--jx-dim);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.jx-acts button:hover,
+.jx-acts button:focus-visible {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--jx-text);
+}
+.jx-new {
+  align-self: center;
+  margin-top: 6px;
+}
+.jx-chat .jx-ask {
+  margin-top: 10px;
+}
+/* results drawn by the shared deck: no second box, quote or close button inside the answer */
+.jx-a .ud-result {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.jx-a .ud-result > .ud-q,
+.jx-a .ud-result > .ud-x {
+  display: none;
+}
+.jx-job {
+  display: grid;
+  gap: 10px;
+}
+.jx-job p {
+  margin: 0;
+}
+.jx-job-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16.5px;
+  font-weight: 600;
+}
+.jx-job.j-completed .jx-job-now {
+  color: var(--jx-ok);
+}
+.jx-job.j-failed .jx-job-now {
+  color: var(--jx-fail);
+}
+.jx-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jx-steps li {
+  padding-top: 6px;
+  border-top: 4px solid rgb(255 255 255 / 0.12);
+  color: var(--jx-dim);
+  font-size: 14px;
+}
+.jx-steps li.now {
+  border-color: var(--jx-cyan);
+  color: var(--jx-text);
+}
+.jx-steps li.done {
+  border-color: var(--jx-ok);
+  color: var(--jx-text);
+}
+@media (max-width: 700px) {
+  .jx-reply {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .jx-face {
+    display: none;
   }
 }

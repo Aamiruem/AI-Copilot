@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { pageCommand, understand, unfinished, yesNo } from './skydiveBrain'
 
-/** `env` is what pageCommand() knows on this page, `wake` the assistant's name, `onCommand(text)` does the request. */
-export function useCarefulVoice({ wake, listen, lang, env, jv, speaker, aloud, onCommand }) {
+/** `overheard(text)`: true when speech may only be talk in the room; it is then asked on screen and needs a click.
+ * `env` is what pageCommand() knows on this page, `wake` the assistant's name, `onCommand(text)` does the request. */
+export function useCarefulVoice({ wake, listen, lang, env, jv, speaker, aloud, overheard, onCommand }) {
   const [check, setCheck] = useState(null) // an unclear spoken request, waiting for yes or no
   const [ignored, setIgnored] = useState('')
   const half = useRef({ text: '', timer: 0 })
@@ -22,11 +23,15 @@ export function useCarefulVoice({ wake, listen, lang, env, jv, speaker, aloud, o
     last.current = { q, at: now }
     latest.current?.(q)
   }
+  const maybeMine = (u) => {
+    if (u.known || !overheard?.(u.text)) return act(u.text)
+    return setCheck({ text: u.text, others: [], quiet: true }) // no voice question: the talk would answer it
+  }
   const hear = (c, conf, readings) => {
     clearTimeout(half.current.timer)
     const start = half.current.text
     half.current.text = ''
-    if (!start && check) {
+    if (!start && check && !check.quiet) {
       const answer = yesNo(c)
       if (answer === true) return act(check.text)
       if (answer === false) return setCheck(null)
@@ -38,12 +43,12 @@ export function useCarefulVoice({ wake, listen, lang, env, jv, speaker, aloud, o
       half.current.text = all[0]
       half.current.timer = setTimeout(() => {
         half.current.text = ''
-        act(all[0])
+        maybeMine(understand(all.slice(0, 1), 1, env))
       }, 3500)
       return undefined
     }
     const u = understand(all, conf, env)
-    if (u.sure) return act(u.text)
+    if (u.sure || overheard?.(u.text)) return maybeMine(u)
     setCheck(u)
     if (aloud) void speaker.say(`Did you say: ${u.text}?`)
     return undefined
@@ -80,7 +85,8 @@ export function DidYouSay({ check, act, dismiss, cls }) {
   return (
     <section className={cls.box} role="alertdialog" aria-label="Did I hear that right?">
       <p>
-        Did you say <b>“{check.text}”</b>?
+        {check.quiet ? 'I heard' : 'Did you say'} <b>“{check.text}”</b>
+        {check.quiet ? '. Is this a job for me?' : '?'}
       </p>
       <div className={cls.row}>
         <button type="button" className={`${cls.button} on`} onClick={() => act(check.text)}>

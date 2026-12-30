@@ -135,7 +135,7 @@ export function understand(readings, conf = 1, env = {}) {
   const first = all[0] || ''
   const text = known(first) || conf >= 0.85 ? first : all.find(known) || first
   const least = known(text) ? 0.45 : asksAi(text) ? 0.3 : 0.6
-  return { text, sure: conf >= least, others: all.filter((t) => t !== text).slice(0, 2) }
+  return { text, known: known(text), sure: conf >= least, others: all.filter((t) => t !== text).slice(0, 2) }
 }
 /** The sentence stops in the middle ("open Chrome and …"): wait for the rest instead of acting on half of it. */
 export const unfinished = (text) =>

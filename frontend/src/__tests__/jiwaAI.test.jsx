@@ -140,3 +140,54 @@ it('keeps the hello and drops the setup report from the greeting', () => {
   expect(friendlyGreeting('Hello, A! I verified 31 systems. What next?')).toBe('Hello, A! What next?')
   expect(withPc(AGENTS, null)).toBe(AGENTS)
 })
+
+it('follows a job for the agents in the conversation until its result is there', async () => {
+  localStorage.setItem('jiwa.focus', 'autonomous')
+  vi.mocked(deskVia).mockReturnValue('api')
+  const task = { id: 'j1', title: 'plan a trip', status: 'queued', result: '', error: '' }
+  vi.mocked(apiStream).mockResolvedValue({ kind: 'task', status: 'pending', reply: 'Objective accepted.', task })
+  const base = vi.mocked(api).getMockImplementation()
+  vi.mocked(api).mockImplementation(async (url, opts) =>
+    url === '/api/jobs/j1' ? { ...task, status: 'completed', result: 'Trip is planned.' } : base(url, opts),
+  )
+  render(<JiwaAI go={vi.fn()} />)
+  fireEvent.change(screen.getByLabelText('Your request'), { target: { value: 'plan a trip' } })
+  fireEvent.click(screen.getByLabelText('Send'))
+  expect(await chat().findByText('Waiting for a free agent')).toBeInTheDocument()
+  expect(await chat().findByText('Trip is planned.', {}, { timeout: 6000 })).toBeInTheDocument()
+  expect(chat().getByText('Finished')).toBeInTheDocument()
+})
+
+it('does not turn talk in the room into agent jobs, but takes a request that says JIWA', async () => {
+  let rec
+  window.SpeechRecognition = class {
+    constructor() {
+      rec = this
+    }
+    start() {}
+    stop() {}
+    abort() {}
+  }
+  localStorage.setItem('jiwa.focus', 'autonomous')
+  localStorage.setItem('jiwa.listen', 'always')
+  vi.mocked(deskVia).mockReturnValue('api')
+  vi.mocked(apiStream).mockResolvedValue({ kind: 'chat', status: 'ok', reply: 'Done.' })
+  const hear = (transcript) =>
+    act(async () =>
+      rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript, confidence: 0.95 }], { isFinal: true })] }),
+    )
+  try {
+    render(<JiwaAI go={vi.fn()} />)
+    await screen.findByText('This PC right now')
+    await hear('Kitna chilla rahe hai')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Is this a job for me?')
+    await hear('haan') // more talk in the room is not a yes
+    expect(apiStream).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('No'))
+    await hear('Jiwa, plan my week')
+    await waitFor(() => expect(apiStream).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(apiStream).mock.calls[0][1].text).toBe('plan my week')
+  } finally {
+    delete window.SpeechRecognition
+  }
+})

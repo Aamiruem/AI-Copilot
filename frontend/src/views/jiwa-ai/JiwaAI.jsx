@@ -27,20 +27,18 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Markdown } from '../../components/Markdown'
 import { api } from '../../lib/api'
 import { jiwaAction, useDeskStatus } from '../../lib/desktopAgents'
 import { toast } from '../../lib/toast'
 import { bridgeGet } from '../../lib/pcSource'
 import { brief, upNext } from '../home/HomeSimple'
 import { deskFacts, pageCommand } from '../skydive/skydiveBrain'
-import { took } from '../skydive/SkydivePanels'
 import { DidYouSay, useCarefulVoice } from '../skydive/useCarefulVoice'
-import { turnStatus, useSkydive, useSpeaker } from '../skydive/useSkydive'
-import { Result } from '../ultron/UltronDeck'
+import { useSkydive, useSpeaker } from '../skydive/useSkydive'
 import { MODES, modeOf } from '../ultron/UltronModes'
 import { useUltronVoice } from '../ultron/ultronTalk'
 import '../ultron/deck.css'
+import { Turn } from './JiwaAnswer'
 import { AutomationsPanel } from './JiwaAutomations'
 import './jiwa-ai.css'
 
@@ -242,6 +240,8 @@ export function JiwaAI({ go }) {
     jv,
     speaker,
     aloud: speakOn,
+    // Autonomous mode starts real agent work: talk in the room must not, unless it is meant for JIWA
+    overheard: (q) => listen === 'always' && focus === 'autonomous' && !/\b(?:jiwa|jeeva|jiva|jeewa)\b/i.test(q),
     onCommand: (q) => handleRef.current?.(q, 'voice'),
   })
   forgetRef.current = forget
@@ -329,7 +329,9 @@ export function JiwaAI({ go }) {
         : listen === 'wake'
           ? 'Say “Hey JIWA” and your request'
           : listen === 'always'
-            ? 'Listening. Just speak.'
+            ? focus === 'autonomous'
+              ? 'Listening. Say “JIWA” first to start a job.'
+              : 'Listening. Just speak.'
             : voice.pushing
               ? 'Listening…'
               : 'Type, or press the mic and speak')
@@ -368,14 +370,12 @@ export function JiwaAI({ go }) {
         </div>
       </header>
 
-      <DidYouSay {...{ check, act, dismiss }} cls={{ box: 'jx-ask', row: 'jx-row', button: 'jx-btn' }} />
-
       <div className="jx-grid">
         <section className="jx-panel jx-chat" aria-label="Talk to JIWA">
           <div className="jx-chat-head">
             <Core state={state} />
             <div className="jx-chat-title">
-              <h2>What should I do?</h2>
+              <h2>{turns.length ? 'Conversation' : 'What should I do?'}</h2>
               <p aria-live="polite">{line}</p>
             </div>
             <div className="jx-chat-tools">
@@ -440,6 +440,7 @@ export function JiwaAI({ go }) {
               <Send size={18} />
             </button>
           </form>
+          <DidYouSay {...{ check, act, dismiss }} cls={{ box: 'jx-ask', row: 'jx-row', button: 'jx-btn' }} />
           {voice.error && <p className="jx-note t-warn">{voice.error}</p>}
           {ignored && listen === 'wake' && (
             <p className="jx-note">Heard “{ignored}”. Start with “Hey JIWA” so I know it is for me.</p>
@@ -483,30 +484,19 @@ export function JiwaAI({ go }) {
             <>
               <div className="jx-turns" ref={listRef} aria-live="polite">
                 {[...turns].reverse().map((t) => (
-                  <div key={t.id} className="jx-turn">
-                    <p className="jx-q">{t.q}</p>
-                    <div className={t.parts.length > 1 ? 'jx-lanes' : ''}>
-                      {t.parts.map((p, i) => (
-                        <Answer
-                          key={i}
-                          part={p}
-                          title={t.parts.length > 1 ? p.q : ''}
-                          go={go}
-                          setHud={setHud}
-                          onChange={() => setRefreshTick((x) => x + 1)}
-                        />
-                      ))}
-                    </div>
-                    {turnStatus(t) === 'wait' && (
-                      <button type="button" className="jx-link" onClick={() => stop(t.id)}>
-                        Stop this request
-                      </button>
-                    )}
-                  </div>
+                  <Turn
+                    key={t.id}
+                    turn={t}
+                    go={go}
+                    again={(q) => handle(q)}
+                    stop={stop}
+                    setHud={setHud}
+                    onChange={() => setRefreshTick((x) => x + 1)}
+                  />
                 ))}
               </div>
               {active === 0 && (
-                <button type="button" className="jx-link" onClick={clear}>
+                <button type="button" className="jx-btn jx-new" onClick={clear}>
                   New conversation
                 </button>
               )}
@@ -540,27 +530,6 @@ export function withPc(agents, pc) {
     a.id === 'computer' && a.state !== 'online' ? { ...a, state: 'online', detail: `Connected: ${pc.where}` } : a,
   )
   return { ...agents, agents: list, ready: list.filter((a) => a.state === 'online').length }
-}
-
-/** One task's answer: written while it arrives, then the result with how long it took. */
-function Answer({ part, title, go, setHud, onChange }) {
-  const { r, live, ms } = part
-  const chat = r && (r.kind === 'chat' || !r.kind)
-  return (
-    <div className={`jx-a s-${r?.status || 'wait'}`}>
-      <span className="jx-who">
-        {title || 'JIWA'}
-        {ms > 0 && <em>{r?.desktop ? `PC · ${took(ms)}` : took(ms)}</em>}
-      </span>
-      {!r && !live && (
-        <p className="jx-wait">
-          <Loader2 size={16} className="jx-spin" /> Working on it…
-        </p>
-      )}
-      {(live || chat) && <Markdown text={r ? r.reply || '' : live} streaming={!r} />}
-      {r && !chat && <Result r={r} go={go} onClose={() => {}} setHud={setHud} onChange={onChange} />}
-    </div>
-  )
 }
 
 /** What needs you now, from your real tasks, approvals and automations. */

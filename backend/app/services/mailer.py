@@ -23,7 +23,9 @@ def provider(cfg: Settings | None = None) -> str:
     cfg = cfg or settings
     if not cfg.smtp_from:
         return ""
-    return "brevo" if cfg.brevo_api_key else ("smtp" if cfg.smtp_host else "")
+    if cfg.smtp_host and (cfg.email_otp_provider == "smtp" or not cfg.brevo_api_key):
+        return "smtp"
+    return "brevo" if cfg.brevo_api_key else ""
 
 
 def configured() -> bool:
@@ -39,7 +41,7 @@ def _brevo(cfg: Settings, recipients: list[str], subject: str, body: str) -> Non
             res = client.post(BREVO_API, json=payload, headers={"api-key": cfg.brevo_api_key})
     except httpx.HTTPError as exc:
         raise MailError(f"Brevo could not be reached ({type(exc).__name__}). Try again in a minute.") from exc
-    if res.status_code < 400:
+    if res.is_success:
         return
     try:
         data = res.json()

@@ -41,6 +41,7 @@ limiters = {
 # Only wrong passwords count: per address and account, and per address over all accounts (many people can share one)
 login_limiter = RateLimiter(_per_minute)
 login_address_limiter = RateLimiter(_per_minute * 3)
+login_account_limiter = RateLimiter(_per_minute * 6)  # one account, guessed from many addresses at once
 mfa_limiter = RateLimiter(settings.mfa_attempts_per_minute)  # per account: bounds guessing of 6-digit codes
 # Constant-time-ish login: verify against a dummy hash when the user doesn't exist.
 _DUMMY_HASH = hash_password("dummy-password-for-timing-1")
@@ -143,19 +144,20 @@ async def register(req: RegisterRequest, request: Request, db: Session = Depends
 @router.post("/login")
 async def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
     email, address = req.email.strip().lower(), _client_ip(request)
-    account = f"{address}|{hashlib.sha256(email.encode()).hexdigest()}"
-    if wait := login_limiter.take(account):
-        raise _too_many(wait)
-    if wait := login_address_limiter.take(address):
-        login_limiter.give_back(account)
-        raise _too_many(wait)
+    account = hashlib.sha256(email.encode()).hexdigest()
+    counts = [(login_limiter, f"{address}|{account}"), (login_address_limiter, address), (login_account_limiter, account)]
+    for i, (limiter, key) in enumerate(counts):
+        if wait := limiter.take(key):
+            for counted, counted_key in counts[:i]:
+                counted.give_back(counted_key)
+            raise _too_many(wait)
     user = db.query(User).filter(User.email == email).first()
     ok = verify_password(req.password, user.password_hash if user else _DUMMY_HASH)
     if not user or not ok:
         record(db, "auth.login_failed", f"email={req.email[:100]}", actor="anonymous")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password.")
-    login_limiter.give_back(account)  # the right password is not a guess
-    login_address_limiter.give_back(address)
+    for limiter, key in counts:
+        limiter.give_back(key)  # the right password is not a guess
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is disabled.")
     if otp.verification_required() and not user.email_verified:

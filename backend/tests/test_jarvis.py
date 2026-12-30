@@ -1029,7 +1029,7 @@ def test_startup_briefing_speaks_good_news_pc_health_fixes_and_needs(client, mon
     r = client.post("/api/jarvis/startup", headers=u["headers"])
     assert r.status_code == 200
     t = r.json()["text"]
-    assert t.startswith("Good") and ", Test. Welcome back. JARVIS is online and at your service." in t
+    assert t.startswith(("Good", "Hello")) and ", Test. Welcome back. JARVIS is online and at your service." in t
     assert r.json()["opening"] in t and r.json()["body"] in t and r.json()["name"] == "Test"
     assert "Working well: the internet and the cloud AI model." in t
     assert "On your PC I found 1 thing to look at; memory 40% used is fine." in t

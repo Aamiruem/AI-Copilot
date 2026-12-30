@@ -27,6 +27,7 @@ GOOGLE = {"google_client_id": "123-abc.apps.googleusercontent.com", "google_clie
 def limits(monkeypatch):
     monkeypatch.setattr(auth, "login_limiter", RateLimiter(3))
     monkeypatch.setattr(auth, "login_address_limiter", RateLimiter(5))
+    monkeypatch.setattr(auth, "login_account_limiter", RateLimiter(50))
     monkeypatch.setattr(auth, "limiters", {k: RateLimiter(3) for k in auth.limiters})
 
 
@@ -52,6 +53,14 @@ def test_only_wrong_passwords_count_and_the_answer_says_how_long(client, limits)
     assert sign_in(client, other["email"]).status_code == 429
 
 
+def test_one_account_is_protected_from_many_addresses(client, limits, monkeypatch):
+    monkeypatch.setattr(auth, "login_account_limiter", RateLimiter(4))
+    addresses = iter(f"203.0.113.{i}" for i in range(9))
+    monkeypatch.setattr(auth, "_client_ip", lambda _r: next(addresses))
+    u = make_user(client)
+    assert [sign_in(client, u["email"], "wrong-password-1").status_code for _ in range(5)] == [401] * 4 + [429]
+
+
 def test_session_renewals_do_not_use_up_sign_ins(client, limits):
     u = make_user(client)
     codes = [client.post("/api/auth/refresh", json={"refresh_token": "x" * 40}).status_code for _ in range(4)]
@@ -65,12 +74,25 @@ def test_limiter_gives_back_and_forgets_old_keys(monkeypatch):
     limiter.give_back("a")
     limiter.give_back("never seen")
     assert limiter.take("a") == 0
-    monkeypatch.setattr("app.security.rate_limit.MAX_KEYS", 3)
     for i in range(4):
         limiter.take(f"k{i}")
     time.sleep(0.05)
+    monkeypatch.setattr("app.security.rate_limit.MAX_KEYS", 3)
     limiter.take("new")
     assert set(limiter._hits) == {"new"}
+    flood = RateLimiter(1)
+    for i in range(50):
+        flood.take(f"k{i}")
+    assert len(flood._hits) <= 4
+
+
+def test_explicit_smtp_is_kept_when_brevo_also_has_a_key(monkeypatch):
+    for name, value in {"smtp_host": "smtp.example.com", "smtp_from": "a@example.com", "brevo_api_key": "k"}.items():
+        monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(settings, "email_otp_provider", "auto")
+    assert otp_delivery.email_provider() == "brevo"
+    monkeypatch.setattr(settings, "email_otp_provider", "smtp")
+    assert otp_delivery.email_provider() == "smtp"
 
 
 @pytest.mark.parametrize(("render", "header", "expected"), [
@@ -228,7 +250,13 @@ def test_twilio_replaces_the_other_sms_sender(client, boss, monkeypatch):
     ({"error": "invalid_grant"}, True, ""), ({"error": "invalid_client"}, False, "did not accept"),
     ({"error": "redirect_uri_mismatch"}, False, "/api/auth/oauth/google/callback")])
 def test_google_keys_are_checked_with_google(client, boss, monkeypatch, answer, saved, says):
-    monkeypatch.setattr(oauth, "TRANSPORT", httpx.MockTransport(lambda _r: httpx.Response(400, json=answer)))
+    def handler(request):
+        form = dict(httpx.QueryParams(request.content.decode()))
+        assert str(request.url) == oauth.TOKEN_URL and form["client_id"] == GOOGLE["google_client_id"]
+        assert form["client_secret"] == GOOGLE["google_client_secret"]
+        return httpx.Response(400, json=answer)
+
+    monkeypatch.setattr(oauth, "TRANSPORT", httpx.MockTransport(handler))
     r = client.put(f"{URL}/google", headers=boss["headers"], json={"values": GOOGLE})
     assert (r.status_code == 200) is saved and says in r.text
     assert client.get("/api/auth/config").json()["google_enabled"] is saved

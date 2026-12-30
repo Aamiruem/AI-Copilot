@@ -205,7 +205,9 @@ export function NotificationCenter({ go }) {
                       </label>
                       <label
                         className="toggle"
-                        title={prefs.email_available ? `Send to ${prefs.email_to}` : 'Email is not set up on this server'}
+                        title={
+                          prefs.email_available ? `Send to ${prefs.email_to}` : 'Email is not set up on this server'
+                        }
                       >
                         <input
                           type="checkbox"

@@ -24,7 +24,8 @@ class RateLimiter:
         now = time.monotonic()
         with self._lock:
             if len(self._hits) > MAX_KEYS:
-                self._hits = defaultdict(deque, {k: h for k, h in self._hits.items() if h and now - h[-1] <= self.window})
+                recent = [(k, h) for k, h in self._hits.items() if h and now - h[-1] <= self.window]
+                self._hits = defaultdict(deque, recent[-MAX_KEYS // 2:])  # memory stays bounded in a flood too
             hits = self._hits[key]
             while hits and now - hits[0] > self.window:
                 hits.popleft()

@@ -17,6 +17,8 @@ router = APIRouter(prefix="/api/admin/sign-in", tags=["admin"])
 test_limiter = RateLimiter(6)  # each one sends a real message
 # whoever controls the sender could read other people's codes, so this is for the Super Admin only
 manage = require("signin.manage")
+# Every route that changes settings is async: it runs on the event loop without a pause between its steps, so a code
+# being sent never sees half-changed settings and two saves cannot overwrite each other.
 
 
 class Keys(BaseModel):
@@ -51,7 +53,7 @@ async def send_test(req: TestCode, user: User = Depends(manage), db: Session = D
 
 
 @router.post("/confirm")
-def confirm(req: Confirm, user: User = Depends(manage), db: Session = Depends(get_db)):
+async def confirm(req: Confirm, user: User = Depends(manage), db: Session = Depends(get_db)):
     try:
         name = service.confirm(db, user, req.code, req.require_verification)
     except service.SetupError as exc:
@@ -75,7 +77,7 @@ async def google(req: Keys, user: User = Depends(manage), db: Session = Depends(
 
 
 @router.delete("/{section}")
-def remove(section: Literal["email", "sms", "whatsapp", "google"], user: User = Depends(manage),
+async def remove(section: Literal["email", "sms", "whatsapp", "google"], user: User = Depends(manage),
            db: Session = Depends(get_db)):
     service.disconnect(db, section, user.email)
     record(db, "admin.signin_disconnected", f"section={section}", actor=user.email, user_id=user.id)

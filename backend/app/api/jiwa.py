@@ -161,7 +161,7 @@ def pulse(request: Request, user: User = Depends(current_user)):
 
     vm = psutil.virtual_memory()
     try:
-        du = shutil.disk_usage(os.path.abspath(os.sep))
+        du = shutil.disk_usage(os.environ.get("SystemDrive", "") + os.sep)  # Windows' own drive, which fills up first
         disk = {"percent": round(100 * du.used / du.total, 1), "free_gb": round(du.free / 2**30, 1)}
     except OSError:
         disk = None

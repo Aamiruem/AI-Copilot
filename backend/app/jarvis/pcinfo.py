@@ -294,6 +294,23 @@ def gpu_load() -> dict | None:
     return {"util": round(min(100.0, float(d["util"])), 1), "source": "windows-counters"}
 
 
+_gpu_busy = threading.Lock()
+
+
+def _gpu_now() -> dict | None:
+    """The last GPU reading, at once. An old one is measured again in the background: that takes seconds, and the rest
+    of the PC's status should not wait for it."""
+    if _gpu_last.get("at", 0) <= time.time() - 90 and _gpu_busy.acquire(blocking=False):
+        def measure() -> None:
+            try:
+                _gpu_cached()
+            finally:
+                _gpu_busy.release()
+
+        threading.Thread(target=measure, name="gpu-reading", daemon=True).start()
+    return _gpu_last.get("value")
+
+
 def _gpu_cached() -> dict | None:
     """The last GPU reading. The sampler refreshes it every minute; measuring means starting PowerShell, which is
     itself noticeable load on a small laptop, so the dashboard reuses a reading for up to 90 s."""
@@ -322,6 +339,8 @@ def _battery() -> dict | None:
     if not b:
         return None
     left = None if b.secsleft in (psutil.POWER_TIME_UNLIMITED, psutil.POWER_TIME_UNKNOWN) or b.secsleft < 0 else b.secsleft
+    if left and left > 2 * 86400:  # Windows says "unknown" as a huge number
+        left = None
     return {"percent": round(b.percent), "plugged": bool(b.power_plugged), "minutes_left": round(left / 60) if left else None}
 
 
@@ -369,7 +388,7 @@ def live() -> dict:
         "system_disk": system_disk,
         "volumes": volumes(),
         "net": _net_rates(),
-        "gpu": _gpu_cached(),
+        "gpu": _gpu_now(),
         "battery": _battery(),
         "uptime_h": round((time.time() - psutil.boot_time()) / 3600, 1),
         "processes": len(psutil.pids()),

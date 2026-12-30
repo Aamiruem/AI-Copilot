@@ -206,3 +206,36 @@ def test_history_records_summarises_and_prunes(db, monkeypatch):
     assert h["count"] == 2 and db.query(PcSample).count() == 2
     assert h["summary"]["cpu"] == {"avg": 40.0, "max": 40.0} and h["summary"]["gpu"] is None
     assert h["busiest_apps"] == [{"name": "chrome.exe", "samples": 2}]
+
+
+def test_battery_time_is_left_out_when_windows_does_not_know_it(monkeypatch):
+    from types import SimpleNamespace
+
+    read = lambda secs: monkeypatch.setattr(pcinfo.psutil, "sensors_battery", lambda: SimpleNamespace(  # noqa: E731
+        percent=66, power_plugged=False, secsleft=secs), raising=False)
+    read(71582788 * 60)
+    assert pcinfo._battery()["minutes_left"] is None
+    read(5400)
+    assert pcinfo._battery()["minutes_left"] == 90
+
+
+def test_live_status_does_not_wait_for_the_gpu(monkeypatch):
+    import threading
+
+    gate, done = threading.Event(), threading.Event()
+
+    def slow():
+        gate.wait(5)
+        done.set()
+        return {"util": 7.0}
+
+    monkeypatch.setattr(pcinfo, "_gpu_last", {})
+    monkeypatch.setattr(pcinfo, "gpu_load", slow)
+    assert pcinfo._gpu_now() is None and not done.is_set()
+    gate.set()
+    assert done.wait(5)
+    for _ in range(100):
+        if pcinfo._gpu_now():
+            break
+        threading.Event().wait(0.02)
+    assert pcinfo._gpu_now() == {"util": 7.0}

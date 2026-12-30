@@ -335,7 +335,7 @@ export function JiwaPage({ go }) {
 
       {ready && (
         <>
-          <nav className="jd-tabs" aria-label="Jiwa">
+          <div className="jd-tabs" role="navigation" aria-label="Jiwa">
             {TABS.map(([id, label, Icon]) => (
               <button
                 key={id}
@@ -347,7 +347,7 @@ export function JiwaPage({ go }) {
                 <Icon size={17} aria-hidden="true" /> {label}
               </button>
             ))}
-          </nav>
+          </div>
 
           {tab === 'home' && (
             <div className="jx-grid">

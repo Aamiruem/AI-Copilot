@@ -18,7 +18,7 @@ import { SocialStudio } from "./SocialStudio";
 type NavTab = "overview" | "pc" | "social" | "rag" | "ailab";
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; about: string; icon: React.ReactNode }> = [
-  { id: "overview", label: "Mission Control", about: "This PC right now, and your copilot", icon: <Activity size={17} /> },
+  { id: "overview", label: "Mission Control", about: EMBED ? "This PC right now" : "This PC right now, and your copilot", icon: <Activity size={17} /> },
   { id: "pc", label: "PC & Automation", about: "Commands, programs, automations and files", icon: <Cpu size={17} /> },
   { id: "social", label: "Social AI Studio", about: "Write, schedule and publish your posts", icon: <Share2 size={17} /> },
   { id: "rag", label: "Neural RAG Memory", about: "Search your own notes and documents", icon: <BookOpen size={17} /> },
@@ -145,12 +145,12 @@ export const App: React.FC = () => {
             </p>
           </div>
           <div className="status-pills">
-            {linked && (
+            {linked && !EMBED && (
               <span className="pill info" title="Real posting and AI answers use your signed-in Autopilot">
                 <Link2 size={14} /> Linked to Autopilot
               </span>
             )}
-            {snapshot?.is_anomaly ? (
+            {EMBED && tab !== "pc" ? null : snapshot?.is_anomaly ? (
               snapshot.anomaly_reasons.map((r) => (
                 <button key={r} className="pill danger" style={{ cursor: "pointer" }} onClick={() => openTab("pc")}>
                   {r}

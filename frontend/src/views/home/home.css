@@ -1449,6 +1449,7 @@ small.jh-muted {
   list-style: none;
 }
 .jhs-stats button {
+  height: 100%;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 9px;

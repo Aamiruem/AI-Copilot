@@ -693,7 +693,7 @@ export function SkyDive({ go }) {
               setWake={(on) => setWakeJiwa(on ? 'on' : 'off')}
             />
           </div>
-          {perms?.pc_tools && <PcTools />}
+          {perms?.pc_tools && !local && <PcTools />} {/* on this PC the same tools are in the part below */}
           <PermissionsPanel perms={perms} halted={halted} />
         </>
       )}

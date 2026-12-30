@@ -38,7 +38,7 @@ def test_summary_reports_only_real_records(client, user, db):
     h = user["headers"]
     empty = client.get("/api/home/summary", headers=h).json()
     assert empty["conversations"] == [] and empty["jobs"]["recent"] == [] and empty["stats"]["runs_week"] == 0
-    assert empty["tasks"] == {"open": 0, "done": 0}
+    assert empty["tasks"] == {"open": 0, "done": 0, "due": []}
     uid = user["user"]["id"]
     conv = Conversation(user_id=uid, title="Trip plan", project="Travel")
     db.add(conv)
@@ -47,12 +47,13 @@ def test_summary_reports_only_real_records(client, user, db):
                 Message(conversation_id=conv.id, role="assistant", content="Day 1:   visit the   museum")])
     db.add(Job(user_id=uid, title="Nightly digest", prompt="x", agent="auto", status="completed"))
     db.commit()
-    client.post("/api/tasks", json={"title": "Pack"}, headers=h)
+    client.post("/api/tasks", json={"title": "Pack", "due": "2026-12-30T18:00"}, headers=h)
     s = client.get("/api/home/summary", headers=h).json()
     assert s["conversations"][0]["title"] == "Trip plan"
     assert s["projects"] == [{"name": "Travel", "count": 1, "updated_at": s["projects"][0]["updated_at"]}]
     assert s["generated"][0]["snippet"] == "Day 1: visit the museum"
     assert s["jobs"]["counts"] == {"completed": 1} and s["jobs"]["recent"][0]["title"] == "Nightly digest"
+    assert [(t["title"], t["due"]) for t in s["tasks"]["due"]] == [("Pack", "2026-12-30T18:00")]
     assert s["tasks"]["open"] == 1 and s["stats"]["messages_week"] == 1 and s["stats"]["conversations_week"] == 1
     # another user sees none of it
     assert client.get("/api/home/summary", headers=make_user(client)["headers"]).json()["conversations"] == []

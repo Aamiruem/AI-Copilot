@@ -15,7 +15,7 @@ def pc(monkeypatch):
     monkeypatch.setattr(pc_quick.sys, "platform", "win32")
     monkeypatch.setattr(pc_quick.control, "is_halted", lambda: False)
     monkeypatch.setattr(pc_quick, "_open", lambda url: did.append(url))
-    for name in ("set_volume", "volume_step", "media", "set_brightness", "lock"):
+    for name in ("set_volume", "volume_step", "media", "set_brightness", "lock", "combo"):
         monkeypatch.setattr(pc_quick.system, name, lambda *a, n=name: did.append((n, *a)) or "ok")
     monkeypatch.setattr(pc_apps, "installed", lambda: [{"name": n, "id": n} for n in APPS])
     monkeypatch.setattr(pc_apps, "start", lambda app: did.append(("app", app["name"])))
@@ -87,3 +87,34 @@ def test_time_and_stop(pc, monkeypatch):
     assert run("aaj kya date hai")["reply"].startswith("Today is ")
     monkeypatch.setattr(pc_quick.control, "is_halted", lambda: True)
     assert run("volume 100") is None and pc == []
+
+
+@pytest.mark.parametrize(("text", "did"), [
+    ("show desktop", ("combo", 0x5B, 0x44)),
+    ("minimise all windows", ("combo", 0x5B, 0x44)),
+    ("take a screenshot", ("combo", 0x5B, 0x2C)),
+    ("screenshot lo", ("combo", 0x5B, 0x2C)),
+    ("open my downloads", "shell:Downloads"),
+    ("documents folder kholo", "shell:Personal"),
+])
+def test_desktop_screenshot_and_folders(pc, text, did):
+    assert run(text)["status"] == "ok" and pc == [did]
+
+
+@pytest.mark.parametrize(("text", "asked"), [
+    ("battery status", "battery"), ("how is my pc", "system status"), ("how much storage is left", "how much storage"),
+    ("ram kitni hai", "ram usage"), ("check my pc", "system status"),
+])
+def test_says_how_this_pc_is_doing(pc, monkeypatch, text, asked):
+    monkeypatch.setattr(pc_quick.pcinfo, "answer", lambda q: {"reply": q})
+    assert run(text)["reply"] == asked
+    assert pc_quick.pcinfo.match(asked)  # pcinfo really knows this question
+
+
+@pytest.mark.parametrize("text", ["what is memory", "how much ram do i need", "explain cpu usage", "computer science"])
+def test_questions_about_computers_are_for_the_ai(pc, text):
+    assert run(text) is None and pc == []
+
+
+def test_todays_date_in_any_apostrophe(pc):
+    assert run("tell me today’s date")["reply"].startswith("Today is ")

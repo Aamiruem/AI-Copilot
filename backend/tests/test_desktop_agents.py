@@ -137,7 +137,7 @@ def test_running_jiwa_gets_commands_over_its_pipe_without_a_new_process(client, 
     assert r.json()["message"] == "Done in 140 ms" and r.json()["task"]["instant"] is True
     for action in ("listen", "stop", "settings", "open"):
         assert client.post(f"{URL}/jiwa/{action}", headers=desk["h"]).status_code == 200
-    assert sent == [("ping", ""), ("do", "calculator kholo"), ("listen", ""), ("stop", ""), ("settings", ""),
+    assert sent == [("do", "calculator kholo"), ("listen", ""), ("stop", ""), ("settings", ""),
                     ("open", "")]
     assert launched == []  # the running Jiwa took every command; no second Electron was started
 
@@ -146,11 +146,11 @@ def test_jiwa_command_reports_running_when_the_ai_path_takes_longer(monkeypatch)
     monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": {"ok": True, "id": 3} if op == "do" else
                         {"ok": True, "task": {"id": 3, "state": "running", "text": ""}})
     out = agents.jiwa_command("write a poem in notepad", wait=0.1)
-    assert out["task"] == {"state": "running"} and out["message"].startswith("Jiwa is working on")
+    assert out["task"] == {"state": "running", "id": 3} and out["message"].startswith("Jiwa is working on")
     # A newer command took over: stop watching at once.
     monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": {"ok": True, "id": 3} if op == "do" else
                         {"ok": True, "task": {"id": 4, "state": "running"}})
-    assert agents.jiwa_command("x", wait=5)["task"] == {"state": "running"}
+    assert agents.jiwa_command("x", wait=5)["task"] == {"state": "running", "id": 3}
 
 
 def test_jiwa_pipe_is_windows_only_and_fails_closed(monkeypatch):
@@ -333,3 +333,23 @@ def test_model_check_warms_in_the_background(monkeypatch):
 def test_app_list_needs_pc_control(client, user):
     assert client.get("/api/desktop-agents/apps").status_code == 401
     assert client.get("/api/desktop-agents/apps", headers=user["headers"]).status_code == 403
+
+
+def test_instant_route_does_it_or_says_not_instant_and_respects_the_stop(client, desk, monkeypatch):
+    monkeypatch.setattr(agents, "jiwa_instant", lambda text: {"reply": "ok", "status": "ok"} if text == "mute" else None)
+    post = lambda text: client.post(f"{URL}/jiwa/instant", headers=desk["h"], json={"text": text})  # noqa: E731
+    assert post("mute").json() == {"instant": True, "reply": "ok", "status": "ok"}
+    assert post("fill in this form").json() == {"instant": False}
+    monkeypatch.setattr("app.api.desktop_agents.control.is_halted", lambda: True)
+    assert post("mute").status_code == 409
+
+
+def test_status_shows_what_jiwa_is_doing(monkeypatch):
+    task = {"id": 7, "state": "done", "text": "", "ms": 90, "instant": True}
+    monkeypatch.setattr(agents, "_jiwa_main", lambda: [type("P", (), {"pid": 1})()])
+    monkeypatch.setattr(agents, "jiwa_paths", lambda: (agents.Path(__file__).parent, agents.Path(__file__)))
+    monkeypatch.setattr(agents.Path, "is_file", lambda self: True)
+    monkeypatch.setattr(agents, "gemini_key", lambda: "")
+    monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": {"ok": True, "review": {"q": "send?"}, "task": task})
+    out = agents.jiwa_status()
+    assert out["instant"] and out["asking"] and out["task"] == {"id": 7, "state": "done", "text": "", "ms": 90}

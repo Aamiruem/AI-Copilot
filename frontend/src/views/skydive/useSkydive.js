@@ -60,11 +60,14 @@ export function turnStatus(turn) {
         : 'pending'
 }
 
-/** `endpoint` is who answers: SkyDive, or JIWA on its own page. */
-export function useSkydive({ endpoint = ENDPOINT, focus, setFocus, speaker, aloud, halted, go, onDone }) {
+/**
+ * `endpoint` is who answers: SkyDive, or JIWA on its own page. `pc(text, signal)`, when given, does the PC work of this
+ * page (null: the AI should answer); without it Jiwa's instant engine is asked, as SkyDive does.
+ */
+export function useSkydive({ endpoint = ENDPOINT, focus, setFocus, speaker, aloud, halted, go, onDone, pc }) {
   const [turns, setTurns] = useState([])
   const opts = useRef({})
-  opts.current = { endpoint, focus, setFocus, speaker, aloud, halted, go, onDone }
+  opts.current = { endpoint, focus, setFocus, speaker, aloud, halted, go, onDone, pc }
   const seq = useRef(0)
   const history = useRef([])
   const pcLine = useRef(Promise.resolve())
@@ -148,14 +151,16 @@ export function useSkydive({ endpoint = ENDPOINT, focus, setFocus, speaker, alou
   const doPart = useCallback(
     async (turn, part, text, source, signal) => {
       const started = performance.now()
-      const { halted, aloud, speaker } = opts.current
+      const { halted, aloud, speaker, pc } = opts.current
       const via = deskVia()
-      const forPc = !halted && (via === 'bridge' ? !asksAi(text) : pcFirst(text, via))
+      const forPc = !halted && (pc ? true : via === 'bridge' ? !asksAi(text) : pcFirst(text, via))
       let r = null
       try {
         if (forPc) {
-          const job = pcLine.current.then(() => (signal.aborted ? null : jiwaInstant(text)))
-          pcLine.current = job.catch(() => {})
+          const work = () => (signal.aborted ? null : (pc || jiwaInstant)(text, signal))
+          // a question does not wait behind work on the screen
+          const job = pc && asksAi(text) ? work() : pcLine.current.then(work)
+          if (!pc || !asksAi(text)) pcLine.current = job.catch(() => {})
           const done = await job
           if (done) {
             r = { kind: 'chat', hud: 'GHOST', desktop: true, ...done }

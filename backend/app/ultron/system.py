@@ -41,6 +41,17 @@ def _key(vk: int, times: int = 1) -> None:
         time.sleep(0.004)
 
 
+def combo(*vks: int) -> None:
+    """Press keys together (Windows + D) and let go of them in reverse."""
+    import ctypes
+
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    for vk in vks:
+        user32.keybd_event(vk, 0, 0, 0)
+    for vk in reversed(vks):
+        user32.keybd_event(vk, 0, 2, 0)
+
+
 def media(action: str) -> str:
     if action not in ("media_next", "media_prev", "media_play_pause", "volume_mute"):
         raise SystemError_("Unknown media action.")

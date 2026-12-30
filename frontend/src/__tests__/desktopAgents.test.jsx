@@ -39,25 +39,76 @@ afterEach(() => {
 })
 
 describe('Jiwa page', () => {
-  it('looks like Jiwa and sends a Hinglish command', async () => {
+  const base = {
+    'GET /api/desktop-agents/status': status(),
+    'GET /api/desktop-agents/apps': { apps: ['Notepad', 'Google Chrome', 'Zoom Workplace'] },
+    'GET /api/jiwa/pulse': () => Promise.reject(new Error('later')),
+  }
+  const INSTANT = 'POST /api/desktop-agents/jiwa/instant'
+  const COMMAND = 'POST /api/desktop-agents/jiwa/command'
+  const ask = (value) => {
+    fireEvent.change(screen.getByLabelText('Command for Jiwa'), { target: { value } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  }
+  beforeEach(() => localStorage.setItem('jiwa.pcSpeak', 'off'))
+
+  it('does a one-click command directly, without the Jiwa app', async () => {
+    const texts = []
     route({
-      'GET /api/desktop-agents/status': status(),
-      'POST /api/desktop-agents/jiwa/command': { ok: true, message: 'Sent' },
+      ...base,
+      [INSTANT]: (_url, { json }) => (
+        texts.push(json.text), { instant: true, status: 'ok', reply: 'Volume set to 40%.' }
+      ),
     })
     render(<JiwaPage go={vi.fn()} />)
-    expect(await screen.findByText('What can I do for you?')).toBeInTheDocument()
-    expect(screen.getByText('Gemini Live')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Open Notepad' }))
-    expect(screen.getByLabelText('Command for Jiwa')).toHaveValue('Notepad kholo')
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() =>
-      expect(api).toHaveBeenCalledWith(
-        '/api/desktop-agents/jiwa/command',
-        expect.objectContaining({ json: { text: 'Notepad kholo' } }),
-      ),
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Activity' }))
-    expect(await screen.findByRole('list', { name: 'Sent to Jiwa' })).toHaveTextContent('Notepad kholo')
+    fireEvent.click(await screen.findByRole('button', { name: 'Volume 40' }))
+    expect(await screen.findByText('Volume set to 40%.')).toBeInTheDocument()
+    expect(texts).toEqual(['volume 40'])
+    fireEvent.click(await screen.findByRole('button', { name: 'Notepad' })) // from the PC's own list of apps
+    await waitFor(() => expect(texts).toEqual(['volume 40', 'open Notepad']))
+    expect(JSON.parse(localStorage.getItem('jiwa.recentApps'))).toEqual(['Notepad'])
+  })
+
+  it('hands work on the screen to Jiwa and follows it until it ends', async () => {
+    let state = 'running'
+    route({
+      ...base,
+      'GET /api/desktop-agents/status': () =>
+        status({ jiwa: { ...JIWA, task: { id: 4, state, text: 'Form filled.' } } }),
+      [INSTANT]: { instant: false },
+      [COMMAND]: { ok: true, message: 'Jiwa is working', task: { state: 'running', id: 4 } },
+    })
+    render(<JiwaPage go={vi.fn()} />)
+    await screen.findByText('What can I do for you?')
+    ask('is form ko bhar do')
+    expect(await screen.findByText('Working on it…')).toBeInTheDocument()
+    state = 'done'
+    expect(await screen.findByText('Form filled.', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(api.mock.calls.filter(([u]) => u.endsWith('/jiwa/command'))).toHaveLength(1)
+  })
+
+  it('never repeats a command that failed on the way, and says what went wrong', async () => {
+    route({ ...base, [INSTANT]: () => Promise.reject(new Error('Your PC did not answer in time.')) })
+    render(<JiwaPage go={vi.fn()} />)
+    await screen.findByText('What can I do for you?')
+    ask('notepad kholo')
+    expect(await screen.findByText('Your PC did not answer in time.')).toBeInTheDocument()
+    expect(api.mock.calls.some(([u]) => u.endsWith('/jiwa/command'))).toBe(false)
+  })
+
+  it('starts a closed Jiwa quietly once, unless that is switched off', async () => {
+    const wake = 'POST /api/desktop-agents/jiwa/wake'
+    const closed = status({ jiwa: { ...JIWA, running: false } })
+    const calls = () => api.mock.calls.filter(([u]) => u.endsWith('/jiwa/wake')).length
+    route({ ...base, 'GET /api/desktop-agents/status': closed, [wake]: { ok: true, message: 'ready' } })
+    const { unmount } = render(<JiwaPage go={vi.fn()} />)
+    await waitFor(() => expect(calls()).toBe(1))
+    unmount()
+    localStorage.setItem('jiwa.autoStart', 'off')
+    localStorage.removeItem('copilot.desk.last')
+    render(<JiwaPage go={vi.fn()} />)
+    await screen.findByText('Jiwa is closed')
+    expect(calls()).toBe(1)
   })
 
   it('works from the online site through the PC bridge, with the online sign-in', async () => {
@@ -67,18 +118,19 @@ describe('Jiwa page', () => {
       calls.push([url, init])
       const body = url.endsWith('/status')
         ? status({ access: { ...ON, bridge: true } })
-        : { ok: true, message: 'Sent to Jiwa' }
+        : url.endsWith('/apps')
+          ? { apps: [] }
+          : { instant: true, status: 'ok', reply: 'Numbers are on.' }
       return new Response(JSON.stringify(body), { status: 200 })
     })
     render(<JiwaPage go={vi.fn()} />)
-    expect(await screen.findByText('Via this PC')).toBeInTheDocument()
+    expect(await screen.findByText('This PC connected')).toBeInTheDocument()
     expect(calls[0][0]).toBe('http://127.0.0.1:8765/bridge/desk/status')
     expect(calls[0][1].headers.Authorization).toBe('Bearer online-token')
     expect(calls[0][1].headers['X-Autopilot-Api']).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Command for Jiwa'), { target: { value: 'show numbers' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(calls.some(([u]) => u.endsWith('/bridge/desk/jiwa/command'))).toBe(true))
-    const sent = calls.find(([u]) => u.endsWith('/jiwa/command'))[1]
+    ask('show numbers')
+    expect(await screen.findByText('Numbers are on.')).toBeInTheDocument()
+    const sent = calls.find(([u]) => u.endsWith('/bridge/desk/jiwa/instant'))[1]
     expect(sent.method).toBe('POST')
     expect(JSON.parse(sent.body)).toEqual({ text: 'show numbers' })
   })

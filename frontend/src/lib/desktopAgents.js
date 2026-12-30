@@ -217,6 +217,38 @@ export async function jiwaInstant(text) {
   }
 }
 
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+const ENDED = { done: 'ok', answered: 'ok', failed: 'failed', stopped: 'failed' }
+/**
+ * One command for the PC, the fastest way that can do it: at once when every step is understood there, else Jiwa works
+ * on the screen and is followed until it ends. Null when `isQuestion`: that is for the AI. Errors are thrown, never
+ * retried here, so nothing is done twice.
+ */
+export async function pcDo(text, { isQuestion = false, signal, every = 1200, limit = 240e3 } = {}) {
+  const json = { text }
+  const quick = await call('/jiwa/instant', { method: 'POST', json, timeout: 30000 }).catch((e) => {
+    if (e.status === 404 || e.status === 405) return null // an older Autopilot on the PC
+    if (isQuestion) return null
+    throw e
+  })
+  if (quick?.instant) return quick
+  if (isQuestion || signal?.aborted) return null
+  const sent = await call('/jiwa/command', { method: 'POST', json, timeout: 30000 })
+  let task = sent.task
+  const until = Date.now() + limit
+  while (task?.state === 'running' && task.id && Date.now() < until) {
+    await pause(every)
+    if (signal?.aborted) return null
+    const now = (await call('/status', { timeout: 15000 }).catch(() => null))?.jiwa?.task
+    if (now && now.id !== task.id)
+      return { status: 'pending', reply: 'Jiwa started a newer task, so I stopped following this one.' }
+    if (now) task = now
+  }
+  if (!task || !ENDED[task.state]) return { status: 'pending', reply: sent.message }
+  const plain = { done: 'Done on your PC.', failed: 'That did not work on your PC.', stopped: 'Stopped.' }
+  return { status: ENDED[task.state], reply: task.text || plain[task.state] || sent.message, ms: task.ms }
+}
+
 /** Names of the apps installed on the PC; the command "open <name>" opens one. */
 export const pcApps = () => call('/apps', { timeout: 45000 }).then((r) => r.apps || [])
 

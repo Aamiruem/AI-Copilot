@@ -103,3 +103,10 @@ it('shows the PC as connected when the page really reaches it', () => {
   expect(mergeHealth(health, closed).ok).toBe(2)
   expect(mergeHealth(health, deskFacts({ access: { enabled: false } }))).toBe(health)
 })
+
+it('takes a Hinglish order that starts with “is” as work, and an English question as a question', () => {
+  expect(asksAi('is form ko bhar do')).toBe(false)
+  expect(asksAi('is file ka naam badlo')).toBe(false)
+  expect(asksAi('is topic ke baare mein batao')).toBe(true)
+  expect(asksAi('is Python hard to learn')).toBe(true)
+})

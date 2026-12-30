@@ -13,6 +13,7 @@ from ..models import User
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
 from ..security.rbac import has
+from ..services import control
 from ..services.audit import record
 from .jiwa_flows import make_router
 
@@ -108,6 +109,21 @@ async def jiwa_command(req: JiwaCommandIn, request: Request, user: User = Depend
     out = await _call(agents.jiwa_command, req.text)
     record(db, "desktop.jiwa.command", req.text[:200], user.email, user.id)
     return out
+
+
+@router.post("/jiwa/instant")
+async def jiwa_instant(req: JiwaCommandIn, request: Request, user: User = Depends(current_user),
+                       db: Session = Depends(get_db)):
+    """Do the request at once when every step of it is understood on this PC, else {"instant": false}: the page then
+    hands it to Jiwa (work on the screen) or to the AI (questions). Same as the PC bridge's route."""
+    _gate(request, user)
+    if control.is_halted():
+        raise HTTPException(409, "The emergency stop is on. Turn it off before the PC does anything.")
+    out = await _call(agents.jiwa_instant, req.text)
+    if not out:
+        return {"instant": False}
+    record(db, "desktop.jiwa.command", req.text[:200], user.email, user.id)
+    return {"instant": True, **out}
 
 
 @router.post("/jiwa/wake")

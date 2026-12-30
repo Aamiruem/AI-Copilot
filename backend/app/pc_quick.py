@@ -1,6 +1,6 @@
 """Everyday PC commands Autopilot does itself in milliseconds, with no AI and no other program: volume, brightness, media
-keys, Windows Settings pages, every installed app (pc_apps.py), well-known sites, searches, the time and locking the PC.
-In English and Hinglish.
+keys, show desktop, screenshots, the usual folders, how the PC is doing, Windows Settings pages, every installed app
+(pc_apps.py), well-known sites, searches, the time and locking the PC. In English and Hinglish.
 
 The WHOLE sentence must be one of these commands. "volume 40" is one; "write about volume 40" is not, and goes on to
 Jiwa or the AI. The caller has already checked that this PC may be controlled. Nothing here can delete, send, buy or
@@ -16,6 +16,7 @@ from datetime import datetime
 from urllib.parse import quote_plus
 
 from . import pc_apps
+from .jarvis import pcinfo
 from .services import control
 from .ultron import system
 
@@ -65,19 +66,34 @@ MEDIA = {
 }
 LOCK = _rx(r"lock (?:the |my |this )?(?:pc|computer|screen|laptop)|(?:pc|computer|laptop) lock")
 CLOCK = _rx(r"what(?:'s| is)? (?:the )?time(?: is it)?(?: now)?|(?:kitne baje|kitna time|time kya)(?: hai| hua| hua hai)?|time batao")
-DAY = _rx(r"what(?:'s| is)? (?:the |today'?s )?(?:date|day)(?: is it)?(?: today)?|aaj (?:kya|kaun ?sa) (?:din|date)(?: hai)?")
+DAY = _rx(r"(?:what(?:'s| is)?|tell me) (?:the |today'?s )?(?:date|day)(?: is it)?(?: today)?|aaj (?:kya|kaun ?sa) (?:din|date)(?: hai)?")
 SITE = _rx(rf"{OPEN}({_sites})(?: website| site)?|({_sites}){KHOLO}")
 FIND = _rx(rf"(?:{OPEN}(?:google )?(?:chrome|edge|browser|google) and )?(?:search|google|look up)\s+(?:for\s+)?(.+?)"
            r"(?:\s+on\s+(youtube|google))?")
 FIND_ON = _rx(rf"(?:{OPEN})?(youtube|google) (?:and|par|pe) (?:search|play)?\s*(?:for\s+)?(.+?)(?: search| chalao| dhundo)?")
 PLAY = _rx(r"play\s+(.+?)\s+on\s+youtube|youtube (?:par|pe) (.+?) (?:chalao|bajao)")
 
+WIN_KEY = 0x5B
+DESKTOP = _rx(r"(?:show|go to) (?:the |my )?desktop|desktop dikhao|minimi[sz]e (?:all|everything)(?: windows)?|sab minimi[sz]e")
+SHOT = _rx(r"(?:take |capture )?(?:a |the )?screen ?shot(?: (?:lo|le lo|of (?:the |my )?(?:screen|pc)))?")
+TASK_VIEW = _rx(r"(?:show |open )?(?:task view|all (?:open )?windows)")
+FOLDERS = {"downloads": "Downloads", "documents": "Personal", "pictures": "My Pictures", "music": "My Music",
+           "videos": "My Video", "recycle bin": "RecycleBinFolder"}
+_folders = "|".join(FOLDERS)
+FOLDER = _rx(rf"{OPEN}({_folders})(?: folder)?|({_folders})(?: folder)?{KHOLO}")
+# only questions about THIS PC: "what is memory" is for the AI, "how much memory is free" is not
+_part = r"battery|ram|memory|storage|disk|cpu|processor|pc|computer|laptop|system"
+STATUS = _rx(rf"(?:(?:what(?:'s| is)|check|show|tell me|how is)\s+)?(?:(?:my|the|pc)\s+)?({_part})(?:\s+space)?\s+"
+             r"(?:status|level|left|usage|percentage|kitn[ia] (?:hai|bachi hai|bacha hai))"
+             r"|how (?:is|'s) my (pc|computer|laptop|battery)(?: doing)?|check (?:my |the )?(pc|computer|laptop|battery)"
+             r"|how much (battery|ram|memory|storage|disk)(?: space)?(?: is| do i have)?(?: (?:left|free|available|used))")
+
 
 APP = _rx(r"(?:open|launch|start|run)(?: up)?\s+(?:the\s+|my\s+)?(.+?)|(.+?)\s+(?:ko\s+)?(?:kholo|khol do|chalu karo|start karo)")
 
 
 def _open(url: str) -> None:
-    os.startfile(url)  # type: ignore[attr-defined]  # noqa: S606 - fixed https and ms-settings addresses only
+    os.startfile(url)  # type: ignore[attr-defined]  # noqa: S606 - fixed https, ms-settings and shell: addresses only
 
 
 def _find(site: str, words: str) -> tuple[str, str]:
@@ -127,6 +143,25 @@ def _do(t: str) -> tuple[str, str] | None:
     for action, rx in MEDIA.items():
         if rx.fullmatch(t):
             return system.media(action), "Media key"
+    if DESKTOP.fullmatch(t):
+        system.combo(WIN_KEY, 0x44)  # Windows + D
+        return "Here is your desktop.", "Show the desktop"
+    if SHOT.fullmatch(t):
+        system.combo(WIN_KEY, 0x2C)  # Windows + Print Screen: Windows saves the picture itself
+        return "Screenshot taken. It is in Pictures, in the Screenshots folder.", "Take a screenshot"
+    if TASK_VIEW.fullmatch(t):
+        system.combo(WIN_KEY, 0x09)
+        return "These are your open windows.", "Show all windows"
+    if m := FOLDER.fullmatch(t):
+        name = (m[1] or m[2]).lower()
+        _open(f"shell:{FOLDERS[name]}")
+        return f"{name.capitalize()} is open.", f"Open {name}"
+    if m := STATUS.fullmatch(t):
+        part = next(g for g in m.groups() if g).lower()
+        ask = {"battery": "battery", "ram": "ram usage", "memory": "memory usage", "storage": "how much storage",
+               "disk": "how much storage"}.get(part, "system status")
+        if a := pcinfo.answer(ask):
+            return a["reply"], "Read this PC's status"
     if LOCK.fullmatch(t):
         return system.lock(), "Lock the PC"
     now = datetime.now()
@@ -159,7 +194,7 @@ def run(text: str) -> dict | None:
         return None
     started = time.perf_counter()
     try:
-        done = _do(re.sub(r"\s+", " ", text or "").strip(" .!?,।"))
+        done = _do(re.sub(r"\s+", " ", (text or "").replace("’", "'")).strip(" .!?,।"))
     except (system.SystemError_, OSError) as exc:
         return {"reply": f"That did not work on your PC: {exc}", "status": "failed", "steps": [text]}
     if not done:

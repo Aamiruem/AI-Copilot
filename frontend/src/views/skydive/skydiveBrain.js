@@ -65,8 +65,13 @@ export function splitTasks(text) {
 // ------------------------------------------------------------------ who should get it first
 const ASKS =
   /^(?:please\s+)?(?:hi|hello|hey|thanks?|explain|describe|define|why|how|who|which|when|where|tell|give|write|draft|plan|research|compare|summari[sz]e|translate|analy[sz]e|suggest|recommend|create|build|make|fix|debug|solve|calculate|teach|are|is|do|does|can|could|should|would|what(?!\s+(?:time|day|date)\b))\b/i
+// "is form ko bhar do" is Hinglish for "fill in this form", not an English question
+const HINGLISH_ORDER = /^(?:is|do|are)\s.*\b(?:ko|mein|par|pe|ka|ki|ke)\b(?!.*\b(?:batao|bata do|samjhao)[.!?]*$)/i
 /** Questions and writing go straight to the AI; asking the PC first would only cost time. */
-export const asksAi = (text) => ASKS.test(String(text || '').trim())
+export const asksAi = (text) => {
+  const t = String(text || '').trim()
+  return ASKS.test(t) && !HINGLISH_ORDER.test(t)
+}
 
 // ------------------------------------------------------------------ commands for the page itself
 const LOUDER =

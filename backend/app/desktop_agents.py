@@ -125,8 +125,11 @@ def jiwa_status() -> dict:
     root, exe = jiwa_paths()
     installed = exe.is_file() and (root / "package.json").is_file()
     main = _jiwa_main() if installed else []
+    said = (_jiwa_talk("status") or {}) if main else {}
+    task = said.get("task") or None
     return {"installed": installed, "dir": str(root), "running": bool(main), "pid": main[0].pid if main else None,
-            "key": bool(gemini_key()), "instant": bool(main) and _jiwa_pipe("ping")}
+            "key": bool(gemini_key()), "instant": said.get("ok") is True, "asking": bool(said.get("review")),
+            "task": {k: task.get(k) for k in ("id", "state", "text", "ms")} if task else None}
 
 
 def _windows_user() -> str:
@@ -217,7 +220,7 @@ def jiwa_command(text: str, wait: float = 1.5) -> dict:
         return {"ok": True, "message": f"Sent to Jiwa: {text}", "task": None}
     task = _jiwa_follow(answer.get("id"), wait)
     if not task:
-        return {"ok": True, "message": f"Jiwa is working on: {text}", "task": {"state": "running"}}
+        return {"ok": True, "message": f"Jiwa is working on: {text}", "task": {"state": "running", "id": answer.get("id")}}
     ms = task.get("ms")
     took = f" in {ms} ms" if isinstance(ms, int) and ms < 1000 else (f" in {ms / 1000:.1f} s" if isinstance(ms, int) else "")
     word = {"done": "Done", "answered": "Jiwa replied", "failed": "Did not work", "stopped": "Stopped"}[task["state"]]

@@ -42,14 +42,7 @@ import { forgetVoice, learnVoice, likeOwner, LINES, listenTo, THRESHOLD, voicepr
 import './open-ultron.css'
 
 const PREFS = 'ultron.open'
-const TRY = [
-  'Ultron, what’s the weather?',
-  'Pilot mode. Open Calculator and add 12 and 30',
-  'Volume 40',
-  'Remind me to call Mom at 7',
-  'What’s on my screen?',
-  'When I say movie time, volume 40 and open YouTube',
-]
+const TRY = ['What’s the weather?', 'Volume 40', 'Pilot mode. Open Calculator and add 12 and 30']
 const SEE = [
   ['What is this?', 'What is this? Answer in two short sentences.'],
   ['Translate', 'Translate every text in this picture to English. Give only the translation.'],
@@ -303,7 +296,7 @@ export function OpenUltron({ go }) {
   const [mic, setMic] = useState(false)
   const [camera, setCamera] = useState(false)
   const [panel, setPanel] = useState('')
-  const [logOpen, setLogOpen] = useState(() => window.innerWidth > 1080)
+  const [logOpen, setLogOpen] = useState(() => window.innerWidth > 1240)
   const [cpu, setCpu] = useState([]) // the newest 40 processor readings
   const [health, setHealth] = useState(null)
   const [speed, setSpeed] = useState(null) // seconds until the last answer began
@@ -698,386 +691,392 @@ export function OpenUltron({ go }) {
   }
 
   return (
-    <div className={`ou ${prefs.look}`} ref={root} style={{ '--acc': accent }}>
-      <Core
-        look={prefs.look}
-        accent={accent}
-        state={frameState}
-        levels={levels}
-        label={
-          phase === 'speaking' || thinking
-            ? 'Stop Ultron'
-            : mic
-              ? 'Microphone on. Turn it off'
-              : 'Turn the microphone on'
-        }
-        onTap={() => (phase === 'speaking' || thinking ? stop() : (jv.unlock(), setMic((m) => !m)))}
-      />
-      <header className="ou-top">
-        <div>
-          <h1 aria-label="Ultron">U·L·T·R·O·N</h1>
-          <span>
-            Neural interface · {!engine ? 'starting' : hasBrain ? 'online' : 'no AI model'}
-            {pc && !pc.enabled && ' · PC control is off here'}
-          </span>
-        </div>
-        <time>
-          {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          <small>{clock.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</small>
-        </time>
-        <div className="ou-icons" role="group" aria-label="Ultron">
-          <button
-            type="button"
-            aria-pressed={camera}
-            onClick={() => setCamera((c) => !c)}
-            title="Vision mode"
-            aria-label="Vision mode"
-          >
-            <Camera size={19} />
-          </button>
-          <button
-            type="button"
-            aria-pressed={logOpen}
-            onClick={() => setLogOpen((o) => !o)}
-            title="Transcript"
-            aria-label="Transcript"
-          >
-            <History size={19} />
-          </button>
-          <button
-            type="button"
-            aria-pressed={panel === 'settings'}
-            onClick={() => setPanel((p) => (p === 'settings' ? '' : 'settings'))}
-            title="Settings"
-            aria-label="Settings"
-          >
-            <Settings2 size={19} />
-          </button>
-          <button
-            type="button"
-            title="Full screen"
-            aria-label="Full screen"
-            onClick={() =>
-              void (
-                document.fullscreenElement ? document.exitFullscreen() : root.current.requestFullscreen?.()
-              )?.catch?.(() => {})
-            }
-          >
-            <Maximize2 size={18} />
-          </button>
-        </div>
-      </header>
+    <div className="ou-box">
+      <div className={`ou ${prefs.look}`} ref={root} style={{ '--acc': accent }}>
+        <Core
+          look={prefs.look}
+          accent={accent}
+          state={frameState}
+          levels={levels}
+          label={
+            phase === 'speaking' || thinking
+              ? 'Stop Ultron'
+              : mic
+                ? 'Microphone on. Turn it off'
+                : 'Turn the microphone on'
+          }
+          onTap={() => (phase === 'speaking' || thinking ? stop() : (jv.unlock(), setMic((m) => !m)))}
+        />
+        <header className="ou-top">
+          <div>
+            <h1 aria-label="Ultron">U·L·T·R·O·N</h1>
+            <span>
+              Neural interface · {!engine ? 'starting' : hasBrain ? 'online' : 'no AI model'}
+              {pc && !pc.enabled && ' · PC control is off here'}
+            </span>
+          </div>
+          <time>
+            {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            <small>{clock.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</small>
+          </time>
+          <div className="ou-icons" role="group" aria-label="Ultron">
+            <button
+              type="button"
+              aria-pressed={camera}
+              onClick={() => setCamera((c) => !c)}
+              title="Vision mode"
+              aria-label="Vision mode"
+            >
+              <Camera size={19} />
+            </button>
+            <button
+              type="button"
+              aria-pressed={logOpen}
+              onClick={() => setLogOpen((o) => !o)}
+              title="Transcript"
+              aria-label="Transcript"
+            >
+              <History size={19} />
+            </button>
+            <button
+              type="button"
+              aria-pressed={panel === 'settings'}
+              onClick={() => setPanel((p) => (p === 'settings' ? '' : 'settings'))}
+              title="Settings"
+              aria-label="Settings"
+            >
+              <Settings2 size={19} />
+            </button>
+            <button
+              type="button"
+              title="Full screen"
+              aria-label="Full screen"
+              onClick={() =>
+                void (
+                  document.fullscreenElement ? document.exitFullscreen() : root.current.requestFullscreen?.()
+                )?.catch?.(() => {})
+              }
+            >
+              <Maximize2 size={18} />
+            </button>
+          </div>
+        </header>
 
-      {camera ? (
-        <Vision onClose={() => setCamera(false)} ask={askPicture} busy={working} asked={see} />
-      ) : (
-        <div className="ou-left">
-          {logOpen && (
-            <section className="ou-panel" aria-label="Transcript">
-              <h2>Transcript</h2>
-              {log.length ? (
-                <ol className="ou-log" ref={(el) => el && (el.scrollTop = el.scrollHeight)}>
-                  {log.map((l) => (
-                    <li key={l.id} className={l.who}>
-                      {l.text}
+        {camera ? (
+          <Vision onClose={() => setCamera(false)} ask={askPicture} busy={working} asked={see} />
+        ) : (
+          <div className="ou-left">
+            {logOpen && (
+              <section className="ou-panel" aria-label="Transcript">
+                <h2>Transcript</h2>
+                {log.length ? (
+                  <ol className="ou-log" ref={(el) => el && (el.scrollTop = el.scrollHeight)}>
+                    {log.map((l) => (
+                      <li key={l.id} className={l.who}>
+                        {l.text}
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p>Press Space or tap the core, then speak. You can also type below.</p>
+                )}
+              </section>
+            )}
+            {flow?.length > 0 && (
+              <section className="ou-steps" aria-label="Steps">
+                <ol aria-live="polite">
+                  {flow.slice(-7).map((s, i) => (
+                    <li key={`${i}${s.text}`} className={s.was ? 'done' : s.state}>
+                      {s.was || s.state === 'done' ? (
+                        <Check size={15} />
+                      ) : ['look', 'think', 'act', 'now'].includes(s.state) ? (
+                        <Loader2 size={15} className="ou-spin" />
+                      ) : (
+                        <Crosshair size={15} />
+                      )}
+                      <span>{s.text}</span>
                     </li>
                   ))}
                 </ol>
-              ) : (
-                <p>Press Space or tap the core, then speak. You can also type below.</p>
-              )}
-            </section>
+                {!working && (
+                  <button type="button" onClick={() => (setSteps(null), desk.clearFlow())} aria-label="Close the steps">
+                    <X size={15} />
+                  </button>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+
+        <aside className="ou-system" aria-label="System">
+          <h2>System</h2>
+          <ul>
+            <Bar name="Processor" value={live?.cpu.percent} />
+            {cpu.length > 1 && (
+              <li className="ou-graph" aria-hidden="true">
+                <svg viewBox="0 0 39 20" preserveAspectRatio="none">
+                  <polyline points={cpu.map((c, i) => `${39 - cpu.length + 1 + i},${19.5 - c * 0.19}`).join(' ')} />
+                </svg>
+              </li>
+            )}
+            <Bar
+              name="Memory"
+              value={live?.mem.percent}
+              note={live?.mem.total_gb ? `${live.mem.used_gb} / ${live.mem.total_gb} GB` : undefined}
+            />
+            {live?.gpu?.util != null && <Bar name="Graphics" value={live.gpu.util} />}
+            <Bar name="Drive" value={live?.system_disk?.percent} />
+            {live?.battery && <Bar name="Battery" value={live.battery.percent} />}
+          </ul>
+          {health != null && (
+            <button
+              type="button"
+              className="ou-health"
+              onClick={() => go('jarvis')}
+              title="Open PC Intelligence in JARVIS"
+            >
+              <svg viewBox="0 0 36 36" aria-hidden="true">
+                <circle cx="18" cy="18" r="15" />
+                <circle cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${health} 100`} />
+              </svg>
+              <b>{health}</b>
+              <span>PC health out of 100</span>
+            </button>
           )}
-          {flow?.length > 0 && (
-            <section className="ou-steps" aria-label="Steps">
-              <ol aria-live="polite">
-                {flow.slice(-7).map((s, i) => (
-                  <li key={`${i}${s.text}`} className={s.was ? 'done' : s.state}>
-                    {s.was || s.state === 'done' ? (
-                      <Check size={15} />
-                    ) : ['look', 'think', 'act', 'now'].includes(s.state) ? (
-                      <Loader2 size={15} className="ou-spin" />
-                    ) : (
-                      <Crosshair size={15} />
-                    )}
-                    <span>{s.text}</span>
+          <dl>
+            {[
+              ['Model', engine ? brain : '…'],
+              ['Speed', speed == null ? 'Not measured yet' : `${speed.toFixed(1)} s to first word`],
+              ['Ears', v.sttSupported === false ? 'Not in this browser' : `Browser · ${lang}`],
+              ['Voice', catalog?.personas.find((p) => p.id === voice.persona)?.label.split(' (')[0] || 'Ultron'],
+              ['Voice ID', owner ? 'Only you' : 'Everybody'],
+              ['Uptime', live?.uptime_h == null ? '…' : time(live.uptime_h * 3600)],
+            ].map(([k, x]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{x}</dd>
+              </div>
+            ))}
+          </dl>
+        </aside>
+
+        <main className="ou-talk">
+          <p className="ou-state">
+            <i data-on={phase} /> {word}
+          </p>
+          {!camera && !pending && phase === 'idle' && (
+            <button type="button" className="ou-pill" onClick={() => setCamera(true)}>
+              <Eye size={17} /> Vision mode
+            </button>
+          )}
+          {!pending && (
+            <p className={`ou-caption ${caption.length > 140 ? 'long' : ''}`} aria-live="polite">
+              {caption || 'Tap the core and speak, or type below.'}
+            </p>
+          )}
+          {pending && (
+            <div className="ou-ask" role="alertdialog" aria-label="Ultron needs your yes">
+              <b>{pending.label}?</b>
+              <button type="button" className="ou-main" onClick={() => void answer(true)}>
+                Yes
+              </button>
+              <button type="button" onClick={() => void answer(false)}>
+                No
+              </button>
+            </div>
+          )}
+          {!log.length && !pending && (
+            <div className="ou-chips">
+              {TRY.map((t) => (
+                <button key={t} type="button" onClick={() => void handle(t)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          )}
+          <form className="ou-bar" onSubmit={send}>
+            <button
+              type="button"
+              aria-pressed={mic}
+              onClick={() => (jv.unlock(), setMic((m) => !m))}
+              aria-label={mic ? 'Turn the microphone off' : 'Turn the microphone on'}
+            >
+              {mic ? <Mic size={20} /> : <MicOff size={20} />}
+            </button>
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={1000}
+              placeholder={pilotOn ? 'What should Pilot do?' : 'Ask Ultron'}
+              aria-label="Message to Ultron"
+            />
+            <button
+              type="button"
+              className="ou-pilot"
+              aria-pressed={pilotOn}
+              onClick={() => void own({ do: 'pilot', value: !pilotOn })}
+              title="Pilot uses the mouse and keyboard for you"
+            >
+              <Crosshair size={18} /> Pilot
+            </button>
+            {thinking || jv.speaking ? (
+              <button type="button" className="ou-main" onClick={stop} aria-label="Stop">
+                <Square size={17} fill="currentColor" />
+              </button>
+            ) : (
+              <button className="ou-main" disabled={!text.trim()} aria-label="Send">
+                <Send size={18} />
+              </button>
+            )}
+          </form>
+          {(v.error || jv.notice) && <p className="ou-bad">{v.error || jv.notice}</p>}
+        </main>
+
+        {panel === 'settings' && (
+          <section className="ou-drawer" aria-label="Settings">
+            <header>
+              <h2>Settings</h2>
+              <button type="button" onClick={() => setPanel('')} aria-label="Close">
+                <X size={18} />
+              </button>
+            </header>
+            <h3>Look</h3>
+            <div className="ou-two">
+              {[
+                ['orb', 'Neural orb'],
+                ['humanoid', 'Humanoid'],
+              ].map(([id, name]) => (
+                <button key={id} type="button" aria-pressed={prefs.look === id} onClick={() => set({ look: id })}>
+                  {name}
+                </button>
+              ))}
+            </div>
+            <div className="ou-colours" role="group" aria-label="Colour">
+              {Object.entries(ACCENTS).map(([id, a]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={prefs.colour === id}
+                  aria-label={a.label}
+                  title={a.label}
+                  style={{ '--c': a.c }}
+                  onClick={() => set({ colour: id })}
+                />
+              ))}
+            </div>
+            <h3>Voice</h3>
+            <button
+              type="button"
+              className="ou-row"
+              aria-pressed={prefs.aloud}
+              onClick={() => set({ aloud: !prefs.aloud })}
+            >
+              {prefs.aloud ? <Volume2 size={18} /> : <VolumeX size={18} />} Speak the answers{' '}
+              <em>{prefs.aloud ? 'On' : 'Off'}</em>
+            </button>
+            <button
+              type="button"
+              className="ou-row"
+              aria-pressed={prefs.wake}
+              onClick={() => set({ wake: !prefs.wake })}
+            >
+              <Mic size={18} /> Wait for the word “Ultron” <em>{prefs.wake ? 'On' : 'Off'}</em>
+            </button>
+            {catalog?.personas && (
+              <label className="ou-row">
+                <Volume2 size={18} /> Voice
+                <select value={voice.persona} onChange={(e) => setVoice({ persona: e.target.value })}>
+                  {catalog.personas.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button
+              type="button"
+              className="ou-row"
+              onClick={() => (owner ? void own({ do: 'forget' }) : setLearn(true))}
+            >
+              <Fingerprint size={18} /> {owner ? 'Forget my voice' : 'Learn my voice'}{' '}
+              <em>{owner ? 'Only you' : 'Everybody'}</em>
+            </button>
+            <h3>This PC</h3>
+            <button
+              type="button"
+              className="ou-row"
+              aria-pressed={Boolean(use?.on)}
+              disabled={!pc?.enabled}
+              onClick={() => onPc('/usage', { method: 'POST', json: { on: !use?.on } }).then(setUse, toast.err)}
+            >
+              <AppWindow size={18} /> Count app use <em>{use?.on ? 'On' : 'Off'}</em>
+            </button>
+            {use?.apps.length > 0 && (
+              <ul className="ou-use">
+                {use.apps.slice(0, 6).map((a) => (
+                  <li key={a.name}>
+                    {a.name} <em>{time(a.seconds)}</em>
                   </li>
                 ))}
-              </ol>
-              {!working && (
-                <button type="button" onClick={() => (setSteps(null), desk.clearFlow())} aria-label="Close the steps">
-                  <X size={15} />
-                </button>
-              )}
-            </section>
-          )}
-        </div>
-      )}
-
-      <aside className="ou-system" aria-label="System">
-        <h2>System</h2>
-        <ul>
-          <Bar name="Processor" value={live?.cpu.percent} />
-          {cpu.length > 1 && (
-            <li className="ou-graph" aria-hidden="true">
-              <svg viewBox="0 0 39 20" preserveAspectRatio="none">
-                <polyline points={cpu.map((c, i) => `${39 - cpu.length + 1 + i},${19.5 - c * 0.19}`).join(' ')} />
-              </svg>
-            </li>
-          )}
-          <Bar
-            name="Memory"
-            value={live?.mem.percent}
-            note={live?.mem.total_gb ? `${live.mem.used_gb} / ${live.mem.total_gb} GB` : undefined}
-          />
-          {live?.gpu?.util != null && <Bar name="Graphics" value={live.gpu.util} />}
-          <Bar name="Drive" value={live?.system_disk?.percent} />
-          {live?.battery && <Bar name="Battery" value={live.battery.percent} />}
-        </ul>
-        {health != null && (
-          <button
-            type="button"
-            className="ou-health"
-            onClick={() => go('jarvis')}
-            title="Open PC Intelligence in JARVIS"
-          >
-            <svg viewBox="0 0 36 36" aria-hidden="true">
-              <circle cx="18" cy="18" r="15" />
-              <circle cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${health} 100`} />
-            </svg>
-            <b>{health}</b>
-            <span>PC health out of 100</span>
-          </button>
-        )}
-        <dl>
-          {[
-            ['Model', engine ? brain : '…'],
-            ['Speed', speed == null ? 'Not measured yet' : `${speed.toFixed(1)} s to first word`],
-            ['Ears', v.sttSupported === false ? 'Not in this browser' : `Browser · ${lang}`],
-            ['Voice', catalog?.personas.find((p) => p.id === voice.persona)?.label.split(' (')[0] || 'Ultron'],
-            ['Voice ID', owner ? 'Only you' : 'Everybody'],
-            ['Pilot', pilotOn ? 'On' : 'Off'],
-            ['Uptime', live?.uptime_h == null ? '…' : time(live.uptime_h * 3600)],
-          ].map(([k, x]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{x}</dd>
-            </div>
-          ))}
-        </dl>
-      </aside>
-
-      <main className="ou-talk">
-        <p className="ou-state">
-          <i className={phase} /> {word}
-        </p>
-        {!camera && !pending && phase === 'idle' && (
-          <button type="button" className="ou-pill" onClick={() => setCamera(true)}>
-            <Eye size={17} /> Vision mode
-          </button>
-        )}
-        {!pending && (
-          <p className={`ou-caption ${caption.length > 140 ? 'long' : ''}`} aria-live="polite">
-            {caption || 'Tap the core and speak, or type below.'}
-          </p>
-        )}
-        {pending && (
-          <div className="ou-ask" role="alertdialog" aria-label="Ultron needs your yes">
-            <b>{pending.label}?</b>
-            <button type="button" className="ou-main" onClick={() => void answer(true)}>
-              Yes
+              </ul>
+            )}
+            <button
+              type="button"
+              className="ou-row"
+              disabled={!pc?.enabled}
+              onClick={() => (setPanel(''), void handle('clean temp files'))}
+            >
+              <Trash2 size={18} /> Clear old temporary files
             </button>
-            <button type="button" onClick={() => void answer(false)}>
-              No
+            <button type="button" className="ou-row" onClick={() => go('jarvis')}>
+              <Crosshair size={18} /> Permissions and activity <ExternalLink size={15} />
             </button>
-          </div>
-        )}
-        {!log.length && !pending && (
-          <div className="ou-chips">
-            {TRY.map((t) => (
-              <button key={t} type="button" onClick={() => void handle(t)}>
-                {t}
-              </button>
-            ))}
-          </div>
-        )}
-        <form className="ou-bar" onSubmit={send}>
-          <button
-            type="button"
-            aria-pressed={mic}
-            onClick={() => (jv.unlock(), setMic((m) => !m))}
-            aria-label={mic ? 'Turn the microphone off' : 'Turn the microphone on'}
-          >
-            {mic ? <Mic size={20} /> : <MicOff size={20} />}
-          </button>
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={1000}
-            placeholder={pilotOn ? 'What should Pilot do?' : 'Ask Ultron'}
-            aria-label="Message to Ultron"
-          />
-          <button
-            type="button"
-            className="ou-pilot"
-            aria-pressed={pilotOn}
-            onClick={() => void own({ do: 'pilot', value: !pilotOn })}
-            title="Pilot uses the mouse and keyboard for you"
-          >
-            <Crosshair size={18} /> Pilot
-          </button>
-          {thinking || jv.speaking ? (
-            <button type="button" className="ou-main" onClick={stop} aria-label="Stop">
-              <Square size={17} fill="currentColor" />
+            <button type="button" className="ou-row" onClick={() => go('models')}>
+              <Brain size={18} /> AI models and keys <ExternalLink size={15} />
             </button>
-          ) : (
-            <button className="ou-main" disabled={!text.trim()} aria-label="Send">
-              <Send size={18} />
-            </button>
-          )}
-        </form>
-        {(v.error || jv.notice) && <p className="ou-bad">{v.error || jv.notice}</p>}
-      </main>
-
-      {panel === 'settings' && (
-        <section className="ou-drawer" aria-label="Settings">
-          <header>
-            <h2>Settings</h2>
-            <button type="button" onClick={() => setPanel('')} aria-label="Close">
-              <X size={18} />
-            </button>
-          </header>
-          <h3>Look</h3>
-          <div className="ou-two">
-            {[
-              ['orb', 'Neural orb'],
-              ['humanoid', 'Humanoid'],
-            ].map(([id, name]) => (
-              <button key={id} type="button" aria-pressed={prefs.look === id} onClick={() => set({ look: id })}>
-                {name}
-              </button>
-            ))}
-          </div>
-          <div className="ou-colours" role="group" aria-label="Colour">
-            {Object.entries(ACCENTS).map(([id, a]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={prefs.colour === id}
-                aria-label={a.label}
-                title={a.label}
-                style={{ '--c': a.c }}
-                onClick={() => set({ colour: id })}
-              />
-            ))}
-          </div>
-          <h3>Voice</h3>
-          <button
-            type="button"
-            className="ou-row"
-            aria-pressed={prefs.aloud}
-            onClick={() => set({ aloud: !prefs.aloud })}
-          >
-            {prefs.aloud ? <Volume2 size={18} /> : <VolumeX size={18} />} Speak the answers{' '}
-            <em>{prefs.aloud ? 'On' : 'Off'}</em>
-          </button>
-          <button type="button" className="ou-row" aria-pressed={prefs.wake} onClick={() => set({ wake: !prefs.wake })}>
-            <Mic size={18} /> Wait for the word “Ultron” <em>{prefs.wake ? 'On' : 'Off'}</em>
-          </button>
-          {catalog?.personas && (
-            <label className="ou-row">
-              <Volume2 size={18} /> Voice
-              <select value={voice.persona} onChange={(e) => setVoice({ persona: e.target.value })}>
-                {catalog.personas.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
+            <h3>Routines</h3>
+            {saved.length ? (
+              <ul className="ou-routines">
+                {saved.map((r) => (
+                  <li key={r.say}>
+                    <button type="button" onClick={() => void handle(r.say)}>
+                      <Repeat size={16} />
+                      <span>
+                        <b>{r.say}</b>
+                        {r.what}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (dropRoutine(r.say), setSaved(routines()))}
+                      aria-label={`Delete the routine ${r.say}`}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </li>
                 ))}
-              </select>
-            </label>
-          )}
-          <button
-            type="button"
-            className="ou-row"
-            onClick={() => (owner ? void own({ do: 'forget' }) : setLearn(true))}
-          >
-            <Fingerprint size={18} /> {owner ? 'Forget my voice' : 'Learn my voice'}{' '}
-            <em>{owner ? 'Only you' : 'Everybody'}</em>
-          </button>
-          <h3>This PC</h3>
-          <button
-            type="button"
-            className="ou-row"
-            aria-pressed={Boolean(use?.on)}
-            disabled={!pc?.enabled}
-            onClick={() => onPc('/usage', { method: 'POST', json: { on: !use?.on } }).then(setUse, toast.err)}
-          >
-            <AppWindow size={18} /> Count app use <em>{use?.on ? 'On' : 'Off'}</em>
-          </button>
-          {use?.apps.length > 0 && (
-            <ul className="ou-use">
-              {use.apps.slice(0, 6).map((a) => (
-                <li key={a.name}>
-                  {a.name} <em>{time(a.seconds)}</em>
-                </li>
-              ))}
-            </ul>
-          )}
-          <button
-            type="button"
-            className="ou-row"
-            disabled={!pc?.enabled}
-            onClick={() => (setPanel(''), void handle('clean temp files'))}
-          >
-            <Trash2 size={18} /> Clear old temporary files
-          </button>
-          <button type="button" className="ou-row" onClick={() => go('jarvis')}>
-            <Crosshair size={18} /> Permissions and activity <ExternalLink size={15} />
-          </button>
-          <button type="button" className="ou-row" onClick={() => go('models')}>
-            <Brain size={18} /> AI models and keys <ExternalLink size={15} />
-          </button>
-          <h3>Routines</h3>
-          {saved.length ? (
-            <ul className="ou-routines">
-              {saved.map((r) => (
-                <li key={r.say}>
-                  <button type="button" onClick={() => void handle(r.say)}>
-                    <Repeat size={16} />
-                    <span>
-                      <b>{r.say}</b>
-                      {r.what}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => (dropRoutine(r.say), setSaved(routines()))}
-                    aria-label={`Delete the routine ${r.say}`}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>Say “When I say movie time, volume 40 and open YouTube”. Then just say “movie time”.</p>
-          )}
-          <p className="ou-credit">
-            Based on Open Ultron by Nitish and OpenJarvis (Apache 2.0). Voice model by WeSpeaker (CC BY 4.0). Not
-            affiliated with them.
-          </p>
-        </section>
-      )}
-      {learn && (
-        <Learn
-          onClose={() => setLearn(false)}
-          onDone={() => {
-            setLearn(false)
-            setOwner(true)
-            say('I know your voice now. I will answer only you.')
-          }}
-        />
-      )}
+              </ul>
+            ) : (
+              <p>Say “When I say movie time, volume 40 and open YouTube”. Then just say “movie time”.</p>
+            )}
+            <p className="ou-credit">
+              Based on Open Ultron by Nitish and OpenJarvis (Apache 2.0). Voice model by WeSpeaker (CC BY 4.0). Not
+              affiliated with them.
+            </p>
+          </section>
+        )}
+        {learn && (
+          <Learn
+            onClose={() => setLearn(false)}
+            onDone={() => {
+              setLearn(false)
+              setOwner(true)
+              say('I know your voice now. I will answer only you.')
+            }}
+          />
+        )}
+      </div>
     </div>
   )
 }

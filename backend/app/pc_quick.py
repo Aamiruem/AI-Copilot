@@ -1,10 +1,12 @@
-"""Everyday PC commands Autopilot does itself in milliseconds, with no AI and no other program: volume, brightness, media
-keys, show desktop, screenshots, copy, paste, save and undo, the size of the window in front, the usual folders, how the PC is doing, Windows Settings pages, every installed app
-(pc_apps.py), well-known sites, searches, the time and locking the PC. In English and Hinglish.
+"""Everyday PC commands Autopilot does itself in milliseconds, with no AI and no other program: volume, brightness,
+media keys, show desktop, screenshots, copy, paste, save and undo, the size of the window in front, the usual folders,
+how the PC is doing, Windows Settings pages, every installed app (pc_apps.py), well-known sites, searches, the time and
+locking the PC. In English and Hinglish.
 
 The WHOLE sentence must be one of these commands. "volume 40" is one; "write about volume 40" is not, and goes on to
-Jiwa or the AI. The caller has already checked that this PC may be controlled. Nothing here can delete a file, send, buy
-or close anything (cut and paste are what the person asked for, and undo takes them back); a search goes to a fixed address with the words encoded into it.
+Jiwa or the AI. The caller has already checked that this PC may be controlled. Nothing here can delete a file, send,
+buy or close anything (cut and paste are what the person asked for, and undo takes them back); a search goes to a fixed
+address with the words encoded into it.
 """
 from __future__ import annotations
 

@@ -5,6 +5,7 @@
   bottom: 18px;
   z-index: 60;
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long title is cut, never wider than the panel */
   gap: 10px;
   width: min(440px, calc(100vw - 24px));
   max-height: calc(100dvh - 36px);
@@ -103,7 +104,7 @@
 .jv-hands li.stopped svg {
   color: #f87171;
 }
-.jv-hands .ask {
+.jv-hands > .ask {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -111,6 +112,6 @@
   padding-top: 10px;
   border-top: 1px solid #1d3b55;
 }
-.jv-hands .ask p {
+.jv-hands > .ask p {
   flex: 1 1 100%;
 }

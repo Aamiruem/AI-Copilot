@@ -110,6 +110,12 @@ def require(client_host: str | None) -> None:
         raise ControlError(a["reason"], 403)
 
 
+def _permit(rule: str) -> None:
+    from . import pcrules
+
+    pcrules.check(rule)
+
+
 def roots() -> dict[str, Path]:
     """Downloads, Documents and Desktop (OneDrive-redirected folders on Windows are found too)."""
     home = Path.home()
@@ -159,6 +165,7 @@ def _visible(p: Path) -> bool:
 
 # ---------------------------------------------------------------- apps
 def launch(app_id: str) -> str:
+    _permit("apps")
     plat = "win32" if sys.platform == "win32" else "darwin" if sys.platform == "darwin" else "linux"
     entry = APPS[plat].get(app_id)
     if entry is None:
@@ -200,6 +207,7 @@ def _show_file(path: Path) -> str:
 
 def save_new(name: str, text: str) -> dict:
     """Write a new file into Documents/JARVIS and show it in an editor. The code in it is not run."""
+    _permit("files")
     stem, ext = Path(name).stem, Path(name).suffix.lower()
     stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in stem).strip("_")[:60]
     if ext not in SAVE_TYPES or not stem:
@@ -412,6 +420,7 @@ def plan_organize(user_id: str, key: str = "downloads") -> dict:
 
 
 def apply_organize(user_id: str, plan_id: str) -> dict:
+    _permit("files")
     plan = _plans.get(plan_id)
     if plan is None or plan["user_id"] != user_id or plan["expires"] < time.time():
         raise ControlError("That preview has expired. Ask me to organize the folder again.", 410)
@@ -447,6 +456,7 @@ def apply_organize(user_id: str, plan_id: str) -> dict:
 
 
 def undo_organize(user_id: str, plan_id: str) -> dict:
+    _permit("files")
     if not plan_id.isalnum():
         raise ControlError("Unknown organize run.", 404)
     journal = UNDO_DIR / f"{plan_id}.json"
@@ -525,6 +535,7 @@ def _closable_name(name: str) -> bool:
 def close_program(name: str) -> dict:
     """Close every window of one program the way its X button does (WM_CLOSE). The program can still ask to save
     work; nothing is force-killed. Only programs with open windows that are not on PROTECTED."""
+    _permit("apps")
     import psutil
 
     if not pcinfo.WIN:

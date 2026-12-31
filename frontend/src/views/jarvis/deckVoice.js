@@ -164,6 +164,14 @@ export const SAY = [
   [
     'My PC',
     [
+      'Open my project and start the backend',
+      'Set the volume to 40',
+      'Brightness 70 percent',
+      'Turn on Bluetooth',
+      'Switch to Chrome window',
+      'Run git status',
+      'Stop the server',
+      'Check my system performance',
       'Prepare my development environment',
       'Create a Python file that renames photos by date',
       'Volume up',
@@ -177,6 +185,9 @@ export const SAY = [
   [
     'Files',
     [
+      'Search my PC for Python files',
+      'Open the latest downloaded PDF',
+      'Create a new project folder',
       'Organize my desktop',
       'Find the largest files in Downloads',
       'Find duplicate photos',

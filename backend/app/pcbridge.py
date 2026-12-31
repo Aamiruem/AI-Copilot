@@ -41,6 +41,7 @@ from .db import get_db, init_db
 from . import desktop_agents as agents
 from . import pc_apps
 from .api.jiwa_flows import make_router
+from .api.pc_desk import make_pc_router
 from .jarvis import computer, hands, pcinfo, pcwatch
 from .pc_relay_client import relay
 from .security.rate_limit import RateLimiter
@@ -545,6 +546,20 @@ async def _hands_user(request: Request, limiter: RateLimiter) -> None:
     user = await _desk(request)
     if not limiter.allow(f"bridge-hands:{user.get('id') or user.get('email')}"):
         raise HTTPException(429, "Too many steps this minute.")
+
+
+async def _pc_owner(request: Request) -> dict:
+    """Files, the terminal and the switches are only for a page open on this PC, like the mouse."""
+    if relay.user_for(request) is not None:
+        raise HTTPException(403, "This works only from a page on the PC itself.")
+    user = await _desk(request)
+    email = str(user.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(502, "The Autopilot server did not say who is signed in.")
+    return {"email": email}  # accounts of the online server are not in this PC's own database
+
+
+desk.include_router(make_pc_router(_pc_owner))
 
 
 @desk.post("/computer/hands")

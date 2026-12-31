@@ -68,6 +68,8 @@ import { asksScreen, isStop, openOnPc, parseHands, quickPlan, screenTask, wantsS
 import { asksDev, explainScreen, fileOrder, prepareDev, writeFile } from './errands'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
+import { pcPlan } from './pcCommands'
+import { usePcDesk } from './usePcDesk'
 import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
 import { BOARD_TABS, LiveBoard } from './LiveBoards'
 import { unclear } from './listenSettings'
@@ -464,6 +466,7 @@ export function Jarvis({ go }) {
   }, [prefsLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
   // ---- the red Stop button: speech, listening, the request in flight and anything waiting for a "yes"
   const quietRef = useRef(null)
+  const pcRef = useRef(null)
   const stopAll = useCallback(() => {
     handsRef.current?.stop()
     quietRef.current?.()
@@ -509,6 +512,7 @@ export function Jarvis({ go }) {
   const { held, heldRef, takeControl, stopEverything, resumeEverything } = useControl({
     quiet: () => {
       stopHands()
+      pcRef.current?.halt()
       jv.stop()
       bridge.current.drop?.()
       setPending(null)
@@ -736,8 +740,12 @@ export function Jarvis({ go }) {
   const openBriefing = useCallback(() => setTab('briefing'), []) // eslint-disable-line react-hooks/exhaustive-deps
   const brief = useBriefingDesk({ open: openBriefing, speak: (t) => void jv.speak(t), ring: beep, askConfirm })
   const openResearch = useCallback(() => setTab('research'), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const openPc = useCallback(() => setTab('pc'), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const pcDesk = usePcDesk({ open: openPc, askConfirm, pending })
+  pcRef.current = pcDesk
   const study = useResearchDesk({ open: openResearch, speak: (t) => void jv.speak(t), askConfirm })
   quietRef.current = () => {
+    pcDesk.halt()
     if (brief.ringing) void brief.run({ do: 'quiet' })
     study.stop()
   }
@@ -844,7 +852,7 @@ export function Jarvis({ go }) {
       />
       {help && <ShortcutsDialog onClose={() => setHelp(false)} send={(q) => bridge.current.send?.(q)} />}
       {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
-      {greeting && !['interface', 'console', 'eyes', 'briefing', 'research'].includes(tab) && (
+      {greeting && !['pc', 'interface', 'console', 'eyes', 'briefing', 'research'].includes(tab) && (
         <GreetingCard
           greeting={greeting}
           compact
@@ -899,6 +907,8 @@ export function Jarvis({ go }) {
           onBriefing={tab === 'briefing'}
           study={study}
           onResearch={tab === 'research'}
+          pcDesk={pcDesk}
+          onPc={tab === 'pc'}
           updateVision={updateVision}
           vision={vision}
           greeting={greeting}
@@ -953,7 +963,19 @@ export function Jarvis({ go }) {
           speak={(t) => jv.speak(t)}
         />
       )}
-      {tab === 'pc' && <PcIntel jv={jv} />}
+      {tab === 'pc' && (
+        <PcIntel
+          jv={jv}
+          desk={pcDesk}
+          status={status}
+          last={lastExchange}
+          send={(q) => bridge.current.send?.(q)}
+          onMic={() => bridge.current.setHandsFree?.((on) => !on)}
+          pending={hands.view.open ? null : pending}
+          onYes={() => void confirmPending()}
+          onNo={cancelPending}
+        />
+      )}
       {tab === 'voice' && (
         <div className="jv-vc">
           <VoiceCenter jv={jv} prefs={prefs} updatePrefs={updatePrefs} status={status} />
@@ -1136,6 +1158,8 @@ function Console({
   onBriefing,
   study,
   onResearch,
+  pcDesk,
+  onPc,
   updateVision,
   vision,
   greeting,
@@ -1611,6 +1635,10 @@ function Console({
         })
       : null
     if (day) return local(await brief.run(day).catch((e) => e.message), { kind: 'your day' })
+    // sound, windows, files, projects and the terminal of this PC, one step or several
+    const steps = pcDesk ? pcPlan(bare, { at: onPc }) : null
+    if (steps)
+      return local(await pcDesk.start(steps, { title: q, aloud: true }).catch((e) => e.message), { kind: 'your PC' })
     const see = desk ? eyesCommand(low, onEyes || eyes.isLive()) : null
     if (see) {
       const known = await desk.run(see).then(

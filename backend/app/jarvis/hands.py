@@ -772,6 +772,8 @@ def _power(what: str, sure: bool) -> str | dict:
 
 def do(step: HandsIn) -> dict:
     """Carry out one step: {"done": True, "say": ...}, or {"done": False, "ask": ...} when it needs a yes first."""
+    from . import pcrules
+
     if not WIN:
         raise ControlError("Moving the mouse works on Windows only.", 501)
     if not _busy.acquire(blocking=False):
@@ -780,6 +782,10 @@ def do(step: HandsIn) -> dict:
         _aware()
         _halt.clear()
         kind, sure = step.kind, step.sure
+        rule = {"open": "apps", "search": "apps", "url": "apps", "window": "apps", "media": "controls", "power": "power",
+                "shot": ""}.get(kind, "input")
+        if rule and not (kind == "power" and step.power == "cancel"):  # keeping the PC on is always allowed
+            pcrules.check(rule)
         if kind == "move":
             out = _move(step.dir, step.px)
         elif kind == "goto":

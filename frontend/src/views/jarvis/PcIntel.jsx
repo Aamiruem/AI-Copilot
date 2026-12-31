@@ -21,6 +21,7 @@ import { api } from '../../lib/api'
 import { computerStatus } from '../../lib/computer'
 import { pcGet, pcWatchSwitch, probeBridge, setPcBridge } from '../../lib/pcSource'
 import { toast } from '../../lib/toast'
+import { ControlView, FilesView, PC_VIEWS, PcHero, RulesView, TerminalView } from './PcControl'
 import { AskPc, CloseBar, Fixes, Health, Programs, readingsText, Watch } from './PcHealth'
 import './pcintel.css'
 
@@ -70,7 +71,8 @@ function useJson(path, { auto = true } = {}) {
 
 const INSTALL = 'powershell -ExecutionPolicy Bypass -File pc-bridge\\install-pc-bridge.ps1'
 
-export function PcIntel({ jv }) {
+/** `desk`: what the control half needs from the JARVIS page (usePcDesk and the voice). Without it only Health shows. */
+export function PcIntel({ jv, desk, ...voice }) {
   // server: the backend runs on this PC · bridge: hosted backend, PC read through the local bridge · off: neither
   const [st, setSt] = useState({ phase: 'checking' })
   const check = useCallback(async () => {
@@ -111,7 +113,16 @@ export function PcIntel({ jv }) {
 
   if (st.phase === 'checking') return <div className="jv-empty">Checking access…</div>
   if (st.phase === 'server' || st.phase === 'bridge')
-    return <Dashboard jv={jv} sampling={st.s.sampling} interval={st.s.interval_s} bridge={st.phase === 'bridge'} />
+    return (
+      <Dashboard
+        jv={jv}
+        desk={desk}
+        voice={voice}
+        sampling={st.s.sampling}
+        interval={st.s.interval_s}
+        bridge={st.phase === 'bridge'}
+      />
+    )
   if (!waiting)
     return (
       <section className="jv-panel pi-off" role="status">
@@ -170,7 +181,7 @@ const every = (ms, fn) => {
   return () => clearInterval(t)
 }
 
-function Dashboard({ jv, sampling, interval, bridge = false }) {
+function Dashboard({ jv, desk, voice, sampling, interval, bridge = false }) {
   const { data: now, error: nowError, load: loadNow } = useJson('/api/jarvis/pc/overview')
   const specs = useJson('/api/jarvis/pc/specs')
   const analysis = useJson('/api/jarvis/pc/analyze')
@@ -249,8 +260,35 @@ function Dashboard({ jv, sampling, interval, bridge = false }) {
     bridge && 'via the PC bridge on this computer',
   ]
 
+  const canAct = Boolean(desk && control.enabled)
+  const view = canAct ? desk.view : 'health'
+  /** A button's steps. The list of steps on the page shows what happened, also when one failed. */
+  const act = (steps, title) => desk.start(steps, { title }).catch((e) => toast.err(e))
+  const tabs = canAct && (
+    <div className="pd-tabs" role="tablist" aria-label="PC Intelligence">
+      {PC_VIEWS.map(([id, name]) => (
+        <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => desk.setView(id)}>
+          {name}
+          {id === 'health' && analysis.data && <em>{analysis.data.score}</em>}
+        </button>
+      ))}
+    </div>
+  )
+  if (view !== 'health')
+    return (
+      <div className="pi">
+        <PcHero desk={desk} live={live} jv={jv} {...voice} />
+        {tabs}
+        {view === 'control' && <ControlView desk={desk} act={act} send={voice.send} />}
+        {view === 'files' && <FilesView desk={desk} act={act} send={voice.send} />}
+        {view === 'terminal' && <TerminalView desk={desk} act={act} />}
+        {view === 'rules' && <RulesView desk={desk} />}
+      </div>
+    )
+
   return (
     <div className="pi">
+      {tabs}
       <Health
         analysis={analysis.data}
         busy={analysis.busy}

@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/api', () => ({ api: vi.fn(), apiBlob: vi.fn(), currentUser: () => ({ name: 'aamir hussain' }) }))
+vi.mock('../lib/api', () => ({
+  api: vi.fn(),
+  apiBlob: vi.fn(),
+  apiStream: vi.fn((_path, _body, { fallback }) => fallback()),
+  currentUser: () => ({ name: 'aamir hussain' }),
+}))
 
 import { api } from '../lib/api'
 import { Altron } from '../views/altron/Altron'
@@ -88,7 +93,7 @@ describe('ALTRON understanding', () => {
       date: new Date(2026, 0, 1, 20),
     })
     expect(ok).toMatch(/^Good evening, Aamir\. Welcome back\. I am ALTRON/)
-    expect(ok).toContain('All available systems are ready.')
+    expect(ok).toContain('All systems are ready.')
     expect(ok).toContain('You have 2 unread emails, and 1 looks like it needs a reply. The latest is from Priya Shah')
     expect(ok.endsWith('What would you like me to accomplish today?')).toBe(true)
     const bad = greeting({
@@ -98,6 +103,13 @@ describe('ALTRON understanding', () => {
       ],
     })
     expect(bad).toContain('but language model needs attention')
+    const part = greeting({
+      checks: [
+        { label: 'AI core', state: 'ok' },
+        { label: 'Gmail', state: 'warn' },
+      ],
+    })
+    expect(part).toContain('1 of 2 systems are ready. Still to connect: Gmail.')
     expect(mailSentence({ total: 0 })).toBe('Your inbox is clear: no unread email.')
     expect(mailSentence(null)).toBe('')
   })
@@ -294,7 +306,7 @@ describe('ALTRON page', () => {
     ])
     render(<Altron go={vi.fn()} />)
     expect(screen.getByText('What can I help you with?')).toBeTruthy()
-    expect(screen.getByText(/handle the planning, execution, and verification/)).toBeTruthy()
+    expect(screen.getByText(/I plan it, do it and check that it worked/)).toBeTruthy()
     await screen.findByText(/Good (morning|afternoon|evening), Aamir\./)
 
     fireEvent.click(screen.getByText('Control my PC'))
@@ -428,6 +440,88 @@ describe('ALTRON page', () => {
     expect(screen.getByText('Short summary.')).toBeTruthy()
     expect(screen.getByText(/After T1/)).toBeTruthy()
     expect(screen.getAllByText('Completed')).toHaveLength(2)
+  })
+})
+
+describe('ALTRON does it at once', () => {
+  const type = (t) => {
+    const box = document.querySelector('.al-ask input:not([type=file])')
+    fireEvent.change(box, { target: { value: t } })
+    fireEvent.submit(box.form)
+  }
+  const boot = async (...more) => {
+    const calls = []
+    route([
+      ...BOOT.filter(([k]) => !k.startsWith('POST /api/jarvis/ask')),
+      ...more,
+      [
+        'POST /api/jarvis/ask',
+        (p, init) => (calls.push(init.json.text), { reply: 'From the model.', actions: [], trace: {} }),
+      ],
+    ])
+    render(<Altron go={vi.fn()} />)
+    await screen.findByText(/Good (morning|afternoon|evening), Aamir\./)
+    return calls
+  }
+
+  it('shows the whole photo and what still needs connecting', async () => {
+    await boot()
+    expect(document.querySelector('.al-photo').getAttribute('src')).toBe('/images/altron-owner.webp')
+    expect(screen.getByLabelText('Needs attention')).toBeTruthy()
+    const before = vi.mocked(api).mock.calls.filter(([p]) => p === '/api/social/accounts').length
+    fireEvent.click(screen.getByText('Check again'))
+    await waitFor(() =>
+      expect(vi.mocked(api).mock.calls.filter(([p]) => p === '/api/social/accounts').length).toBe(before + 1),
+    )
+  })
+
+  it('answers a Pilot question without the model', async () => {
+    const asked = await boot()
+    type('Pilot mode')
+    await screen.findByText(/Tell me the job after the word Pilot/)
+    expect(asked).toEqual([])
+  })
+
+  it('says plainly that the camera did not open', async () => {
+    const asked = await boot()
+    type('what do you see')
+    await screen.findByText(/I could not open the camera/)
+    expect(asked).toEqual([])
+  })
+
+  it('takes a second request while the first is running and does it next', async () => {
+    let free
+    const seen = []
+    await boot([
+      'POST /api/jarvis/ask',
+      (p, init) => {
+        seen.push(init.json.text)
+        const reply = { reply: `Answer ${seen.length}.`, actions: [], trace: {} }
+        return seen.length === 1 ? new Promise((r) => (free = () => r(reply))) : reply
+      },
+    ])
+    type('tell me a joke')
+    await waitFor(() => expect(free).toBeTruthy())
+    type('tell me a story')
+    expect(screen.getByText(/Next: tell me a story/)).toBeTruthy()
+    expect(seen).toHaveLength(1)
+    free()
+    await screen.findByText('Answer 2.')
+    expect(seen).toEqual(['tell me a joke', 'tell me a story'])
+  })
+
+  it('acts only after a typed yes when an action needs approval', async () => {
+    const stop = vi.spyOn(window, 'open').mockReturnValue({})
+    await boot([
+      'POST /api/jarvis/ask',
+      { reply: 'I can open it.', actions: [{ type: 'open_url', url: 'https://example.com/' }], trace: {} },
+    ])
+    type('tell me about the example site')
+    await screen.findByText('ALTRON wants to:')
+    expect(stop).not.toHaveBeenCalled()
+    type('yes')
+    await waitFor(() => expect(stop).toHaveBeenCalledWith('https://example.com/', '_blank', 'noopener'))
+    stop.mockRestore()
   })
 })
 

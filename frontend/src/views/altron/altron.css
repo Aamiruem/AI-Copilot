@@ -1,23 +1,24 @@
-/* ALTRON (.al-*): crimson command center around the user's desk image. Dark in every theme. */
+/* ALTRON (.al-*): coloured from the owner's photo: night blue, electric blue light, gold for what waits for you.
+   Dark in every theme. */
 .al {
-  --al-bg: #070506;
-  --al-panel: rgba(22, 12, 14, 0.86);
-  --al-line: rgba(255, 64, 52, 0.25);
-  --al-line-2: rgba(255, 255, 255, 0.08);
-  --al-text: #f5f1f1;
-  --al-dim: #b4a6a8;
-  --al-red: #ff3b30;
-  --al-red-2: #ff7a6e;
-  --al-ok: #3ddc97;
-  --al-amber: #ffb020;
+  --al-bg: #070b1a;
+  --al-panel: #0f1730;
+  --al-line: rgba(110, 155, 255, 0.26);
+  --al-line-2: rgba(160, 185, 255, 0.14);
+  --al-text: #eef3ff;
+  --al-dim: #a9b6d6;
+  --al-accent: #4d8dff;
+  --al-accent-2: #8fbcff;
+  --al-ok: #43dca0;
+  --al-amber: #f6c453;
+  --al-bad: #ff7a70;
   color: var(--al-text);
-  background: radial-gradient(circle at 22% 30%, rgba(255, 40, 30, 0.18), transparent 45%),
-    radial-gradient(circle at 80% 90%, rgba(255, 40, 30, 0.08), transparent 40%),
-    linear-gradient(180deg, #0d0809, var(--al-bg));
+  background: linear-gradient(180deg, #0c1430, var(--al-bg) 420px);
   border: 1px solid var(--al-line);
   border-radius: 18px;
   padding: 16px 18px;
-  font-family: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--font);
+  font-size: 15px;
   min-height: calc(100vh - 120px);
 }
 .al button {
@@ -44,8 +45,8 @@
 .al select:focus,
 .al textarea:focus {
   outline: none;
-  border-color: var(--al-red);
-  box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.18);
+  border-color: var(--al-accent);
+  box-shadow: 0 0 0 3px rgba(77, 141, 255, 0.18);
 }
 .al code {
   background: rgba(255, 255, 255, 0.08);
@@ -54,7 +55,7 @@
   font-size: 0.9em;
 }
 .al a {
-  color: var(--al-red-2);
+  color: var(--al-accent-2);
 }
 
 /* ---- header */
@@ -74,25 +75,23 @@
 }
 .al-brand h1 {
   margin: 0;
-  font-size: 1.7rem;
-  letter-spacing: 0.32em;
+  font-size: 1.6rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
   color: #fff;
-  text-shadow: 0 0 18px rgba(255, 59, 48, 0.6);
 }
 .al-brand small {
   color: var(--al-dim);
-  letter-spacing: 0.06em;
 }
 .al-mark {
   width: 44px;
   height: 44px;
   fill: none;
-  stroke: var(--al-red);
+  stroke: var(--al-accent);
   stroke-width: 3;
-  filter: drop-shadow(0 0 8px rgba(255, 59, 48, 0.7));
-  animation: al-spin 14s linear infinite;
 }
 .al-mark .thin {
+  animation: al-spin 14s linear infinite;
   stroke-width: 1.5;
   stroke-dasharray: 6 5;
 }
@@ -102,8 +101,8 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.al-speaking .al-mark,
-.al-thinking .al-mark {
+.al-speaking .al-mark .thin,
+.al-thinking .al-mark .thin {
   animation-duration: 3s;
 }
 .al-modes,
@@ -129,30 +128,16 @@
 }
 .al-modes button.on,
 .al-tabs button.on {
-  background: linear-gradient(180deg, rgba(255, 59, 48, 0.35), rgba(255, 59, 48, 0.15));
+  background: linear-gradient(180deg, rgba(77, 141, 255, 0.35), rgba(77, 141, 255, 0.15));
   color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(255, 59, 48, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(77, 141, 255, 0.55);
 }
 .al-tabs b {
-  background: var(--al-red);
+  background: var(--al-accent);
   color: #fff;
   border-radius: 999px;
   padding: 0 6px;
   font-size: 0.75rem;
-}
-.al-badge {
-  padding: 4px 10px;
-  border-radius: 8px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  font-size: 0.78rem;
-  color: var(--al-amber);
-  border: 1px solid rgba(255, 176, 32, 0.45);
-}
-.al-badge.on {
-  color: var(--al-ok);
-  border-color: rgba(61, 220, 151, 0.5);
-  box-shadow: 0 0 12px rgba(61, 220, 151, 0.25);
 }
 
 /* ---- voice settings */
@@ -181,7 +166,7 @@
   padding: 6px 8px;
 }
 .al-voice input[type='range'] {
-  accent-color: var(--al-red);
+  accent-color: var(--al-accent);
   padding: 0;
   border: 0;
   background: none;
@@ -193,9 +178,10 @@
   color: var(--al-text);
 }
 .al-toggle input {
-  accent-color: var(--al-red);
+  accent-color: var(--al-accent);
 }
 .al-voice-actions {
+  grid-column: 1 / -1;
   display: flex;
   gap: 8px;
   align-items: center;
@@ -208,190 +194,347 @@
 /* ---- layout */
 .al-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 520px) minmax(0, 1fr);
+  grid-template-columns: minmax(300px, 41%) minmax(0, 1fr);
   gap: 18px;
   margin-top: 16px;
 }
 @media (max-width: 1000px) {
   .al-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* ---- hero: the user's image with ALTRON live inside the monitor */
-.al-pc {
-  position: relative;
-  border-radius: 16px;
-  overflow: hidden;
-  border: 1px solid var(--al-line);
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.6),
-    0 18px 50px rgba(255, 40, 30, 0.18);
+/* ---- left side: the owner's photo, whole and untouched, then the live line and the systems */
+.al-hero {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
 }
-.al-pc img {
+.al-photo {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1;
+  border-radius: 16px;
 }
 .al-screen {
-  /* the pictured monitor's screen spans x 14%–76.5%, y 25%–55.6% of the image */
-  position: absolute;
-  box-sizing: border-box;
-  left: 14.2%;
-  width: 62.2%;
-  top: 48.6%;
-  height: 6.8%;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, auto) minmax(40px, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 0 2%;
-  background: linear-gradient(90deg, rgba(10, 0, 0, 0.78), rgba(30, 0, 0, 0.55));
-  border-top: 1px solid rgba(255, 80, 70, 0.55);
-  backdrop-filter: blur(2px);
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--al-panel);
 }
-.al-monitor {
-  /* the whole pictured screen, clipped, with a slow scan line moving down it */
-  position: absolute;
-  left: 14.2%;
-  width: 62.2%;
-  top: 25%;
-  height: 30.4%;
-  overflow: hidden;
-  pointer-events: none;
-}
-.al-monitor::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 18%;
-  top: -20%;
-  background: linear-gradient(180deg, transparent, rgba(255, 90, 80, 0.2) 80%, transparent);
-  animation: al-scan 4.5s linear infinite;
-}
-.al-speaking .al-monitor::after,
-.al-thinking .al-monitor::after {
-  animation-duration: 1.6s;
-}
-.al-screen-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  max-width: 74%;
-  line-height: 1;
-  font-size: clamp(0.5rem, 1.4vw, 0.78rem);
-  letter-spacing: 0.18em;
-}
-.al-screen-text b {
+.al-talk {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 50%;
+  background: #2f6bff;
   color: #fff;
 }
+.al-talk.on {
+  background: var(--al-ok);
+  color: #04130c;
+}
+.al-screen-text {
+  display: grid;
+  gap: 2px;
+  max-width: 230px;
+  line-height: 1.25;
+}
 .al-screen-text span {
-  color: var(--al-red-2);
-  margin-top: 2px;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
   overflow: hidden;
+  color: var(--al-accent-2);
+  font-size: 0.86rem;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .al-wave {
-  flex: 1;
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 80%;
+  height: 34px;
 }
 .al-wave i {
   flex: 1;
   height: 100%;
   border-radius: 2px;
-  background: linear-gradient(180deg, #fff, var(--al-red) 60%);
-  transform: scaleY(0.1);
-  transform-origin: center;
-  box-shadow: 0 0 6px rgba(255, 59, 48, 0.7);
+  background: var(--al-accent);
+  transform: scaleY(0.08);
+}
+.al-always {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--al-line);
+  border-radius: 20px;
+  background: none;
+  color: var(--al-text);
+  font-weight: 600;
+}
+.al-always[aria-checked='true'] {
+  border-color: var(--al-ok);
+  background: rgba(67, 220, 160, 0.14);
+  color: var(--al-ok);
+}
+.al-sight {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 14px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--al-panel);
+}
+.al-sight > button {
+  height: 120px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: #000;
+}
+.al-sight canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.al-sight > div {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 5px;
+}
+.al-sight span {
+  color: var(--al-dim);
+}
+.al-sight div button,
+.al-systems header button,
+.al-latest > button,
+.al-queue button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--al-line);
+  border-radius: 9px;
+  background: none;
+  color: var(--al-text);
+}
+.al-doing,
+.al-systems {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--al-panel);
+}
+.al-doing header,
+.al-systems header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.al-doing header button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: none;
+  color: var(--al-dim);
+}
+.al-doing ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.al-doing li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 9px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.al-doing li svg {
+  margin-top: 3px;
+  color: var(--al-accent-2);
+}
+.al-doing li.done svg {
+  color: var(--al-ok);
+}
+.al-doing li:is(.failed, .stopped, .ask) svg {
+  color: var(--al-amber);
+}
+.al-latest {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--al-panel);
+  line-height: 1.5;
+}
+.al-latest span {
+  color: var(--al-dim);
 }
 .al-checks {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 6px;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .al-checks li {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
-  grid-template-areas: 'ico label act' 'ico detail act';
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 8px;
-  padding: 7px 10px 7px 8px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--al-line-2);
-  border-left: 3px solid var(--al-dim);
-  font-size: 0.9rem;
-  line-height: 1.25;
+  gap: 0 11px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(246, 196, 83, 0.1);
 }
-.al-checks li.ok {
-  border-left-color: var(--al-ok);
-}
-.al-checks li.warn {
-  border-left-color: var(--al-amber);
+.al-checks li.run {
+  background: rgba(160, 185, 255, 0.08);
 }
 .al-checks li.fail {
-  border-left-color: var(--al-red);
+  background: rgba(255, 122, 112, 0.12);
 }
 .al-checks li > svg {
-  grid-area: ico;
-  justify-self: center;
-  width: 22px;
-  height: 22px;
-  padding: 4px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-}
-.al-checks li b {
-  grid-area: label;
-}
-.al-checks li span {
-  grid-area: detail;
-  color: var(--al-dim);
-  font-size: 0.82rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.al-checks li > :is(button, a) {
-  grid-area: act;
-}
-.al-checks li :is(button, a) {
-  padding: 4px 12px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #ff4a3d, #c8180e);
-  color: #fff;
-  font: 700 0.82rem var(--font);
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.al-checks li :is(button, a):hover {
-  filter: brightness(1.12);
-}
-.al-checks li.ok svg {
-  color: var(--al-ok);
-}
-.al-checks li.warn svg {
+  grid-row: 1 / 3;
   color: var(--al-amber);
 }
-.al-checks li.fail svg {
-  color: var(--al-red);
+.al-checks li.run > svg {
+  color: var(--al-accent-2);
 }
-.al-sum {
-  display: block;
-  margin-top: 6px;
+.al-checks li.fail > svg {
+  color: var(--al-bad);
+}
+.al-checks li > span {
+  grid-column: 2;
   color: var(--al-dim);
-  text-align: right;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.al-checks li > :is(button, a) {
+  grid-area: 1 / 3 / 3;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #2f6bff;
+  color: #fff;
+  font-weight: 650;
+  text-decoration: none;
+}
+.al-ready {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--al-text);
+  line-height: 1.45;
+  text-align: left;
+}
+.al-ready svg:first-child {
+  color: var(--al-ok);
+}
+.al-ready svg:last-child {
+  color: var(--al-dim);
+  transition: transform 0.15s;
+}
+.al-ready[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.al-systems dl {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+.al-systems dl div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 10px;
+}
+.al-systems dt {
+  color: var(--al-dim);
+}
+.al-systems dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.al-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--al-dim);
+}
+.al-reply.bad {
+  border-color: rgba(255, 122, 112, 0.5);
+}
+
+/* ---- "learn my voice" */
+.al-learn-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(2, 5, 16, 0.78);
+}
+.al-learn-modal > div {
+  display: grid;
+  gap: 14px;
+  width: min(480px, 100%);
+  padding: 26px;
+  border-radius: 20px;
+  background: var(--al-panel);
+}
+.al-learn-modal :is(h2, p, blockquote) {
+  margin: 0;
+}
+.al-learn-modal blockquote {
+  font-size: 1.4rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.al-learn-modal footer {
+  display: flex;
+  gap: 8px;
+}
+.al-learn-modal button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--al-line);
+  border-radius: 12px;
+  background: none;
+  color: var(--al-text);
+}
+.al-learn-modal .al-learn-main {
+  border-color: transparent;
+  background: #2f6bff;
+  color: #fff;
+  font-weight: 650;
+}
+.al-learn-modal small {
+  color: var(--al-dim);
+  line-height: 1.5;
 }
 
 /* ---- conversation */
@@ -443,10 +586,10 @@
 .al-greet-actions button:hover,
 .al-options button:hover,
 .al-mailtools button:hover {
-  border-color: var(--al-red);
+  border-color: var(--al-accent);
 }
 .al .al-primary {
-  background: linear-gradient(180deg, #ff4a3d, #c8180e);
+  background: #2f6bff;
   border-color: transparent;
   color: #fff;
   font-weight: 700;
@@ -454,8 +597,7 @@
 .al-q {
   margin: 4px 0 0;
   font-size: 1.15rem;
-  color: var(--al-red-2);
-  letter-spacing: 0.04em;
+  color: #fff;
 }
 .al-chips {
   display: grid;
@@ -470,7 +612,7 @@
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--al-line);
-  background: linear-gradient(180deg, rgba(255, 59, 48, 0.12), rgba(255, 59, 48, 0.03));
+  background: linear-gradient(180deg, rgba(77, 141, 255, 0.12), rgba(77, 141, 255, 0.03));
   color: #fff;
   font-weight: 600;
   text-align: left;
@@ -480,10 +622,10 @@
 }
 .al-chips button:hover {
   transform: translateY(-2px);
-  border-color: var(--al-red);
+  border-color: var(--al-accent);
 }
 .al-chips svg {
-  color: var(--al-red-2);
+  color: var(--al-accent-2);
   flex: none;
 }
 .al-chips b {
@@ -493,7 +635,7 @@
   min-width: 20px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--al-red);
+  background: var(--al-accent);
   font-size: 0.75rem;
   text-align: center;
 }
@@ -526,15 +668,18 @@
   place-items: center;
   border-radius: 50%;
   border: 1px solid var(--al-line);
-  background: rgba(255, 59, 48, 0.12);
+  background: rgba(77, 141, 255, 0.12);
   color: #fff;
 }
 .al-send {
-  background: linear-gradient(180deg, #ff4a3d, #c8180e);
+  background: #2f6bff;
   border-color: transparent;
 }
+.al-stop {
+  background: var(--al-bad);
+}
 .al-mic.on {
-  background: var(--al-red);
+  background: var(--al-accent);
   animation: al-pulse 1.2s ease-in-out infinite;
 }
 
@@ -584,8 +729,8 @@
   -webkit-box-orient: vertical;
 }
 .al-steps li.active {
-  border-color: var(--al-red);
-  box-shadow: 0 0 14px rgba(255, 59, 48, 0.35);
+  border-color: var(--al-accent);
+  box-shadow: 0 0 14px rgba(77, 141, 255, 0.35);
   animation: al-pulse-border 1.2s ease-in-out infinite;
 }
 .al-steps li.done {
@@ -595,7 +740,7 @@
   color: var(--al-ok);
 }
 .al-steps li.fail {
-  border-color: var(--al-red);
+  border-color: var(--al-bad);
   background: rgba(255, 59, 48, 0.12);
 }
 .al-steps li.skip {
@@ -619,9 +764,6 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 52vh;
-  overflow-y: auto;
-  padding-right: 4px;
 }
 .al-turn {
   display: flex;
@@ -636,7 +778,7 @@
   gap: 6px;
   padding: 8px 12px;
   border-radius: 12px 12px 2px 12px;
-  background: rgba(255, 59, 48, 0.16);
+  background: rgba(77, 141, 255, 0.16);
   border: 1px solid var(--al-line);
 }
 .al-you small {
@@ -747,10 +889,10 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: linear-gradient(180deg, #ff4a3d, #c8180e);
+  background: #2f6bff;
   color: #fff;
   font-weight: 700;
-  box-shadow: 0 0 12px rgba(255, 59, 48, 0.45);
+  box-shadow: 0 0 12px rgba(77, 141, 255, 0.45);
 }
 .al-setup-sub {
   margin: -4px 0 0;
@@ -807,7 +949,7 @@
   color: #fff;
 }
 .al-setup-fields input:focus-visible {
-  outline: 2px solid var(--al-red-2);
+  outline: 2px solid var(--al-accent-2);
 }
 .al-setup-check {
   display: flex;
@@ -820,7 +962,7 @@
 }
 .al-setup-check span {
   flex: 1 1 210px;
-  color: #ffb4a8;
+  color: #ffc2b8;
 }
 .al-setup-check button {
   display: inline-flex;
@@ -876,8 +1018,8 @@
   gap: 6px;
 }
 .al-mailtools button.on {
-  border-color: var(--al-red);
-  background: rgba(255, 59, 48, 0.18);
+  border-color: var(--al-accent);
+  background: rgba(77, 141, 255, 0.18);
 }
 .al-msgs {
   list-style: none;
@@ -945,8 +1087,8 @@
 }
 .al-tags i.hot {
   color: #fff;
-  background: rgba(255, 59, 48, 0.3);
-  border-color: var(--al-red);
+  background: rgba(77, 141, 255, 0.3);
+  border-color: var(--al-accent);
 }
 .al-tags i.ok {
   color: var(--al-ok);
@@ -977,7 +1119,7 @@
   margin-left: auto;
   border: 0;
   background: none;
-  color: var(--al-red-2);
+  color: var(--al-accent-2);
 }
 .al-text {
   margin: 0;
@@ -1052,28 +1194,22 @@
     transform: rotate(360deg);
   }
 }
-@keyframes al-scan {
-  to {
-    top: 100%;
-  }
-}
 @keyframes al-pulse {
   50% {
-    box-shadow: 0 0 0 8px rgba(255, 59, 48, 0);
+    box-shadow: 0 0 0 8px rgba(77, 141, 255, 0);
   }
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.55);
+    box-shadow: 0 0 0 0 rgba(77, 141, 255, 0.55);
   }
 }
 @keyframes al-pulse-border {
   50% {
-    box-shadow: 0 0 4px rgba(255, 59, 48, 0.15);
+    box-shadow: 0 0 4px rgba(77, 141, 255, 0.15);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .al-mark,
-  .al-monitor::after,
+  .al-mark .thin,
   .al-spin,
   .al-mic.on,
   .al-steps li.active {
@@ -1100,15 +1236,16 @@
   line-height: 1.3;
 }
 .al-chips {
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: 1fr 1fr;
 }
 .al-mic.on-doc {
   background: rgba(61, 220, 151, 0.2);
   border-color: rgba(61, 220, 151, 0.6);
 }
 .al .al-stop {
-  background: #3a0d0a;
-  border: 1px solid var(--al-red);
+  background: var(--al-bad);
+  border: 0;
+  color: #2a0805;
 }
 .al-doc {
   align-self: flex-start;
@@ -1150,9 +1287,7 @@
 }
 .al-report dt {
   color: var(--al-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.75rem;
+  font-size: 0.88rem;
   padding-top: 2px;
 }
 .al-report dd {
@@ -1175,7 +1310,7 @@
   padding: 6px 12px;
   border-radius: 10px;
   border: 1px solid var(--al-line);
-  background: rgba(255, 59, 48, 0.12);
+  background: rgba(77, 141, 255, 0.12);
   color: var(--al-text);
 }
 .al-report-actions span {
@@ -1200,13 +1335,10 @@
   gap: 4px 12px;
   padding: 9px 12px;
   border-bottom: 1px solid var(--al-line-2);
-  background: rgba(255, 59, 48, 0.06);
+  background: rgba(77, 141, 255, 0.06);
 }
 .al-tasks > header b {
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--al-red-2);
+  color: var(--al-accent-2);
 }
 .al-tasks > header span {
   font-size: 12px;
@@ -1242,7 +1374,7 @@
 }
 .al-task.s-failed .al-task-icon {
   background: rgba(255, 59, 48, 0.16);
-  color: var(--al-red-2);
+  color: var(--al-bad);
 }
 .al-task.s-blocked .al-task-icon {
   background: rgba(255, 176, 32, 0.14);
@@ -1289,7 +1421,7 @@
 }
 .al-task-state.s-failed {
   border-color: rgba(255, 59, 48, 0.5);
-  color: var(--al-red-2);
+  color: var(--al-bad);
 }
 .al-task-state.s-blocked,
 .al-task-prio {
@@ -1393,7 +1525,7 @@
   font-size: 0.82rem;
 }
 button.al-so-pill:hover {
-  border-color: var(--al-red);
+  border-color: var(--al-accent);
 }
 .al-so-pill.stopped {
   border-color: var(--al-amber);
@@ -1418,7 +1550,7 @@ button.al-so-pill:hover {
   border-radius: 14px;
   border: 1px solid var(--al-line);
   background: var(--al-panel);
-  box-shadow: 0 0 24px rgba(255, 40, 30, 0.1);
+  box-shadow: 0 0 24px rgba(77, 141, 255, 0.1);
 }
 .al-so-order input {
   flex: 1;
@@ -1471,12 +1603,12 @@ button.al-so-pill:hover {
   font-size: 1.05rem;
 }
 .al-so-sec h3 svg {
-  color: var(--al-red-2);
+  color: var(--al-accent-2);
 }
 .al-so-sec h3 b {
   padding: 0 8px;
   border-radius: 999px;
-  background: var(--al-red);
+  background: var(--al-accent);
   color: #fff;
   font-size: 0.8rem;
 }
@@ -1556,14 +1688,14 @@ button.al-so-pill:hover {
 .al-so-ch-head :is(button, a):hover,
 .al-so-acts :is(button, a):hover,
 .al-so-link:hover {
-  border-color: var(--al-red);
+  border-color: var(--al-accent);
 }
 .al-so-link {
   max-width: 100%;
   margin-top: 10px;
   border: 0;
   background: none;
-  color: var(--al-red-2);
+  color: var(--al-accent-2);
   padding-left: 0;
   text-align: left;
   white-space: normal;
@@ -1720,5 +1852,81 @@ button.al-so-pill:hover {
   .al-so-post > img {
     width: 100%;
     height: 160px;
+  }
+}
+
+/* once you talk, the choices shrink to one line of buttons and the answers come up */
+.al-talking :is(.al-greet, .al-q, .al-sub) {
+  display: none;
+}
+.al-talking .al-chips {
+  display: flex;
+  flex-wrap: wrap;
+}
+.al-talking .al-chips button {
+  min-height: 38px;
+  padding: 6px 12px;
+}
+.al-talking .al-chips small {
+  display: none;
+}
+.al-talking .al-chips svg {
+  width: 16px;
+}
+.al-so-ch-head {
+  flex-wrap: wrap;
+}
+.al-tabs,
+.al-modes {
+  scrollbar-width: none;
+}
+
+@media (max-width: 700px) {
+  .al-talking .al-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .al-talking .al-chips button {
+    flex: none;
+  }
+  .al-steps {
+    grid-template-columns: 1fr;
+  }
+  .al-steps li {
+    flex-flow: row wrap;
+    gap: 2px 8px;
+  }
+  .al-steps li:is(.idle, .skip) {
+    display: none;
+  }
+  .al {
+    padding: 12px;
+    border-radius: 0;
+  }
+  .al-tabs,
+  .al-modes {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .al-tabs button,
+  .al-modes button {
+    flex: 1 0 auto;
+    justify-content: center;
+  }
+  .al-screen {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .al-wave {
+    display: none;
+  }
+  .al-sight {
+    grid-template-columns: 130px minmax(0, 1fr);
+  }
+  .al-chips {
+    grid-template-columns: 1fr 1fr;
+  }
+  .al-chips button small {
+    display: none;
   }
 }

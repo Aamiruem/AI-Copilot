@@ -28,6 +28,10 @@ const TOPICS = [
   ['day', /\b(my day|schedule|calendar|meeting|remind\w*|todo|to-do|tasks?|plan (my|the) (day|week))\b/i],
 ]
 
+/** Asked for real research (many pages, sources). A plain question, the weather or the news gets the quick answer. */
+export const wantsResearch = (q) =>
+  /\b(?:research|find out|compare|comparison|market|trends?|trending|sources|in[- ]depth)\b/i.test(q)
+
 /** The topic of a request, so ALTRON knows what to investigate before suggesting a solution. */
 export function classify(text) {
   const t = String(text || '')
@@ -73,10 +77,13 @@ export function mailSentence(inbox) {
 export function greeting({ name = '', checks = [], inbox = null, date = new Date() } = {}) {
   const first = String(name || '').split(/[\s@]/)[0]
   const down = checks.filter((c) => c.state === 'fail').map((c) => c.label.toLowerCase())
+  const off = checks.filter((c) => c.state === 'warn').map((c) => c.label)
   const systems = !checks.length
     ? ''
     : down.length === 0
-      ? 'All available systems are ready.'
+      ? off.length
+        ? `${checks.length - off.length} of ${checks.length} systems are ready. Still to connect: ${off.join(' and ')}.`
+        : 'All systems are ready.'
       : `Most systems are ready, but ${down.join(' and ')} ${down.length === 1 ? 'needs' : 'need'} attention.`
   return [
     `${partOfDay(date)}${first ? `, ${first[0].toUpperCase()}${first.slice(1)}` : ''}.`,

@@ -162,7 +162,29 @@ export const SAY = [
   ],
   ['Ask', ['Weather', 'Latest news', 'System status', 'Search the web for solar panels']],
   ['Brains', ['Ask Claude to explain this', 'Ask ChatGPT for ideas', 'Double check: is this right?']],
-  ['Eyes', ['Open your eyes', 'What is this?', 'Look this up', 'How do I fix this?', 'Read my expression']],
+  [
+    'Eyes',
+    [
+      'Open your eyes',
+      'What is this?',
+      'What is wrong with this?',
+      'How do I fix this?',
+      'Look this up',
+      'Read my expression',
+    ],
+  ],
+  [
+    'Watch',
+    [
+      'Start watching',
+      'What did you see while I was away?',
+      'Stop watching',
+      'What is that sound?',
+      'Satellite view of Jaipur',
+      'Take a photo',
+      'Zoom in',
+    ],
+  ],
   ['Privacy', ['Privacy this computer only', 'Privacy redact secrets', 'Privacy standard']],
 ]
 export const TYPE = [

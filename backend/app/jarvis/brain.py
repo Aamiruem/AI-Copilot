@@ -106,6 +106,11 @@ VISION_DEFAULTS = {
     ],
     "checklist": [],  # objects that should stay visible, e.g. ["laptop", "cell phone"]
     "ocr_langs": "eng",
+    "quality": "best",
+    "brighten": True,
+    "watch": "normal",
+    "watch_voice": True,
+    "watch_sounds": False,
     "keep_history": False,  # opt-in: vision events kept on the device, never images or video
 }
 COMPLEX_RX = re.compile(

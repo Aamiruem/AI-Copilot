@@ -1,0 +1,553 @@
+/* JARVIS Eyes (.je-*): dark in every theme. The picture is the largest thing; the answer stands beside it. */
+.je {
+  --je-line: rgba(148, 178, 255, 0.18);
+  --je-text: #eef2fb;
+  --je-dim: #a3b0c9;
+  --je-tone: #38bdf8;
+  --je-good: #4ade80;
+  --je-warn: #fbbf24;
+  --je-bad: #fb7185;
+  --je-card: #0d1528;
+  display: grid;
+  gap: 12px;
+  color: var(--je-text);
+}
+.je button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--je-line);
+  border-radius: 12px;
+  background: #131d35;
+  color: var(--je-text);
+  font: 600 14px/1.2 inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.je button:hover:not(:disabled) {
+  border-color: var(--je-tone);
+}
+.je button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.je button.on {
+  border-color: var(--je-tone);
+  background: #143153;
+}
+.je .je-go {
+  border-color: transparent;
+  background: var(--je-tone);
+  color: #04121f;
+  font-weight: 700;
+}
+.je button.stop {
+  border-color: transparent;
+  background: var(--je-bad);
+  color: #2a0610;
+}
+.je :is(button, input, select, a):focus-visible {
+  outline: 2px solid var(--je-tone);
+  outline-offset: 2px;
+}
+.je :is(input:not([type='checkbox'], [type='range']), select) {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--je-line);
+  border-radius: 12px;
+  background: #0a1122;
+  color: var(--je-text);
+  font: inherit;
+  font-size: 14px;
+}
+.je-top,
+.je-src,
+.je-acts,
+.je-after {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.je-top {
+  justify-content: space-between;
+}
+.je .je-off {
+  color: var(--je-bad);
+}
+.je-ask {
+  display: flex;
+  gap: 8px;
+}
+.je-ask input {
+  flex: 1;
+  min-width: 0;
+}
+.je-error {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--je-bad);
+  border-radius: 12px;
+  background: #2a1220;
+  font-size: 14px;
+}
+.je-dim,
+.je-note {
+  margin: 0;
+  color: var(--je-dim);
+  font-size: 13px;
+}
+
+/* ---- picture and answer */
+.je-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(340px, 1fr);
+  gap: 12px;
+  height: clamp(440px, calc(100vh - 340px), 760px);
+}
+.je-stage,
+.je-side {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--je-line);
+  border-radius: 20px;
+}
+.je-stage {
+  background: #04070f;
+}
+.je-stage .jv-eyes-canvas {
+  border-radius: 0;
+}
+.je-stage:fullscreen {
+  border: 0;
+  border-radius: 0;
+}
+.je-stage:fullscreen .jv-eyes-canvas {
+  height: 100vh !important;
+}
+.je-closed {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+.je-closed > svg {
+  color: var(--je-tone);
+}
+.je-closed h2 {
+  margin: 0;
+  color: inherit;
+  font-size: 28px;
+}
+.je-closed p {
+  max-width: 40ch;
+  margin: 0;
+  color: var(--je-dim);
+  font-size: 16px;
+}
+.je-closed small {
+  color: var(--je-dim);
+  font-size: 13px;
+}
+.je-tags {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: none;
+}
+.je-tags span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(4, 9, 20, 0.82);
+  font-size: 13px;
+  font-weight: 600;
+}
+.je-tags i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--je-dim);
+}
+.je-tags .live i {
+  background: var(--je-good);
+}
+.je-tags .guard {
+  color: var(--je-good);
+}
+.je-tags :is(.rec, .move) {
+  background: var(--je-bad);
+  color: #2a0610;
+}
+.je-tools {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 16px;
+  background: rgba(4, 9, 20, 0.86);
+  transform: translateX(-50%);
+}
+.je .je-tools button {
+  width: 40px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.je .je-tools button:hover:not(:disabled) {
+  background: #1b2947;
+}
+.je .je-tools button.on {
+  background: var(--je-tone);
+  color: #04121f;
+}
+.je-zoom {
+  min-width: 38px;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.je-seek {
+  position: absolute;
+  right: 14px;
+  bottom: 72px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(4, 9, 20, 0.82);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.je-seek input {
+  flex: 1;
+  accent-color: var(--je-tone);
+}
+.je-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--je-card);
+}
+.je-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #0a1122;
+}
+.je .je-tabs button {
+  min-height: 36px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--je-dim);
+}
+.je .je-tabs [aria-selected='true'] {
+  background: #1b2947;
+  color: var(--je-text);
+}
+.je-tabs b {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--je-tone);
+  color: #04121f;
+  font-size: 12px;
+}
+.je-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 4px;
+  font-size: 15px;
+  line-height: 1.5;
+  scrollbar-width: thin;
+  scrollbar-color: #2a3a5e transparent;
+}
+.je-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--je-tone);
+  font-weight: 600;
+}
+
+/* ---- the answer */
+.je-r {
+  --s: var(--je-dim);
+}
+.je-r.good {
+  --s: var(--je-good);
+}
+.je-r.attention {
+  --s: var(--je-warn);
+}
+.je-r.problem {
+  --s: var(--je-bad);
+}
+.je-r.old {
+  opacity: 0.45;
+}
+.je-r p {
+  margin: 8px 0;
+}
+.je-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.je-head img {
+  width: 104px;
+  height: 78px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.je-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--s);
+  font-size: 13px;
+  font-weight: 700;
+}
+.je-r :is(h2, h3, h4) {
+  margin: 0;
+  color: inherit;
+  line-height: 1.25;
+}
+.je-r h2 {
+  font-size: 20px;
+}
+.je-r h4 {
+  margin-top: 16px;
+  font-size: 15px;
+}
+.je-r :is(ol, ul) {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+.je-r li + li {
+  margin-top: 4px;
+}
+.je-p {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--je-line);
+  border-radius: 14px;
+  background: #131d35;
+}
+.je-p h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 16px;
+}
+.je-p small {
+  color: var(--je-dim);
+  font-size: 13px;
+  font-weight: 500;
+}
+.je-expert {
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--je-warn);
+  border-radius: 14px;
+}
+.je-expert svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--je-warn);
+}
+.je-pics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.je-pics a {
+  display: grid;
+  gap: 4px;
+  color: var(--je-text);
+  font-size: 13px;
+  text-decoration: none;
+}
+.je-pics img {
+  width: 100%;
+  height: 100px;
+  border-radius: 12px;
+  background: #131d35;
+  object-fit: cover;
+}
+.je-links a,
+.je-ev a {
+  color: var(--je-tone);
+}
+.je-links {
+  font-size: 14px;
+}
+.je-try {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.je-try p {
+  margin: 0;
+}
+.je-try small {
+  margin-top: 6px;
+  color: var(--je-dim);
+  font-size: 13px;
+}
+.je .je-after button {
+  min-height: 34px;
+  font-size: 13px;
+}
+.je .je-more {
+  justify-self: start;
+  border-color: transparent;
+  background: transparent;
+  color: var(--je-dim);
+}
+.je-more svg {
+  transition: transform 0.15s;
+}
+.je-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+/* ---- watching */
+.je-guard {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.je-guard p {
+  margin: 0;
+  color: var(--je-dim);
+  font-size: 14px;
+}
+.je-guard label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.je-guard select {
+  flex: 1;
+}
+.je-guard [type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--je-tone);
+}
+.je-hear {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.je-hear i {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--je-good) var(--v), #1b2947 var(--v));
+}
+.je-hear button {
+  min-height: 30px;
+}
+.je .je-ev {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.je-ev li {
+  display: flex;
+  gap: 10px;
+}
+.je-ev img {
+  width: 124px;
+  height: 76px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.je-ev div {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  font-size: 14px;
+}
+.je-ev small {
+  color: var(--je-dim);
+  font-size: 13px;
+}
+.je-ev span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.je .je-ev button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+@media (max-width: 1100px) {
+  .je-main {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .je-stage {
+    height: clamp(300px, 60vw, 560px);
+  }
+  .je-side {
+    max-height: 75vh;
+  }
+}
+@media (max-width: 600px) {
+  .je-src {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: 100%;
+  }
+  .je-src button {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 58px;
+    padding: 6px 4px;
+    font-size: 13px;
+  }
+  .je-acts > button {
+    flex: 1 1 45%;
+  }
+  .je .je-tools button {
+    width: 38px;
+  }
+}

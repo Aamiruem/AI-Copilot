@@ -88,6 +88,7 @@ def lone_open(text: str) -> str:
 _PAGE = ("volume up", "volume down", "mute the sound", "pause the music", "resume the music", "next song", "previous song",
          "take a screenshot", "show my screen", "explain this screen", "minimize window", "maximize window", "close window",
          "switch window", "scroll up", "scroll down", "lock the computer", "open your eyes", "close your eyes",
+         "check this for problems", "start watching", "stop watching", "take a photo", "listen for sounds",
          "go to sleep", "speak slower", "speak faster", "speak louder", "speak softer")
 _SKILL = re.compile(
     r"^(?:open|play|search for|weather in|latest news|news about|set a timer for|remind me to|make a presentation about) ?\S*", re.I)

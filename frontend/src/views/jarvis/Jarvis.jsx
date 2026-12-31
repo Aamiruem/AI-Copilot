@@ -51,7 +51,9 @@ import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { VoiceCenter, DEFAULT_VOICE } from './VoiceCenter'
 import { useVisionEngine } from '../../lib/vision/engine'
 import { asksExpression, friendly, needsLook } from '../../lib/vision/scene'
-import { COMMANDS, DEFAULT_VISION, Eyes, beep } from './Eyes'
+import { COMMANDS, DEFAULT_VISION, beep } from './Eyes'
+import { EyesView } from './EyesView'
+import { eyesCommand, useEyesDesk } from './eyesDesk'
 import './jarvis.css'
 import './commandCenter.css'
 import { CommandCenter } from './CommandCenter'
@@ -725,6 +727,8 @@ export function Jarvis({ go }) {
   )
   const eyes = useVisionEngine({ prefs: vision, onCommand: onVisionCommand, onAlert: onVisionAlert })
   eyesRef.current = eyes
+  const openEyes = useCallback(() => setTab('eyes'), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const desk = useEyesDesk({ eyes, updateVision, open: openEyes })
   // changes apply instantly; saving to the server is debounced (sliders fire many events)
   const updatePrefs = useCallback((patch) => {
     setPrefs((cur) => {
@@ -821,7 +825,7 @@ export function Jarvis({ go }) {
       />
       {help && <ShortcutsDialog onClose={() => setHelp(false)} send={(q) => bridge.current.send?.(q)} />}
       {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
-      {greeting && !['interface', 'console'].includes(tab) && (
+      {greeting && !['interface', 'console', 'eyes'].includes(tab) && (
         <GreetingCard
           greeting={greeting}
           compact
@@ -857,7 +861,7 @@ export function Jarvis({ go }) {
           onHelp={() => setHelp(true)}
         />
       )}
-      {!['hud', 'pc', 'interface', 'console'].includes(tab) && <TabBanner tab={tab} />}
+      {!['hud', 'pc', 'interface', 'console', 'eyes'].includes(tab) && <TabBanner tab={tab} />}
       {tab !== 'hud' && <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />}
       <div hidden={tab !== 'console'}>
         <Console
@@ -870,6 +874,8 @@ export function Jarvis({ go }) {
           updatePrefs={updatePrefs}
           onStatus={setStatus}
           eyes={eyes}
+          desk={desk}
+          onEyes={tab === 'eyes'}
           updateVision={updateVision}
           vision={vision}
           greeting={greeting}
@@ -911,8 +917,9 @@ export function Jarvis({ go }) {
         />
       )}
       {tab === 'eyes' && (
-        <Eyes
+        <EyesView
           eyes={eyes}
+          desk={desk}
           vision={vision}
           updateVision={updateVision}
           ask={(q) => bridge.current.send?.(q)}
@@ -1083,6 +1090,8 @@ function Console({
   updatePrefs,
   onStatus,
   eyes,
+  desk,
+  onEyes,
   updateVision,
   vision,
   greeting,
@@ -1547,6 +1556,14 @@ function Console({
         reply = `That didn't work: ${e.message}`
       }
       return local(reply)
+    }
+    const see = desk ? eyesCommand(low, onEyes || eyes.isLive()) : null
+    if (see) {
+      const known = await desk.run(see).then(
+        (text) => ({ text }),
+        (e) => ({ text: e.message, failed: true }),
+      )
+      return local(known.text, { kind: see.do === 'inspect' ? 'camera check' : 'eyes' })
     }
     if (hands) {
       const show = wantsScreen(low)

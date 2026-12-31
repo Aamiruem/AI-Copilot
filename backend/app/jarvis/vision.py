@@ -95,7 +95,8 @@ def _prompt(question: str, context: str) -> str:
     return q
 
 
-async def describe(image_data_url: str, question: str = "", context: str = "", local_only: bool = False) -> dict:
+async def describe(image_data_url: str, question: str = "", context: str = "", local_only: bool = False,
+                   system: str = SYSTEM, limit: int = 400) -> dict:
     raw, mime = decode_image(image_data_url)
     b64 = base64.b64encode(raw).decode()
     prompt = _prompt(question, context)
@@ -108,7 +109,7 @@ async def describe(image_data_url: str, question: str = "", context: str = "", l
             async with httpx.AsyncClient(timeout=90) as c:
                 r = await c.post(f"{settings.jarvis_ollama_url.rstrip('/')}/api/chat", json={
                     "model": local, "stream": False,
-                    "messages": [{"role": "system", "content": SYSTEM},
+                    "messages": [{"role": "system", "content": system},
                                  {"role": "user", "content": prompt, "images": [b64]}],
                 })
                 r.raise_for_status()
@@ -126,7 +127,7 @@ async def describe(image_data_url: str, question: str = "", context: str = "", l
                 if isinstance(cloud, AnthropicProvider):
                     r = await c.post(f"{cloud.base_url}/messages", headers={
                         "x-api-key": cloud.api_key, "anthropic-version": "2023-06-01", "content-type": "application/json",
-                    }, json={"model": cloud.model, "max_tokens": cloud.max_tokens or 2000, "system": SYSTEM,
+                    }, json={"model": cloud.model, "max_tokens": cloud.max_tokens or 2000, "system": system,
                         **({"output_config": {"effort": "low"}} if cloud.quick else {}), "messages": [{
                         "role": "user", "content": [
                             {"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}},
@@ -136,8 +137,8 @@ async def describe(image_data_url: str, question: str = "", context: str = "", l
                 else:
                     headers = {"Authorization": f"Bearer {cloud.api_key}"} if cloud.api_key else {}
                     r = await c.post(f"{cloud.base_url}/chat/completions", headers=headers, json={
-                        "model": cloud.model, cloud.limit_name: cloud.plain or 400, "messages": [
-                            {"role": "system", "content": SYSTEM},
+                        "model": cloud.model, cloud.limit_name: cloud.plain or limit, "messages": [
+                            {"role": "system", "content": system},
                             {"role": "user", "content": [
                                 {"type": "text", "text": prompt},
                                 {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}]}]})

@@ -10,7 +10,9 @@ import { AlertEngine } from './alerts'
 import { FaceMotion, analyzeFace, analyzePose } from './body'
 import { GestureEngine, classifyHand } from './gestures'
 import * as scene from './scene'
+import { satellite } from './satellite'
 import { Tracker } from './tracker'
+import { GRID, MotionWatch, clearEvidence, greyOf, loadEvidence, saveEvidence, sharpness, ticker } from './watch'
 
 const HAND_EDGES = [
   [0, 1],
@@ -55,7 +57,32 @@ const POSE_EDGES = [
 ]
 const COLORS = ['#3fd0ff', '#2ef2a0', '#ffb547', '#c084fc', '#ff7aa8', '#7dd3fc', '#fde047', '#86efac']
 const colorFor = (id) => COLORS[id % COLORS.length]
-const RES = { '640x480': [640, 480], '1280x720': [1280, 720], '1920x1080': [1920, 1080] }
+const RES = {
+  '640x480': [640, 480],
+  '1280x720': [1280, 720],
+  '1920x1080': [1920, 1080],
+  '2560x1440': [2560, 1440],
+  '3840x2160': [3840, 2160],
+}
+const DETECT_WIDTH = 960 // the detectors look at a small copy, so a sharper camera does not slow them down
+const WATCH_REST = 10000 // one alert for one event, not ten
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms))
+const thumb = (src, w, h, maxSide, q) => {
+  const k = Math.min(1, maxSide / Math.max(w, h))
+  const c = document.createElement('canvas')
+  c.width = Math.round(w * k)
+  c.height = Math.round(h * k)
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height)
+  return c.toDataURL('image/jpeg', q)
+}
+/** A JPEG small enough for the server (1.5 MB), as sharp as that allows. */
+function jpeg(canvas) {
+  for (const q of [0.9, 0.8, 0.65]) {
+    const url = canvas.toDataURL('image/jpeg', q)
+    if (url.length < 1.95e6) return url
+  }
+  return thumb(canvas, canvas.width, canvas.height, 1024, 0.8)
+}
 
 function download(blob, name) {
   const url = URL.createObjectURL(blob)
@@ -65,6 +92,7 @@ function download(blob, name) {
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 3000)
 }
+const fit = (w, h, max) => [w, h].map((v) => Math.round(v * Math.min(1, max / Math.max(w, h))))
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
 
 // ---- vision history: kept on this device only when the user turns it on (text events, no images or video)
@@ -97,6 +125,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
   const P = useRef(prefs)
   P.current = prefs
   const cb = useRef({ onCommand, onAlert })
+  const watchRef = useRef(null) // stop() is written before watch()
   cb.current = { onCommand, onAlert }
   const [ui, setUi] = useState({
     status: 'off',
@@ -111,6 +140,10 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     camera: 'ok',
     zoom: 1,
     detectionOn: true,
+    can: {},
+    evidence: [],
+    watching: false,
+    hearing: false,
   })
   const S = useRef(null)
   if (!S.current) {
@@ -140,7 +173,19 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       qr: null,
       selectedId: null,
       zone: null,
-      zoom: 1,
+      zoom: 1, // what the user asked for = what the lens does x dz
+      dz: 1, // the part done by cutting the picture
+      gain: 1,
+      light: 0,
+      can: {},
+      torch: false,
+      place: null,
+      startId: 0,
+      motion: new MotionWatch(),
+      watching: false,
+      watchedAt: 0,
+      ears: null,
+      evidence: [],
       ms: {},
       skip: { objects: 1, pose: 2, face: 3 },
       camFrames: [],
@@ -315,6 +360,20 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       zoom: s.zoom,
       selectedId: s.selectedId,
       zone: s.zone,
+      can: s.can,
+      torch: s.torch,
+      light: Math.round(s.light),
+      gain: s.gain,
+      place: s.place,
+      source: s.trackLabel,
+      watching: s.watching,
+      watchSince: s.watchSince,
+      moving: s.moving,
+      hearing: Boolean(s.ears),
+      heard: s.heard,
+      evidence: s.evidence,
+      time: s.kind === 'video' ? s.el?.currentTime || 0 : 0,
+      duration: s.kind === 'video' ? s.el?.duration || 0 : 0,
       recording: Boolean(s.recorder),
       models: { ...s.models, delegate: { ...s.delegate } },
       metrics: {
@@ -354,9 +413,19 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
   const processFrame = useCallback(() => {
     const s = S.current
     const p = P.current
-    const el = s.el
-    const [W, H] = srcSize()
+    let el = s.el
+    let [W, H] = srcSize()
     if (!W || !H) return
+    if (el instanceof HTMLVideoElement && s.detectionOn && (W > DETECT_WIDTH || s.gain > 1)) {
+      s.small ||= document.createElement('canvas')
+      const k = Math.min(1, DETECT_WIDTH / W)
+      const [w, h] = [Math.round(W * k), Math.round(H * k)]
+      if (s.small.width !== w || s.small.height !== h) Object.assign(s.small, { width: w, height: h })
+      const g = s.small.getContext('2d')
+      g.filter = s.gain > 1 ? `brightness(${s.gain})` : 'none'
+      g.drawImage(el, 0, 0, w, h)
+      ;[el, W, H] = [s.small, w, h]
+    }
     const t = performance.now()
     const mir = mirrored()
     const mx = (x) => (mir ? 1 - x : x)
@@ -434,7 +503,9 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
         const a = performance.now()
         const res = s.tasks.pose.detectForVideo(el, nextTs('pose'))
         ema('pose', performance.now() - a)
-        const people = (res.landmarks || []).map((lm0) =>
+        // the body model also finds "bodies" in leaves and curtains; believe it only when something human is there too
+        const human = !p.detect_objects || hands.length > 0 || s.latest.tracks.some((tr) => tr.label === 'person')
+        const people = ((human && res.landmarks) || []).map((lm0) =>
           lm0.map((q) => ({ x: mx(q.x), y: q.y, z: q.z, visibility: q.visibility })),
         )
         s.latest.poseLm = people
@@ -499,6 +570,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
         activities: s.latest.poses.flatMap((q) => [q.posture, q.motion, ...q.activities]),
       })
       for (const a of alerts) {
+        if (s.watching && a.rule.type === 'person_enter') continue // the watch reports it, with a picture
         log('alert', a.text)
         cb.current.onAlert?.(a)
       }
@@ -545,6 +617,9 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       const mean = sum / n
       const std = Math.sqrt(Math.max(0, sq / n - mean * mean))
       const dark = mean < 18 && std < 10
+      s.light = mean
+      const want = s.kind === 'camera' && P.current.brighten && mean < 75 && !dark ? Math.min(2.2, 95 / mean) : 1
+      s.gain = Math.abs(want - s.gain) < 0.08 ? s.gain : +want.toFixed(2)
       if (dark) s.darkSince = s.darkSince || now
       else s.darkSince = 0
       const blocked = s.darkSince && now - s.darkSince > 2000
@@ -620,13 +695,22 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     }
     s.stream?.getTracks().forEach((tr) => tr.stop())
     s.stream = null
-    if (s.el instanceof HTMLVideoElement) s.el.srcObject = null
+    if (s.el instanceof HTMLVideoElement) {
+      s.el.pause()
+      s.el.srcObject = null
+      if (s.kind === 'video') URL.revokeObjectURL(s.el.src)
+    }
     s.el = null
+    s.file = null
+    s.can = {}
+    s.torch = false
+    s.gain = 1
+    s.motion.reset()
   }, [])
 
   const openCamera = async (deviceId) => {
     const p = P.current
-    const [w, h] = RES[p.resolution] || RES['1280x720']
+    const [w, h] = p.quality === 'custom' ? RES[p.resolution] || RES['1280x720'] : RES['2560x1440']
     return navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
@@ -651,6 +735,17 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       s.lastVideoTime = -1
       const track = stream.getVideoTracks()[0]
       s.trackLabel = track?.label || ''
+      if (s.kind === 'camera') {
+        const can = track?.getCapabilities?.() || {}
+        s.can = {
+          torch: Boolean(can.torch),
+          zoom: can.zoom?.max > can.zoom?.min ? { min: can.zoom.min, max: can.zoom.max } : null,
+          front: track?.getSettings?.().facingMode === 'user',
+        }
+        // keep focus, light and colour right by themselves, where the camera can do it
+        const auto = ['focusMode', 'exposureMode', 'whiteBalanceMode'].filter((k) => can[k]?.includes?.('continuous'))
+        if (auto.length) track.applyConstraints({ advanced: auto.map((k) => ({ [k]: 'continuous' })) }).catch(() => {})
+      }
       track?.addEventListener('ended', () => {
         if (!S.current.wanted || S.current.stream !== stream) return
         s.camera = 'lost'
@@ -688,11 +783,18 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     async (source = { kind: 'camera' }) => {
       const s = S.current
       release()
+      const id = ++s.startId
+      const current = () => id === s.startId
       s.wanted = true
       s.kind = source.kind
       s.deviceId = source.deviceId || ''
       s.camera = 'ok'
       s.error = ''
+      s.zoom = s.dz = 1
+      s.place = null
+      if (source.kind === 'satellite') s.detectionOn = false
+      else if (s.wasSatellite) s.detectionOn = true
+      s.wasSatellite = source.kind === 'satellite'
       s.tracker.reset()
       s.latest = { tracks: [], hands: [], poses: [], faces: [], pointing: null, dets: [] }
       s.selectedId = null
@@ -719,6 +821,34 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
           URL.revokeObjectURL(img.src)
           s.el = c
           s.trackLabel = source.file.name
+        } else if (source.kind === 'video') {
+          const v = document.createElement('video')
+          v.muted = true
+          v.playsInline = true
+          v.loop = true
+          v.src = URL.createObjectURL(source.file)
+          s.el = v
+          s.file = source.file
+          s.trackLabel = source.file.name
+          await v.play().catch(() => {
+            throw new Error('This browser cannot play that video. MP4 or WebM works best.')
+          })
+        } else if (source.kind === 'satellite') {
+          const view = satellite(source)
+          const img = new Image()
+          img.crossOrigin = 'anonymous'
+          img.src = view.url
+          await img.decode().catch(() => {
+            throw new Error('The satellite picture did not load. Try again in a moment.')
+          })
+          if (!current()) return false
+          const c = document.createElement('canvas')
+          c.width = img.naturalWidth
+          c.height = img.naturalHeight
+          c.getContext('2d').drawImage(img, 0, 0)
+          s.el = c
+          s.place = { ...source, layer: source.layer || 'detail', ...view }
+          s.trackLabel = source.name || ''
         } else if (source.kind === 'url') {
           if (!/^https?:\/\//i.test(source.url || '')) throw new Error('Use an http(s) camera stream or snapshot URL.')
           if (/\.(mp4|webm|m3u8|ogg)(\?|$)/i.test(source.url)) {
@@ -742,17 +872,19 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
           }
           s.trackLabel = source.url
         }
+        if (!current()) return false
         s.live = true
         s.paused = false
         log(
           'camera',
-          `${source.kind === 'camera' ? `Camera on: ${s.trackLabel || 'default camera'}` : source.kind === 'screen' ? 'Screen sharing on' : source.kind === 'image' ? `Analysing image ${s.trackLabel}` : `Stream on: ${s.trackLabel}`}.`,
+          `${source.kind === 'camera' ? `Camera on: ${s.trackLabel || 'default camera'}` : source.kind === 'screen' ? 'Screen sharing on' : source.kind === 'image' ? `Analysing image ${s.trackLabel}` : source.kind === 'video' ? `Video ${s.trackLabel}` : source.kind === 'satellite' ? `Satellite view of ${s.trackLabel}` : `Stream on: ${s.trackLabel}`}.`,
         )
         publish(true)
         loop()
         void ensureModels().then(() => publish(true))
         return true
       } catch (e) {
+        if (!current()) return false
         s.wanted = false
         const msg =
           e?.name === 'NotAllowedError'
@@ -772,7 +904,9 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
 
   const stop = useCallback(() => {
     const s = S.current
+    s.startId++
     s.wanted = false
+    watchRef.current?.(false)
     release()
     s.latest = { tracks: [], hands: [], poses: [], faces: [], pointing: null, dets: [] }
     log('camera', 'Camera off.')
@@ -816,7 +950,9 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     const c = document.createElement('canvas')
     c.width = Math.round(W * scale)
     c.height = Math.round(H * scale)
-    c.getContext('2d').drawImage(el, 0, 0, c.width, c.height)
+    const g = c.getContext('2d')
+    if (S.current.gain > 1) g.filter = `brightness(${S.current.gain})`
+    g.drawImage(el, 0, 0, c.width, c.height)
     return c
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -826,7 +962,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     const [W, H] = srcSize()
     ctx.clearRect(0, 0, CW, CH)
     if (!el || !W) return null
-    const z = s.zoom
+    const z = s.dz
     const scale = Math.min(CW / W, CH / H)
     const rw = W * scale
     const rh = H * scale
@@ -839,6 +975,8 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     const cx0 = (W - cw) / 2
     const cy0 = (H - ch) / 2
     ctx.save()
+    if (s.gain > 1) ctx.filter = `brightness(${s.gain})`
+    ctx.imageSmoothingQuality = 'high'
     if (mir) {
       ctx.translate(rx + rw, ry)
       ctx.scale(-1, 1)
@@ -1069,11 +1207,136 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     return r
   }, [log, publish]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** One still for the AI: the chosen object, or exactly what is on screen after zooming; the sharpest of a few. */
+  const still = useCallback(
+    async (maxSide = 1568) => {
+      const s = S.current
+      const pick = s.latest.tracks.find((tr) => tr.id === s.selectedId)
+      const grab = () => {
+        const full = frameCanvas()
+        if (!full) return null
+        let box = { x: (1 - 1 / s.dz) / 2, y: (1 - 1 / s.dz) / 2, w: 1 / s.dz, h: 1 / s.dz }
+        if (pick) {
+          const b = pick.box
+          const m = 0.15
+          const x = Math.max(0, (mirrored() ? 1 - b.x - b.w : b.x) - b.w * m)
+          const y = Math.max(0, b.y - b.h * m)
+          box = { x, y, w: Math.min(1 - x, b.w * (1 + 2 * m)), h: Math.min(1 - y, b.h * (1 + 2 * m)) }
+        }
+        const [w, h] = [box.w * full.width, box.h * full.height]
+        const k = Math.min(1, maxSide / Math.max(w, h))
+        const c = document.createElement('canvas')
+        c.width = Math.max(1, Math.round(w * k))
+        c.height = Math.max(1, Math.round(h * k))
+        c.getContext('2d').drawImage(full, box.x * full.width, box.y * full.height, w, h, 0, 0, c.width, c.height)
+        return c
+      }
+      let best = grab()
+      if (!best || s.kind !== 'camera' || s.paused) return best
+      const score = (c) => {
+        const p = document.createElement('canvas')
+        p.width = 160
+        p.height = 90
+        const g = p.getContext('2d', { willReadFrequently: true })
+        g.drawImage(c, 0, 0, 160, 90)
+        return sharpness(greyOf(g.getImageData(0, 0, 160, 90).data), 160, 90)
+      }
+      let top = score(best)
+      for (let i = 0; i < 3; i++) {
+        await wait(70) // a hand that shakes is still for a moment
+        const c = grab()
+        const v = c ? score(c) : 0
+        if (v > top) [best, top] = [c, v]
+      }
+      return best
+    },
+    [frameCanvas],
+  ) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Six moments of a video file side by side, so the AI sees what happens and not just one frame. */
+  const sheet = useCallback(async (file) => {
+    const v = document.createElement('video')
+    v.muted = true
+    v.preload = 'auto'
+    v.src = URL.createObjectURL(file)
+    try {
+      await new Promise((ok, bad) => {
+        v.onloadeddata = ok
+        v.onerror = () => bad(new Error('This browser cannot read that video.'))
+      })
+      const long = Number.isFinite(v.duration) ? v.duration : 0
+      const [w, h] = v.videoWidth > v.videoHeight ? [640, 360] : [360, 640]
+      const c = document.createElement('canvas')
+      c.width = w * 3
+      c.height = h * 2
+      const g = c.getContext('2d')
+      g.font = '600 20px system-ui, sans-serif'
+      for (let i = 0; i < 6; i++) {
+        const at = (long * (i + 0.5)) / 6
+        await new Promise((ok) => {
+          v.onseeked = ok
+          v.currentTime = at
+          setTimeout(ok, 3000)
+        })
+        const k = Math.min(w / v.videoWidth, h / v.videoHeight)
+        const [x, y] = [(i % 3) * w, Math.floor(i / 3) * h]
+        const [dw, dh] = [v.videoWidth * k, v.videoHeight * k]
+        g.drawImage(v, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
+        g.fillStyle = 'rgba(0,0,0,.7)'
+        g.fillRect(x, y, 70, 28)
+        g.fillStyle = '#fff'
+        g.fillText(`${at.toFixed(1)}s`, x + 8, y + 21)
+      }
+      return c
+    } finally {
+      URL.revokeObjectURL(v.src)
+    }
+  }, [])
+
+  const chosenLabel = () => {
+    const tr = S.current.latest.tracks.find((x) => x.id === S.current.selectedId)
+    return tr ? `The user chose one thing in the picture, perhaps a ${scene.friendly(tr.label)}.` : ''
+  }
+  /** "What is it and what is wrong with it?" opts.image: a saved picture; opts.sound: sounds only, no picture. */
+  const inspect = useCallback(
+    async (question = '', opts = {}) => {
+      const s = S.current
+      const source = opts.sound ? 'sound' : opts.image ? 'image' : s.kind || 'camera'
+      let image = opts.image || ''
+      let context = opts.sound || ''
+      if (!image && !opts.sound) {
+        const file = s.file
+        const [c, heard] = await Promise.all([
+          file ? sheet(file) : still(),
+          file // a film without sound is fine
+            ? import('./ears').then(async (m) => m.asText(await m.hearFile(file))).catch(() => '')
+            : (s.ears?.text() ?? ''),
+        ])
+        if (!c) throw new Error('The camera is off.')
+        image = jpeg(c)
+        const at = s.place
+        context = at
+          ? `${at.name || 'A place'} at ${at.lat.toFixed(4)}, ${at.lon.toFixed(4)}. ${at.note}`
+          : chosenLabel() // not the whole list: a wrong guess by the small detectors would mislead the better model
+        if (heard) context += ` Sounds heard: ${heard}.`
+      }
+      log('vision', image ? 'Sent one still picture for a full check.' : 'Sent the names of the sounds for a check.')
+      const r = await api('/api/jarvis/vision/inspect', {
+        method: 'POST',
+        json: { image, question, source, context: context.slice(0, 2000) },
+        timeout: 120000,
+      })
+      log('vision', `Checked: ${r.name || 'not recognised'} (${r.latency_ms} ms).`)
+      return { ...r, image, source }
+    },
+    [still, sheet, log],
+  )
+
   const describeDetail = useCallback(
     async (question = '') => {
-      const c = frameCanvas(1024)
+      const c = await still()
       if (!c) throw new Error('The camera is off.')
-      const image = c.toDataURL('image/jpeg', 0.82)
+      const image = jpeg(c)
       log('vision', 'Sent one still frame to the vision-language model.')
       const r = await api('/api/jarvis/vision/describe', {
         method: 'POST',
@@ -1083,19 +1346,19 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       log('vision', `Detailed description by ${r.model} (${r.engine}, ${r.latency_ms} ms).`)
       return r
     },
-    [frameCanvas, sceneState, log],
+    [still, sceneState, log],
   )
 
   /** "Look this up": one still frame -> name of the object -> web search (words only) -> answer with sources. */
   const lookUp = useCallback(
     async (question) => {
-      const c = frameCanvas(1024)
+      const c = await still()
       if (!c) throw new Error('The camera is off.')
       log('vision', 'Sent one still frame to look the object up.')
       const r = await api('/api/jarvis/vision/lookup', {
         method: 'POST',
         json: {
-          image: c.toDataURL('image/jpeg', 0.82),
+          image: jpeg(c),
           question,
           context: scene.contextText(sceneState()).slice(0, 2000),
         },
@@ -1104,7 +1367,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       log('vision', r.object ? `Looked up ${r.object}.` : 'The object could not be recognised.')
       return r
     },
-    [frameCanvas, sceneState, log],
+    [still, sceneState, log],
   )
 
   // ---------------------------------------------------------------- selection, zone, zoom
@@ -1135,14 +1398,196 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     },
     [log, publish],
   )
-  const zoomBy = useCallback(
-    (f) => {
+  const zoomTo = useCallback(
+    (z) => {
       const s = S.current
-      s.zoom = Math.max(1, Math.min(4, +(s.zoom * f).toFixed(2)))
+      const lens = s.can.zoom
+      s.zoom = Math.max(1, Math.min(lens ? 10 : 6, +z.toFixed(2)))
+      const track = s.stream?.getVideoTracks()[0]
+      const byLens = lens && track ? Math.min(s.zoom, lens.max / lens.min) : 1 // the lens loses no detail
+      if (byLens > 1 || (lens && s.lens > 1)) {
+        s.lens = byLens
+        track?.applyConstraints({ advanced: [{ zoom: lens.min * byLens }] }).catch(() => {})
+      }
+      s.dz = Math.max(1, s.zoom / byLens)
       publish(true)
     },
     [publish],
   )
+  const zoomBy = useCallback((f) => zoomTo(S.current.zoom * f), [zoomTo])
+  const setTorch = useCallback(
+    async (on) => {
+      const s = S.current
+      if (!s.can.torch) return false
+      await s.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: on }] })
+      s.torch = on
+      publish(true)
+      return true
+    },
+    [publish],
+  )
+  const seek = useCallback((t) => {
+    if (S.current.kind === 'video') S.current.el.currentTime = t
+  }, [])
+  /** The other camera (front and back on a phone). */
+  const nextCamera = useCallback(async () => {
+    const s = S.current
+    const cams = await refreshCameras()
+    if (cams.length < 2) return false
+    const at = cams.findIndex((c) => c.id === s.deviceId)
+    return start({ kind: 'camera', deviceId: cams[(at + 1) % cams.length].id })
+  }, [refreshCameras, start])
+
+  // ---------------------------------------------------------------- watching and listening
+  const alertWith = useCallback(
+    (kind, text) => {
+      const s = S.current
+      const [W, H] = srcSize()
+      const image = s.el && W ? thumb(frameCanvas(960), ...fit(W, H, 960), 960, 0.8) : ''
+      const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, t: Date.now(), kind, text, image }
+      s.evidence = [item, ...s.evidence].slice(0, 60)
+      void saveEvidence(item)
+      log('alert', text)
+      const voice = P.current.watch_voice !== false
+      cb.current.onAlert?.({ rule: { type: 'watch', toast: true, voice, sound: !voice, notify: true }, text })
+      publish(true)
+    },
+    [frameCanvas, log, publish],
+  ) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const watchTick = useCallback(() => {
+    const s = S.current
+    const [W] = srcSize()
+    if (!s.live || s.paused || !s.el || !W) return
+    s.wc ||= Object.assign(document.createElement('canvas'), { width: GRID[0], height: GRID[1] })
+    const g = s.wc.getContext('2d', { willReadFrequently: true })
+    let grey
+    try {
+      g.drawImage(s.el, 0, 0, ...GRID)
+      grey = greyOf(g.getImageData(0, 0, ...GRID).data)
+    } catch {
+      return // a stream that may be shown but not read
+    }
+    const z = s.zone && (mirrored() ? { ...s.zone, x: 1 - s.zone.x - s.zone.w } : s.zone)
+    const m = s.motion.feed(grey, P.current.watch, z)
+    s.moving = m.moving
+    const now = Date.now()
+    if (!m.moving || now - s.watchedAt < WATCH_REST) return
+    s.watchedAt = now
+    const inside = (b) => {
+      const q = s.zone
+      const [x, y] = [b.x + b.w / 2, b.y + b.h / 2]
+      return !q || (x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h)
+    }
+    const seen = document.hidden ? [] : s.latest.tracks.filter((tr) => inside(tr.box))
+    const people = seen.filter((tr) => tr.label === 'person').length
+    const mover = seen.find((tr) => tr.motion && tr.motion !== 'still')
+    alertWith(
+      people ? 'person' : 'motion',
+      m.whole
+        ? 'The whole view changed. The camera or the light may have moved.'
+        : people
+          ? `I see ${people === 1 ? 'a person' : `${people} people`}${s.zone ? ' in the watched area' : ''}.`
+          : mover
+            ? `A ${scene.friendly(mover.label)} is moving.`
+            : `Something moved${s.zone ? ' in the watched area' : ''}.`,
+    )
+  }, [alertWith]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const hear = useCallback(
+    async (on = true) => {
+      const s = S.current
+      if (!on) {
+        s.hearWanted = false
+        s.ears?.stop()
+        s.ears = null
+        s.heard = null
+        publish(true)
+        return true
+      }
+      if (s.ears || s.hearWanted) return true
+      s.hearWanted = true
+      const last = {}
+      try {
+        const m = await import('./ears')
+        const ears = await m.listen(({ level, sounds }) => {
+          s.heard = { level, sounds: m.sum([sounds]).slice(0, 3) }
+          const now = Date.now()
+          const hit = sounds.find((x) => x.score >= 0.4 && m.ALARMS[x.name])
+          if (s.watching && hit && now - (last[m.ALARMS[hit.name]] || 0) > 20000) {
+            last[m.ALARMS[hit.name]] = now
+            alertWith('sound', `I hear ${m.ALARMS[hit.name]}.`)
+          }
+          publish()
+        })
+        if (!s.hearWanted) return ears.stop(), false // switched off while the model was loading
+        s.ears = ears
+        log('sound', 'Listening for sounds on this device.')
+        publish(true)
+        return true
+      } catch (e) {
+        s.hearWanted = false
+        const denied = e?.name === 'NotAllowedError'
+        throw new Error(denied ? 'Microphone permission was denied.' : `I could not listen: ${e?.message || e}`)
+      }
+    },
+    [alertWith, log, publish],
+  )
+
+  /** The sounds of the last quarter minute, in words. */
+  const heardText = useCallback(() => S.current.ears?.text() || '', [])
+
+  const watch = useCallback(
+    async (on = true) => {
+      const s = S.current
+      if (!on) {
+        if (!s.watching) return false
+        s.watching = false
+        s.moving = false
+        s.endWatch?.()
+        s.endWatch = null
+        void s.awake?.release?.()
+        s.awake = null
+        if (s.hearForWatch) void hear(false)
+        s.hearForWatch = false
+        log('vision', 'Stopped watching.')
+        publish(true)
+        return true
+      }
+      if (s.watching) return true
+      if (!s.live && !(await start({ kind: 'camera' }))) return false
+      s.watching = true
+      s.watchSince = Date.now()
+      s.watchedAt = Date.now() - WATCH_REST + 3000 // three seconds to step out of the picture
+      s.motion.reset()
+      s.endWatch = ticker(250, watchTick)
+      // a sleeping screen stops the camera
+      navigator.wakeLock?.request?.('screen').then(
+        (lock) => (s.watching ? (s.awake = lock) : lock.release()),
+        () => {},
+      )
+      if (P.current.watch_sounds && !s.ears) {
+        s.hearForWatch = true
+        hear(true).catch((e) => log('sound', e.message))
+      }
+      log('vision', 'Watching for movement.')
+      publish(true)
+      return true
+    },
+    [start, watchTick, hear, log, publish],
+  )
+  watchRef.current = (on) => void watch(on)
+  const forget = useCallback(async () => {
+    await clearEvidence()
+    S.current.evidence = []
+    publish(true)
+  }, [publish])
+  useEffect(() => {
+    void loadEvidence().then((list) => {
+      S.current.evidence = list
+      publish(true)
+    })
+  }, [publish])
 
   const clearEvents = useCallback(() => {
     S.current.events = []
@@ -1152,6 +1597,10 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
   useEffect(
     () => () => {
       S.current.wanted = false
+      watchRef.current?.(false)
+      S.current.hearWanted = false
+      S.current.ears?.stop()
+      S.current.ears = null
       release()
       for (const t of Object.values(S.current.tasks)) t?.close?.()
     },
@@ -1197,6 +1646,15 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       scanQr,
       describeDetail,
       lookUp,
+      inspect,
+      watch,
+      hear,
+      heardText,
+      forget,
+      setTorch,
+      zoomTo,
+      nextCamera,
+      seek,
       select,
       selectTarget,
       setZone,
@@ -1226,6 +1684,15 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       scanQr,
       describeDetail,
       lookUp,
+      inspect,
+      watch,
+      hear,
+      heardText,
+      forget,
+      setTorch,
+      zoomTo,
+      nextCamera,
+      seek,
       select,
       selectTarget,
       setZone,

@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 from ..config import settings as app_settings
 from ..db import SessionLocal, get_db
 from ..llm.providers import setup_problem
-from ..jarvis import agents, brain, computer, engines, gemini_voice, hands, mailbox, pcinfo, pcwatch, skills, slides, vision, voice
+from ..jarvis import (agents, brain, computer, engines, gemini_voice, hands, inspector, mailbox, pcinfo, pcwatch, skills, slides,
+                      vision, voice)
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -27,6 +28,7 @@ from ..security.secrets import SecretsError
 from ..services import ai_brains, mail_connection
 from ..services.audit import record
 from ..tools import ToolContext, ToolError
+from ..travel.connectors import TravelApiError, geocode
 
 router = APIRouter(prefix="/api/jarvis", tags=["jarvis"])
 ask_limiter = RateLimiter(40)
@@ -197,7 +199,12 @@ class VisionPrefs(BaseModel):
     model: Literal["lite0", "lite2"] = "lite0"
     min_confidence: float = Field(default=0.5, ge=0.2, le=0.95)
     max_objects: int = Field(default=20, ge=1, le=50)
-    resolution: Literal["640x480", "1280x720", "1920x1080"] = "1280x720"
+    quality: Literal["best", "custom"] = "best"  # best: the sharpest picture this camera gives; custom: `resolution`
+    resolution: Literal["640x480", "1280x720", "1920x1080", "2560x1440", "3840x2160"] = "1280x720"
+    brighten: bool = True  # lift a dark picture
+    watch: Literal["low", "normal", "high"] = "normal"  # how small a movement counts while watching
+    watch_voice: bool = True
+    watch_sounds: bool = False  # also listen while watching
     fps: Literal[15, 24, 30, 60] = 30
     mirror: bool = True
     gestures_enabled: bool = True
@@ -239,6 +246,51 @@ async def vision_describe(req: DescribeIn, user: User = Depends(current_user), d
     db.commit()
     record(db, "jarvis.vision_describe", f"{out['engine']} {out['model']}", user.email, user.id)
     return out
+
+
+class InspectIn(DescribeIn):
+    image: str = Field(default="", max_length=2_100_000)  # empty: only sounds, listed in `context`
+    source: Literal["camera", "screen", "image", "url", "video", "satellite", "sound"] = "camera"
+
+
+@router.post("/vision/inspect")
+async def vision_inspect(req: InspectIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """"What is this and what is wrong with it?": condition, problems, steps, example. The picture is not stored."""
+    if not heavy_limiter.allow(f"jvision:{user.id}"):
+        raise HTTPException(429, "Too many checks this minute.")
+    try:
+        out = await inspector.inspect(req.image, req.question, req.context, req.source, brain.get_settings(db, user.id).policy)
+    except vision.VisionError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    db.add(JarvisTrace(user_id=user.id, query=(req.question or "check this")[:4000], reply=out["summary"][:8000],
+                       intent="vision_inspect", category="vision", engine=out["engine"], model=out["model"][:120],
+                       latency_ms=out["latency_ms"], routed_by="vision inspection"))
+    db.commit()
+    record(db, "jarvis.vision_inspect", f"{out['engine']} {out['model']}", user.email, user.id)
+    return out
+
+
+class ReferencesIn(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
+
+
+@router.post("/vision/references")
+async def vision_references(req: ReferencesIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Web pages about something, found by its name."""
+    if not heavy_limiter.allow(f"jrefs:{user.id}"):
+        raise HTTPException(429, "Too many look-ups this minute.")
+    return await inspector.references(req.query, brain.get_settings(db, user.id).policy)
+
+
+@router.get("/vision/place")
+async def vision_place(q: str = Query(min_length=2, max_length=120), user: User = Depends(current_user)):
+    """Where a named place is, for the satellite view."""
+    if not heavy_limiter.allow(f"jplace:{user.id}"):
+        raise HTTPException(429, "Too many places this minute.")
+    try:
+        return await geocode(q)
+    except TravelApiError as exc:
+        raise HTTPException(404 if getattr(exc, "kind", "") == "not_found" else 502, str(exc)) from exc
 
 
 @router.post("/vision/lookup")

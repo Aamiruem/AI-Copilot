@@ -330,7 +330,7 @@ describe('Freefall page', () => {
     const now = Date.now() / 1000
     const running = {
       id: 'r1',
-      task: 'Open Notepad',
+      task: 'Fill in my form',
       live: false,
       state: 'running',
       result: '',
@@ -338,7 +338,7 @@ describe('Freefall page', () => {
       last: 3,
       confirm: null,
       lines: [
-        { n: 1, kind: 'say', text: 'task: Open Notepad' },
+        { n: 1, kind: 'say', text: 'task: Fill in my form' },
         { n: 2, kind: 'cmd', t: 0.5, text: 'cmd 1.1  press win' },
         { n: 3, kind: 'detail', text: '  gate: allow | obs=500' },
       ],
@@ -370,15 +370,15 @@ describe('Freefall page', () => {
     render(<FreefallPage go={vi.fn()} />)
     fireEvent.click(await screen.findByRole('radio', { name: 'Dry-run' }))
     expect(screen.getByText(/Nothing is clicked or typed/)).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Task for Freefall'), { target: { value: 'Open Notepad' } })
+    fireEvent.change(screen.getByLabelText('Task for Freefall'), { target: { value: 'Fill in my form' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start' }))
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith(
         '/api/desktop-agents/freefall/run',
-        expect.objectContaining({ json: { task: 'Open Notepad', live: false, voice: false } }),
+        expect.objectContaining({ json: { task: 'Fill in my form', live: false, voice: false } }),
       ),
     )
-    expect(await screen.findByText('Press Windows key')).toBeInTheDocument()
+    expect((await screen.findAllByText('Press Windows key')).length).toBeGreaterThan(0)
     expect(screen.queryByText(/gate: allow/)).not.toBeInTheDocument() // plumbing hidden by default
     view = { run: asking }
     expect(await screen.findByRole('alertdialog', {}, { timeout: 3000 })).toHaveTextContent('press return')
@@ -390,7 +390,7 @@ describe('Freefall page', () => {
         expect.objectContaining({ json: { yes: false } }),
       ),
     )
-    expect(await screen.findByText('done after 1 turn(s)')).toBeInTheDocument()
+    expect(await screen.findByText('Done.')).toBeInTheDocument()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(localStorage.getItem('copilot.freefall.live')).toBe('0')
   })
@@ -413,7 +413,7 @@ describe('Freefall page', () => {
       'POST /api/desktop-agents/freefall/stop': { ...running, state: 'stopped' },
     })
     render(<FreefallPage go={vi.fn()} />)
-    expect(await screen.findByText(/Press Esc twice/)).toBeInTheDocument()
+    expect(await screen.findByText(/press Esc twice/)).toBeInTheDocument()
     const stop = await screen.findByRole('button', { name: /Stop/ })
     await act(async () => fireEvent.click(stop))
     expect(api).toHaveBeenCalledWith('/api/desktop-agents/freefall/stop', expect.objectContaining({ method: 'POST' }))

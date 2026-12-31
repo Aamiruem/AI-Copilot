@@ -26,15 +26,16 @@ export function ownCommand(t, { waiting = false, dryDone = false } = {}) {
 /** "next: open paint", "add open paint to the queue" -> the task, or "". */
 export function queued(text) {
   const m =
-    /^(?:next|after that|then)\b[\s,:]+(.{3,})$/i.exec(text) || /^add (.{3,}?) to (?:the |my )?queue$/i.exec(text)
+    /^(?:next|after that|then)\b[\s,:]+(?!(?:window|tab|page|slide|song|track|video|one)\b)(.{3,})$/i.exec(text) ||
+    /^add (.{3,}?) to (?:the |my )?queue$/i.exec(text)
   return m ? m[1].trim() : ''
 }
 
 /** How a run ended, in words a person says. Freefall reports "done after 2 turn(s), 5 command(s)". */
 export function outcome({ state, result = '' }, reply = '') {
   if (reply) return reply
-  if (state === 'stopped') return 'Stopped.'
   const m = /^(\w+) after (\d+) turn\(s\)(?:, (\d+) command\(s\))?(?:[;:.]\s*(.*))?$/s.exec(result.trim())
+  if (state === 'stopped') return (!m && result) || 'Stopped.'
   if (!m) return result || (state === 'done' ? 'Done.' : 'That did not work.')
   const [, how, , , more = ''] = m
   if (how === 'done') return more || 'Done.'

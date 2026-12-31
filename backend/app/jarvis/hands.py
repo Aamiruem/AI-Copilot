@@ -573,29 +573,62 @@ def _needs_yes(combo: str, title: str, program: str) -> bool:
     return risky(item) or combo == "enter" and bool(MESSAGES.search(item["name"]))
 
 
-def _opened(before: tuple[int, str], wait: float) -> bool:
-    """Wait for the new window (or browser tab) to come to the front. An app that was already there counts too."""
+def _is_app(hwnd: int, app: str) -> bool:
+    """Whether this window belongs to the app of this name, going by its title and its program."""
+    name, title = app.casefold(), _title(hwnd).casefold()
+    program = _program(hwnd).removesuffix(".exe")
+    if program in ("chrome", "msedge", "firefox", "brave", "opera"):  # a tab about Word is not Word
+        return title == name or program.removeprefix("ms") in name
+    return bool(title) and (name in title or (len(title) > 3 and title in name)
+                            or (len(program) > 2 and program in name.replace(" ", "")))
+
+
+def _app_opened(app: str, old: set[int], wait: float) -> bool:
+    """Wait for the app's own window and bring it to the front. Another window coming up meanwhile does not count:
+    the next step may type, and that must not land in the wrong place."""
+    global _last
+    began = time.monotonic()
+    while (spent := time.monotonic() - began) < wait:
+        _check()
+        mine = [w for w in _windows() if not _is_page(w) and _is_app(w, app)]
+        # an app that only comes back to the front has no new window; give a new one a moment to appear first
+        found = next((w for w in mine if w not in old), None) or (mine[0] if mine and spent > 1 else None)
+        if found and _raise(found):
+            time.sleep(0.3)  # let it draw and take the keyboard
+            if _front() == found:
+                _last = found
+                return True
+        time.sleep(0.05)
+    return False
+
+
+def _site_opened(before: tuple[int, str], word: str, wait: float) -> bool:
+    """Wait for the new browser tab: its title names the site or the search. A slow page only has to be a new tab."""
     global _last
     end = time.monotonic() + wait
-    while time.monotonic() < end:
+    while True:
         _check()
         now = _front()
-        if now and _title(now) and (now, _title(now)) != before and not _is_page(now):
-            time.sleep(0.4)  # let it draw and take the keyboard
-            _last = _front()
+        title = _title(now) if now else ""
+        tab = title and (now, title) != before and not _is_page(now) and _program(now) in BROWSERS
+        if tab and (word.casefold() in title.casefold() or time.monotonic() >= end):
+            time.sleep(0.2)
+            _last = now
             return True
-        time.sleep(0.1)
-    return bool(_front()) and not _is_page(_front())
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.05)
 
 
 def _open(name: str) -> str:
     from .. import pc_apps
 
-    before, wait = (_front(), _title(_front())), 8
+    before, old = (_front(), _title(_front())), set(_windows())
     said = " ".join(name.casefold().split())
     if said in SITES:
         webbrowser.open(SITES[said])
-        shown, wait = said.title(), 4
+        shown = said.title()
+        ok = _site_opened(before, said.split()[0], 5)
     else:
         found = pc_apps.find(name)
         if len(found) != 1:
@@ -603,7 +636,8 @@ def _open(name: str) -> str:
             raise ControlError(f"Which one: {names}?" if found else f"I can't find an app called “{name}” on this PC.", 404)
         pc_apps.start(found[0])
         shown = found[0]["name"]
-    if not _opened(before, wait):
+        ok = _app_opened(shown, old, 10)
+    if not ok:
         raise ControlError(f"I started {shown}, but its window did not come to the front.", 409)
     return f"Opened {shown}."
 
@@ -611,7 +645,8 @@ def _open(name: str) -> str:
 def _search(q: str, site: str) -> str:
     before = (_front(), _title(_front()))
     webbrowser.open(SEARCH[site] + quote_plus(q))
-    _opened(before, 4)
+    if not _site_opened(before, q.split()[0], 5):
+        raise ControlError("I started the search, but its page did not come to the front.", 409)
     return f"Searched {site.title()} for “{q[:60]}”."
 
 

@@ -153,12 +153,13 @@ def test_windows_apps_and_search(pc, monkeypatch):
     assert pc["shown"] == [(1, "close"), (1, "minimize")]
     assert "WhatsApp" in do(kind="window", op="switch")["say"] and pc["front"] == 3
     monkeypatch.setattr(pc_apps, "find", lambda n: [{"name": "Paint", "id": "p"}] if n == "paint" else [])
-    monkeypatch.setattr(pc_apps, "start", lambda a: pc["titles"].update({5: "Paint"}) or pc.update(front=5))
-    assert do(kind="open", name="paint")["say"] == "Opened Paint."
+    monkeypatch.setattr(pc_apps, "start", lambda a: pc["titles"].update({5: "Paint"}) or pc.update(front=2))
+    assert do(kind="open", name="paint")["say"] == "Opened Paint." and pc["front"] == 5  # brought to the front
     with pytest.raises(ControlError, match="can't find an app"):
         do(kind="open", name="powershell -c evil")
     urls = []
-    monkeypatch.setattr(hands.webbrowser, "open", lambda u: urls.append(u) or pc.update(front=3))
+    monkeypatch.setattr(hands.webbrowser, "open", lambda u: urls.append(u) or pc["titles"].update({2: "cats & dogs - YouTube"}))
+    pc["front"] = 2
     do(kind="search", q="cats & dogs", site="youtube")
     assert urls == ["https://www.youtube.com/results?search_query=cats+%26+dogs"]
 
@@ -196,6 +197,26 @@ def test_other_devices_can_not_reach_it():
     paths = pcbridge.app.openapi()["paths"]
     for method, path in (("POST", "/computer/hands"), ("POST", "/computer/hands/stop"), ("GET", "/computer/screen")):
         assert f"/bridge/desk{path}" in paths and not allowed(method, path)
+
+
+def test_another_window_coming_up_is_not_the_app_that_was_opened(pc, monkeypatch):
+    monkeypatch.setattr(hands, "_app_opened", lambda app, old, wait, real=hands._app_opened: real(app, old, 0.3))
+    monkeypatch.setattr(pc_apps, "find", lambda n: [{"name": "Word", "id": "w"}])
+    pc["programs"][6] = "chrome.exe"
+    monkeypatch.setattr(pc_apps, "start", lambda a: pc["titles"].update({6: "Word tips - Chrome"}) or pc.update(front=6))
+    with pytest.raises(ControlError, match="did not come to the front"):
+        do(kind="open", name="word")
+
+
+@pytest.mark.parametrize(("title", "program", "app", "want"), [
+    ("Calculator", "applicationframehost.exe", "Calculator", True), ("Untitled - Notepad", "notepad.exe", "Notepad", True),
+    ("Inbox - Microsoft\u200b Edge", "msedge.exe", "Microsoft Edge", True), ("News", "chrome.exe", "Google Chrome", True),
+    ("WhatsApp", "chrome.exe", "WhatsApp", True), ("WhatsApp help", "chrome.exe", "WhatsApp", False),
+    ("", "notepad.exe", "Notepad", False), ("My notes", "winword.exe", "Paint", False),
+])
+def test_which_window_belongs_to_an_app(pc, title, program, app, want):
+    pc["titles"][9], pc["programs"][9] = title, program
+    assert hands._is_app(9, app) is want
 
 
 def test_the_picture_is_of_the_monitor_with_the_arrow(monkeypatch):

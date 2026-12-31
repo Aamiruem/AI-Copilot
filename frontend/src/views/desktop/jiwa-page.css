@@ -1,35 +1,57 @@
 /* The Jiwa (PC control) page (jd-), built on JIWA's panels and conversation (jx-, jiwa-ai.css). */
-.jd-hero {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 250px;
-  overflow: hidden;
-  border: 1px solid var(--jx-line);
-  border-radius: 22px;
-  background: radial-gradient(700px 320px at 85% 50%, rgb(37 99 235 / 0.35), transparent 70%), var(--jx-bg);
+.jx.jd {
+  padding: 0;
+  border: 0;
+  background: none;
 }
-.jd-hero img {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: auto;
-  height: 100%;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%);
-  mask-image: linear-gradient(90deg, transparent, #000 35%);
+.jd .jw-win {
+  min-height: calc(100dvh - 110px);
+  /* JIWA's shared pieces (answers, panels) in this window's colours, also in the light theme */
+  --jx-text: var(--jw-ink);
+  --jx-dim: var(--jw-muted);
+  --jx-line: var(--jw-line);
+  --jx-glass: var(--jw-bg);
+  --jx-glass-2: var(--jw-bg);
+  --jx-violet: var(--jw-accent);
+  --jx-cyan: var(--jw-accent);
 }
-.jd-hero-text {
-  position: relative;
-  display: grid;
-  gap: 10px;
-  max-width: 620px;
-  padding: 26px 30px;
+:root[data-theme='light'] .jd .jw-win {
+  --jx-warn: #9a5b00;
+  --jx-fail: #be123c;
+  --jx-ok: #14805d;
 }
-.jd-hero h1 {
-  font-size: clamp(34px, 5vw, 50px);
-  line-height: 1;
+.jd .jw-win :is(input, select) {
+  background: var(--jw-bg);
 }
-.jd-hero p {
-  margin: 0;
+.jd .jx-panel {
+  box-shadow: none;
+}
+.jd .jw-win .jx-q {
+  background: var(--jw-hover);
+  color: var(--jw-ink);
+}
+.jd .jw-win .jx-a {
+  border-color: var(--jw-line);
+  background: var(--jw-rail);
+  color: var(--jw-ink);
+}
+.jd .jw-win .jx-a p {
+  color: var(--jw-ink);
+}
+.jd .jx-ask {
+  margin-top: 14px;
+  background: var(--jw-rail);
+  text-align: left;
+}
+.jw-win .jx-turns {
+  text-align: left;
+}
+.jw-center .jx-turns {
+  margin-top: 20px;
+}
+.jw-win .jx-acts button {
+  border: 0;
+  background: none;
 }
 .jd-row {
   display: flex;
@@ -37,42 +59,6 @@
   align-items: center;
   gap: 8px;
   margin-top: 6px;
-}
-.jd-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.jd-tabs button,
-.jd-examples button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 0 16px;
-  border: 1px solid var(--jx-line);
-  border-radius: 12px;
-  background: rgb(10 8 28 / 0.6);
-  color: var(--jx-text);
-  font: inherit;
-  cursor: pointer;
-}
-.jd-tabs button.on {
-  border-color: transparent;
-  background: linear-gradient(135deg, #7c3aed, #2563eb);
-  color: #fff;
-  font-weight: 600;
-}
-.jd-examples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-.jd-examples button {
-  min-height: 38px;
-  border-radius: 19px;
-  text-align: left;
 }
 .jd-h3 {
   margin: 20px 0 10px;
@@ -93,7 +79,7 @@
   padding: 8px 12px;
   border: 1px solid var(--jx-line);
   border-radius: 13px;
-  background: rgb(10 8 28 / 0.6);
+  background: var(--jw-bg);
   color: var(--jx-text);
   font: inherit;
   text-align: left;
@@ -103,8 +89,6 @@
   flex: none;
   color: var(--jx-cyan);
 }
-.jd-tabs button:hover,
-.jd-examples button:hover,
 .jd-quick button:hover,
 .jd-apps button:hover {
   border-color: var(--jx-violet);
@@ -163,41 +147,9 @@
 .jd-check input {
   width: 18px;
   height: 18px;
-  accent-color: #7c3aed;
-}
-/* workflows keep Jiwa's own widgets, in this page's colours (also in the light theme) */
-:root .jx.jd .jd-win {
-  --jw-bg: #110e2a;
-  --jw-rail: #0b0920;
-  --jw-ink: var(--jx-text);
-  --jw-muted: var(--jx-dim);
-  --jw-line: #37305f;
-  --jw-hover: #241d4d;
-  --jw-accent: #67e8f9;
-  --jw-good: #34d399;
-  display: block;
-  min-height: 0;
+  accent-color: var(--jw-accent);
 }
 @media (max-width: 700px) {
-  .jd-hero {
-    align-items: end;
-    min-height: 0;
-  }
-  .jd-hero img {
-    inset: 0 0 auto;
-    width: 100%;
-    height: 170px;
-    object-fit: cover;
-    -webkit-mask-image: linear-gradient(#000 35%, transparent);
-    mask-image: linear-gradient(#000 35%, transparent);
-  }
-  .jd-hero-text {
-    padding: 128px 18px 18px;
-  }
-  .jd-tabs button {
-    flex: 1 1 40%;
-    justify-content: center;
-  }
   .jd-quick,
   .jd-apps {
     grid-template-columns: repeat(2, minmax(0, 1fr));

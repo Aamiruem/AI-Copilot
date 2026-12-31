@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useVoiceCommand } from '../lib/useVoiceCommand'
+import { stillToDo, useVoiceCommand } from '../lib/useVoiceCommand'
 import { echoOf } from '../lib/jarvisVoice'
 
 // a stand-in for the browser's speech recognition: the test decides what it "hears"
@@ -236,5 +236,54 @@ describe('steady microphone', () => {
     act(() => result.current.stopListening())
     act(() => vi.advanceTimersByTime(60000))
     expect(result.current.listening).toBe(false)
+  })
+})
+
+describe('commands done before the phrase is final', () => {
+  const words = (transcript, isFinal) =>
+    act(() =>
+      rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript, confidence: 0.9 }], { isFinal })] }),
+    )
+  const start = (early) => {
+    vi.useFakeTimers()
+    window.SpeechRecognition = FakeRecognition
+    const onCommand = vi.fn()
+    const hook = renderHook((p) => useVoiceCommand({ onCommand, wakeWord: 'jiwa', handsFree: true, early, ...p }), {
+      initialProps: { paused: false },
+    })
+    return { onCommand, ...hook }
+  }
+  const said = (fn) => fn.mock.calls.map((c) => c[0])
+
+  it('waits until the words stand still, needs the wake word, and does what follows "and"', () => {
+    const { onCommand } = start((t) => /^volume \d\d$/.test(t))
+    words('volume 40', false) // no wake word
+    act(() => vi.advanceTimersByTime(400))
+    expect(onCommand).not.toHaveBeenCalled()
+    words('jiwa volume 40', false)
+    act(() => vi.advanceTimersByTime(200))
+    expect(onCommand).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(150))
+    expect(said(onCommand)).toEqual(['volume 40'])
+    words('Jiwa volume 40 and open chrome', true)
+    expect(said(onCommand)).toEqual(['volume 40', 'open chrome'])
+    words('jiwa volume 40', true) // said again later: done again
+    expect(said(onCommand)).toEqual(['volume 40', 'open chrome', 'volume 40'])
+  })
+
+  it('never takes its own spoken reply for more of the command', () => {
+    const { onCommand, rerender } = start(() => true)
+    words('jiwa volume 40', false)
+    act(() => vi.advanceTimersByTime(400))
+    rerender({ paused: true })
+    words('jiwa volume 40 volume set to 40%', true)
+    expect(said(onCommand)).toEqual(['volume 40'])
+  })
+
+  it('knows what is still to do', () => {
+    expect(stillToDo('Volume 40%.', 'volume 40')).toBe('')
+    expect(stillToDo('mute aur chrome kholo', 'mute')).toBe('chrome kholo')
+    expect(stillToDo('volume 100', 'volume 10')).toBe('volume 100')
+    expect(stillToDo('mute the tab', 'mute')).toBeNull()
   })
 })

@@ -147,6 +147,13 @@ async def jiwa_settings(request: Request, user: User = Depends(current_user)):
     return await _call(agents.jiwa_settings)
 
 
+@router.post("/jiwa/bar")
+async def jiwa_bar(request: Request, user: User = Depends(current_user)):
+    """Show or hide Jiwa's floating bar."""
+    _gate(request, user)
+    return await _call(agents.jiwa_bar)
+
+
 @router.post("/jiwa/stop")
 async def jiwa_stop(request: Request, user: User = Depends(current_user)):
     _gate(request, user)

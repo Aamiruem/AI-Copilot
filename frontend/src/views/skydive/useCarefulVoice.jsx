@@ -3,11 +3,12 @@
 // instead of done.
 import { useEffect, useRef, useState } from 'react'
 import { useVoiceCommand } from '../../lib/useVoiceCommand'
-import { pageCommand, understand, unfinished, yesNo } from './skydiveBrain'
+import { doSoon, pageCommand, understand, unfinished, yesNo } from './skydiveBrain'
 
 /** `overheard(text)`: true when speech may only be talk in the room; it is then asked on screen and needs a click.
+ * `quick`: do complete, harmless commands (doSoon) as soon as they are said.
  * `env` is what pageCommand() knows on this page, `wake` the assistant's name, `onCommand(text)` does the request. */
-export function useCarefulVoice({ wake, listen, lang, env, jv, speaker, aloud, overheard, onCommand }) {
+export function useCarefulVoice({ wake, listen, lang, env, jv, speaker, aloud, overheard, onCommand, quick }) {
   const [check, setCheck] = useState(null) // an unclear spoken request, waiting for yes or no
   const [ignored, setIgnored] = useState('')
   const half = useRef({ text: '', timer: 0 })
@@ -69,6 +70,7 @@ export function useCarefulVoice({ wake, listen, lang, env, jv, speaker, aloud, o
       else setIgnored(heard)
     },
     name: wake,
+    early: quick ? (t) => !check && !half.current.text && doSoon(t, env) : undefined,
     isUser: jv.isUser,
     isEcho: jv.isEcho,
   })

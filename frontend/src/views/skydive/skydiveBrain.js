@@ -81,9 +81,9 @@ const VOLUME = /^(?:set\s+)?(?:your|skydive|voice|reply)\s+(?:voice\s+)?volume\s
 
 /**
  * A command SkyDive carries out in the page at once, or null. `pages` maps a spoken page name to its id, `modes` the
- * working modes. Volume of the PC itself ("volume 80") is not here: that is the PC's work.
+ * working modes, `own(text)` the commands only this page has. Volume of the PC itself ("volume 80") is not here: that is the PC's work.
  */
-export function pageCommand(text, { pages = {}, tabs = {}, modes = [] } = {}) {
+export function pageCommand(text, { pages = {}, tabs = {}, modes = [], own } = {}) {
   const t = stripWake(text)
     .toLowerCase()
     .replace(/[.!?,।]+/g, ' ')
@@ -97,6 +97,8 @@ export function pageCommand(text, { pages = {}, tabs = {}, modes = [] } = {}) {
   )
     return { do: 'hush' }
   if (/^(?:stop everything|stop all|emergency stop|sab rok do|sab roko)$/.test(t)) return { do: 'stopAll' }
+  const mine = own?.(t)
+  if (mine) return mine
   if (LOUDER.test(t)) return { do: 'louder' }
   if (QUIETER.test(t)) return { do: 'quieter' }
   const v = VOLUME.exec(t)
@@ -141,6 +143,18 @@ export function understand(readings, conf = 1, env = {}) {
   const text = known(first) || conf >= 0.85 ? first : all.find(known) || first
   const least = known(text) ? 0.45 : asksAi(text) ? 0.3 : 0.6
   return { text, known: known(text), sure: conf >= least, others: all.filter((t) => t !== text).slice(0, 2) }
+}
+const SOON =
+  /^(?:(?:set )?(?:the )?(?:volume|brightness)(?: to)? \d{2,3}(?: ?%| percent)?|volume (?:up|down|full)|full volume|mute|unmute|(?:play|pause|next|previous) (?:music|song|track)|take a screenshot|show desktop|what(?:'s| is) the (?:time|date)|what time is it|(?:switch|maximi[sz]e|minimi[sz]e)(?: this)? window)$/i
+/**
+ * A spoken command that is complete as it stands, so it can be done before the browser has made up its mind about the
+ * phrase. Opening an app is left out ("open Notepad … and type hello" must stay one request), and so is all that is
+ * hard to take back.
+ */
+export const doSoon = (text, env = {}) => {
+  const t = text.trim().replace(/[.!?]+$/, '')
+  const page = pageCommand(t, env)
+  return page ? !page.final && !['clear', 'page'].includes(page.do) : SOON.test(t)
 }
 /** The sentence stops in the middle ("open Chrome and …"): wait for the rest instead of acting on half of it. */
 export const unfinished = (text) =>

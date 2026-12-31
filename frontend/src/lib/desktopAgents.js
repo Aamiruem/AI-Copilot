@@ -224,7 +224,7 @@ const ENDED = { done: 'ok', answered: 'ok', failed: 'failed', stopped: 'failed' 
  * on the screen and is followed until it ends. Null when `isQuestion`: that is for the AI. Errors are thrown, never
  * retried here, so nothing is done twice.
  */
-export async function pcDo(text, { isQuestion = false, signal, every = 1200, limit = 240e3 } = {}) {
+export async function pcDo(text, { isQuestion = false, signal, every, limit = 240e3 } = {}) {
   const json = { text }
   const quick = await call('/jiwa/instant', { method: 'POST', json, timeout: 30000 }).catch((e) => {
     if (e.status === 404 || e.status === 405) return null // an older Autopilot on the PC
@@ -235,9 +235,12 @@ export async function pcDo(text, { isQuestion = false, signal, every = 1200, lim
   if (isQuestion || signal?.aborted) return null
   const sent = await call('/jiwa/command', { method: 'POST', json, timeout: 30000 })
   let task = sent.task
-  const until = Date.now() + limit
+  const began = Date.now()
+  const until = began + limit
+  // this PC answers in milliseconds, so a short task is seen to end at once; the online relay is asked less often
+  const gap = () => every ?? (via === 'relay' ? 1200 : Date.now() - began < 10e3 ? 250 : 1000)
   while (task?.state === 'running' && task.id && Date.now() < until) {
-    await pause(every)
+    await pause(gap())
     if (signal?.aborted) return null
     const now = (await call('/status', { timeout: 15000 }).catch(() => null))?.jiwa?.task
     if (now && now.id !== task.id)

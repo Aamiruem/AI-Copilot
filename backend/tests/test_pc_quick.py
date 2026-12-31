@@ -15,7 +15,7 @@ def pc(monkeypatch):
     monkeypatch.setattr(pc_quick.sys, "platform", "win32")
     monkeypatch.setattr(pc_quick.control, "is_halted", lambda: False)
     monkeypatch.setattr(pc_quick, "_open", lambda url: did.append(url))
-    for name in ("set_volume", "volume_step", "media", "set_brightness", "lock", "combo"):
+    for name in ("set_volume", "volume_step", "media", "set_brightness", "lock", "combo", "size_window"):
         monkeypatch.setattr(pc_quick.system, name, lambda *a, n=name: did.append((n, *a)) or "ok")
     monkeypatch.setattr(pc_apps, "installed", lambda: [{"name": n, "id": n} for n in APPS])
     monkeypatch.setattr(pc_apps, "start", lambda app: did.append(("app", app["name"])))
@@ -96,9 +96,24 @@ def test_time_and_stop(pc, monkeypatch):
     ("screenshot lo", ("combo", 0x5B, 0x2C)),
     ("open my downloads", "shell:Downloads"),
     ("documents folder kholo", "shell:Personal"),
+    ("copy", ("combo", 0x11, 0x43)),
+    ("paste karo", ("combo", 0x11, 0x56)),
+    ("save this file", ("combo", 0x11, 0x53)),
+    ("undo", ("combo", 0x11, 0x5A)),
+    ("switch window", ("combo", 0x12, 0x09)),
+    ("full screen", ("combo", 0x7A)),
+    ("snap left", ("combo", 0x5B, 0x25)),
+    ("maximize this window", ("size_window", 3)),
+    ("minimise", ("size_window", 6)),
 ])
 def test_desktop_screenshot_and_folders(pc, text, did):
     assert run(text)["status"] == "ok" and pc == [did]
+
+
+@pytest.mark.parametrize("text", ["save my work to drive", "copy this to notepad", "undo my last email", "cut the video",
+                                  "restore my files", "paste the report into word", "move left arm"])
+def test_longer_requests_never_become_a_key_press(pc, text):
+    assert run(text) is None and pc == []
 
 
 @pytest.mark.parametrize(("text", "asked"), [

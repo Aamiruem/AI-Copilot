@@ -3,8 +3,8 @@
 // are never changed and downloading Jiwa again cannot remove this. It gives Jiwa a command exactly as if it was typed
 // in its bar, so Jiwa's own checks and questions apply. Only this Windows user can open the pipe's name and nothing is
 // open to the network.
-// One JSON line in, one out: ping | plan | do | status | open | listen | settings | stop | quit.
-const { app, ipcMain } = require("electron");
+// One JSON line in, one out: ping | plan | do | status | open | listen | settings | bar | stop | quit.
+const { app, BrowserWindow, ipcMain } = require("electron");
 const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
@@ -14,6 +14,7 @@ const NAME = "\\\\.\\pipe\\jiwa-commands-" + user;
 const jiwa = (file) => require(path.join(app.getAppPath(), "app", file));
 
 let bar; // the web page of Jiwa's bar: commands come from it, and Jiwa reports to it
+let home; // the page of Jiwa's own window, which has the switch for the floating bar
 let task = null;
 let count = 0;
 let busy = false;
@@ -82,6 +83,10 @@ function heard(name, data) {
 }
 app.on("web-contents-created", (_event, page) => {
   page.on("did-finish-load", () => {
+    if (/\/app\/jiwa\.html/.test(page.getURL())) {
+      home = page;
+      page.once("destroyed", () => (home = undefined));
+    }
     if (bar === page || !/\/app\/bar\.html/.test(page.getURL())) return;
     bar = page;
     const send = page.send.bind(page);
@@ -104,7 +109,7 @@ const asBar = (channel, ...args) => ipcMain.emit(channel, { sender: bar, senderF
 const again = (...argv) => app.emit("second-instance", {}, argv, "", { waylandOnly: false });
 const OPS = {
   ping: () => ({ ok: true }),
-  status: () => ({ ok: true, busy, review, task: task && { ...task, at: undefined, left: undefined } }),
+  status: () => ({ ok: true, busy, review, bar: Boolean(BrowserWindow.fromWebContents(bar)?.isVisible()), task: task && { ...task, at: undefined, left: undefined } }),
   plan: (text) => {
     const p = plan(text);
     return { ok: true, instant: Boolean(p), steps: p?.steps || [] };
@@ -117,6 +122,12 @@ const OPS = {
   },
   open: () => (again(), { ok: true }),
   settings: () => (again("--settings"), { ok: true }),
+  // the same request the "Floating bar" button in Jiwa's window makes
+  bar: () => {
+    if (!home || home.isDestroyed()) return { ok: false, error: "starting" };
+    home.executeJavaScript('void pilot.send("bar")').catch(() => {});
+    return { ok: true };
+  },
   stop: () => (asBar("stop"), { ok: true }),
   listen: () => (again(), bar.send("ui", "listen"), { ok: true }),
   quit: () => (setTimeout(() => app.quit(), 50), { ok: true }),

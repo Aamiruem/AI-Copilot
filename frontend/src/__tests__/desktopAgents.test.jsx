@@ -61,12 +61,77 @@ describe('Jiwa page', () => {
       ),
     })
     render(<JiwaPage go={vi.fn()} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Volume 40' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Apps' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Volume 40' }))
     expect(await screen.findByText('Volume set to 40%.')).toBeInTheDocument()
     expect(texts).toEqual(['volume 40'])
-    fireEvent.click(await screen.findByRole('button', { name: 'Notepad' })) // from the PC's own list of apps
+    fireEvent.click(screen.getByRole('button', { name: 'Apps' }))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Notepad' }))[0]) // from the PC's own list of apps
     await waitFor(() => expect(texts).toEqual(['volume 40', 'open Notepad']))
     expect(JSON.parse(localStorage.getItem('jiwa.recentApps'))).toEqual(['Notepad'])
+  })
+
+  it('moves around the page and works its switches by words, with nothing sent to the PC', async () => {
+    const bar = 'POST /api/desktop-agents/jiwa/bar'
+    route({
+      ...base,
+      'GET /api/desktop-agents/status': status({ jiwa: { ...JIWA, bar: false } }),
+      'GET /api/desktop-agents/jiwa/flows': {
+        flows: [{ id: 'f1', name: 'Morning setup', input_names: [], inputs: {} }],
+        templates: [],
+        runs: [],
+        active: null,
+      },
+      'POST /api/desktop-agents/jiwa/flows/f1/run': { id: 'r1' },
+      [bar]: { ok: true, message: 'ok' },
+    })
+    render(<JiwaPage go={vi.fn()} />)
+    await screen.findByText('What shall we do today?')
+    const done = (url) => api.mock.calls.filter(([u]) => u.endsWith(url)).length
+    ask('floating bar on')
+    expect(await screen.findByText('Floating bar on.')).toBeInTheDocument()
+    ask('run the morning workflow')
+    expect(await screen.findByText('Morning setup started.')).toBeInTheDocument()
+    ask('light mode')
+    expect(document.documentElement.dataset.theme).toBe('light')
+    ask('show activity')
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument()
+    expect([done('/jiwa/bar'), done('/flows/f1/run'), done('/jiwa/instant'), done('/jiwa/command')]).toEqual([
+      1, 1, 0, 0,
+    ])
+  })
+
+  it('does a spoken command before the browser has finished the phrase, once', async () => {
+    let rec
+    window.webkitSpeechRecognition = class {
+      constructor() {
+        rec = this
+      }
+      start() {}
+      stop() {}
+      abort() {}
+    }
+    try {
+      const texts = []
+      route({
+        ...base,
+        [INSTANT]: (_url, { json }) => (texts.push(json.text), { instant: true, status: 'ok', reply: 'Volume set.' }),
+      })
+      render(<JiwaPage go={vi.fn()} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Enable “Hey Jiwa”' }))
+      expect(screen.getByText('Hands-free')).toBeInTheDocument()
+      const heard = (transcript, isFinal) =>
+        act(async () =>
+          rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript, confidence: 0.9 }], { isFinal })] }),
+        )
+      await heard('hey jiwa volume 40', false)
+      await waitFor(() => expect(texts).toEqual(['volume 40']))
+      await heard('Hey Jiwa, volume 40', true)
+      expect(await screen.findByText('Volume set.')).toBeInTheDocument()
+      expect(texts).toEqual(['volume 40'])
+    } finally {
+      delete window.webkitSpeechRecognition
+    }
   })
 
   it('hands work on the screen to Jiwa and follows it until it ends', async () => {
@@ -79,7 +144,7 @@ describe('Jiwa page', () => {
       [COMMAND]: { ok: true, message: 'Jiwa is working', task: { state: 'running', id: 4 } },
     })
     render(<JiwaPage go={vi.fn()} />)
-    await screen.findByText('What can I do for you?')
+    await screen.findByText('What shall we do today?')
     ask('is form ko bhar do')
     expect(await screen.findByText('Working on it…')).toBeInTheDocument()
     state = 'done'
@@ -90,7 +155,7 @@ describe('Jiwa page', () => {
   it('never repeats a command that failed on the way, and says what went wrong', async () => {
     route({ ...base, [INSTANT]: () => Promise.reject(new Error('Your PC did not answer in time.')) })
     render(<JiwaPage go={vi.fn()} />)
-    await screen.findByText('What can I do for you?')
+    await screen.findByText('What shall we do today?')
     ask('notepad kholo')
     expect(await screen.findByText('Your PC did not answer in time.')).toBeInTheDocument()
     expect(api.mock.calls.some(([u]) => u.endsWith('/jiwa/command'))).toBe(false)
@@ -107,7 +172,7 @@ describe('Jiwa page', () => {
     localStorage.setItem('jiwa.autoStart', 'off')
     localStorage.removeItem('copilot.desk.last')
     render(<JiwaPage go={vi.fn()} />)
-    await screen.findByText('Jiwa is closed')
+    await screen.findByText(/Jiwa is closed/)
     expect(calls()).toBe(1)
   })
 
@@ -199,7 +264,7 @@ describe('Jiwa workflows', () => {
   }
   const openTab = async () => {
     render(<JiwaPage go={vi.fn()} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Workflows' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tasks' }))
   }
 
   it('asks for the inputs, runs, and continues after an approval', async () => {

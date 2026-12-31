@@ -129,6 +129,7 @@ def jiwa_status() -> dict:
     task = said.get("task") or None
     return {"installed": installed, "dir": str(root), "running": bool(main), "pid": main[0].pid if main else None,
             "key": bool(gemini_key()), "instant": said.get("ok") is True, "asking": bool(said.get("review")),
+            "bar": said.get("bar"),  # the floating bar is on screen; None when this Jiwa cannot say
             "task": {k: task.get(k) for k in ("id", "state", "text", "ms")} if task else None}
 
 
@@ -356,6 +357,16 @@ def jiwa_settings() -> dict:
     if not _jiwa_pipe("settings"):
         _jiwa_launch("--settings")
     return {"ok": True, "message": "Jiwa settings are open."}
+
+
+def jiwa_bar() -> dict:
+    """Show or hide Jiwa's floating bar, like the switch in its own window."""
+    answer = _jiwa_talk("bar")
+    if answer is None:
+        raise AgentError("Jiwa is closed. Open it first.", 409)
+    if answer.get("ok") is not True:  # started before this switch existed, or still loading
+        raise AgentError("Close Jiwa and open it again once, then this switch works.", 409)
+    return {"ok": True, "message": "Floating bar switched."}
 
 
 def jiwa_stop() -> dict:

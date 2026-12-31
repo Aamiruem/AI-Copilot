@@ -296,7 +296,7 @@ async def desk_apps(request: Request):
     return await _call(pc_apps.names)
 
 
-_JIWA = {"open", "wake", "listen", "settings", "stop", "close"}  # looked up on agents when called
+_JIWA = {"open", "wake", "listen", "settings", "bar", "stop", "close"}  # looked up on agents when called
 
 
 @desk.post("/jiwa/command")

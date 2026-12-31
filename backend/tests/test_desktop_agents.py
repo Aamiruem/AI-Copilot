@@ -119,6 +119,19 @@ def test_jiwa_runs_its_own_electron_with_an_encoded_command(client, desk, monkey
     assert client.post(f"{URL}/jiwa/command", headers=desk["h"], json={"text": ""}).status_code == 422
 
 
+def test_floating_bar_switch(client, desk, monkeypatch):
+    def press():
+        return client.post(f"{URL}/jiwa/bar", headers=desk["h"])
+
+    assert press().status_code == 409 and "Open it first" in press().json()["detail"]
+    monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": {"ok": False, "error": "unknown"})  # an older link
+    assert press().status_code == 409 and "open it again" in press().json()["detail"]
+    monkeypatch.setattr(agents, "_jiwa_talk", lambda op, text="": {"ok": op in ("bar", "status"), "bar": True})
+    monkeypatch.setattr(agents, "_jiwa_main", lambda: [type("P", (), {"pid": 1})()])
+    assert press().status_code == 200
+    assert client.get(f"{URL}/status", headers=desk["h"]).json()["jiwa"]["bar"] is True
+
+
 def test_running_jiwa_gets_commands_over_its_pipe_without_a_new_process(client, desk, monkeypatch):
     sent, launched = [], []
 

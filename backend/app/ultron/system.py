@@ -52,6 +52,19 @@ def combo(*vks: int) -> None:
         user32.keybd_event(vk, 0, 2, 0)
 
 
+def size_window(how: int) -> None:
+    """Maximise (3), minimise (6) or restore (9) the window in front."""
+    import ctypes
+
+    user32 = ctypes.WinDLL("user32")  # its own copy, so the types below change nothing elsewhere
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    user32.ShowWindowAsync.argtypes = (ctypes.c_void_p, ctypes.c_int)
+    front = user32.GetForegroundWindow()
+    if how not in (3, 6, 9) or not front:
+        raise SystemError_("There is no window in front.")
+    user32.ShowWindowAsync(front, how)
+
+
 def media(action: str) -> str:
     if action not in ("media_next", "media_prev", "media_play_pause", "volume_mute"):
         raise SystemError_("Unknown media action.")

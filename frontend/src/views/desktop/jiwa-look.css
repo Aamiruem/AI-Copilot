@@ -1,5 +1,5 @@
-/* Workflows on the Jiwa page: Jiwa's own dashboard look (from Jiwa app/jiwa.css), inside Autopilot (jw-). Dark by default, light with the
-   light theme, like Jiwa itself. */
+/* The Jiwa page: Jiwa's own window (from Jiwa app/jiwa.css), inside Autopilot (jw-). Dark by default, light with the light
+   theme, like Jiwa itself. */
 .jw-win {
   --jw-bg: #191a1d;
   --jw-rail: #121315;
@@ -107,7 +107,359 @@
 .jw-section .dk-key {
   margin-top: 4px;
 }
+.jw-win .jw-primary {
+  border-color: transparent;
+  background: var(--jw-ink);
+  color: var(--jw-bg);
+}
+.jw-wide {
+  width: min(100%, 1040px);
+}
+.jw-win .jw-warn {
+  color: var(--jx-warn);
+}
+.jw-win .jw-small {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.jw-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+.jw-field select {
+  flex: 1;
+  min-width: 0;
+}
+.jw-says {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+.jw-says dt {
+  margin-bottom: 7px;
+  color: var(--jw-muted);
+  font-size: 13px;
+}
+.jw-says dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.jw-win .jw-says button,
+.jw-win .jw-examples button {
+  padding: 8px 14px;
+  border-radius: 24px;
+  color: var(--jw-muted);
+  font-size: 13px;
+}
+
+/* the side rail */
+.jw-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 216px;
+  padding: 25px 15px 18px;
+  border-right: 1px solid var(--jw-line);
+  background: var(--jw-rail);
+}
+.jw-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 30px;
+  padding-left: 10px;
+  font-size: 19px;
+  letter-spacing: -0.7px;
+}
+.jw-win .jw-rail button {
+  width: 100%;
+  min-height: 41px;
+  margin-bottom: 3px;
+  padding: 10px 11px;
+  gap: 11px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.jw-win .jw-rail button:hover:not(:disabled),
+.jw-win .jw-rail button.selected {
+  background: var(--jw-hover);
+}
+.jw-rail em {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--jw-accent);
+  color: var(--jw-bg);
+  font-size: 12px;
+  font-style: normal;
+}
+.jw-switch {
+  width: 30px;
+  height: 18px;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--jw-muted);
+}
+.jw-switch::after {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--jw-bg);
+  transition: transform 150ms ease;
+}
+[aria-pressed='true'] > .jw-switch {
+  background: var(--jw-accent);
+}
+[aria-pressed='true'] > .jw-switch::after {
+  transform: translateX(12px);
+}
+.jw-theme {
+  display: flex;
+  margin-top: 14px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--jw-hover);
+}
+.jw-win .jw-theme button {
+  justify-content: center;
+  min-height: 30px;
+  margin: 0;
+  padding: 4px 0;
+  border-radius: 8px;
+  color: var(--jw-muted);
+  font-size: 12px;
+}
+.jw-win .jw-theme button[aria-pressed='true'] {
+  background: var(--jw-bg);
+  color: var(--jw-ink);
+}
+
+/* top line, home and bottom line */
+.jw-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.jw-top,
+.jw-foot {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 16px 28px;
+  color: var(--jw-muted);
+  font-size: 13px;
+}
+.jw-top {
+  border-bottom: 1px solid var(--jw-line);
+}
+.jw-win .jw-model,
+.jw-win .jw-plain,
+.jw-win .jw-wake,
+.jw-win .jw-foot button {
+  padding: 5px 0;
+  border: 0;
+  background: none;
+}
+.jw-win .jw-model {
+  color: var(--jw-ink);
+  font-size: 14px;
+}
+.jw-win .jw-model::after {
+  content: '\2304';
+  color: var(--jw-muted);
+}
+.jw-win .jw-model:hover,
+.jw-win .jw-plain:hover:not(:disabled),
+.jw-win .jw-foot button:hover {
+  background: none;
+  color: var(--jw-accent);
+}
+.jw-win .jw-wake {
+  color: var(--jw-accent);
+}
+.jw-hands {
+  padding: 3px 10px;
+  border: 1px solid var(--jw-line);
+  border-radius: 20px;
+  color: var(--jw-good);
+  font-size: 12px;
+  font-weight: 600;
+}
+.jw-win .jw-stop {
+  padding: 6px 9px;
+  color: var(--jw-ink);
+}
+.jw-win kbd {
+  border: 0;
+  background: none;
+  color: var(--jw-muted);
+  font:
+    12px 'Segoe UI',
+    sans-serif;
+}
+.jw-home {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.jw-center {
+  width: min(610px, 90%);
+  margin: auto;
+  padding: 26px 0;
+  text-align: center;
+}
+.jw-center h1 {
+  overflow-wrap: anywhere;
+}
+.jw-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 58px;
+  margin-bottom: 20px;
+}
+.jw-wave b {
+  width: 6px;
+  height: 16px;
+  border-radius: 6px;
+  background: var(--jw-ink);
+}
+.jw-wave b:nth-child(even) {
+  height: 32px;
+}
+.jw-wave b:nth-child(3) {
+  height: 49px;
+}
+.jw-wave.active b {
+  background: var(--jw-good);
+  animation: jw-talk 0.6s ease-in-out infinite alternate;
+}
+.jw-wave.active b:nth-child(even) {
+  animation-delay: -0.4s;
+}
+@keyframes jw-talk {
+  to {
+    transform: scaleY(0.36);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jw-wave.active b {
+    animation: none;
+  }
+}
+.jw-ask {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 28px;
+  padding: 12px 13px 12px 22px;
+  border: 1px solid var(--jw-line);
+  border-radius: 24px;
+  box-shadow: 0 6px 24px var(--jw-shadow);
+}
+.jw-ask:focus-within {
+  border-color: var(--jw-muted);
+}
+.jx .jw-ask input,
+.jx .jw-ask input:focus {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 17px;
+}
+.jw-win .jw-ask button {
+  padding: 11px;
+  border: 0;
+  border-radius: 50%;
+}
+.jw-win .jw-mic {
+  background: var(--jw-rail);
+}
+.jw-win .jw-mic.on {
+  background: var(--jw-good);
+  color: var(--jw-bg);
+}
+.jw-win .jw-send,
+.jw-win .jw-send:hover:not(:disabled) {
+  background: var(--jw-ink);
+  color: var(--jw-bg);
+}
+.jw-examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 11px;
+  margin: 19px 0 16px;
+}
+.jw-foot {
+  justify-content: space-between;
+}
+.jw-win .jw-foot button {
+  display: block;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a phone: the rail becomes a strip above the page */
 @media (max-width: 860px) {
+  .jw-win {
+    flex-direction: column;
+  }
+  .jw-rail {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    padding: 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--jw-line);
+  }
+  .jw-brand,
+  .jw-rail .jw-push {
+    display: none;
+  }
+  .jw-rail nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    width: 100%;
+  }
+  .jw-win .jw-rail > button {
+    flex: 1;
+    width: auto;
+  }
+  .jw-win .jw-rail button {
+    margin: 0;
+    padding: 9px;
+    gap: 7px;
+  }
+  .jw-theme {
+    width: 100%;
+    margin: 0;
+  }
+  .jw-top,
+  .jw-foot {
+    padding: 12px 16px;
+  }
+  .jw-win h1 {
+    font-size: 26px;
+  }
   .jw-section {
     padding: 24px 18px;
   }

@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 ALLOWED = re.compile(
     r"^/(?:status|apps"
     r"|freefall/(?:run|answer|stop|models)"
-    r"|jiwa/(?:command|instant|open|wake|listen|settings|stop|close)"
+    r"|jiwa/(?:command|instant|open|wake|listen|settings|bar|stop|close)"
     r"|jiwa/flows(?:/[A-Za-z0-9-]{1,40}(?:/(?:run|delete))?)?"
     r"|jiwa/flow-runs/[A-Za-z0-9-]{1,40}/(?:stop|answer))$"
 )

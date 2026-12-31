@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { findFlow, JIWA_ENV, SPOKEN } from '../views/desktop/jiwaVoice'
 import {
   asksAi,
   deskFacts,
+  doSoon,
   mergeHealth,
   pageCommand,
   splitTasks,
@@ -109,4 +111,54 @@ it('takes a Hinglish order that starts with “is” as work, and an English que
   expect(asksAi('is file ka naam badlo')).toBe(false)
   expect(asksAi('is topic ke baare mein batao')).toBe(true)
   expect(asksAi('is Python hard to learn')).toBe(true)
+})
+
+describe('the Jiwa page by voice', () => {
+  const doing = (t) => {
+    const c = pageCommand(t, JIWA_ENV)
+    return c && [c.do, c.value]
+  }
+  it.each([
+    ['show activity', ['tab', 'history']],
+    ['Open connections', ['tab', 'models']],
+    ['tasks kholo', ['tab', 'tasks']],
+    ['go to home', ['tab', 'home']],
+    ['dark mode', ['theme', 'dark']],
+    ['auto theme', ['theme', 'system']],
+    ['hide the floating bar', ['bar', false]],
+    ['close jiwa', ['act', 'close']],
+    ['open jiwa settings', ['act', 'settings']],
+    ['mic off', ['listen', 'push']],
+    ['run the morning workflow', ['flow', 'morning']],
+    ['study music workflow chalao', ['flow', 'study music']],
+    ['clear activity', ['clear', undefined]],
+  ])('%s', (text, what) => expect(doing(text)).toEqual(what))
+
+  it('leaves the PC its own words', () => {
+    for (const t of ['open settings', 'open chrome', 'volume 40', 'maximize', 'open voice recorder', 'close chrome'])
+      expect(doing(t)).toBeNull()
+    for (const t of SPOKEN[0][1]) expect(doing(t), t).not.toBeNull()
+  })
+
+  it('does only complete, harmless commands early', () => {
+    for (const t of ['volume 40', 'mute', 'stop', 'show activity', 'dark mode', 'switch window'])
+      expect(doSoon(t, JIWA_ENV), t).toBe(true)
+    for (const t of [
+      'open notepad',
+      'volume 4',
+      'lock the pc',
+      'close chrome',
+      'run the morning workflow',
+      'clear',
+      'paste',
+    ])
+      expect(doSoon(t, JIWA_ENV), t).toBe(false)
+  })
+
+  it('finds a workflow by name, never a guess between two', () => {
+    const flows = [{ name: 'Morning setup' }, { name: 'Study music' }, { name: 'Study notes' }]
+    expect(findFlow(flows, 'morning').name).toBe('Morning setup')
+    expect(findFlow(flows, 'study')).toBeNull()
+    expect(findFlow(flows, 'Study notes').name).toBe('Study notes')
+  })
 })

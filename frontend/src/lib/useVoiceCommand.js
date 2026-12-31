@@ -11,6 +11,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  *   until the user stays quiet that long after the assistant finished (pass `paused` while it works and talks)
  * - other readings: onCommand(text, 'voice', confidence, readings) also gets the recogniser's other guesses, best first,
  *   so the page can pick the one that makes sense or ask when it is not sure
+ * - early: `early(text)` true means the words so far are a complete command: it is done once they stand still for a
+ *   moment, not when the browser ends the phrase (often a second later). What is said after it is a command of its own.
  * Speech is processed by the browser; nothing is recorded by this app.
  */
 // Speech engines often hear a rare name as something else; these spellings count as the same wake word.
@@ -22,6 +24,25 @@ const HEARD_AS = {
   ultron: ['ultron', 'altron', 'ultran', 'altran', 'alt ron', 'all tron', 'ultra on'],
 }
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const EARLY_MS = 300 // the words must stand still this long
+const EARLY_KEEP = 5000 // the browser's final version of the phrase arrives within this time
+const plain = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+/** What `text` still asks for after `done` was carried out: '' nothing, the next command, or all of it when it is
+ * really another command ("volume 10" became "volume 100"), null when other words simply follow it. */
+export function stillToDo(text, done) {
+  const all = plain(text)
+  const had = plain(done)
+  if (all === had) return ''
+  if (!all.startsWith(`${had} `)) return text
+  const next = /^(?:and then|and|then|also|aur|phir)\s+(.+)$/.exec(all.slice(had.length + 1))
+  return next ? next[1] : null
+}
 
 /** "jarvis, altron" -> every spelling to listen for (one or more wake words, comma-separated). */
 export function wakeWords(setting = 'jarvis', exact = false) {
@@ -70,6 +91,7 @@ export function useVoiceCommand({
   name = '', // the assistant's name: saying it interrupts, also with an open microphone (no wake word)
   onIgnored, // (text) a clear phrase was heard but not acted on because it did not start with the wake word
   isUser, // (text) => true when the user is clearly talking over the assistant: interrupt and listen
+  early, // (text) => true when an unfinished phrase is already a complete command
   isEcho, // (text) => true when the microphone heard the assistant's own voice: never an interruption or a command
 }) {
   const Recognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
@@ -89,7 +111,8 @@ export function useVoiceCommand({
   const bargeRef = useRef(onBargeIn) // e.g. stop JARVIS's neural voice when the user starts talking
   bargeRef.current = onBargeIn
   const opts = useRef({})
-  opts.current = { wakeWord, handsFree, minWords, followUpMs, exactWake, isEcho, isUser, name, onIgnored }
+  opts.current = { wakeWord, handsFree, minWords, followUpMs, exactWake, isEcho, isUser, name, onIgnored, early }
+  const soon = useRef({ timer: 0, done: '', at: 0 }) // the command done before its phrase was final
   const barged = useRef(false) // the user interrupted: what they are saying now is a command, not an echo
   const convoUntil = useRef(0) // follow-up window: phrases before this time need no wake word
   const engaged = useRef(false) // the user spoke to the assistant; reopen the window when it finishes
@@ -128,6 +151,8 @@ export function useVoiceCommand({
     (continuous) => {
       if (!Recognition) return
       clearTimeout(restart.current.timer)
+      clearTimeout(soon.current.timer)
+      soon.current.done = ''
       const previous = recRef.current
       const rec = new Recognition()
       // Replace the session before aborting the old one: its late "end" event must not count as this one ending
@@ -154,6 +179,25 @@ export function useVoiceCommand({
             `\\b(${wakeAlternation(opts.current.wakeWord || opts.current.name, opts.current.exactWake)}|stop|ruko|bas)\\b`,
             'i',
           ).test(t))
+      const doNow = (heard) => {
+        const o = opts.current
+        const open = o.handsFree && continuous
+        if (!isCurrent() || soon.current.done || o.isEcho?.(heard)) return
+        if (open && (pausedRef.current || Date.now() < quietUntil.current) && !barged.current) return
+        let cmd = open ? stripWake(heard) : heard
+        if (cmd === null && o.followUpMs && Date.now() < convoUntil.current) cmd = heard
+        cmd = cmd?.trim()
+        if (!cmd || !o.early(cmd)) return
+        soon.current.done = cmd
+        soon.current.at = Date.now()
+        barged.current = false
+        if (open && o.followUpMs) {
+          engaged.current = true
+          convoUntil.current = Date.now() + o.followUpMs
+        }
+        setInterim('')
+        cbRef.current(cmd, 'voice', 1)
+      }
       rec.onspeechstart = () => !continuous && isCurrent() && silence()
       rec.onresult = (e) => {
         if (!isCurrent()) return
@@ -174,6 +218,10 @@ export function useVoiceCommand({
             if (r[0].confidence > 0) conf = Math.min(conf, r[0].confidence)
           } else interimText += r[0].transcript
         }
+        clearTimeout(soon.current.timer)
+        if (soon.current.done && Date.now() - soon.current.at > EARLY_KEEP) soon.current.done = ''
+        if (interimText && !finalText && opts.current.early && !soon.current.done)
+          soon.current.timer = setTimeout(() => doNow(interimText), EARLY_MS)
         if (interimText) {
           if (interrupts(interimText)) {
             if (pausedRef.current) barged.current = true
@@ -183,6 +231,17 @@ export function useVoiceCommand({
         }
         if (finalText.trim()) {
           setInterim('')
+          if (soon.current.done) {
+            const { done } = soon.current
+            soon.current.done = ''
+            const said = opts.current.handsFree && continuous ? (stripWake(finalText) ?? finalText) : finalText
+            let rest = stillToDo(said.trim(), done)
+            // more words with no "and": while a reply is being spoken they are that reply, heard back
+            if (rest === null) rest = pausedRef.current || Date.now() < quietUntil.current ? '' : said.trim()
+            if (!rest || opts.current.isEcho?.(rest)) return
+            // the same breath as a command that was meant for the assistant: no wake word needed again
+            return cbRef.current(rest, 'voice', conf)
+          }
           if (pieces > 1) others = [finalText.trim()]
           if (opts.current.handsFree && continuous) {
             const overlap = pausedRef.current || Date.now() < quietUntil.current
@@ -302,6 +361,7 @@ export function useVoiceCommand({
       wantRef.current = false
       resumeRef.current = false
       clearTimeout(restart.current.timer)
+      clearTimeout(soon.current.timer)
       const rec = recRef.current
       recRef.current = null
       rec?.abort?.()

@@ -1,10 +1,10 @@
 """Everyday PC commands Autopilot does itself in milliseconds, with no AI and no other program: volume, brightness, media
-keys, show desktop, screenshots, the usual folders, how the PC is doing, Windows Settings pages, every installed app
+keys, show desktop, screenshots, copy, paste, save and undo, the size of the window in front, the usual folders, how the PC is doing, Windows Settings pages, every installed app
 (pc_apps.py), well-known sites, searches, the time and locking the PC. In English and Hinglish.
 
 The WHOLE sentence must be one of these commands. "volume 40" is one; "write about volume 40" is not, and goes on to
-Jiwa or the AI. The caller has already checked that this PC may be controlled. Nothing here can delete, send, buy or
-close anything; a search goes to a fixed address with the words encoded into it.
+Jiwa or the AI. The caller has already checked that this PC may be controlled. Nothing here can delete a file, send, buy
+or close anything (cut and paste are what the person asked for, and undo takes them back); a search goes to a fixed address with the words encoded into it.
 """
 from __future__ import annotations
 
@@ -77,6 +77,32 @@ WIN_KEY = 0x5B
 DESKTOP = _rx(r"(?:show|go to) (?:the |my )?desktop|desktop dikhao|minimi[sz]e (?:all|everything)(?: windows)?|sab minimi[sz]e")
 SHOT = _rx(r"(?:take |capture )?(?:a |the )?screen ?shot(?: (?:lo|le lo|of (?:the |my )?(?:screen|pc)))?")
 TASK_VIEW = _rx(r"(?:show |open )?(?:task view|all (?:open )?windows)")
+CTRL, ALT, SHIFT = 0x11, 0x12, 0x10
+_this = r"(?: (?:it|this|that|the (?:file|document|text)|this (?:file|document)))?"
+# what is said -> keys pressed together in the window in front, the answer, the step
+KEYS = (
+    (_rx(rf"copy{_this}|copy (?:the )?selection"), (CTRL, 0x43), "Copied.", "Copy"),
+    (_rx(rf"paste{_this}(?: here)?|(?:yahan )?paste"), (CTRL, 0x56), "Pasted.", "Paste"),
+    (_rx(rf"cut{_this}"), (CTRL, 0x58), "Cut.", "Cut"),
+    (_rx(rf"undo{_this}|wapas karo"), (CTRL, 0x5A), "Undone.", "Undo"),
+    (_rx(rf"redo{_this}"), (CTRL, 0x59), "Done again.", "Redo"),
+    (_rx(rf"save{_this}"), (CTRL, 0x53), "I pressed Save.", "Save"),
+    (_rx(r"(?:switch|next|change|previous|last) (?:the )?(?:window|app)|window badlo|dusr[ia] window"), (ALT, 0x09),
+     "Switched to the other window.", "Switch window"),
+    (_rx(r"(?:go )?full ?screen(?: mode)?|exit full ?screen"), (0x7A,), "Full screen switched.", "Full screen"),
+    (_rx(r"(?:snap|move) (?:this |the )?(?:window )?(?:to the )?left(?: side)?"), (WIN_KEY, 0x25),
+     "The window is on the left.", "Window to the left"),
+    (_rx(r"(?:snap|move) (?:this |the )?(?:window )?(?:to the )?right(?: side)?"), (WIN_KEY, 0x27),
+     "The window is on the right.", "Window to the right"),
+    (_rx(r"(?:open |show )?(?:the )?clipboard(?: history)?"), (WIN_KEY, 0x56), "Here is your clipboard.", "Clipboard"),
+    (_rx(r"(?:open |show )?(?:the )?start menu"), (WIN_KEY,), "Here is the Start menu.", "Start menu"),
+)
+_window = r"(?: (?:it|this|the|this window|the window|window|current window))?"
+SIZES = (
+    (_rx(rf"maximi[sz]e{_window}|(?:window )?bad[ai] karo"), 3, "Maximised.", "Maximise the window"),
+    (_rx(rf"minimi[sz]e{_window}|(?:window )?chhot[ai] karo"), 6, "Minimised.", "Minimise the window"),
+    (_rx(r"restore(?: (?:it|this|the|this window|the window|window))?"), 9, "Restored.", "Restore the window"),
+)
 FOLDERS = {"downloads": "Downloads", "documents": "Personal", "pictures": "My Pictures", "music": "My Music",
            "videos": "My Video", "recycle bin": "RecycleBinFolder"}
 _folders = "|".join(FOLDERS)
@@ -152,6 +178,14 @@ def _do(t: str) -> tuple[str, str] | None:
     if TASK_VIEW.fullmatch(t):
         system.combo(WIN_KEY, 0x09)
         return "These are your open windows.", "Show all windows"
+    for rx, keys, said, step in KEYS:
+        if rx.fullmatch(t):
+            system.combo(*keys)
+            return said, step
+    for rx, how, said, step in SIZES:
+        if rx.fullmatch(t):
+            system.size_window(how)
+            return said, step
     if m := FOLDER.fullmatch(t):
         name = (m[1] or m[2]).lower()
         _open(f"shell:{FOLDERS[name]}")

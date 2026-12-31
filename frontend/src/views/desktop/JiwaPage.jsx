@@ -10,9 +10,6 @@ import {
   Folder,
   Gauge,
   HardDrive,
-  House,
-  Link2,
-  ListChecks,
   Loader2,
   Lock,
   Mic,
@@ -24,7 +21,6 @@ import {
   Search,
   Settings2,
   SkipForward,
-  Square,
   Sun,
   Volume1,
   Volume2,
@@ -34,28 +30,25 @@ import {
   Youtube,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { deskVia, jiwaAction, pcApps, pcDo, useDeskStatus } from '../../lib/desktopAgents'
+import { deskVia, jiwaAction, jiwaFlows, pcApps, pcDo, useDeskStatus } from '../../lib/desktopAgents'
+import { getTheme, onThemeChange, setThemeMode } from '../../lib/theme'
 import { toast } from '../../lib/toast'
 import { Turn } from '../jiwa-ai/JiwaAnswer'
-import { Chip, Core, Panel, PulsePanel } from '../jiwa-ai/JiwaParts'
+import { Panel, PulsePanel } from '../jiwa-ai/JiwaParts'
 import '../jiwa-ai/jiwa-ai.css'
 import { asksAi, pageCommand } from '../skydive/skydiveBrain'
 import { DidYouSay, useCarefulVoice } from '../skydive/useCarefulVoice'
-import { useSkydive, useSpeaker } from '../skydive/useSkydive'
+import { turnStatus, useSkydive, useSpeaker } from '../skydive/useSkydive'
 import { useUltronVoice } from '../ultron/ultronTalk'
 import '../ultron/deck.css'
 import { DeskGate, KeyLine } from './DeskGate'
 import { JiwaFlows } from './JiwaFlows'
+import { Rail, VoiceTab, Wave } from './JiwaHome'
+import { findFlow, JIWA_ENV as ENV } from './jiwaVoice'
 import './desktop.css'
 import './jiwa-look.css'
 import './jiwa-page.css'
 
-const TABS = [
-  ['home', 'Home', House],
-  ['apps', 'Apps', AppWindow],
-  ['flows', 'Workflows', ListChecks],
-  ['settings', 'Settings', Settings2],
-]
 // one click: icon, label, the command
 const QUICK = [
   [Volume2, 'Volume 100', 'volume 100'],
@@ -76,14 +69,12 @@ const QUICK = [
   [Lock, 'Lock PC', 'lock the pc'],
 ]
 const EXAMPLES = [
-  'Open Chrome and set volume to 40',
-  'Notepad kholo aur Hello Jiwa likho',
-  'Search AI tutorials on YouTube',
-  'Open Calculator and tell me today’s date',
+  ['Take a note', 'open notepad'],
+  ['Show controls', 'show numbers'],
+  ['Find a video', 'search AI tutorials on youtube'],
 ]
 const FIRST_APPS =
   /^(?:google chrome|microsoft edge|file explorer|notepad|calculator|visual studio code|whatsapp|word|excel|powerpoint|spotify|settings|paint|task manager)$/i
-const ENV = { pages: { tasks: 'tasks', settings: 'settings', approvals: 'approvals' } }
 const HUES = ['#7c3aed', '#2563eb', '#0891b2', '#059669', '#b45309', '#be185d', '#4f46e5']
 const hueOf = (name) => HUES[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % HUES.length]
 
@@ -129,6 +120,8 @@ export function JiwaPage({ go }) {
   const [autoStart, setAutoStart] = useKept('jiwa.autoStart', 'on')
   const aloud = speak === 'on'
   const { jv, prefs, setVoice } = useUltronVoice()
+  const [theme, setTheme] = useState(() => getTheme().mode)
+  useEffect(() => onThemeChange((t) => setTheme(t.mode)), [])
   const speaker = useSpeaker(jv)
 
   const { turns, run, stop, note, clear, active } = useSkydive({
@@ -158,6 +151,38 @@ export function JiwaPage({ go }) {
     },
     [refresh],
   )
+  const setBar = async (on) => {
+    const now = jiwa?.running ? (jiwa.bar ?? null) : null
+    if (now === null) {
+      // this Jiwa cannot say whether its bar is there: it can be brought up, not hidden
+      if (on === false) return 'Close Jiwa and open it again once, then I can hide its floating bar.'
+      return (await jiwaAction('open')).message
+    }
+    if (now === on) return `The floating bar is already ${on ? 'on' : 'off'}.`
+    await jiwaAction('bar')
+    setTimeout(refresh, 300)
+    return `Floating bar ${now ? 'off' : 'on'}.`
+  }
+  const pressBar = () => {
+    setBusy('bar')
+    void setBar()
+      .catch((e) => toast.err(e))
+      .finally(() => setBusy(''))
+  }
+  const runFlow = async (name) => {
+    const { flows } = await jiwaFlows.list()
+    const flow = findFlow(flows, name)
+    if (!flow) {
+      setTab('tasks')
+      return `I have no workflow called ${name}. These are the ones you saved.`
+    }
+    if (flow.input_names.some((n) => !flow.inputs[n])) {
+      setTab('tasks')
+      return `${flow.name} needs some details first. Press Run and fill them in.`
+    }
+    await jiwaFlows.run(flow.id, flow.inputs)
+    return `${flow.name} started.`
+  }
   const stopAll = () => {
     stop()
     speaker.hush()
@@ -196,26 +221,63 @@ export function JiwaPage({ go }) {
       .trim()
     if (!q) return
     forget()
-    setTab('home')
     const c = pageCommand(q, ENV)
     const say = (line) => {
       note(q, line)
       if (aloud) void speaker.say(line)
     }
-    if (c?.do === 'hush' || c?.do === 'stopAll') return stopAll()
-    if (c?.do === 'clear') return clear()
-    if (c?.do === 'page') return go(c.value)
-    if (c?.do === 'listen') return setListen(c.value)
-    if (c?.do === 'voiceOff' || c?.do === 'voiceOn') {
-      speaker.hush()
-      setSpeak(c.do === 'voiceOn' ? 'on' : 'off')
-      return note(q, c.do === 'voiceOn' ? 'Voice is on.' : 'Voice is off.')
+    const later = (job) =>
+      void job.then(say).catch((e) => {
+        note(q, e.message)
+        toast.err(e)
+      })
+    switch (c?.do) {
+      case 'hush':
+      case 'stopAll':
+        return stopAll()
+      case 'clear':
+        return clear()
+      case 'page':
+        return go(c.value)
+      case 'tab':
+        return setTab(c.value)
+      case 'help':
+        setTab('voice')
+        return say('These are the things you can say.')
+      case 'theme':
+        setThemeMode(c.value)
+        return say(
+          c.value === 'system' ? 'The theme follows Windows.' : `${c.value === 'dark' ? 'Dark' : 'Light'} theme.`,
+        )
+      case 'listen':
+        setListen(c.value)
+        return say(c.value === 'push' ? 'The microphone is off.' : 'I am listening.')
+      case 'voiceOff':
+      case 'voiceOn':
+        speaker.hush()
+        setSpeak(c.do === 'voiceOn' ? 'on' : 'off')
+        return note(q, c.do === 'voiceOn' ? 'Voice is on.' : 'Voice is off.')
+      case 'louder':
+      case 'quieter':
+        setVoice({ volume: Math.max(20, Math.min(100, prefs.volume + (c.do === 'louder' ? 20 : -20))) })
+        return say(c.do === 'louder' ? 'Louder now.' : 'Softer now.')
+      case 'volume':
+        setVoice({ volume: c.value })
+        return say(`My voice is at ${c.value}%.`)
+      case 'act':
+        return later(
+          jiwaAction(c.value).then((r) => {
+            void refresh()
+            return r.message
+          }),
+        )
+      case 'bar':
+        return later(setBar(c.value))
+      case 'flow':
+        return later(runFlow(c.value))
+      default:
     }
-    if (c?.do === 'louder' || c?.do === 'quieter') {
-      const up = c.do === 'louder'
-      setVoice({ volume: Math.max(20, Math.min(100, prefs.volume + (up ? 20 : -20))) })
-      return say(up ? 'Louder now.' : 'Softer now.')
-    }
+    setTab('home')
     return void run(q, source)
   }
   const handleRef = useRef(handle)
@@ -238,6 +300,7 @@ export function JiwaPage({ go }) {
     // with an open microphone, talk in the room must not move the mouse
     overheard: (q) => listen === 'always' && !/\b(?:jiwa|jeeva|jiva|jeewa)\b/i.test(q),
     onCommand: (q) => handleRef.current(q, 'voice'),
+    quick: true,
   })
 
   const openApp = (name) => {
@@ -259,66 +322,80 @@ export function JiwaPage({ go }) {
   }, [apps.list, recent])
 
   const hearing = voice.listening || voice.pushing
-  const state = active ? 'thinking' : jv.speaking ? 'speaking' : hearing ? 'listening' : 'idle'
-  const line =
-    voice.interim ||
-    (jiwa?.asking
-      ? 'Jiwa is asking you something in its window on the PC.'
-      : active
-        ? `Working on ${active} request${active === 1 ? '' : 's'}. You can give the next one.`
-        : listen === 'wake'
-          ? 'Say “Hey Jiwa” and your command'
-          : listen === 'always'
-            ? 'Listening. Say “Jiwa” first for bigger tasks.'
-            : hearing
-              ? 'Listening…'
-              : 'Hindi, English or Hinglish. Type or speak.')
+  const handsFree = listen !== 'push' && !voice.blocked
+  const title = voice.interim
+    ? `“${voice.interim}”`
+    : active
+      ? 'Working…'
+      : voice.pushing
+        ? 'Listening…'
+        : 'What shall we do today?'
+  const hint = jiwa?.asking
+    ? 'Jiwa is asking you something in its window on the PC.'
+    : active
+      ? 'You can give the next one already.'
+      : listen === 'wake'
+        ? 'Say “Hey Jiwa” and your command.'
+        : listen === 'always'
+          ? 'Listening. Say “Jiwa” first for bigger tasks.'
+          : 'Speak naturally or type a task.'
+  const talk = () => {
+    jv.unlock()
+    if (voice.pushing) voice.stopListening()
+    else voice.listenOnce()
+  }
+  const toggleHands = () => {
+    jv.unlock()
+    setListen(listen === 'push' ? 'wake' : 'push')
+  }
+  // Esc is Stop, as in Jiwa's own window
+  const canStop = active > 0 || jv.speaking || voice.pushing
+  const stopRef = useRef(null)
+  stopRef.current = () => {
+    if (voice.pushing) voice.stopListening()
+    stopAll()
+  }
+  useEffect(() => {
+    if (!canStop) return undefined
+    const onKey = (e) => e.key === 'Escape' && !e.defaultPrevented && stopRef.current()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [canStop])
+
   const via = deskVia()
   const spin = (name, Icon, size = 17) =>
     busy === name ? <Loader2 size={size} className="jx-spin" /> : <Icon size={size} />
+  const latest = turns.at(-1)
+  const onHome = turns.filter((t) => t === latest || turnStatus(t) === 'wait').reverse()
+  const list = (some) => (
+    <div className="jx-turns jd-turns" aria-live="polite" aria-label="Sent to Jiwa" role="log">
+      {some.map((t) => (
+        <Turn
+          key={t.id}
+          turn={t}
+          go={go}
+          again={(q) => handle(q)}
+          stop={(id) => {
+            stop(id)
+            void jiwaAction('stop').catch(() => {})
+          }}
+          setHud={() => {}}
+          onChange={refresh}
+        />
+      ))}
+    </div>
+  )
+  const where = !status
+    ? 'Looking for your PC…'
+    : via === 'relay'
+      ? `Linked PC${status.remote?.name ? `: ${status.remote.name}` : ''}`
+      : 'This PC connected'
+  const jiwaState = jiwa?.running ? 'Jiwa is running' : woke.current ? 'Jiwa is starting' : 'Jiwa is closed'
 
   return (
     <div className="jx jd">
-      <header className="jd-hero">
-        <img src="/images/life-computer.webp" width={576} height={384} alt="" decoding="async" />
-        <div className="jd-hero-text">
-          <p className="jx-eyebrow">Your PC, by voice or one click</p>
-          <h1>Jiwa</h1>
-          <p className="jx-greet">Tell your PC what to do. Simple commands are done at once.</p>
-          <div className="jx-chips">
-            <Chip tone={!status ? 'wait' : access?.enabled ? 'ok' : 'warn'}>
-              {!status
-                ? 'Looking for your PC…'
-                : !access?.enabled
-                  ? 'PC not connected'
-                  : via === 'relay'
-                    ? `Linked PC${status.remote?.name ? `: ${status.remote.name}` : ''}`
-                    : 'This PC connected'}
-            </Chip>
-            {ready && (
-              <Chip tone={jiwa.running ? 'ok' : 'warn'}>
-                {jiwa.running ? 'Jiwa is running' : woke.current ? 'Jiwa is starting' : 'Jiwa is closed'}
-              </Chip>
-            )}
-            {ready && <Chip tone={jiwa.key ? 'ok' : 'warn'}>{jiwa.key ? 'Gemini Live' : 'Local commands only'}</Chip>}
-          </div>
-          {ready && (
-            <div className="jd-row">
-              <button type="button" className="jx-btn on" onClick={() => void act('open')} disabled={!!busy}>
-                {spin('open', jiwa.running ? PanelTop : Power)} {jiwa.running ? 'Show Jiwa' : 'Open Jiwa'}
-              </button>
-              {jiwa.running && (
-                <button type="button" className="jx-btn" onClick={() => void act('close')} disabled={!!busy}>
-                  {spin('close', PowerOff)} Close Jiwa
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </header>
-
       <DeskGate access={access} error={!status && error} page="jiwa" onRetry={refresh} />
-      {!status && !error && <div className="skeleton" style={{ height: 160 }} />}
+      {!status && !error && <div className="skeleton" style={{ height: 420 }} />}
       {access?.enabled && jiwa && !jiwa.installed && (
         <section className="jx-panel dk-gate">
           <XCircle size={20} aria-hidden="true" />
@@ -334,130 +411,163 @@ export function JiwaPage({ go }) {
       )}
 
       {ready && (
-        <>
-          <div className="jd-tabs" role="navigation" aria-label="Jiwa">
-            {TABS.map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                className={tab === id ? 'on' : ''}
-                aria-current={tab === id ? 'page' : undefined}
-                onClick={() => setTab(id)}
-              >
-                <Icon size={17} aria-hidden="true" /> {label}
+        <div className="jw-win">
+          <Rail
+            tab={tab}
+            setTab={setTab}
+            working={active}
+            bar={jiwa.running ? jiwa.bar : null}
+            onBar={pressBar}
+            busy={!!busy}
+            theme={theme}
+            setTheme={setThemeMode}
+          />
+          <main className="jw-main">
+            <header className="jw-top">
+              <button type="button" className="jw-model" onClick={() => setTab('models')}>
+                {jiwa.key ? 'Gemini Live' : 'Local commands'}
               </button>
-            ))}
-          </div>
+              <span className="jw-push" />
+              {handsFree && <span className="jw-hands">Hands-free</span>}
+              <button
+                type="button"
+                className="jw-plain"
+                onClick={toggleHands}
+                disabled={!voice.sttSupported}
+                aria-pressed={handsFree}
+                title={handsFree ? 'Turn hands-free listening off' : 'Listen for “Hey Jiwa”'}
+              >
+                {hearing ? 'Mic on' : 'Mic off'}
+              </button>
+              <button type="button" className="jw-stop" onClick={() => stopRef.current()}>
+                ■ Stop <kbd>Esc</kbd>
+              </button>
+            </header>
 
-          {tab === 'home' && (
-            <div className="jx-grid">
-              <section className="jx-panel jx-chat" aria-label="Commands for your PC">
-                <div className="jx-chat-head">
-                  <Core state={state} />
-                  <div className="jx-chat-title">
-                    <h2>What can I do for you?</h2>
-                    <p aria-live="polite">{line}</p>
-                  </div>
-                  <div className="jx-chat-tools">
-                    <select value={listen} onChange={(e) => setListen(e.target.value)} aria-label="How Jiwa listens">
-                      <option value="push">Push to talk</option>
-                      <option value="wake">“Hey Jiwa”</option>
-                      <option value="always">Always listening</option>
-                    </select>
+            {tab === 'home' && (
+              <section className="jw-home">
+                <div className="jw-center">
+                  <Wave on={active > 0 || hearing || jv.speaking} />
+                  <h1>{title}</h1>
+                  <p aria-live="polite">{hint}</p>
+                  <form className="jw-ask" onSubmit={submit}>
+                    <input
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      placeholder="Tell Jiwa what to do…"
+                      aria-label="Command for Jiwa"
+                      maxLength={2000}
+                      autoComplete="off"
+                    />
                     <button
                       type="button"
-                      className="jx-icon"
-                      onClick={() => {
-                        if (aloud) speaker.hush()
-                        setSpeak(aloud ? 'off' : 'on')
-                      }}
-                      aria-pressed={aloud}
-                      aria-label={aloud ? 'Spoken replies on' : 'Spoken replies off'}
-                      title={aloud ? 'Spoken replies on' : 'Spoken replies off'}
+                      className={`jw-mic ${voice.pushing ? 'on' : ''}`}
+                      onClick={talk}
+                      disabled={!voice.sttSupported}
+                      title={voice.sttSupported ? 'Speak a command' : 'Voice input needs Chrome or Edge'}
+                      aria-label="Speak"
                     >
-                      {aloud ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                      <Mic size={19} />
                     </button>
-                  </div>
-                </div>
-                <form className="jx-composer" onSubmit={submit}>
-                  <button
-                    type="button"
-                    className={`jx-mic ${hearing ? 'on' : ''}`}
-                    onClick={() => {
-                      jv.unlock()
-                      if (voice.pushing) voice.stopListening()
-                      else voice.listenOnce()
-                    }}
-                    disabled={!voice.sttSupported || voice.blocked}
-                    title={voice.sttSupported ? 'Speak a command' : 'Voice input needs Chrome or Edge'}
-                    aria-label="Speak"
-                  >
-                    <Mic size={20} />
-                  </button>
-                  <input
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    placeholder="Open any app, change the volume, type, search…"
-                    aria-label="Command for Jiwa"
-                    maxLength={2000}
-                    autoComplete="off"
+                    <button type="submit" className="jw-send" disabled={!text.trim()} title="Send" aria-label="Send">
+                      <ArrowUp size={19} />
+                    </button>
+                  </form>
+                  <DidYouSay
+                    {...{ check, act: yes, dismiss }}
+                    cls={{ box: 'jx-ask', row: 'jx-row', button: 'jx-btn' }}
                   />
-                  {(active > 0 || jv.speaking) && (
-                    <button type="button" className="jx-icon" onClick={stopAll} aria-label="Stop" title="Stop">
-                      <Square size={16} />
-                    </button>
+                  {voice.error && <p className="jw-warn">{voice.error}</p>}
+                  {ignored && listen === 'wake' && (
+                    <p className="jw-small">Heard “{ignored}”. Start with “Hey Jiwa” so I know it is for me.</p>
                   )}
-                  <button type="submit" className="jx-send" disabled={!text.trim()} aria-label="Send">
-                    <ArrowUp size={19} />
-                  </button>
-                </form>
-                <DidYouSay {...{ check, act: yes, dismiss }} cls={{ box: 'jx-ask', row: 'jx-row', button: 'jx-btn' }} />
-                {voice.error && <p className="jx-note t-warn">{voice.error}</p>}
-                {ignored && listen === 'wake' && (
-                  <p className="jx-note">Heard “{ignored}”. Start with “Hey Jiwa” so I know it is for me.</p>
-                )}
-                {listen !== 'push' && (
-                  <p className="jx-note">
-                    Your browser turns speech into text, and may use its maker’s servers for that. “Push to talk” keeps
-                    the microphone off.
-                  </p>
-                )}
-
-                {turns.length === 0 ? (
-                  <div className="jd-examples" aria-label="Examples">
-                    {EXAMPLES.map((x) => (
-                      <button key={x} type="button" onClick={() => handle(x, 'button')}>
-                        {x}
+                  <div className="jw-examples" aria-label="Examples">
+                    {EXAMPLES.map(([label, command]) => (
+                      <button key={label} type="button" onClick={() => handle(command, 'button')}>
+                        {label}
                       </button>
                     ))}
                   </div>
-                ) : (
-                  <>
-                    <div className="jx-turns jd-turns" aria-live="polite" aria-label="Sent to Jiwa" role="log">
-                      {[...turns].reverse().map((t) => (
-                        <Turn
-                          key={t.id}
-                          turn={t}
-                          go={go}
-                          again={(q) => handle(q)}
-                          stop={(id) => {
-                            stop(id)
-                            void jiwaAction('stop').catch(() => {})
-                          }}
-                          setHud={() => {}}
-                          onChange={refresh}
-                        />
-                      ))}
-                    </div>
-                    {active === 0 && (
-                      <button type="button" className="jx-btn jx-new" onClick={clear}>
-                        Clear the list
-                      </button>
-                    )}
-                  </>
-                )}
+                  {listen === 'push' && voice.sttSupported && (
+                    <button type="button" className="jw-wake" onClick={toggleHands}>
+                      Enable “Hey Jiwa”
+                    </button>
+                  )}
+                  {onHome.length > 0 && list(onHome)}
+                </div>
+                <footer className="jw-foot">
+                  <span>{where}</span>
+                  <button type="button" onClick={() => setTab(latest ? 'history' : 'settings')}>
+                    {latest ? `Last: ${latest.q}` : jiwaState} ›
+                  </button>
+                </footer>
+              </section>
+            )}
 
-                <h3 className="jd-h3">One click</h3>
+            {tab === 'voice' && (
+              <VoiceTab
+                listen={listen}
+                setListen={(v) => {
+                  jv.unlock()
+                  setListen(v)
+                }}
+                aloud={aloud}
+                setAloud={(on) => {
+                  if (!on) speaker.hush()
+                  setSpeak(on ? 'on' : 'off')
+                }}
+                supported={voice.sttSupported}
+                error={voice.error}
+                onSay={(x) => handle(x, 'button')}
+              />
+            )}
+
+            {tab === 'models' && (
+              <section className="jw-section">
+                <h1>Connections</h1>
+                <p>What Jiwa uses to understand you and your screen.</p>
+                <article>
+                  <small>Current connection</small>
+                  <h3>{jiwa.key ? 'Gemini Live' : 'Local commands'}</h3>
+                  <p>
+                    {jiwa.key
+                      ? 'Jiwa uses the Gemini key saved in Autopilot for work on the screen. Everyday commands need no AI.'
+                      : 'No Gemini key yet, so only the built-in commands work.'}
+                  </p>
+                  <KeyLine hasKey={jiwa.key} go={go} what="Jiwa's AI" />
+                </article>
+                <article>
+                  <small>Your PC</small>
+                  <h3>{where}</h3>
+                  <p>{jiwaState}.</p>
+                </article>
+              </section>
+            )}
+
+            {tab === 'tasks' && <JiwaFlows />}
+
+            {tab === 'history' && (
+              <section className="jw-section">
+                <div className="jd-row">
+                  <h1>Activity</h1>
+                  <span className="jw-push" />
+                  {turns.length > active && (
+                    <button type="button" onClick={clear}>
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <p>What you asked since you opened this page, with the time each one took.</p>
+                {turns.length ? list([...turns].reverse()) : <article>Nothing yet.</article>}
+                {via !== 'relay' && <PulsePanel here />}
+              </section>
+            )}
+
+            {tab === 'apps' && (
+              <section className="jw-section jw-wide">
+                <h1>Apps</h1>
+                <p>One click, or say “open” and the name.</p>
+                <h3 className="jd-h3">Quick controls</h3>
                 <div className="jd-quick">
                   {QUICK.map(([Icon, label, command]) => (
                     <button key={label} type="button" onClick={() => handle(command, 'button')}>
@@ -465,69 +575,54 @@ export function JiwaPage({ go }) {
                     </button>
                   ))}
                 </div>
+                {mine.length > 0 && <h3 className="jd-h3">My apps</h3>}
+                <AppGrid list={mine} open={openApp} />
+                <h3 className="jd-h3">All apps</h3>
+                <AllApps apps={apps} retry={loadApps} open={openApp} />
               </section>
+            )}
 
-              <div className="jx-side">
-                <Panel
-                  icon={AppWindow}
-                  title="My apps"
-                  action={
-                    <button type="button" className="jx-btn" onClick={() => setTab('apps')}>
-                      {apps.list ? `All ${apps.list.length}` : 'All apps'}
+            {tab === 'settings' && (
+              <section className="jw-section">
+                <h1>Settings</h1>
+                <p>{jiwaState}.</p>
+                <article>
+                  <h3>The Jiwa app</h3>
+                  <p>It does the work on your screen. Everyday commands also work while it is closed.</p>
+                  <div className="jd-row">
+                    <button type="button" className="jw-primary" onClick={() => void act('open')} disabled={!!busy}>
+                      {spin('open', jiwa.running ? PanelTop : Power)} {jiwa.running ? 'Show Jiwa' : 'Open Jiwa'}
                     </button>
-                  }
-                >
-                  <AppsState apps={apps} retry={loadApps} />
-                  <AppGrid list={mine} open={openApp} />
-                </Panel>
-                {via !== 'relay' && <PulsePanel here />}
-              </div>
-            </div>
-          )}
-
-          {tab === 'apps' && <AllApps apps={apps} retry={loadApps} open={openApp} />}
-
-          {tab === 'flows' && (
-            <div className="jw-win jd-win">
-              <JiwaFlows />
-            </div>
-          )}
-
-          {tab === 'settings' && (
-            <div className="jx-grid">
-              <Panel icon={Link2} title="Jiwa’s AI">
-                <p>
-                  {jiwa.key
-                    ? 'Gemini Live is connected. Jiwa uses the Gemini key saved in Autopilot for work on the screen.'
-                    : 'No Gemini key yet, so only the built-in commands work.'}
-                </p>
-                <KeyLine hasKey={jiwa.key} go={go} what="Jiwa's AI" />
-                <div className="jd-row">
-                  <button type="button" className="jx-btn" onClick={() => void act('settings')} disabled={!!busy}>
-                    {spin('settings', Settings2)} Open Jiwa’s own settings
-                  </button>
-                </div>
-              </Panel>
-              <Panel icon={Mic} title="Start and listening">
-                <label className="jd-check">
-                  <input
-                    type="checkbox"
-                    checked={autoStart === 'on'}
-                    onChange={(e) => setAutoStart(e.target.checked ? 'on' : 'off')}
-                  />
-                  Start Jiwa quietly when I open this page
-                </label>
-                <p className="jx-muted">Jiwa can also listen with the PC’s own microphone, useful from your phone.</p>
-                <div className="jd-row">
-                  <button type="button" className="jx-btn" onClick={() => void act('listen')} disabled={!!busy}>
+                    {jiwa.running && (
+                      <button type="button" onClick={() => void act('close')} disabled={!!busy}>
+                        {spin('close', PowerOff)} Close Jiwa
+                      </button>
+                    )}
+                    <button type="button" onClick={() => void act('settings')} disabled={!!busy}>
+                      {spin('settings', Settings2)} Jiwa’s own settings
+                    </button>
+                  </div>
+                  <label className="jd-check">
+                    <input
+                      type="checkbox"
+                      checked={autoStart === 'on'}
+                      onChange={(e) => setAutoStart(e.target.checked ? 'on' : 'off')}
+                    />
+                    Start Jiwa quietly when I open this page
+                  </label>
+                </article>
+                <article>
+                  <h3>The PC’s own microphone</h3>
+                  <p>Jiwa can listen on the PC itself, useful when you are here from your phone.</p>
+                  <button type="button" onClick={() => void act('listen')} disabled={!!busy}>
                     {spin('listen', Mic)} Use the PC’s microphone
                   </button>
-                </div>
-                <p className="jx-muted">Jiwa asks you first before anything that sends, buys, moves or deletes.</p>
-              </Panel>
-            </div>
-          )}
-        </>
+                </article>
+                <p>Jiwa asks you first before anything that sends, buys, moves or deletes.</p>
+              </section>
+            )}
+          </main>
+        </div>
       )}
     </div>
   )

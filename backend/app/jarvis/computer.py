@@ -1,4 +1,5 @@
-"""JARVIS computer control (roadmap phase 5): open allow-listed apps, list and search your folders, organize Downloads.
+"""JARVIS computer control (roadmap phase 5): open allow-listed apps, list and search your folders, organize Downloads
+or the Desktop, and save a new file.
 
 Safety model (enforced here, not in the UI):
 - Off unless JARVIS_ALLOW_COMPUTER_CONTROL=true, and even then only for requests from this same machine (loopback),
@@ -6,7 +7,8 @@ Safety model (enforced here, not in the UI):
 - Apps: a fixed allow-list launched without a shell. No arbitrary commands.
 - Files: only Downloads, Documents and Desktop. Paths are resolved and must stay inside the folder; symlinks and
   hidden files are skipped.
-- Organize: Downloads only. A plan is previewed first and applied only on confirmation; files are moved into
+- New files go to Documents/JARVIS, with a plain-text extension from a fixed list. Nothing is overwritten or run.
+- Organize: Downloads and Desktop only. A plan is previewed first and applied only on confirmation; files are moved into
   category sub-folders, never deleted or overwritten. Every applied plan writes an undo journal to disk, so
   "undo" works even after a restart.
 """
@@ -24,6 +26,8 @@ import webbrowser
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
+
+from pydantic import BaseModel, Field
 
 from ..config import DATA_DIR, settings
 from . import pcinfo
@@ -169,6 +173,49 @@ def launch(app_id: str) -> str:
         except FileNotFoundError as exc:
             raise ControlError(f"{app_id} is not installed on this computer.", 404) from exc
     return app_id
+
+
+SAVE_TYPES = {".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".json", ".md", ".txt", ".csv", ".sql", ".java", ".c",
+              ".cpp", ".cs", ".go", ".rs", ".xml", ".yaml", ".yml"}
+
+
+class SaveIn(BaseModel):
+    name: str = Field(min_length=3, max_length=90)
+    text: str = Field(min_length=1, max_length=200_000)
+
+
+def _show_file(path: Path) -> str:
+    """Open it in an editor, never with its own program: that would run a script."""
+    code = shutil.which("code")
+    exe = Path(code).parent.parent / "Code.exe" if code else None
+    editor, name = (str(exe), "VS Code") if exe and exe.is_file() else ("notepad.exe", "Notepad")
+    if sys.platform != "win32":
+        return ""
+    subprocess.Popen([editor, str(path)], shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+    return name
+
+
+def save_new(name: str, text: str) -> dict:
+    """Write a new file into Documents/JARVIS and show it in an editor. The code in it is not run."""
+    stem, ext = Path(name).stem, Path(name).suffix.lower()
+    stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in stem).strip("_")[:60]
+    if ext not in SAVE_TYPES or not stem:
+        raise ControlError("I can't save that kind of file.")
+    if stem.upper() in {"CON", "PRN", "AUX", "NUL", *(f"{d}{n}" for d in ("COM", "LPT") for n in range(1, 10))}:
+        stem += "_file"
+    folder = _root("documents") / "JARVIS"
+    folder.mkdir(exist_ok=True)
+    for n in range(1, 200):
+        path = folder / f"{stem}{'' if n == 1 else f'_{n}'}{ext}"
+        try:
+            with path.open("x", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+            break
+        except FileExistsError:
+            continue
+    else:
+        raise ControlError("There are too many files with that name.", 409)
+    return {"name": path.name, "path": str(path), "editor": _show_file(path)}
 
 
 # ---------------------------------------------------------------- files (read)
@@ -335,8 +382,8 @@ def _free_name(target: Path, taken: set[str]) -> Path:
 
 
 def plan_organize(user_id: str, key: str = "downloads") -> dict:
-    if key != "downloads":
-        raise ControlError("I only organize your Downloads folder.", 400)
+    if key not in ("downloads", "desktop"):
+        raise ControlError("I only organize your Downloads and Desktop folders.", 400)
     root = _root(key)
     now = time.time()
     for pid in [k for k, v in _plans.items() if v["expires"] < now]:
@@ -364,7 +411,7 @@ def plan_organize(user_id: str, key: str = "downloads") -> dict:
 def apply_organize(user_id: str, plan_id: str) -> dict:
     plan = _plans.get(plan_id)
     if plan is None or plan["user_id"] != user_id or plan["expires"] < time.time():
-        raise ControlError("That preview has expired. Ask me to organize your downloads again.", 410)
+        raise ControlError("That preview has expired. Ask me to organize the folder again.", 410)
     del _plans[plan_id]  # a preview is applied at most once
     root = Path(plan["root"])
     done, failed, created = [], [], set()

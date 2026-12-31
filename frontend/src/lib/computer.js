@@ -103,17 +103,21 @@ export async function undoable() {
   return (await pc('/history')).items
 }
 
-export async function planOrganize() {
-  const p = await pc('/organize/plan', { method: 'POST' })
+/** Save text as a new file in Documents/JARVIS and show it in an editor. It is not run. */
+export const saveOnPc = (name, text) => pc('/save', { method: 'POST', json: { name, text } })
+
+export async function planOrganize(folder = 'downloads') {
+  const p = await pc(`/organize/plan${folder === 'desktop' ? '?folder=desktop' : ''}`, { method: 'POST' })
+  const where = FOLDER[folder] || folder
   if (!p.count)
-    return { plan: p, text: 'Your Downloads folder is already tidy: there are no loose files I know how to sort.' }
+    return { plan: p, text: `Your ${where} folder is already tidy: there are no loose files I know how to sort.` }
   const groups = Object.entries(p.groups)
     .map(([k, v]) => `${v} into ${k}`)
     .join(', ')
   return {
     plan: p,
     text:
-      `I can move ${p.count} file${p.count === 1 ? '' : 's'} in Downloads into sub-folders: ${groups}.` +
+      `I can move ${p.count} file${p.count === 1 ? '' : 's'} in ${where} into sub-folders: ${groups}.` +
       (p.left_alone
         ? p.left_alone === 1
           ? " 1 file I don't recognise stays where it is."
@@ -136,7 +140,7 @@ export async function applyOrganize(id) {
 
 export async function undoOrganize(id) {
   const r = await pc(`/organize/${id}/undo`, { method: 'POST' })
-  return `Undone. ${r.restored} file${r.restored === 1 ? '' : 's'} back in Downloads${
+  return `Undone. ${r.restored} file${r.restored === 1 ? '' : 's'} back where they were${
     r.failed.length ? `; ${r.failed.length} could not be restored` : ''
   }.`
 }

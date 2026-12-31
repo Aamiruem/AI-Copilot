@@ -6,6 +6,8 @@ Safety model (enforced here, not in the page):
 - Fixed kinds of steps only. Keys come from a short list (no Win+R); apps are looked up in the Start menu; no shell.
 - A step that may send, delete, buy, install, agree to or close something is not done until the request says the
   person confirmed it. The arrow already points at the button then, so they see what they are saying yes to.
+- Shutting down, restarting and sleeping always need a yes. A shutdown or restart then waits POWER_WAIT seconds, any
+  stop cancels it, and Windows is never told to force programs, so an app with unsaved work can still hold it back.
 - The person always wins: moving the mouse during a step stops it, and typing stops when another window comes up.
 - Typed text is never logged. Pictures of the screen go to the page on this PC and nowhere else.
 """
@@ -21,8 +23,10 @@ import sys
 import threading
 import time
 import webbrowser
+from datetime import datetime
+from pathlib import Path
 from typing import Literal
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -42,6 +46,7 @@ if WIN:
 
 GLIDE = 0.45  # seconds the arrow takes to reach its place, so it can be followed with the eyes
 MAX_TEXT = 500
+POWER_WAIT = 30  # seconds between the yes and the shutdown, to change your mind
 TAKEN = "You moved the mouse, so I stopped."
 BROWSERS = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "autopilot.exe", "electron.exe"}
 TERMINALS = {"cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe", "conhost.exe", "openconsole.exe", "wsl.exe",
@@ -67,7 +72,9 @@ SEARCH = {"google": "https://www.google.com/search?q=", "youtube": "https://www.
 VK = {
     "enter": 0x0D, "tab": 0x09, "escape": 0x1B, "space": 0x20, "backspace": 0x08, "delete": 0x2E, "up": 0x26, "down": 0x28,
     "left": 0x25, "right": 0x27, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "win": 0x5B, "ctrl": 0x11,
-    "shift": 0x10, "alt": 0x12, **{f"f{n}": 0x6F + n for n in range(1, 13)}, **{c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz"},
+    "shift": 0x10, "alt": 0x12, "volumemute": 0xAD, "volumedown": 0xAE, "volumeup": 0xAF, "nexttrack": 0xB0,
+    "prevtrack": 0xB1, "playpause": 0xB3, **{f"f{n}": 0x6F + n for n in range(1, 13)},
+    **{c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz"},
 }
 EXTENDED = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E, 0x5B}
 ALONE = {"enter", "tab", "escape", "space", "backspace", "delete", "up", "down", "left", "right", "home", "end", "pageup",
@@ -77,9 +84,15 @@ COMBOS = {*(f"ctrl+{c}" for c in "acvxzysftnplw"), "ctrl+shift+t", "ctrl+tab", "
 PLACES = {"center": (0.5, 0.5), "top": (0.5, 0.04), "bottom": (0.5, 0.96), "left": (0.03, 0.5), "right": (0.97, 0.5),
           "top left": (0.03, 0.04), "top right": (0.97, 0.04), "bottom left": (0.03, 0.96), "bottom right": (0.97, 0.96)}
 
+MEDIA = {"play": ("playpause", "Pressed play."), "pause": ("playpause", "Pressed pause."), "next": ("nexttrack", "Next track."),
+         "previous": ("prevtrack", "Previous track."), "louder": ("volumeup", "Volume up."),
+         "quieter": ("volumedown", "Volume down."), "mute": ("volumemute", "Switched the sound off or on.")}
+
+
 class HandsIn(BaseModel):
     """One step for the mouse and keyboard; `sure` means the person said yes to what the step before asked."""
-    kind: Literal["move", "goto", "find", "click", "scroll", "type", "key", "open", "search", "window"]
+    kind: Literal["move", "goto", "find", "click", "scroll", "type", "key", "open", "search", "window",
+                  "shot", "media", "power", "url"]
     sure: bool = False
     dir: Literal["up", "down", "left", "right"] = "down"
     px: int = Field(default=150, ge=1, le=4000)
@@ -93,10 +106,13 @@ class HandsIn(BaseModel):
     q: str = Field(default="", max_length=200)
     site: Literal["google", "youtube"] = "google"
     op: Literal["close", "minimize", "maximize", "switch"] = "switch"
+    media: Literal["play", "pause", "next", "previous", "louder", "quieter", "mute"] = "play"
+    power: Literal["shutdown", "restart", "sleep", "lock", "cancel"] = "cancel"
+    url: str = Field(default="", max_length=600, pattern=r"^(https://[^\s\\\x00-\x1f]+)?$")
 
     @model_validator(mode="after")
     def complete(self):
-        need = {"find": "name", "open": "name", "type": "text", "key": "key", "search": "q"}.get(self.kind)
+        need = {"find": "name", "open": "name", "type": "text", "key": "key", "search": "q", "url": "url"}.get(self.kind)
         if need and not getattr(self, need).strip():
             raise ValueError(f"{need} is missing")
         return self
@@ -104,7 +120,8 @@ class HandsIn(BaseModel):
     def note(self) -> str:
         """For the audit trail: never what was typed or searched."""
         detail = {"type": f"{len(self.text)} characters", "find": f"{self.act} {self.name}", "open": self.name, "key": self.key,
-                  "window": self.op}.get(self.kind, "")
+                  "window": self.op, "media": self.media, "power": self.power,
+                  "url": urlsplit(self.url).hostname or ""}.get(self.kind, "")
         return f"{self.kind} {detail}".strip() + (" (confirmed)" if self.sure else "")
 
 
@@ -669,6 +686,90 @@ def _window(op: str, sure: bool) -> str | dict:
     return {"close": f"Closed “{title}”.", "minimize": f"Minimized “{title}”.", "maximize": f"Maximized “{title}”."}[op]
 
 
+# ------------------------------------------------------------------ screenshots, music and power
+def _pictures() -> Path:
+    from .computer import _read_root
+
+    try:
+        return _read_root("pictures") / "Screenshots"
+    except ControlError:
+        return Path.home() / "Pictures" / "Screenshots"
+
+
+def _grab():
+    from PIL import ImageGrab
+
+    return ImageGrab.grab(all_screens=True)
+
+
+def _shot() -> str:
+    """Every monitor in one picture, in the folder Windows uses for its own screenshots."""
+    folder = _pictures()
+    try:
+        im = _grab()
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"JARVIS {datetime.now():%Y-%m-%d %H-%M-%S-%f}"[:-3]
+        im.save(f"{path}.png")
+    except OSError as exc:
+        raise ControlError("I could not take the screenshot; the screen may be locked.", 409) from exc
+    return f"Screenshot saved in Pictures, Screenshots: {path.name}.png."
+
+
+def _media(what: str, times: int) -> str:
+    key, said = MEDIA[what]
+    for _ in range(times if what in ("louder", "quieter") else 1):  # one press is 2 %
+        _keys([key])
+    return said
+
+
+_timer: threading.Timer | None = None
+
+
+def _turn(what: str) -> None:
+    if what == "lock":
+        user32.LockWorkStation()
+    elif what == "sleep":
+        ctypes.WinDLL("PowrProf").SetSuspendState(0, 0, 0)
+    else:  # no /f and no /t: a wait would make Windows close programs by force
+        subprocess.Popen(["shutdown", "/s" if what == "shutdown" else "/r", "/t", "0"], creationflags=0x08000000)
+
+
+def _cancel_power() -> bool:
+    global _timer
+    waiting, _timer = _timer, None
+    if waiting:
+        waiting.cancel()
+    return bool(waiting)
+
+
+def _power(what: str, sure: bool) -> str | dict:
+    global _timer
+    if what == "cancel":
+        return "Cancelled. The computer stays on." if _cancel_power() else "No shutdown is waiting."
+    if what == "lock":
+        _turn("lock")
+        return "Locked."
+    label = {"shutdown": "Shut down", "restart": "Restart", "sleep": "Put to sleep"}[what]
+    if not sure:
+        return {"done": False, "ask": f"{label} this computer"}
+    _cancel_power()
+    wait = 3 if what == "sleep" else POWER_WAIT  # a moment for the answer to reach the page
+
+    def now() -> None:
+        global _timer
+        if _timer is mine:
+            _timer = None
+            _turn(what)
+
+    mine = threading.Timer(wait, now)
+    mine.daemon = True
+    _timer = mine
+    mine.start()
+    if what == "sleep":
+        return "Going to sleep."
+    return f"{'Shutting down' if what == 'shutdown' else 'Restarting'} in {wait} seconds. Say “cancel” to keep it on."
+
+
 def do(step: HandsIn) -> dict:
     """Carry out one step: {"done": True, "say": ...}, or {"done": False, "ask": ...} when it needs a yes first."""
     if not WIN:
@@ -697,6 +798,15 @@ def do(step: HandsIn) -> dict:
             out = _open(step.name)
         elif kind == "search":
             out = _search(step.q, step.site)
+        elif kind == "shot":
+            out = _shot()
+        elif kind == "media":
+            out = _media(step.media, step.times)
+        elif kind == "power":
+            out = _power(step.power, sure)
+        elif kind == "url":
+            webbrowser.open(step.url)
+            out = f"Opened {urlsplit(step.url).hostname}."
         else:
             out = _window(step.op, sure)
         if isinstance(out, dict):
@@ -708,11 +818,11 @@ def do(step: HandsIn) -> dict:
 
 
 def stop() -> dict:
-    """End the step that is running now, and let go of every key and mouse button."""
+    """End the step that is running now, cancel a waiting shutdown, and let go of every key and mouse button."""
     from ..desktop_agents import release_input
 
     _halt.set()
-    return {"released": release_input()}
+    return {"kept_on": _cancel_power(), "released": release_input()}
 
 
 def screen(width: int = 1280) -> dict:

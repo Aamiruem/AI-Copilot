@@ -231,11 +231,11 @@ def test_live_status_does_not_wait_for_the_gpu(monkeypatch):
 
     monkeypatch.setattr(pcinfo, "_gpu_last", {})
     monkeypatch.setattr(pcinfo, "gpu_load", slow)
-    assert pcinfo._gpu_now() is None and not done.is_set()
+    assert pcinfo.gpu_now() is None and not done.is_set()
     gate.set()
     assert done.wait(5)
     for _ in range(100):
-        if pcinfo._gpu_now():
+        if pcinfo.gpu_now():
             break
         threading.Event().wait(0.02)
-    assert pcinfo._gpu_now() == {"util": 7.0}
+    assert pcinfo.gpu_now() == {"util": 7.0}

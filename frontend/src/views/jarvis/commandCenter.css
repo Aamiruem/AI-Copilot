@@ -1025,3 +1025,16 @@
   font-style: italic;
   opacity: 0.8;
 }
+.jv-hud-pending {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--jv-amber);
+  border-radius: 10px;
+  background: #2a1d02;
+}

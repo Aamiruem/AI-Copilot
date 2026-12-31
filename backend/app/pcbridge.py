@@ -492,9 +492,15 @@ async def desk_computer_history(request: Request):
 
 
 @desk.post("/computer/organize/plan")
-async def desk_computer_plan(request: Request):
+async def desk_computer_plan(request: Request, folder: Literal["downloads", "desktop"] = "downloads"):
     user = await _pc(request)
-    return await _pc_run(computer.plan_organize, str(user.get("id") or user.get("email")), "downloads")
+    return await _pc_run(computer.plan_organize, str(user.get("id") or user.get("email")), folder)
+
+
+@desk.post("/computer/save")
+async def desk_computer_save(req: computer.SaveIn, request: Request):
+    await _pc(request)
+    return await _pc_run(computer.save_new, req.name, req.text)
 
 
 @desk.post("/computer/organize/{plan_id}/{action}")

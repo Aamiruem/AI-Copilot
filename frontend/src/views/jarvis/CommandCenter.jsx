@@ -48,6 +48,7 @@ import {
 import './coreDeck.css'
 import { Mainframe } from './Mainframe'
 import { CommandDeck } from './CommandDeck'
+import { Dashboard } from './Dashboard'
 import { BrainTrace } from './BrainTrace'
 import { api, can, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
@@ -143,6 +144,7 @@ export function hudStats(hud, alerts) {
 }
 
 const LAYOUTS = [
+  ['dash', 'Dashboard'],
   ['command', 'Command Center'],
   ['mainframe', 'Mainframe'],
   ['core', 'AI Core'],
@@ -164,21 +166,27 @@ export function CommandCenter({
   onHelp,
   held,
   takeControl,
+  tabs = [],
+  pending,
+  greeting,
+  onYes,
+  onNo,
+  stopAll,
   layoutAsk, // { view, n }: a layout asked for by voice
 }) {
-  // three layouts of the same live data: the command center (default), the starship mainframe and the AI core deck
+  // four layouts of the same live data: the dashboard (default), the command center, the starship mainframe and the AI core deck
   const [view, setViewState] = useState(() => {
     try {
-      const saved = localStorage.getItem('jarvis.layout')
-      return LAYOUTS.some(([id]) => id === saved) ? saved : 'command'
+      const saved = localStorage.getItem('jarvis.view')
+      return LAYOUTS.some(([id]) => id === saved) ? saved : 'dash'
     } catch {
-      return 'command'
+      return 'dash'
     }
   })
   const setView = (v) => {
     setViewState(v)
     try {
-      localStorage.setItem('jarvis.layout', v)
+      localStorage.setItem('jarvis.view', v)
     } catch {
       /* storage unavailable */
     }
@@ -223,13 +231,19 @@ export function CommandCenter({
       const h = await api('/api/jarvis/hud')
       const t = Date.now()
       let rate = 0
+      let down = null // bits a second, once there are two readings
+      let up = null
       if (prevNet.current) {
         const dt = (t - prevNet.current.t) / 1000
         const d = h.host.net.sent + h.host.net.recv - prevNet.current.total
         rate = dt > 0 && d >= 0 ? d / dt : 0
+        if (dt > 0) {
+          down = Math.max(0, (h.host.net.recv - prevNet.current.recv) / dt) * 8
+          up = Math.max(0, (h.host.net.sent - prevNet.current.sent) / dt) * 8
+        }
       }
-      prevNet.current = { t, total: h.host.net.sent + h.host.net.recv }
-      h.host.netRate = rate
+      prevNet.current = { t, total: h.host.net.sent + h.host.net.recv, ...h.host.net }
+      Object.assign(h.host, { netRate: rate, down, up })
       setHud(h)
       setError('')
     } catch (e) {
@@ -348,6 +362,30 @@ export function CommandCenter({
   ]
 
   const providers = llmProviders(models, hud?.engines)
+  if (view === 'dash')
+    return (
+      <Dashboard
+        {...{
+          hud,
+          error,
+          state,
+          status,
+          jv,
+          lastExchange,
+          insights,
+          clock,
+          user,
+          tabs,
+          pending,
+          greeting,
+          onYes,
+          onNo,
+        }}
+        {...{ send, listen, go, openTab, onConnect, onMic, halt, acting, stopAll, held, takeControl }}
+        setView={setView}
+        canControl={can(user, 'system.control')}
+      />
+    )
   const fill = (t) => {
     setText(t)
     inputRef.current?.focus()
@@ -445,6 +483,17 @@ export function CommandCenter({
         </button>
       )}
 
+      {pending && (
+        <div className="jv-hud-pending" role="alert">
+          <span>{pending.label}?</span>
+          <button type="button" className="jv-btn sm primary" onClick={onYes}>
+            Yes
+          </button>
+          <button type="button" className="jv-btn sm" onClick={onNo}>
+            No
+          </button>
+        </div>
+      )}
       {view === 'command' ? (
         <CommandDeck
           {...{ hud, state, status, tasks, providers, insights, version, jv, lastExchange, prefs, updatePrefs }}

@@ -693,6 +693,7 @@ async def hud(user: User = Depends(current_user), db: Session = Depends(get_db))
             "drives": await asyncio.to_thread(_drives),
             "swap": psutil.swap_memory().percent,
             "cpu_mhz": round(getattr(psutil.cpu_freq(), "current", 0) or 0),
+            "gpu": pcinfo.gpu_now() if pcinfo.local_ok() else None,
         },
         "engines": {
             "brains": [{"id": k, "model": getattr(p, "model", "")} for k, p in ai_brains.live().items()],
@@ -828,9 +829,18 @@ def computer_history(request: Request, user: User = Depends(current_user)):
 
 
 @router.post("/computer/organize/plan")
-def computer_organize_plan(request: Request, user: User = Depends(current_user)):
+def computer_organize_plan(request: Request, folder: Literal["downloads", "desktop"] = "downloads",
+                           user: User = Depends(current_user)):
     _computer(request, user, "plan")
-    return _run(computer.plan_organize, user.id, "downloads")
+    return _run(computer.plan_organize, user.id, folder)
+
+
+@router.post("/computer/save")
+def computer_save(req: computer.SaveIn, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _computer(request, user, "save")
+    out = _run(computer.save_new, req.name, req.text)
+    record(db, "jarvis.computer.save", out["name"], user.email, user.id)
+    return out
 
 
 @router.post("/computer/organize/{plan_id}/apply")

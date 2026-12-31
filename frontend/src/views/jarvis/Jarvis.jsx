@@ -73,7 +73,8 @@ import { PRIVACY, approvalText, deckCommand, sayNow } from './deckVoice'
 import { useControl } from './useControl'
 import { useHands } from './useHands'
 import { HandsPanel } from './HandsPanel'
-import { isStop, parseHands, screenTask, wantsScreen } from '../../lib/hands'
+import { asksScreen, isStop, openOnPc, parseHands, screenTask, wantsScreen } from '../../lib/hands'
+import { asksDev, explainScreen, fileOrder, prepareDev, writeFile } from './errands'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
 import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
@@ -844,7 +845,10 @@ export function Jarvis({ go }) {
           onConnect={() => setConnectOpen(true)}
           setWakeNeeded={(on) => bridge.current.setWakeNeeded?.(on)}
           onMic={() => bridge.current.setHandsFree?.((on) => !on)}
-          {...{ prefs, updatePrefs, held, takeControl, layoutAsk }}
+          {...{ prefs, updatePrefs, held, takeControl, layoutAsk, pending, greeting, stopAll }}
+          tabs={TABS}
+          onYes={() => void confirmPending()}
+          onNo={cancelPending}
           onHelp={() => setHelp(true)}
         />
       )}
@@ -1141,6 +1145,7 @@ function Console({
   const [timers, setTimers] = useState([])
   const chatRef = useRef(null)
   const sendRef = useRef(null)
+  const asked = useRef('') // the request being answered, for the dashboard
   const voiceOut = !prefs.muted
   const voice = useVoiceCommand({
     onCommand: (cmd, _source, conf) => {
@@ -1255,8 +1260,18 @@ function Console({
   }
   const runAction = (a, idx) => {
     if (a.type === 'open_url') {
-      const w = window.open(a.url, '_blank', 'noopener')
-      if (!w) setMsgs((m) => m.map((x, i) => (i === idx ? { ...x, blocked: [...(x.blocked || []), a.url] } : x)))
+      // with "noopener" the browser returns no window even when it opened one: open first, then cut the tie
+      const w = window.open('about:blank', '_blank')
+      if (w) {
+        w.opener = null
+        w.location.replace(a.url)
+      } else {
+        // after a spoken command the browser may block a new tab: the PC opens it instead, or a link stays here
+        const link = () =>
+          setMsgs((m) => m.map((x, i) => (i === idx ? { ...x, blocked: [...(x.blocked || []), a.url] } : x)))
+        if (/^https:/.test(a.url)) openOnPc(a.url).catch(link)
+        else link()
+      }
     } else if (a.type === 'creator_start') {
       queueCreatorStart(a)
       go('creator')
@@ -1314,7 +1329,7 @@ function Console({
           ),
         )
       }
-    } else if (a.type === 'organize') void organize()
+    } else if (a.type === 'organize') void organize(a.folder)
     else if (a.type === 'list_files') void fileReport(() => describeFolder(a.folder))
     else if (a.type === 'largest_files') void fileReport(() => largestFiles(a.folder))
     else if (a.type === 'duplicates_files') void fileReport(() => duplicateFiles(a.folder))
@@ -1332,9 +1347,9 @@ function Console({
       pcError(e)
     }
   }
-  const organize = async () => {
+  const organize = async (folder = 'downloads') => {
     try {
-      const { plan, text } = await planOrganize()
+      const { plan, text } = await planOrganize(folder)
       say(text)
       if (!plan.count) return
       const apply = async () => {
@@ -1348,7 +1363,10 @@ function Console({
         jv.speak(await apply())
         return
       }
-      askConfirm(`Move ${plan.count} files in Downloads into sub-folders`, apply)
+      askConfirm(
+        `Move ${plan.count} files in ${folder === 'desktop' ? 'Desktop' : 'Downloads'} into sub-folders`,
+        apply,
+      )
     } catch (e) {
       pcError(e)
     }
@@ -1367,6 +1385,7 @@ function Console({
 
   // ---- JARVIS EYES: answers from what the camera sees, camera control, confirmations
   const say = (reply, extra = {}) => {
+    onExchange?.({ q: asked.current, r: { reply, files: extra.files }, at: Date.now(), ms: extra.local })
     setMsgs((m) => [...m, { role: 'bot', text: reply, ...extra }])
     if (voiceOut && !extra.quiet) void jv.speak(reply.length > 700 ? `${reply.slice(0, 700)}…` : reply)
   }
@@ -1460,7 +1479,6 @@ function Console({
       } catch (e) {
         reply = `That didn't work: ${e.message}`
       }
-      onExchange?.({ q, r: { reply }, at: Date.now(), ms: Math.round(performance.now() - t0) })
       return local(reply)
     }
     if (hands) {
@@ -1469,7 +1487,7 @@ function Console({
         hands.show(show)
         return local(show ? 'Here is your screen. It stays on this computer.' : 'The live screen is closed.')
       }
-      if (isStop(low) && hands.busy.current) {
+      if (isStop(low) && hands.working()) {
         hands.stop()
         return local('Stopped.')
       }
@@ -1491,6 +1509,23 @@ function Console({
           return local(`On your screen: ${task}. Shall I start? Say yes to go ahead.`)
         }
         return local(await go())
+      }
+      if (asksDev(low)) {
+        const r = await prepareDev().catch((e) => ({ text: `I could not get it ready: ${e.message}` }))
+        return local(r.text, { files: r.items })
+      }
+      if (asksScreen(low)) {
+        try {
+          const r = await explainScreen(q)
+          return local(r.text, { kind: r.model })
+        } catch (e) {
+          return local(`I could not look at your screen: ${e.message}`)
+        }
+      }
+      const file = fileOrder(q)
+      if (file) {
+        if (!file.what) return local(`What should the ${file.lang} file do? Say “create a ${file.lang} file that …”.`)
+        return local(await writeFile(file, privacy).catch((e) => `I could not write the file: ${e.message}`))
       }
       const steps = parseHands(q, { active: hands.active() })
       if (steps?.unknown)
@@ -1608,7 +1643,7 @@ function Console({
     // taking control and stopping never wait behind the request they interrupt
     const urgent =
       ['hold', 'release', 'estop'].includes(deckCommand(plainWords(q))?.do) ||
-      (isStop(plainWords(q)) && Boolean(hands?.busy.current))
+      (isStop(plainWords(q)) && Boolean(hands?.working()))
     if (urgent && busy) {
       setText('')
       setMsgs((m) => [...m, { role: 'user', text: q }])
@@ -1626,6 +1661,7 @@ function Console({
     }
     setIgnored('')
     setText('')
+    asked.current = q
     showPhase(null)
     clearTimeout(phaseTimer.current)
     phaseTimer.current = setTimeout(() => setPhase('processing'), 1200) // a long answer: show it is working

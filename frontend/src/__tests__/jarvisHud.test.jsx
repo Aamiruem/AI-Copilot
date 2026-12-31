@@ -56,7 +56,7 @@ describe('JARVIS Command Center', () => {
   })
 
   it('leads with a greeting, live stats and working quick actions', async () => {
-    localStorage.setItem('jarvis.layout', 'core')
+    localStorage.setItem('jarvis.view', 'core')
     vi.mocked(api).mockResolvedValue(HUD)
     const go = vi.fn()
     const openTab = vi.fn()
@@ -90,7 +90,7 @@ describe('JARVIS Command Center', () => {
   })
 
   it('lays out the AI core deck from real data and switches the wake word', async () => {
-    localStorage.setItem('jarvis.layout', 'core')
+    localStorage.setItem('jarvis.view', 'core')
     const INSIGHTS = {
       memory: { memories: 3380, documents: 4, chunks: 9, open_tasks: 1, done_tasks: 0, monitors: 0 },
       agents: [
@@ -180,7 +180,7 @@ describe('JARVIS Command Center', () => {
   })
 
   it('shows the mainframe with live gauges, and its station buttons run real commands', async () => {
-    localStorage.setItem('jarvis.layout', 'mainframe')
+    localStorage.setItem('jarvis.view', 'mainframe')
     const host = {
       ...HUD.host,
       drives: [
@@ -239,7 +239,7 @@ describe('JARVIS Command Center', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('button', { name: 'Full screen' })).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(screen.getByRole('tab', { name: 'AI Core' }))
-    expect(localStorage.getItem('jarvis.layout')).toBe('core')
+    expect(localStorage.getItem('jarvis.view')).toBe('core')
   })
 
   it('splits drives and memory into the two capacity rows', () => {

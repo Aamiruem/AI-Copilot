@@ -2,10 +2,11 @@
 // after the yes it goes on from there. Stop ends the step on the PC as well.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { deskStatus, freefallAnswer, freefallRun, freefallStop, freefallView, stepText } from '../../lib/desktopAgents'
-import { handsReady, handsStep, handsStop, stepLabel } from '../../lib/hands'
+import { handsReady, handsStep, handsStop, isSmall, stepLabel } from '../../lib/hands'
 
 const ACTIVE_MS = 30000
 const EMPTY = { open: false, title: '', steps: [], running: false }
+const POWER_MS = 32000 // the PC waits 30 seconds before it turns off
 const MAX_SHOWN = 8 // steps of the screen agent kept in view
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -15,6 +16,7 @@ export function useHands({ askConfirm, pending, every = 900, onEnd }) {
   const run = useRef(0) // each list of steps has its number; Stop and a new list end the older one
   const busy = useRef('') // '' | 'steps' | 'agent'
   const lastAt = useRef(0)
+  const offAt = useRef(0) // a shutdown or restart is waiting until then, and any stop calls it off
   const ended = useRef(onEnd)
   ended.current = onEnd
   const answered = useRef(false) // the screen agent's question got its yes
@@ -44,6 +46,8 @@ export function useHands({ askConfirm, pending, every = 900, onEnd }) {
             return `${r.ask}? Say yes to go ahead.`
           }
           said = r.say
+          if (steps[i].kind === 'power')
+            offAt.current = ['shutdown', 'restart'].includes(steps[i].power) ? Date.now() + POWER_MS : 0
           mark(i, { state: 'done', note: r.say })
         }
         lastAt.current = Date.now()
@@ -73,9 +77,11 @@ export function useHands({ askConfirm, pending, every = 900, onEnd }) {
       running: false,
       steps: v.steps.map((s) => (['now', 'next', 'ask'].includes(s.state) ? { ...s, state: 'stopped' } : s)),
     }))
-    if (was === 'steps') handsStop().catch(() => {})
+    const waiting = Date.now() < offAt.current
+    offAt.current = 0
+    if (was === 'steps' || waiting) handsStop().catch(() => {})
     if (was === 'agent') freefallStop().catch(() => {})
-    return Boolean(was)
+    return Boolean(was) || waiting
   }, [])
 
   const start = useCallback(
@@ -89,7 +95,12 @@ export function useHands({ askConfirm, pending, every = 900, onEnd }) {
         return e.message
       }
       if (id !== run.current) return 'Stopped.'
-      setView({ open: true, title, running: true, steps: steps.map((s) => ({ label: stepLabel(s), state: 'next' })) })
+      setView({
+        open: !steps.every(isSmall),
+        title,
+        running: true,
+        steps: steps.map((s) => ({ label: stepLabel(s), state: 'next' })),
+      })
       return go(steps, 0, false, id)
     },
     [go, stop],
@@ -178,6 +189,7 @@ export function useHands({ askConfirm, pending, every = 900, onEnd }) {
     agent,
     stop,
     busy,
+    working: () => Boolean(busy.current) || Date.now() < offAt.current,
     show: (open) => setView((v) => ({ ...v, open })),
     active: () => Date.now() - lastAt.current < ACTIVE_MS,
   }

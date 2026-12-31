@@ -36,13 +36,17 @@ def fake_engines(monkeypatch):
     return state
 
 
-def test_instant_skills(client, db):
+def test_instant_skills(client, db, monkeypatch):
+    async def no_video(q):
+        return ""
+
     u = make_user(client)
     assert ask(client, u, "what time is it")["intent"] == "time"
     assert ask(client, u, "what is 12 * 7 + 1")["reply"].endswith("= 85")
     assert ask(client, u, "open youtube")["actions"] == [{"type": "open_url", "url": "https://www.youtube.com"}]
     assert ask(client, u, "open calculator")["actions"][0] == {"type": "launch_app", "app": "calculator", "label": "Calculator"}
     assert ask(client, u, "open network map")["actions"][0] == {"type": "navigate", "view": "cyber-network"}
+    monkeypatch.setattr(actions, "first_video", no_video)
     play = ask(client, u, "play lo-fi beats on youtube")["actions"][0]
     assert play["url"].startswith("https://www.youtube.com/results?search_query=lo-fi")
     assert ask(client, u, "set a timer for 5 minutes")["actions"][0]["seconds"] == 300
@@ -1071,3 +1075,23 @@ def test_jarvis_asks_for_a_missing_name_and_remembers_the_answer(client, db, mon
     assert db.get(User, u["user"]["id"]).name == "Aamir"
     assert ask(client, u, "Aamir")["intent"] != "set_name"  # only right after asking
     assert ask(client, u, "call me Tony Stark")["reply"].startswith("Nice to meet you, Tony.")
+
+
+def test_computer_organize_the_desktop(client, pc):
+    h = make_user(client)["headers"]
+    r = client.post("/api/jarvis/computer/organize/plan?folder=desktop", headers=h)
+    assert r.status_code in (200, 404)
+    assert client.post("/api/jarvis/computer/organize/plan?folder=documents", headers=h).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_play_opens_the_first_video_or_the_results(monkeypatch):
+    async def found(q):
+        return "dQw4w9WgXcQ" if q == "lo-fi" else ""
+
+    monkeypatch.setattr(actions, "first_video", found)
+    r = await actions.quick("play lo-fi")
+    assert r["actions"][0]["url"].endswith("watch?v=dQw4w9WgXcQ") and r["reply"].startswith("Playing")
+    r = await actions.quick("play music")
+    assert "results?search_query=music+mix" in r["actions"][0]["url"] and "Pick" in r["reply"]
+    assert (await actions.quick("organize my desktop"))["actions"] == [{"type": "organize", "folder": "desktop"}]

@@ -1,11 +1,12 @@
 """JARVIS's hands: spoken mouse and keyboard steps. The Windows calls are replaced, so no real mouse moves here."""
+import time
 from types import SimpleNamespace
 
 import pytest
 
 from app import pc_apps, pcbridge
 from app.db import SessionLocal
-from app.jarvis import hands
+from app.jarvis import computer, hands
 from app.jarvis.computer import ControlError
 from app.jarvis.hands import HandsIn, best, risky
 from app.models import AuditEvent, User
@@ -240,3 +241,78 @@ def test_the_picture_is_of_the_monitor_with_the_arrow(monkeypatch):
     assert asked == {"bbox": (1366, 0, 3286, 1080), "all": True} and (s["w"], s["h"]) == (1280, 720)
     im = Image.open(io.BytesIO(base64.b64decode(s["image"].split(",")[1])))
     assert im.getpixel((642, 366))[0] > 200 and im.getpixel((656, 360))[0] < 160  # the ring is around the arrow
+
+
+# ------------------------------------------------------------------ screenshots, music and power
+@pytest.fixture()
+def power(pc, monkeypatch):
+    done = []
+    monkeypatch.setattr(hands, "_turn", done.append)
+    monkeypatch.setattr(hands, "POWER_WAIT", 0.05)
+    yield done
+    hands._cancel_power()
+
+
+def test_a_shutdown_needs_a_yes_and_can_be_cancelled(power, monkeypatch):
+    assert do(kind="power", power="shutdown") == {"done": False, "ask": "Shut down this computer"}
+    time.sleep(0.1)
+    assert power == [] and "No shutdown" in do(kind="power", power="cancel")["say"]
+    assert "Shutting down in" in do(kind="power", power="shutdown", sure=True)["say"]
+    assert "stays on" in do(kind="power", power="cancel")["say"]
+    time.sleep(0.1)
+    assert power == []
+    monkeypatch.setattr("app.desktop_agents.release_input", lambda: [])
+    do(kind="power", power="restart", sure=True)
+    assert hands.stop()["kept_on"] is True  # any stop keeps the computer on
+    do(kind="power", power="restart", sure=True)
+    time.sleep(0.2)
+    assert power == ["restart"]
+
+
+def test_locking_is_done_at_once(power):
+    assert do(kind="power", power="lock")["say"] == "Locked." and power == ["lock"]
+
+
+def test_windows_is_never_told_to_force_programs_closed(monkeypatch):
+    ran = []
+    monkeypatch.setattr(hands.subprocess, "Popen", lambda cmd, **k: ran.append(cmd))
+    hands._turn("shutdown")
+    hands._turn("restart")
+    assert ran == [["shutdown", "/s", "/t", "0"], ["shutdown", "/r", "/t", "0"]]
+
+
+def test_a_screenshot_is_saved_and_music_keys_are_pressed(pc, monkeypatch, tmp_path):
+    from PIL import Image
+
+    monkeypatch.setattr(hands, "_pictures", lambda: tmp_path / "Screenshots")
+    monkeypatch.setattr(hands, "_grab", lambda: Image.new("RGB", (30, 20)))
+    said = do(kind="shot")["say"]
+    [file] = (tmp_path / "Screenshots").iterdir()
+    assert file.name in said and Image.open(file).size == (30, 20)
+    do(kind="media", media="louder", times=3)
+    do(kind="media", media="next", times=3)
+    assert pc["keys"] == ["volumeup"] * 3 + ["nexttrack"]
+
+
+def test_only_web_addresses_are_opened(pc, monkeypatch):
+    opened = []
+    monkeypatch.setattr(hands.webbrowser, "open", opened.append)
+    step = HandsIn(kind="url", url="https://www.youtube.com/watch?v=abc")
+    assert hands.do(step)["say"] == "Opened www.youtube.com." and opened == ["https://www.youtube.com/watch?v=abc"]
+    assert step.note() == "url www.youtube.com"
+    for bad in ("", "file:///C:/x.exe", "calc.exe", "http://x.com", "https://a b", "ms-settings:"):
+        with pytest.raises(ValueError):
+            HandsIn(kind="url", url=bad)
+
+
+def test_a_new_file_never_replaces_one_and_is_not_run(monkeypatch, tmp_path):
+    monkeypatch.setattr(computer, "roots", lambda: {"documents": tmp_path})
+    shown = []
+    monkeypatch.setattr(computer, "_show_file", lambda p: shown.append(p.name) or "Notepad")
+    assert computer.save_new("../../hello world.py", "print(1)")["name"] == "hello_world.py"
+    assert computer.save_new("hello world.py", "print(2)")["name"] == "hello_world_2.py"
+    assert (tmp_path / "JARVIS" / "hello_world.py").read_text() == "print(1)" and len(shown) == 2
+    assert computer.save_new("con.txt", "x")["name"] == "con_file.txt"
+    for bad in ("run.bat", "a.exe", "x.ps1", ".py"):
+        with pytest.raises(ControlError):
+            computer.save_new(bad, "x")

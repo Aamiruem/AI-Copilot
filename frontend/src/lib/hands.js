@@ -6,6 +6,7 @@ const AMOUNT = { 'a little': 60, 'a bit': 60, slightly: 60, little: 60, more: 15
 const SIZE = Object.keys(AMOUNT).join('|')
 const ARROW = '(?:mouse|cursor|pointer|arrow)(?: (?:arrow|pointer|cursor))?'
 const DIR = '(up|down|left|right)(?:wards?)?'
+const PC = ' (?:(?:my|the|this) )?(?:pc|computer|laptop|system|screen)(?: now)?'
 const RX = {
   move: new RegExp(
     `^(?:(?:move|take|shift|push|slide|bring) )?(?:the |my )?${ARROW} (?:(${SIZE}) )?(?:to(?:wards)? )?(?:the )?${DIR}` +
@@ -29,6 +30,15 @@ const RX = {
   openHi: /^(.+) (?:kholo|khol do)$/,
   search: /^(?:search|google)(?: (?:for|the web for))? (.+?)(?: (?:on|in) (google|youtube))?$/i,
   searchOn: /^search (google|youtube) for (.+)$/i,
+  shot: /^(?:(?:take|capture|grab|get) (?:a |the |my )?)?(?:screen ?shot|screen ?capture)(?: of (?:my |the )?(?:screen|pc|computer|desktop))?$|^take a picture of (?:my |the )?screen$|^screen ?shot (?:lo|le lo|lelo)$/,
+  power: new RegExp(`^(shut ?down|turn off|switch off|power off|restart|reboot|lock|sleep)${PC}$`),
+  powerSleep: new RegExp(`^put${PC} to sleep$`),
+  powerHi: /^(?:computer|pc|laptop) (?:ko )?(band|restart|lock) (?:karo|kar do|kardo)$/,
+  powerNo: /^(?:cancel|stop|abort|don'?t) (?:the )?(?:shut ?down|shutting down|restart(?:ing)?|reboot|sleep)$/,
+  track: /^(pause|resume|next|previous|skip)(?: (?:the|this|to the next))? ?(?:music|song|video|track|media|playback)$/,
+  volume:
+    /^(?:(increase|raise|turn up|decrease|reduce|lower|turn down) (?:the |my )?(?:pc |computer |system )?(?:volume|sound)|(?:turn )?(?:the )?(?:pc |computer |system )volume (up|down)|volume (up|down)|(?:turn )?the volume (up|down))$/,
+  mute: /^(?:un)?mute (?:the |my )?(?:sound|volume|music|pc|computer|laptop)$/,
 }
 const KEY_WORDS = {
   return: 'enter',
@@ -104,6 +114,22 @@ function one(piece, active) {
   }
   if ((m = low.match(RX.scroll)))
     return { kind: 'scroll', dir: m[1], times: Math.min(30, Number(m[3]) || { 60: 2, 500: 12 }[AMOUNT[m[2]]] || 5) }
+  if (RX.shot.test(low)) return { kind: 'shot' }
+  if (RX.powerNo.test(low)) return { kind: 'power', power: 'cancel' }
+  if (RX.powerSleep.test(low)) return { kind: 'power', power: 'sleep' }
+  if ((m = low.match(RX.power) || low.match(RX.powerHi))) {
+    const what = m[1].replace(' ', '')
+    if (what === 'lock') return { kind: 'power', power: 'lock' }
+    if (/screen/.test(low)) return null // "turn off the screen" is not a shutdown
+    return { kind: 'power', power: /^re/.test(what) ? 'restart' : what === 'sleep' ? 'sleep' : 'shutdown' }
+  }
+  if ((m = low.match(RX.track)))
+    return { kind: 'media', media: { pause: 'pause', resume: 'play', previous: 'previous' }[m[1]] || 'next' }
+  if ((m = low.match(RX.volume))) {
+    const up = /up|increase|raise/.test(m[1] || m[2] || m[3] || m[4])
+    return { kind: 'media', media: up ? 'louder' : 'quieter', times: 5 }
+  }
+  if (RX.mute.test(low)) return { kind: 'media', media: 'mute' }
   if ((m = low.match(RX.key))) return keyOf(m[1]) ? { kind: 'key', key: keyOf(m[1]) } : null
   if ((m = low.match(RX.window)))
     return { kind: 'window', op: m[1].replace('minimise', 'minimize').replace('maximise', 'maximize') }
@@ -119,7 +145,9 @@ function one(piece, active) {
 const JOIN =
   /(\s*[,;]\s*(?:(?:and )?then |and |after that )?|\s+(?:and then|then|after that|and|aur phir|phir|aur)\s+)/i
 // Opening and searching alone are left to JARVIS's usual skills; these kinds mean the sentence is about the screen.
-const SURE = new Set(['move', 'goto', 'click', 'scroll', 'type', 'key', 'window', 'find'])
+const SURE = new Set('move goto click scroll type key window find shot media power'.split(' '))
+/** Small steps that need no live picture of the screen beside them. */
+export const isSmall = (s) => ['shot', 'media', 'url', 'power'].includes(s.kind)
 const MAX_STEPS = 12
 
 // "type hello and send it": the second part is another order, not more of the text
@@ -190,6 +218,22 @@ export const wantsScreen = (low) => {
 export const isStop = (low) =>
   /^(stop|stop it|stop that|cancel|cancel that|wait|enough|ruko|ruk jao|bas|band karo)$/.test(low)
 
+/** "explain this screen", "what's on my screen?": a question about one picture of the screen. */
+export const asksScreen = (low) =>
+  /^(?:please )?(?:explain|describe|read|summari[sz]e|look at|analy[sz]e|understand) (?:what(?:'s| is) on )?(?:this|my|the) (?:screen|window|page|error)(?: (?:for|to) me)?$|^what(?:'s| is) (?:on|wrong (?:on|with)) (?:my|this|the) screen$|^what does (?:my|this|the) screen (?:say|show)$/.test(
+    low,
+  )
+
+const POWER = { shutdown: 'Shut down', restart: 'Restart', sleep: 'Put to sleep', lock: 'Lock' }
+const MEDIA = {
+  play: 'Play',
+  pause: 'Pause',
+  next: 'Next track',
+  previous: 'Previous track',
+  louder: 'Volume up',
+  quieter: 'Volume down',
+  mute: 'Sound off or on',
+}
 const ARROWS = { up: '↑', down: '↓', left: '←', right: '→' }
 export function stepLabel(s) {
   switch (s.kind) {
@@ -211,6 +255,14 @@ export function stepLabel(s) {
       return `Open ${s.name}`
     case 'search':
       return `Search ${s.site === 'youtube' ? 'YouTube' : 'Google'} for “${s.q}”`
+    case 'shot':
+      return 'Take a screenshot'
+    case 'media':
+      return MEDIA[s.media]
+    case 'power':
+      return s.power === 'cancel' ? 'Keep the computer on' : `${POWER[s.power]} this computer`
+    case 'url':
+      return 'Open the page'
     default:
       return s.op === 'switch' ? 'Switch window' : `${s.op[0].toUpperCase()}${s.op.slice(1)} the window`
   }
@@ -224,4 +276,9 @@ export async function handsReady() {
 export const handsStep = (step, sure = false) =>
   onPc('/hands', { method: 'POST', json: { ...step, sure }, timeout: 40000 })
 export const handsStop = () => onPc('/hands/stop', { method: 'POST' })
+/** Open a web page in the PC's own browser: a page may not open tabs itself after a spoken command. */
+export async function openOnPc(url) {
+  await handsReady()
+  return handsStep({ kind: 'url', url })
+}
 export const screenShot = () => onPc('/screen', { timeout: 8000 })

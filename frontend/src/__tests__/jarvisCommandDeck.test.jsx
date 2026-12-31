@@ -48,6 +48,7 @@ const soon = () => new Date(Date.now() + 3600e3).toISOString()
 let calls
 beforeEach(() => {
   localStorage.clear()
+  localStorage.setItem('jarvis.view', 'command')
   calls = []
   vi.mocked(can).mockReturnValue(true)
   vi.mocked(api).mockImplementation(async (path, opts) => {

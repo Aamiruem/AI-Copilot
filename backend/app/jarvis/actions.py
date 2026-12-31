@@ -118,7 +118,7 @@ GAPS = [
         re.compile(
             r"\b(?:organi[sz]e|clean ?up|tidy|sort|delete|move|rename)\b.*\b(?:downloads?|files|folders?|desktop|documents)\b"
         ),
-        "I only change files in one way: tidying your Downloads folder into sub-folders, after you confirm, with undo. "
+        "I only change files in one way: tidying your Downloads or Desktop folder into sub-folders, after you confirm, with undo. "
         "I never delete, rename or move other files. I can also list or search Downloads, Documents and Desktop.",
     ),
     (
@@ -126,8 +126,8 @@ GAPS = [
             r"\b(?:move|click|control|use)\b.*\b(?:mouse|cursor|keyboard)\b"
             r"|\b(?:brightness|shut ?down|restart) (?:my |the )?(?:pc|computer|laptop|screen)\b"
         ),
-        "I can't control the mouse, keyboard, brightness or power yet: that needs operating-system automation, "
-        "which JARVIS doesn't have. In the desktop app I can open allow-listed apps.",
+        "From here I can't do that. On the JARVIS page, open on the PC itself, I move the mouse, type, and shut down, "
+        "restart, sleep or lock the PC after your yes. I can't change the brightness.",
     ),
 ]
 JOKES = [
@@ -231,6 +231,17 @@ async def news(topic: str = "", region: str = "IN") -> dict:
         f"Top headlines{f' on {topic}' if topic else ''}: {spoken}.",
         sources=[{"title": i["title"], "url": i["url"]} for i in items],
     )
+
+
+async def first_video(q: str) -> str:
+    """The id of the first YouTube result, or "" when it can't be told (then the results page opens instead)."""
+    try:
+        async with httpx.AsyncClient(timeout=4, headers={**UA, "Accept-Language": "en"}) as c:
+            page = await c.get("https://www.youtube.com/results", params={"search_query": q})
+    except httpx.HTTPError:
+        return ""
+    m = re.search(r'"videoRenderer":\{"videoId":"([\w-]{11})"', page.text) if page.status_code == 200 else None
+    return m.group(1) if m else ""
 
 
 async def define(word: str) -> dict:
@@ -421,13 +432,14 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
                   [{"type": f"{kind}_files", "folder": folder}])
     # computer control (phase 5): the browser/desktop app runs these against /api/jarvis/computer/* (opt-in, local)
     if re.fullmatch(
-        r"(?:please )?(?:organi[sz]e|clean ?up|tidy(?: up)?|sort(?: out)?|arrange) (?:my |the )?downloads?(?: folder)?", low
+        r"(?:please )?(?:organi[sz]e|clean ?up|tidy(?: up)?|sort(?: out)?|arrange) (?:my |the )?(?:downloads?|desktop)(?: folder)?", low
     ):
+        folder = "desktop" if "desktop" in low else "downloads"
         return _r(
             "organize",
             "system",
-            "Let me look at your Downloads folder. I'll show you the plan before I move anything.",
-            [{"type": "organize", "folder": "downloads"}],
+            f"Let me look at your {folder.title()} folder. I'll show you the plan before I move anything.",
+            [{"type": "organize", "folder": folder}],
         )
     if m := re.fullmatch(
         r"(?:show|list|open|what(?:'s| is) in)(?: me)? (?:my |the )?(downloads|documents|desktop)(?: folder| files)?"
@@ -452,13 +464,13 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
     ):
         return await github_search(next(g for g in m.groups() if g).strip())
     if m := re.fullmatch(r"play (.+?)(?: on youtube)?", low):
-        q = m.group(1)
-        return _r(
-            "youtube",
-            "media",
-            f"Playing {q} on YouTube.",
-            [{"type": "open_url", "url": f"https://www.youtube.com/results?search_query={quote_plus(q)}"}],
-        )
+        q = "music mix" if m.group(1) in ("music", "some music", "a song", "songs", "gaana") else m.group(1)
+        video = await first_video(q)
+        if video:
+            return _r("youtube", "media", f"Playing {q} on YouTube.",
+                      [{"type": "open_url", "url": f"https://www.youtube.com/watch?v={video}"}])
+        return _r("youtube", "media", f"Here is {q} on YouTube. Pick the one you want.",
+                  [{"type": "open_url", "url": f"https://www.youtube.com/results?search_query={quote_plus(q)}"}])
     if m := re.fullmatch(r"(?:google|search google for|search the web for|search for|look up) (.+)", low):
         q = m.group(1)
         from ..tools.web import search_web

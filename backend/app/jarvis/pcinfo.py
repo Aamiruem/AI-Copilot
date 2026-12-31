@@ -297,7 +297,7 @@ def gpu_load() -> dict | None:
 _gpu_busy = threading.Lock()
 
 
-def _gpu_now() -> dict | None:
+def gpu_now() -> dict | None:
     """The last GPU reading, at once. An old one is measured again in the background: that takes seconds, and the rest
     of the PC's status should not wait for it."""
     if _gpu_last.get("at", 0) <= time.time() - 90 and _gpu_busy.acquire(blocking=False):
@@ -388,7 +388,7 @@ def live() -> dict:
         "system_disk": system_disk,
         "volumes": volumes(),
         "net": _net_rates(),
-        "gpu": _gpu_now(),
+        "gpu": gpu_now(),
         "battery": _battery(),
         "uptime_h": round((time.time() - psutil.boot_time()) / 3600, 1),
         "processes": len(psutil.pids()),

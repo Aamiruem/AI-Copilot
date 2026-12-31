@@ -12,13 +12,10 @@ export function replyStats(transcript = []) {
 
 const fmt = (ms) => (ms == null ? '—' : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`)
 
-export function LiveWave({ jv, listening, interim, transcript }) {
-  const canvasRef = useRef(null)
+/** The microphone's own signal, opened only while `listening`: { micRef: { an }, mic: off|connecting|live|blocked }. */
+export function useMicSignal(listening) {
   const micRef = useRef(null) // { stream, ctx, an }
   const [mic, setMic] = useState('off') // off | connecting | live | blocked
-  const speakingRef = useRef(false)
-  speakingRef.current = jv.speaking
-
   // open the microphone only while listening
   useEffect(() => {
     if (!listening) return undefined
@@ -47,6 +44,14 @@ export function LiveWave({ jv, listening, interim, transcript }) {
       setMic('off')
     }
   }, [listening])
+  return { micRef, mic }
+}
+
+export function LiveWave({ jv, listening, interim, transcript }) {
+  const canvasRef = useRef(null)
+  const { micRef, mic } = useMicSignal(listening)
+  const speakingRef = useRef(false)
+  speakingRef.current = jv.speaking
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -86,7 +91,7 @@ export function LiveWave({ jv, listening, interim, transcript }) {
     }
     raf = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(raf)
-  }, [jv])
+  }, [jv, micRef])
 
   const st = replyStats(transcript)
   const replyAudio = jv.speaking && Boolean(jv.analyser?.())

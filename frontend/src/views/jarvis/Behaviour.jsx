@@ -314,7 +314,10 @@ export function GreetingCard({
   const { fixed, needs, pc, good, setup } = briefingGroups(greeting)
   const open = (link) => (link === 'doctor' ? openDoctor?.() : link ? go?.(link) : null)
   return (
-    <section className={`jv-greet ${greeting.loading ? 'loading' : ''} ${full ? '' : 'compact'}`} aria-live="polite">
+    <section
+      className={`jv-greet ${greeting.short ? 'short' : ''} ${greeting.loading ? 'loading' : ''} ${full ? '' : 'compact'}`}
+      aria-live="polite"
+    >
       <span className="jv-greet-icon" aria-hidden="true">
         {greeting.loading ? <Loader2 size={18} className="jv-spin" /> : <Sparkles size={18} />}
       </span>

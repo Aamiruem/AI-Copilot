@@ -28,7 +28,7 @@ const TAB_WORDS = {
   capabilities: 'abilities',
   'jarvis settings': 'settings',
 }
-const LAYOUT_WORDS = { 'command center': 'command', mainframe: 'mainframe', 'ai core': 'core' }
+const LAYOUT_WORDS = { dashboard: 'dash', 'command center': 'command', mainframe: 'mainframe', 'ai core': 'core' }
 
 /** The command a phrase stands for: { do, value } or null. `low` is lower case without the final punctuation. */
 export function deckCommand(low) {
@@ -99,11 +99,35 @@ export const SAY = [
       'Press enter',
       'Scroll down',
       'Switch window',
+      'Explain this screen',
+      'Take a screenshot',
       'Stop',
       'On my screen, turn on dark mode',
     ],
   ],
-  ['Files', ['Find the largest files in Downloads', 'Find duplicate photos', 'Organize my downloads', 'Undo that']],
+  [
+    'My PC',
+    [
+      'Prepare my development environment',
+      'Create a Python file that renames photos by date',
+      'Volume up',
+      'Pause the music',
+      'Next song',
+      'Play lo-fi music',
+      'Lock my computer',
+      'Shut down my computer',
+    ],
+  ],
+  [
+    'Files',
+    [
+      'Organize my desktop',
+      'Find the largest files in Downloads',
+      'Find duplicate photos',
+      'Organize my downloads',
+      'Undo that',
+    ],
+  ],
   ['Ask', ['Weather', 'Latest news', 'System status', 'Search the web for solar panels']],
   ['Brains', ['Ask Claude to explain this', 'Ask ChatGPT for ideas', 'Double check: is this right?']],
   ['Eyes', ['Open your eyes', 'What is this?', 'Look this up', 'How do I fix this?', 'Read my expression']],

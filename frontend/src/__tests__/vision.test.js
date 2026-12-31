@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { AlertEngine } from '../lib/vision/alerts'
-import { analyzePose } from '../lib/vision/body'
+import { FaceMotion, analyzePose, readExpression } from '../lib/vision/body'
 import { GestureEngine, classifyHand } from '../lib/vision/gestures'
-import { answer, contextText, describe as describeScene, where } from '../lib/vision/scene'
+import { answer, contextText, describe as describeScene, wantsLookup, where } from '../lib/vision/scene'
 import { Tracker } from '../lib/vision/tracker'
 
 // ------------------------------------------------------------ synthetic hands (display coordinates)
@@ -308,5 +308,67 @@ describe('visual alerts', () => {
     expect(out.map((x) => x.text)).toEqual(['Your laptop is missing from view.'])
     out = a.check({ t: 9000, rules, checklist: ['laptop'], camera: 'blocked' })
     expect(out.map((x) => x.rule.id)).toEqual(['b'])
+  })
+})
+
+// ------------------------------------------------------------ expression, look-up, small things
+describe('expression', () => {
+  const pair = (k, v) => ({ [`${k}Left`]: v, [`${k}Right`]: v })
+  it.each([
+    [pair('mouthSmile', 0.7), 'smiling'],
+    [{ jawOpen: 0.5, browInnerUp: 0.6 }, 'surprised'],
+    [pair('mouthFrown', 0.4), 'sad'],
+    [pair('browDown', 0.6), 'tense'],
+    [{ jawOpen: 0.1 }, 'neutral'],
+    [{}, null],
+  ])('reads %o as %s', (scores, want) => expect(readExpression(scores)).toBe(want))
+
+  it('ignores a flicker of a single frame', () => {
+    const m = new FaceMotion()
+    const f = (expression) => ({ yaw: 0, pitch: 0.4, eyesClosed: false, expression })
+    for (let i = 0; i < 5; i++) m.feed(i * 100, f('smiling'))
+    expect(m.feed(600, f('tense')).expression).toBe('smiling')
+    expect(m.feed(5000, f('tense')).expression).toBe('tense')
+  })
+
+  it('answers from one face only, and never claims to know the feeling', () => {
+    const one = { ...scene, faces: [{ head: 'facing forward', gaze: 'looking at the camera', expression: 'sad' }] }
+    for (const q of [
+      'how do I look?',
+      'Jarvis, read my expression',
+      "what's my mood",
+      'can you see my mood',
+      'am I smiling',
+    ])
+      expect(answer(q, one).reply).toMatch(/a little sad.*not how you really feel/)
+    expect(answer('how do I look', { ...scene, faces: [...one.faces, ...one.faces] }).reply).toMatch(
+      /more than one face/,
+    )
+    expect(answer('how do I look', scene).actions).toEqual([{ type: 'face' }])
+    expect(contextText(one)).toContain('Expression: sad.')
+    expect(contextText({ ...one, faces: [...one.faces, ...one.faces] })).not.toContain('Expression')
+  })
+})
+
+describe('looking things up', () => {
+  it.each([
+    'look this up',
+    'search for this online',
+    'find this object on the internet',
+    'how do I fix this?',
+    'where can I buy this',
+    'how much does this cost',
+    'what is this and how does it work',
+    'find a solution for this problem',
+  ])('%s', (q) => expect(answer(q, scene).actions).toEqual([{ type: 'lookup' }]))
+
+  it.each(['what is this?', 'how do I fix my marriage', 'search for flights', 'find a solution for climate change'])(
+    'leaves alone: %s',
+    (q) => expect(wantsLookup(q)).toBe(false),
+  )
+
+  it('looks closely for small things the detector does not know', () => {
+    expect(answer('where are my keys', scene).actions).toEqual([{ type: 'describe_detail' }])
+    expect(answer('find my glasses', scene).actions).toEqual([{ type: 'describe_detail' }])
   })
 })

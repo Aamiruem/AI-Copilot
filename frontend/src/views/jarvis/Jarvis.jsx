@@ -63,7 +63,7 @@ import { useVoiceCommand, wakeLabel } from '../../lib/useVoiceCommand'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
 import { VoiceCenter, Waveform, DEFAULT_VOICE } from './VoiceCenter'
 import { useVisionEngine } from '../../lib/vision/engine'
-import { friendly, needsLook } from '../../lib/vision/scene'
+import { asksExpression, friendly, needsLook } from '../../lib/vision/scene'
 import { COMMANDS, DEFAULT_VISION, Eyes, EyesCanvas, beep } from './Eyes'
 import './jarvis.css'
 import './commandCenter.css'
@@ -842,6 +842,7 @@ export function Jarvis({ go }) {
           updatePrefs={updatePrefs}
           onStatus={setStatus}
           eyes={eyes}
+          updateVision={updateVision}
           bridge={bridge}
           pending={pending}
           askConfirm={askConfirm}
@@ -1041,6 +1042,7 @@ function Console({
   updatePrefs,
   onStatus,
   eyes,
+  updateVision,
   bridge,
   pending,
   askConfirm,
@@ -1374,6 +1376,30 @@ function Console({
           say(`The QR code links to ${r.text}. Shall I open it?`)
           askConfirm(`Open ${r.text}`, async () => (window.open(r.text, '_blank', 'noopener'), 'Opening it.'))
         } else say(`The QR code says: ${r.text}`)
+      } else if (a.type === 'face') {
+        // the face model loads on first use (a few seconds); the setting stays on until it is switched off in Eyes
+        updateVision({ detect_face: true })
+        let r = null
+        for (let i = 0; i < 60 && !r && eyes.isLive(); i++) {
+          await new Promise((ok) => setTimeout(ok, 250))
+          const now = eyes.answer(q)
+          if (now && !now.actions.length) r = now
+        }
+        say(r?.reply || "I can't see your face. Face the camera, with light on your face, and ask me again.", {
+          kind: 'on-device vision',
+        })
+      } else if (a.type === 'lookup') {
+        try {
+          const r = await eyes.lookUp(q)
+          say(r.text, { local: r.latency_ms, kind: r.model, sources: r.sources })
+          if (r.query)
+            askConfirm(`Search the web for “${r.query}”`, async () => {
+              window.open(`https://www.google.com/search?q=${encodeURIComponent(r.query)}`, '_blank', 'noopener')
+              return 'Opening the search.'
+            })
+        } catch (e) {
+          say(`I couldn't look that up: ${e.message}`)
+        }
       } else if (a.type === 'describe_detail') {
         try {
           const r = await eyes.describeDetail(q)
@@ -1468,13 +1494,14 @@ function Console({
         await runVisionActions(r.actions, q, t0)
         return true
       }
-    } else if (VISUAL_RX.test(low) || needsLook(low)) {
+    } else if (VISUAL_RX.test(low) || needsLook(low) || asksExpression(low)) {
       // a question about what is in front of the camera is a request to look: open the camera (the browser asks for
       // permission and the live indicator shows), wait for the first analysed frames, then answer from them
       const ok = await eyes.start({ kind: 'camera' })
       if (!ok) return local('I could not open the camera. Check the camera permission for this site.')
       const ready = await eyes.waitForFrame()
       const r = ready ? eyes.answer(q) : null
+      if (ready && !r) return false // not about the picture after all: the brain answers
       if (!r) return local('Camera on. I am still starting the detectors; ask me again in a moment.')
       local(`Camera on. ${r.reply}`, { kind: 'on-device vision' })
       await runVisionActions(r.actions, q, t0)

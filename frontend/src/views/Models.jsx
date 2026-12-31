@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { toast } from '../lib/toast'
 import { PageHeader } from '../components/PageHeader'
+import { ConnectBrains } from './ConnectBrains'
 import { ConnectGemini } from './ConnectGemini'
 
 const SETUP = `# backend/.env — pick one provider, then restart the backend
@@ -94,7 +95,10 @@ export function Models({ system, isAdmin, onModelChanged }) {
       </PageHeader>
 
       {isAdmin ? (
-        <ConnectGemini onChanged={onModelChanged} />
+        <>
+          <ConnectGemini onChanged={onModelChanged} />
+          <ConnectBrains />
+        </>
       ) : (
         demo && (
           <div className="banner">

@@ -275,10 +275,49 @@ export const LOOK_RX =
   /\b(damaged|broken|cracked|scratch(ed|es)?|dent(ed)?|condition|colou?rs?|brand|which model|what model|material|made of|compare|comparison|difference between|similar|how (does|do|would) (this|that|it|these|they) work|explain how (this|that|it)|what is it used for|how do i use (this|that|it)|describe (the|this|my) (room|desk|place|surroundings|office)|clean or dirty|is (it|this|that) (clean|dirty|new|old|safe|working|ripe|fresh|real|fake)|what does (it|this|that) look like|look like)\b/
 export const needsLook = (q) => LOOK_RX.test(q)
 
+const IT = '(?:this|that|it)(?: (?:object|thing|item|product))?'
+const LOOKUP_RX = new RegExp(
+  `^(?:look ${IT} up|look up ${IT}|(?:search|google)(?: for)? ${IT}|find ${IT} (?:online|on the (?:web|internet)|in the browser)|` +
+    `where can i buy ${IT}|how much (?:is|does) ${IT}(?: cost)?|what does ${IT} cost|(?:what is|identify) ${IT} and .+|` +
+    `how (?:do|can|should) (?:i|we) (?:fix|repair|clean|use|open|install|solve|remove) ${IT}|(?:fix|solve) ${IT}(?: problem)?|` +
+    `(?:find|give me) (?:a|the) solution(?: (?:for|to) ${IT})?(?: problem)?|how to (?:fix|repair|clean|use|solve) ${IT})` +
+    `(?: (?:online|on the (?:web|internet)|in the browser))?$`,
+)
+/** "Look this up", "how do I fix this": name the object in view, search the web for it, answer. */
+export const wantsLookup = (q) => LOOKUP_RX.test(strip(q))
+
+const FACE_RX =
+  /^(how do i look|am i (smiling|happy|sad|angry|upset|surprised|tense)|what('s| is) my (mood|expression|emotion)|(see|read|check|detect) my (face|mood|emotions?|expression|feelings?)|how am i feeling|how do i feel)( now| right now| today)?$/
+/** A question about the user's own expression. */
+export const asksExpression = (q) => FACE_RX.test(strip(q))
+
+export const EXPRESSIONS = {
+  smiling: "You're smiling, so you look happy.",
+  surprised: 'Your eyebrows are up and your mouth is open: you look surprised.',
+  sad: 'The corners of your mouth are down: you look a little sad.',
+  tense: 'Your eyebrows are drawn together: you look focused or annoyed.',
+  neutral: 'Your face is relaxed and neutral.',
+}
+function expressionAnswer(state) {
+  const faces = state.faces || []
+  if (!faces.length) return { reply: 'Let me look at your face.', actions: [{ type: 'face' }] }
+  if (faces.length > 1)
+    return { reply: 'I see more than one face. Ask me again when only you are in view.', actions: [] }
+  const seen = EXPRESSIONS[faces[0].expression]
+  if (!seen) return { reply: "I can't read your expression. Face the camera, with light on your face.", actions: [] }
+  const care = ['sad', 'tense'].includes(faces[0].expression) ? ' Do you want to talk about it?' : ''
+  return { reply: `${seen} I only see your expression, not how you really feel.${care}`, actions: [] }
+}
+
+const SMALL_THINGS =
+  /^(my|the|a|an) (car |house |door |bike |reading |sun)?(keys?|wallet|glasses|spectacles|specs|charger|cable|pen|pencil|ring|watch|earphones|headphones|earbuds|airpods|medicines?|tablets|pills|mask|card|id card|passport|coins?|screwdriver|tools?|lighter|matches|comb|brush|torch|battery|batteries)$/
+
 export function answer(question, state) {
   const q = strip(question)
   const labels = state.objects.map((o) => o.label)
   let m
+  if (wantsLookup(q)) return { reply: 'Let me look that up.', actions: [{ type: 'lookup' }] }
+  if (asksExpression(q)) return expressionAnswer(state)
   if (
     /^(what (can|do) you see|(detect|list|show( me)?) (all )?(the )?objects|what('s| is) (in front of (me|you)|around (me|you)|on (the )?(camera|screen))|describe (everything|the scene|what you see|my surroundings|everything around me)|look around|what are you looking at)/.test(
       q,
@@ -351,6 +390,9 @@ export function answer(question, state) {
     }
   }
   if ((m = q.match(/^where(?:'s| is| are)\s+(.+)$/)) || (m = q.match(/^(?:find|locate|show me)\s+(.+)$/))) {
+    // small things the detector was never trained on: the vision model looks at the picture instead
+    if (SMALL_THINGS.test(m[1]))
+      return { reply: `Let me look closely for ${m[1]}.`, actions: [{ type: 'describe_detail' }] }
     const label = resolveLabel(m[1], labels)
     const found = state.objects.filter((o) => o.label === label)
     if (!found.length)
@@ -461,6 +503,7 @@ export function contextText(state) {
   if (act.length) lines.push(`Activity: ${act.join(' ')}`)
   const f = (state.faces || [])[0]
   if (f) lines.push(`Face: head ${f.head}, ${f.gaze}.`)
+  if (f?.expression && state.faces.length === 1) lines.push(`Expression: ${f.expression}.`)
   if (state.ocr?.text) lines.push(`Text read by OCR: """${state.ocr.text.slice(0, 600)}"""`)
   if (state.qr?.text) lines.push(`QR code content: ${state.qr.text.slice(0, 200)}`)
   const ev = (state.events || []).slice(-4).map((e) => e.text)

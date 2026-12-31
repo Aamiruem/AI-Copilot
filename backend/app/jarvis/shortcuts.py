@@ -5,7 +5,10 @@ import re
 from . import engines
 from .actions import _r
 
-_PREFIX = re.compile(r"^\s*(gemini|openai|claude|groq|openrouter|cloud|local|ollama)\s*:\s*(\S.*)$", re.I | re.S)
+_NAMES = r"gemini|openai|chat\s?gpt|gpt|claude|groq|openrouter|gateway|cloud|local|ollama"
+_PREFIX = re.compile(rf"^\s*({_NAMES})\s*:\s*(\S.*)$", re.I | re.S)
+_ASK = re.compile(r"^\s*(?:please\s+)?ask\s+(gemini|openai|chat\s?gpt|claude|groq)\b[\s,:]*(?:to\s+|about\s+)?(\S.*)$", re.I | re.S)
+_ALIAS = {"chatgpt": "openai", "gpt": "openai"}
 _SLASH = re.compile(r"^\s*/([a-z]+)(?:\s+(.*?))?\s*$", re.I | re.S)
 
 # command -> (what it does, the sentence it stands for with {x} for the rest of the line, sentence without a rest)
@@ -35,9 +38,12 @@ def label(engine_id: str) -> str:
 
 
 def prefix(text: str) -> tuple[str, str]:
-    """("groq", "translate this") for "groq: translate this"; ("", text) when there is no prefix."""
-    m = _PREFIX.match(text)
-    return (m.group(1).lower(), m.group(2).strip()) if m else ("", text)
+    """("groq", "translate this") for "groq: translate this"; also "ask Claude to ...". ("", text) without a prefix."""
+    m = _PREFIX.match(text) or _ASK.match(text)
+    if not m:
+        return "", text
+    name = "".join(m.group(1).lower().split())
+    return _ALIAS.get(name, name), m.group(2).strip()
 
 
 def choose(engine_id: str, policy: str) -> tuple[object | None, str, dict | None]:
@@ -66,7 +72,8 @@ def slash(text: str) -> dict | None:
     if name == "help":
         lines = [f"/{k}: {about}" for k, (about, _, _) in SLASH.items()]
         return _r("help", "chat", "Here is what you can type:\n" + "\n".join(lines)
-                  + "\nStart with “gemini:”, “groq:” or “local:” to choose the model for one request.")
+                  + "\nStart with “gemini:”, “claude:”, “chatgpt:” or “local:” to choose the model for one request, "
+                  "or with “double check:” to compare every connected AI.")
     if name not in SLASH:
         return _r("help", "chat", f"I don't know /{name}. Type /help to see every shortcut.")
     example, with_rest, alone = SLASH[name]

@@ -740,7 +740,7 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                   onChange={(e) => updateVision({ detect_face: e.target.checked })}
                   style={{ width: 'auto' }}
                 />
-                Face, eye &amp; head tracking (opt-in)
+                Face, eye, head &amp; expression tracking (opt-in)
               </label>
               {(ui.faces || []).map((f, i) => (
                 <div key={i} className="jv-item">
@@ -748,15 +748,16 @@ export function Eyes({ eyes, vision, updateVision, ask, pending, confirmPending,
                     <b>Face {i + 1}</b>
                     <div className="jv-small">
                       Head {f.head} · {f.gaze} · eyes {f.eyesClosed ? 'closed' : 'open'}
+                      {i === 0 && f.expression ? ` · looks ${f.expression}` : ''}
                       {i === 0 && ui.blinksPerMin != null ? ` · ${ui.blinksPerMin} blinks in the last minute` : ''}
                     </div>
                   </div>
                 </div>
               ))}
               <p className="jv-small jv-dim">
-                Posture, movement and head direction are geometric estimates from body and face landmarks. JARVIS does
-                not identify people or infer emotions, health or other personal traits; people get anonymous track
-                numbers.
+                Posture, movement, head direction and expression are estimates from body and face landmarks. An
+                expression is only what a face shows, not what someone feels. JARVIS does not identify people or judge
+                health or other personal traits; people get anonymous track numbers.
               </p>
             </div>
           )}

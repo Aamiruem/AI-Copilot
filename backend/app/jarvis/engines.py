@@ -15,6 +15,7 @@ import httpx
 from ..config import settings
 from ..llm.providers import LLMResult, OpenAICompatibleProvider, get_provider
 from ..security.secret_text import redact
+from ..services import ai_brains
 
 # Rough public list prices (USD per 1M input / output tokens) for cost estimates; unknown models show no cost.
 PRICES = {
@@ -100,7 +101,8 @@ def local_provider(model: str = ""):
 
 
 # "groq: ..." sends one request to that provider. How each is recognised from its name, address or model.
-PROVIDER_LABELS = {"gemini": "Gemini", "openai": "OpenAI", "claude": "Claude", "groq": "Groq", "openrouter": "OpenRouter"}
+PROVIDER_LABELS = {"gemini": "Gemini", "openai": "ChatGPT", "claude": "Claude", "groq": "Groq", "openrouter": "OpenRouter",
+                   "gateway": "AI gateway"}
 _PROVIDER_HINTS = {
     "openrouter": ("openrouter",), "groq": ("groq",), "gemini": ("generativelanguage", "gemini"),
     "claude": ("anthropic", "claude"), "openai": ("api.openai.com", "gpt-"),
@@ -108,7 +110,8 @@ _PROVIDER_HINTS = {
 
 
 def connected_providers() -> dict[str, object]:
-    """The cloud providers this server can use now: {"gemini": provider, ...} (the main model and its fallback)."""
+    """The cloud providers this server can use now: {"gemini": provider, ...}: the platform's model, its fallback and
+    the extra ones connected on the AI Models page."""
     p = cloud_provider()
     out: dict[str, object] = {}
     for one in (getattr(p, "primary", p), getattr(p, "fallback", None)):
@@ -119,7 +122,7 @@ def connected_providers() -> dict[str, object]:
             if hit:
                 out.setdefault(hit, one)
                 break
-    return out
+    return out | ai_brains.live()
 
 
 def without_secrets(messages: list[dict]) -> tuple[list[dict], int]:
@@ -175,6 +178,19 @@ def _order(policy: str, prefer_cloud: bool, cloud_reason: str, local_model: str,
     return [("local", loc, "local-first"), ("cloud", cld, "fallback: local unavailable or failed")]
 
 
+def _with_brains(order: list) -> list:
+    """The chosen main brain goes before the platform's cloud model; the other connected ones are the last resort."""
+    name, chosen = ai_brains.main()
+    out = []
+    for engine, make, why in order:
+        if engine == "cloud" and chosen is not None:
+            out.append(("cloud", lambda: chosen, f"main brain: {PROVIDER_LABELS[name]}"))
+        out.append((engine, make, why))
+    # an outside gateway sees everything it is sent, so it only steps in unasked when there is no other cloud model
+    rest = {k: p for k, p in ai_brains.live().items() if k != name and (k != "gateway" or cloud_provider() is None)}
+    return out + [("cloud", lambda p=p: p, f"fallback: {PROVIDER_LABELS[k]}") for k, p in rest.items()]
+
+
 async def answer(
     messages: list[dict], policy: str = "local_first", prefer_cloud: bool = False, local_model: str = "",
     cloud_reason: str = "", on_delta=None, on_reset=None, cloud_model: str = "", provider=None, hide_secrets: bool = False,
@@ -186,6 +202,8 @@ async def answer(
     errors: list[str] = []
     order = ([("cloud", lambda chosen=provider: chosen, cloud_reason or "you chose the model")] if provider is not None
              else _order(policy, prefer_cloud, cloud_reason, local_model, cloud_model))
+    if provider is None and any(e == "cloud" for e, _, _ in order):
+        order = _with_brains(order)
     hide_secrets = hide_secrets or policy == "redacted"
     for engine, make, why in order:
         provider = make()

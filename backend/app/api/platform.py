@@ -1,6 +1,7 @@
 """Agent Center, knowledge ingestion (RAG), long-term memory, agent messages, usage/cost and model health."""
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from urllib.parse import urlparse
 
 import httpx
@@ -33,7 +34,7 @@ from ..security.auth import current_user
 from ..security.rbac import has, require
 from ..security.secret_text import REFUSAL, looks_secret
 from ..security.secrets import SecretsError
-from ..services import ai_connection
+from ..services import ai_brains, ai_connection
 from ..services.audit import record
 from ..tools.base import ToolError
 from ..tools.web import html_to_text, safe_get
@@ -351,6 +352,55 @@ async def ai_connection_save(req: AiKey, admin: User = Depends(require("models.m
 def ai_connection_remove(admin: User = Depends(require("models.manage")), db: Session = Depends(get_db)):
     out = ai_connection.disconnect(db)
     record(db, "admin.ai_disconnected", "provider=gemini", actor=admin.email, user_id=admin.id)
+    return out
+
+
+class BrainKey(BaseModel):
+    key: str = Field(default="", max_length=400, pattern=r"^(?:[A-Za-z0-9._\-]{12,})?$")  # empty: keep the saved key
+    model: str = Field(default="", max_length=120, pattern=r"^[A-Za-z0-9._:/\-]*$")
+    base_url: str = Field(default="", max_length=200)
+
+
+class MainBrain(BaseModel):
+    main: Literal["", "claude", "openai", "gateway"]
+
+
+BrainKind = Literal["claude", "openai", "gateway"]
+
+
+@router.get("/admin/ai-brains", dependencies=[Depends(require("models.manage"))])
+def ai_brains_status(db: Session = Depends(get_db)):
+    return ai_brains.status(db)
+
+
+@router.put("/admin/ai-brains")
+def ai_brains_main(req: MainBrain, admin: User = Depends(require("models.manage")), db: Session = Depends(get_db)):
+    try:
+        out = ai_brains.set_main(db, req.main, admin.email)
+    except ai_brains.BrainFailed as exc:
+        raise HTTPException(400, str(exc)) from exc
+    record(db, "admin.ai_main_brain", f"main={req.main or 'platform'}", actor=admin.email, user_id=admin.id)
+    return out
+
+
+@router.put("/admin/ai-brains/{kind}")
+async def ai_brains_save(kind: BrainKind, req: BrainKey, admin: User = Depends(require("models.manage")),
+                         db: Session = Depends(get_db)):
+    """Try a Claude, ChatGPT or gateway key and, when it works, store it encrypted for JARVIS."""
+    try:
+        out = await ai_brains.connect(db, kind, req.key, req.model, req.base_url, admin.email)
+    except ai_brains.BrainFailed as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except SecretsError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    record(db, "admin.ai_connected", f"provider={kind}", actor=admin.email, user_id=admin.id)
+    return out
+
+
+@router.delete("/admin/ai-brains/{kind}")
+def ai_brains_remove(kind: BrainKind, admin: User = Depends(require("models.manage")), db: Session = Depends(get_db)):
+    out = ai_brains.disconnect(db, kind, admin.email)
+    record(db, "admin.ai_disconnected", f"provider={kind}", actor=admin.email, user_id=admin.id)
     return out
 
 

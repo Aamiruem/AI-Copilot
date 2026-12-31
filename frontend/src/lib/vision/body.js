@@ -123,6 +123,21 @@ const F = {
   e2b: 374,
 }
 
+/**
+ * What the face shows right now, from MediaPipe's blendshape scores: a visible expression, not an inner feeling.
+ * Returns null when no scores came with the face.
+ */
+export function readExpression(bs) {
+  if (!Object.keys(bs).length) return null
+  const both = (k) => ((bs[`${k}Left`] ?? 0) + (bs[`${k}Right`] ?? 0)) / 2
+  const raised = Math.max(bs.browInnerUp ?? 0, both('browOuterUp'))
+  if (both('mouthSmile') > 0.4) return 'smiling'
+  if ((bs.jawOpen ?? 0) > 0.3 && raised > 0.35) return 'surprised'
+  if (both('mouthFrown') > 0.25 || ((bs.browInnerUp ?? 0) > 0.5 && (bs.mouthShrugLower ?? 0) > 0.4)) return 'sad'
+  if (both('browDown') > 0.45) return 'tense'
+  return 'neutral'
+}
+
 /** Head direction, gaze, blink state from 478 face landmarks + blendshapes. */
 export function analyzeFace(lm, blend = []) {
   const p = (k) => lm[F[k]]
@@ -165,7 +180,7 @@ export function analyzeFace(lm, blend = []) {
               : 'looking at the camera'
   }
   const eyesClosed = (bs.eyeBlinkLeft ?? 0) > 0.5 && (bs.eyeBlinkRight ?? 0) > 0.5
-  return { head, gaze, yaw, pitch, eyesClosed }
+  return { head, gaze, yaw, pitch, eyesClosed, expression: readExpression(bs) }
 }
 
 /** Tracks blinks and head nod / shake from successive face analyses. */
@@ -174,6 +189,7 @@ export class FaceMotion {
     this.closedAt = 0
     this.blinks = []
     this.hist = []
+    this.looks = [] // expressions of the last 1.5 s: the most frequent one counts, so a flicker changes nothing
   }
 
   feed(t, f) {
@@ -210,6 +226,11 @@ export class FaceMotion {
         this.hist = []
       }
     }
-    return { events, blinksPerMin: this.blinks.length }
+    this.looks = this.looks.filter((e) => t - e.t < 1500)
+    if (f.expression) this.looks.push({ t, look: f.expression })
+    const votes = {}
+    for (const { look } of this.looks) votes[look] = (votes[look] || 0) + 1
+    const expression = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] || null
+    return { events, blinksPerMin: this.blinks.length, expression }
   }
 }

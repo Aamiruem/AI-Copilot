@@ -24,7 +24,7 @@ from ..security.rate_limit import RateLimiter
 from ..security.rbac import has
 from ..security.rbac import require as require_permission
 from ..security.secrets import SecretsError
-from ..services import mail_connection
+from ..services import ai_brains, mail_connection
 from ..services.audit import record
 from ..tools import ToolContext, ToolError
 
@@ -240,6 +240,24 @@ async def vision_describe(req: DescribeIn, user: User = Depends(current_user), d
     return out
 
 
+@router.post("/vision/lookup")
+async def vision_lookup(req: DescribeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """"Look this up": name the object in one still frame, search the web for it and answer the question."""
+    if not heavy_limiter.allow(f"jvision:{user.id}"):
+        raise HTTPException(429, "Too many look-ups this minute.")
+    policy = brain.get_settings(db, user.id).policy
+    try:
+        out = await vision.lookup(req.image, req.question, req.context, policy)
+    except vision.VisionError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    db.add(JarvisTrace(user_id=user.id, query=(req.question or "look this up")[:4000], reply=out["text"][:8000],
+                       intent="vision_lookup", category="vision", engine=out["engine"], model=out["model"][:120],
+                       latency_ms=out["latency_ms"], routed_by="camera and web search"))
+    db.commit()
+    record(db, "jarvis.vision_lookup", f"{out['engine']} {out['model']}", user.email, user.id)
+    return out
+
+
 # ------------------------------------------------------------------ settings & engines
 class SettingsIn(BaseModel):
     persona: str | None = Field(default=None, min_length=1, max_length=40)
@@ -300,6 +318,8 @@ def engine_status(refresh: bool = False, user: User = Depends(current_user), db:
     return {
         "local": {"available": bool(models), "models": models, "error": err, "selected": s.local_model},
         "cloud": {"available": bool(cloud), "name": getattr(cloud, "name", ""), "model": getattr(cloud, "model", "")},
+        "brains": [{"id": k, "name": engines.PROVIDER_LABELS[k], "model": getattr(p, "model", "")}
+                   for k, p in engines.connected_providers().items()],
         "policy": s.policy,
         "usage": agg,
         "instant_answers": builtin,
@@ -675,6 +695,7 @@ async def hud(user: User = Depends(current_user), db: Session = Depends(get_db))
             "cpu_mhz": round(getattr(psutil.cpu_freq(), "current", 0) or 0),
         },
         "engines": {
+            "brains": [{"id": k, "model": getattr(p, "model", "")} for k, p in ai_brains.live().items()],
             "policy": s.policy,
             # a hosted server has no local engine by design: the page says so instead of "offline"
             "local": {"ok": bool(models), "models": [m["name"] for m in models][:6], "error": local_err,

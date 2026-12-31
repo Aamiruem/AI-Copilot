@@ -34,10 +34,11 @@ import { useEffect, useState } from 'react'
 
 const PROVIDERS = [
   ['gemini', 'Gemini', (id) => /gemini/i.test(id)],
-  ['openai', 'OpenAI', (id) => /^(gpt|o\d|chatgpt)/i.test(id)],
+  ['openai', 'ChatGPT', (id) => /^(gpt|o\d|chatgpt)/i.test(id)],
   ['claude', 'Claude', (id) => /claude/i.test(id)],
   ['groq', 'Groq', (id, p) => p === 'groq'],
   ['openrouter', 'OpenRouter', (id, p) => p === 'openrouter' || id.includes('/')],
+  ['gateway', 'AI gateway', () => false],
   ['ollama', 'Ollama', (id, p, src) => src === 'local' || p === 'ollama'],
 ]
 
@@ -48,8 +49,9 @@ export function llmProviders(models, engines) {
   return PROVIDERS.map(([id, name, test]) => {
     const hit = list.filter((m) => test(m.id, provider, m.source))
     const local = id === 'ollama' && engines?.local?.ok
-    const on = hit.length > 0 || local || (provider && provider === id)
-    const detail = on ? hit[0]?.id || engines?.local?.models?.[0] || 'Connected' : 'Not linked'
+    const brain = engines?.brains?.find((b) => b.id === id) // connected for JARVIS on the AI Models page
+    const on = hit.length > 0 || local || brain || (provider && provider === id)
+    const detail = on ? hit[0]?.id || brain?.model || engines?.local?.models?.[0] || 'Connected' : 'Not linked'
     return { id, name, on: Boolean(on), detail }
   })
 }

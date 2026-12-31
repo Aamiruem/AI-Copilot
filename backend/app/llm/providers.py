@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
@@ -191,10 +192,11 @@ class OpenAICompatibleProvider:
     available = True
     supports_streaming = True
 
-    def __init__(self, base_url: str, api_key: str, model: str, effort: str = ""):
+    def __init__(self, base_url: str, api_key: str, model: str, effort: str = "", plain: int = 0):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
+        self.plain = plain  # token limit for endpoints whose newer models refuse `temperature`; 0 = the usual body
         self.effort = effort  # reasoning_effort, sent only by the strong-model provider
         # the strong model gets its own circuit breaker, so its rate limits never block the everyday model
         self.label = f"Model endpoint {self.base_url}" + (f" [{model}]" if effort else "")
@@ -202,6 +204,11 @@ class OpenAICompatibleProvider:
     @property
     def _is_gemini(self) -> bool:
         return "generativelanguage.googleapis.com" in self.base_url
+
+    @property
+    def limit_name(self) -> str:
+        """OpenAI's newer models refuse the older name; other endpoints often know only that one."""
+        return "max_completion_tokens" if self.plain and "api.openai.com" in self.base_url else "max_tokens"
 
     def _convert_call(self, c: ToolCall, first: bool) -> dict:
         call: dict[str, Any] = {"id": c.id, "type": "function",
@@ -237,6 +244,9 @@ class OpenAICompatibleProvider:
             "temperature": settings.llm_temperature,
             "max_tokens": settings.llm_max_tokens,
         }
+        if self.plain:
+            del body["temperature"], body["max_tokens"]
+            body[self.limit_name] = self.plain
         if self.effort:
             body["reasoning_effort"] = self.effort
         if tools:
@@ -305,6 +315,11 @@ class OpenAICompatibleProvider:
                                 "completion_tokens": int(usage.get("completion_tokens") or 0)})
 
 
+# Claude models that accept `effort`; older ones answer 400
+_CLAUDE_EFFORT = re.compile(r"claude-(?:fable|mythos|(?:opus|sonnet)-(?:4-6|[5-9])|opus-4-[5-8]|haiku-(?:5-5|[6-9]))")
+_REFUSED = "Claude declined to answer this request."
+
+
 class AnthropicProvider:
     """Anthropic Messages API (native tool use)."""
 
@@ -312,10 +327,12 @@ class AnthropicProvider:
     available = True
     supports_streaming = True
 
-    def __init__(self, base_url: str, api_key: str, model: str):
+    def __init__(self, base_url: str, api_key: str, model: str, max_tokens: int = 0, quick: bool = False):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
+        self.max_tokens = max_tokens  # 0 = the platform's limit
+        self.quick = quick and bool(_CLAUDE_EFFORT.search(model))  # think less, answer sooner
 
     @staticmethod
     def _convert(messages: list[dict]) -> tuple[str, list[dict]]:
@@ -348,7 +365,10 @@ class AnthropicProvider:
 
     def _request(self, messages, tools) -> tuple[dict, dict]:
         system, converted = self._convert(messages)
-        body: dict[str, Any] = {"model": self.model, "max_tokens": settings.llm_max_tokens, "messages": converted}
+        body: dict[str, Any] = {"model": self.model, "max_tokens": self.max_tokens or settings.llm_max_tokens,
+                                "messages": converted}
+        if self.quick:
+            body["output_config"] = {"effort": "low"}
         if system:
             body["system"] = system
         if tools:
@@ -387,6 +407,8 @@ class AnthropicProvider:
             elif kind == "message_delta":
                 u = event.get("usage") or {}
                 usage["completion_tokens"] = int(u.get("output_tokens") or usage["completion_tokens"])
+                if (event.get("delta") or {}).get("stop_reason") == "refusal":
+                    raise LLMError(_REFUSED)
             elif kind == "error":
                 raise LLMError(f"Anthropic API stream error: {str(event.get('error'))[:300]}")
         calls = [ToolCall(id=b["id"], name=b["name"], arguments=_parse_args(b["json"] or "{}"))
@@ -396,6 +418,8 @@ class AnthropicProvider:
     async def complete(self, messages, tools=None) -> LLMResult:
         body, headers = self._request(messages, tools)
         data = await post_json(f"{self.base_url}/messages", headers, body, "Anthropic API")
+        if data.get("stop_reason") == "refusal":
+            raise LLMError(_REFUSED)
         blocks = data.get("content", []) or []
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         calls = [ToolCall(id=b["id"], name=b["name"], arguments=b.get("input") or {})

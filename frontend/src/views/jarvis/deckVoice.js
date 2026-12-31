@@ -91,12 +91,14 @@ export const SAY = [
   ['This page', ['What needs me?', 'Approve it', 'Take control', 'Emergency stop', 'Auto approve off', 'Free hand on']],
   ['Files', ['Find the largest files in Downloads', 'Find duplicate photos', 'Organize my downloads', 'Undo that']],
   ['Ask', ['Weather', 'Latest news', 'System status', 'Search the web for solar panels']],
+  ['Brains', ['Ask Claude to explain this', 'Ask ChatGPT for ideas', 'Double check: is this right?']],
+  ['Eyes', ['Open your eyes', 'What is this?', 'Look this up', 'How do I fix this?', 'Read my expression']],
   ['Privacy', ['Privacy this computer only', 'Privacy redact secrets', 'Privacy standard']],
 ]
 export const TYPE = [
   ['/help', 'every typed shortcut'],
   ['/weather Delhi', 'also /tasks, /timer, /find, /largest, /duplicates, /slides'],
-  ['gemini: explain this', 'one request to one model; also groq:, claude:, openai:, local:'],
+  ['gemini: explain this', 'one request to one model; also claude:, chatgpt:, gateway:, local:'],
 ]
 export const KEYS = [
   ['Alt + J', 'Talk to JARVIS'],

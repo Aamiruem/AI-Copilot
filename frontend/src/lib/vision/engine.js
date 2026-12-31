@@ -462,6 +462,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
           const fm = s.faceMotion.feed(t, s.latest.faces[0])
           headEvents = fm.events
           s.blinks = fm.blinksPerMin
+          s.latest.faces[0].expression = fm.expression
         }
       } else if (!p.detect_face) {
         s.latest.faces = []
@@ -1085,6 +1086,27 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
     [frameCanvas, sceneState, log],
   )
 
+  /** "Look this up": one still frame -> name of the object -> web search (words only) -> answer with sources. */
+  const lookUp = useCallback(
+    async (question) => {
+      const c = frameCanvas(1024)
+      if (!c) throw new Error('The camera is off.')
+      log('vision', 'Sent one still frame to look the object up.')
+      const r = await api('/api/jarvis/vision/lookup', {
+        method: 'POST',
+        json: {
+          image: c.toDataURL('image/jpeg', 0.82),
+          question,
+          context: scene.contextText(sceneState()).slice(0, 2000),
+        },
+        timeout: 120000,
+      })
+      log('vision', r.object ? `Looked up ${r.object}.` : 'The object could not be recognised.')
+      return r
+    },
+    [frameCanvas, sceneState, log],
+  )
+
   // ---------------------------------------------------------------- selection, zone, zoom
   const select = useCallback(
     (id) => {
@@ -1174,6 +1196,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       runOcr,
       scanQr,
       describeDetail,
+      lookUp,
       select,
       selectTarget,
       setZone,
@@ -1202,6 +1225,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
       runOcr,
       scanQr,
       describeDetail,
+      lookUp,
       select,
       selectTarget,
       setZone,

@@ -58,6 +58,9 @@ APPS = {  # same ids as the desktop app's allow-list (desktop/main.cjs LAUNCH)
         "calculator": ["calc.exe"], "notepad": ["notepad.exe"], "explorer": ["explorer.exe"],
         "paint": ["mspaint.exe"], "taskmgr": ["taskmgr.exe"], "settings": "ms-settings:",
         "browser": "https://www.google.com", "vscode": "vscode://",
+        # pages of Windows Settings that PC Intelligence opens next to a finding
+        "startupapps": "ms-settings:startupapps", "storage": "ms-settings:storagesense",
+        "network": "ms-settings:network-status", "battery": "ms-settings:batterysaver",
         # ULTRON workspace modes: terminals and apps that register a URL protocol when installed
         "terminal": ["wt.exe"], "cmd": ["cmd.exe"], "steam": "steam://open/main", "discord": "discord://",
         "notion": "notion://", "obsidian": "obsidian://", "spotify": "spotify:",

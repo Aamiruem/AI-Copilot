@@ -239,3 +239,115 @@ def test_live_status_does_not_wait_for_the_gpu(monkeypatch):
             break
         threading.Event().wait(0.02)
     assert pcinfo.gpu_now() == {"util": 7.0}
+
+
+def test_programs_are_grouped_and_cpu_is_measured_between_two_readings(monkeypatch):
+    first = {(1, 9): ("chrome.exe", 10.0, 100 * 2**20), (2, 9): ("Chrome.exe", 5.0, 50 * 2**20), (0, 0): ("", 1.0, 0)}
+    second = {(1, 9): ("chrome.exe", 11.0, 100 * 2**20), (2, 9): ("Chrome.exe", 5.0, 50 * 2**20),
+              (3, 9): ("new.exe", 99.0, 2**20), (4, 9): ("Memory Compression", 1.0, 2**30)}
+    readings = iter([first, second])
+    clock = iter([1000.0, 1000.0, 1002.0])
+    monkeypatch.setattr(pcinfo, "_procs_last", {})
+    monkeypatch.setattr(pcinfo, "_all_processes", lambda: next(readings))
+    monkeypatch.setattr(pcinfo, "_closable_pids", lambda: {2})
+    monkeypatch.setattr(pcinfo.psutil, "cpu_count", lambda: 2)
+    monkeypatch.setattr(pcinfo.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(pcinfo.time, "sleep", lambda s: None)
+    r = pcinfo.processes()
+    chrome = r["by_mem"][0]
+    assert (chrome["cpu"], chrome["mem_mb"], chrome["count"], chrome["closable"]) == (25.0, 150, 2, True)  # 1 s of 2 s x 2 cores
+    assert {x["name"]: x["cpu"] for x in r["by_cpu"]} == {"chrome.exe": 25.0, "new.exe": 0.0}
+
+
+def test_real_program_list_agrees_with_psutil():
+    import os
+
+    import psutil
+
+    mine = {pid: v for (pid, _), v in pcinfo._all_processes().items()}[os.getpid()]
+    me = psutil.Process()
+    assert mine[0].lower() == me.name().lower()
+    assert abs(mine[2] - me.memory_info().rss) < 50 * 2**20
+
+
+def test_long_history_is_thinned_but_keeps_the_real_average():
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    pts = [{"at": (start + timedelta(minutes=i)).isoformat(), "cpu": float(i % 2 * 100), "mem": 50.0, "disk": 90.0, "gpu": None,
+            "rx_kbps": 1.0, "tx_kbps": 1.0, "battery": None, "top_app": "a.exe"} for i in range(1440)]
+    out, step = pcinfo._thin(pts, 24)
+    assert len(out) <= pcinfo.MAX_POINTS + 1 and step == 288
+    assert out[5]["gpu"] is None and out[5]["top_app"] == "a.exe" and 30 < out[5]["cpu"] < 70
+
+
+def _day(back: int, cpu: float, disk: float, app: str) -> list[dict]:
+    noon = datetime.now().astimezone().replace(hour=12, minute=0) - timedelta(days=back)
+    return [{"at": (noon + timedelta(minutes=i)).isoformat(), "cpu": cpu, "mem": 50, "disk": disk, "top_app": app}
+            for i in range(70)]
+
+
+def test_week_findings_name_the_busy_days_and_forecast_the_drive():
+    f = pcinfo.week_findings(_day(2, 95, 80, "powershell.exe") + _day(1, 96, 84, "powershell.exe") + _day(0, 30, 88, "x.exe"))
+    by = {x["id"]: x for x in f}
+    assert "powershell.exe was the busiest program in 100%" in by["week"]["text"] and by["week"]["level"] == "low"
+    assert "about 3 days" in by["filling"]["text"] and by["filling"]["kind"] == "estimate"
+    # cleaned up yesterday: two days are not a trend, and calm days are no news
+    assert pcinfo.week_findings(_day(2, 20, 98, "x") + _day(1, 20, 88, "x") + _day(0, 20, 89, "x")) == []
+
+
+def test_findings_carry_fixes_and_a_score(fake_pc, monkeypatch):
+    procs = {**PROCS, "by_mem": [{**PROCS["by_mem"][0], "closable": True}, PROCS["by_mem"][1]]}
+    monkeypatch.setattr(pcinfo, "processes", lambda limit=15: procs)
+    a = pcinfo.analyze()
+    fixes = {f["title"]: f["fixes"] for f in a["findings"]}
+    assert [x["name"] for x in fixes["Memory is nearly full"]] == ["chrome.exe"]  # Code.exe may not be closed
+    assert {x["kind"] for x in fixes["System drive almost full"]} == {"open", "files"}
+    from app.jarvis import computer
+
+    assert all(x["app"] in computer.APPS["win32"] for f in fixes.values() for x in f if x["kind"] == "open")
+    assert a["score"] == 100 - sum(pcinfo.COST[f["level"]] for f in a["findings"]) and a["verdict"] == "Needs attention"
+
+
+def test_auto_watch_reports_a_lasting_problem_once(client, local, db, monkeypatch):
+    from app.jarvis import pcwatch
+    from app.models import SystemState
+
+    u = make_user(client)
+    sent = []
+    monkeypatch.setattr("app.services.notifications.notify_admins", lambda db, kind, title, *a: sent.append((kind, title)))
+    db.query(PcSample).delete()
+    db.query(SystemState).filter(SystemState.key == pcwatch.KEY).delete()
+    now = datetime.now(UTC)
+    db.add(PcSample(at=now, cpu=99, mem=99, disk=50, top_app="a.exe"))
+    db.commit()
+    assert pcwatch.check(db) == []  # one busy moment is not an alert
+    for m in range(1, 12):
+        db.add(PcSample(at=now - timedelta(minutes=m), cpu=99, mem=70, disk=50, top_app="a.exe"))
+    db.commit()
+    assert [e["rule"] for e in pcwatch.check(db)] == ["cpu"] and "a.exe" in pcwatch.status(db)["events"][0]["text"]
+    assert pcwatch.check(db) == [] and sent == [("pc.alert", "Processor is overloaded")]  # still going on: said once
+    assert [e["rule"] for e in pcwatch.check(db, {"percent": 15, "plugged": False})] == ["battery"]
+    r = client.post("/api/jarvis/pc/watch", headers=u["headers"], json={"rule": "cpu", "on": False}).json()
+    assert {x["id"]: x["on"] for x in r["rules"]}["cpu"] is False
+    assert client.get("/api/jarvis/pc/watch", headers=u["headers"]).json() == r
+    assert client.post("/api/jarvis/pc/watch", headers=u["headers"], json={"rule": "x", "on": True}).status_code == 422
+    db.query(PcSample).delete()
+    db.commit()
+
+
+def test_explain_gives_the_model_the_readings(client, monkeypatch):
+    from app.jarvis import engines
+
+    seen = {}
+
+    async def fake(messages, policy="", **kw):
+        seen.update(user=messages[1]["content"], **kw)
+        return engines.Answer(text=seen.get("text", "Chrome."), engine=seen.get("engine", "cloud"), model="m")
+
+    monkeypatch.setattr(engines, "answer", fake)
+    h = make_user(client)["headers"]
+    body = {"question": "Why is it slow?", "readings": "chrome.exe 6000 MB"}
+    assert client.post("/api/jarvis/pc/explain", headers=h, json=body).json()["reply"] == "Chrome."
+    assert "chrome.exe 6000 MB" in seen["user"] and seen["hide_secrets"] is True
+    seen.update(engine="none", text="")
+    assert client.post("/api/jarvis/pc/explain", headers=h, json=body).status_code == 503
+    assert client.post("/api/jarvis/pc/explain", json=body).status_code == 401

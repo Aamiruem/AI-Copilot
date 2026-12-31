@@ -852,7 +852,7 @@ export function Jarvis({ go }) {
           onHelp={() => setHelp(true)}
         />
       )}
-      {tab !== 'hud' && <TabBanner tab={tab} />}
+      {tab !== 'hud' && tab !== 'pc' && <TabBanner tab={tab} />}
       {tab !== 'hud' && <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />}
       <div hidden={tab !== 'console'}>
         <Console

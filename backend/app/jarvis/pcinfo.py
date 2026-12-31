@@ -38,7 +38,7 @@ log = logging.getLogger(__name__)
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 HOSTED_ENV = ("RENDER", "DYNO", "K_SERVICE", "VERCEL", "FLY_APP_NAME", "RAILWAY_ENVIRONMENT")
 WIN = sys.platform == "win32"
-SPEC_TTL = 600  # hardware does not change often: cache the slow CIM query for 10 minutes
+SPEC_TTL = 6 * 3600  # hardware does not change while the PC runs, and the CIM query takes seconds ("Refresh" reads it again)
 HISTORY_DAYS = 7
 _NO_WINDOW = 0x08000000 if WIN else 0  # CREATE_NO_WINDOW: no console flashes on the desktop
 
@@ -246,10 +246,9 @@ def specs(refresh: bool = False) -> dict:
             s = {**_spec_basic(), "source": "basic"}
         s["hostname"] = socket.gethostname()
         s["boot_time"] = datetime.fromtimestamp(psutil.boot_time(), UTC).isoformat()
-        s["volumes"] = volumes()
         return s
 
-    return _cached("specs", SPEC_TTL, build)
+    return {**_cached("specs", SPEC_TTL, build), "volumes": volumes()}  # free space does change
 
 
 def volumes() -> list[dict]:
@@ -280,6 +279,43 @@ def _gpu_nvidia() -> dict | None:
             "vram_total_gb": round(float(total) / 1024, 1), "temp_c": float(temp), "source": "nvidia-smi"}
 
 
+def _gpu_counters() -> float | None:
+    """3D load from the Windows "GPU Engine" counters, read straight from pdh.dll. Starting PowerShell for the same
+    number once a minute was itself noticeable work for a small laptop."""
+    from ctypes import wintypes
+
+    class Value(ctypes.Structure):
+        _fields_ = [("status", wintypes.DWORD), ("number", ctypes.c_double)]
+
+    class Item(ctypes.Structure):
+        _fields_ = [("name", wintypes.LPWSTR), ("value", Value)]
+
+    pdh = ctypes.WinDLL("pdh")
+    query, counter = ctypes.c_void_p(), ctypes.c_void_p()
+    if pdh.PdhOpenQueryW(None, ctypes.c_size_t(0), ctypes.byref(query)):
+        return None
+    try:
+        path = r"\GPU Engine(*engtype_3D)\Utilization Percentage"
+        if pdh.PdhAddEnglishCounterW(query, path, ctypes.c_size_t(0), ctypes.byref(counter)):
+            return None
+        pdh.PdhCollectQueryData(query)
+        time.sleep(1)  # a rate needs two readings
+        if pdh.PdhCollectQueryData(query):
+            return None
+        size, count = wintypes.DWORD(0), wintypes.DWORD(0)
+        as_double = 0x00000200 | 0x00008000  # PDH_FMT_DOUBLE | PDH_FMT_NOCAP100
+        pdh.PdhGetFormattedCounterArrayW(counter, as_double, ctypes.byref(size), ctypes.byref(count), None)
+        if not size.value:
+            return None
+        buf = ctypes.create_string_buffer(size.value)
+        if pdh.PdhGetFormattedCounterArrayW(counter, as_double, ctypes.byref(size), ctypes.byref(count), buf):
+            return None
+        items = ctypes.cast(buf, ctypes.POINTER(Item))
+        return sum(items[i].value.number for i in range(count.value) if items[i].value.status in (0, 1))
+    finally:
+        pdh.PdhCloseQuery(query)
+
+
 def gpu_load() -> dict | None:
     """GPU utilisation: nvidia-smi when present, else the Windows "GPU Engine" counters (3D engine)."""
     nv = _gpu_nvidia()
@@ -287,6 +323,12 @@ def gpu_load() -> dict | None:
         return nv
     if not WIN:
         return None
+    try:
+        util = _gpu_counters()
+    except (OSError, AttributeError, ValueError):
+        util = None
+    if util is not None:
+        return {"util": round(min(100.0, util), 1), "source": "windows-counters"}
     d = _ps(r"""$s=(Get-Counter '\GPU Engine(*engtype_3D)\Utilization Percentage' -SampleInterval 1 -MaxSamples 1).CounterSamples
 [pscustomobject]@{util=($s|Measure-Object CookedValue -Sum).Sum} | ConvertTo-Json -Compress""", timeout=12)
     if not d or d.get("util") is None:
@@ -372,7 +414,7 @@ def temperatures() -> dict:
 def live() -> dict:
     vm, sw = psutil.virtual_memory(), psutil.swap_memory()
     freq = psutil.cpu_freq()
-    per_core = psutil.cpu_percent(interval=0.4, percpu=True)
+    per_core = psutil.cpu_percent(interval=0.25, percpu=True)
     sys_drive = os.environ.get("SystemDrive", "C:") + "\\" if WIN else "/"
     try:
         sd = psutil.disk_usage(sys_drive)
@@ -395,73 +437,109 @@ def live() -> dict:
     }
 
 
-# ---------------------------------------------------------------- processes, windows, services
-_proc_read = {"at": 0.0}
-SLOW_PROC_TTL = 60  # seconds a slow-to-read process keeps its last reading
-_slow_procs: dict[int, tuple[object, float, float, int]] = {}  # pid -> (process, read again at, cpu %, memory bytes)
+class _ProcessInfo(ctypes.Structure):
+    """The start of Windows' SYSTEM_PROCESS_INFORMATION record (64-bit layout comes from the field types)."""
+
+    _fields_ = [
+        ("next", ctypes.c_uint32), ("threads", ctypes.c_uint32), ("private_set", ctypes.c_int64),
+        ("hard_faults", ctypes.c_uint32), ("threads_high", ctypes.c_uint32), ("cycles", ctypes.c_uint64),
+        ("created", ctypes.c_int64), ("user", ctypes.c_int64), ("kernel", ctypes.c_int64),
+        ("name_len", ctypes.c_uint16), ("name_max", ctypes.c_uint16), ("name", ctypes.c_void_p),
+        ("priority", ctypes.c_int32), ("pid", ctypes.c_size_t), ("parent", ctypes.c_size_t),
+        ("handles", ctypes.c_uint32), ("session", ctypes.c_uint32), ("key", ctypes.c_size_t),
+        ("peak_virtual", ctypes.c_size_t), ("virtual", ctypes.c_size_t), ("page_faults", ctypes.c_uint32),
+        ("peak_set", ctypes.c_size_t), ("working_set", ctypes.c_size_t),
+    ]
 
 
-def _slow_reading(p) -> tuple[float, int] | None:
-    hit = _slow_procs.get(p.pid)
-    return (hit[2], hit[3]) if hit and hit[0] is p and time.time() < hit[1] else None
+def _all_processes() -> dict[tuple[int, int], tuple[str, float, int]]:
+    """(pid, start time) -> (name, CPU seconds used so far, memory bytes) for every program.
+
+    On Windows this is one system call, the one Task Manager uses. Asking about each process separately took about
+    10 ms for every protected one, six seconds in all."""
+    if WIN:
+        size = ctypes.c_ulong(1 << 20)
+        for _ in range(6):
+            buf = ctypes.create_string_buffer(size.value)
+            status = ctypes.windll.ntdll.NtQuerySystemInformation(5, buf, size, ctypes.byref(size)) & 0xFFFFFFFF
+            if status != 0xC0000004:  # STATUS_INFO_LENGTH_MISMATCH: programs started meanwhile, so ask for more room
+                break
+            size = ctypes.c_ulong(size.value + (1 << 18))
+        if status:
+            raise OSError(f"NtQuerySystemInformation returned {status:#x}")
+        out, at = {}, 0
+        while True:
+            p = _ProcessInfo.from_buffer(buf, at)
+            name = ctypes.wstring_at(p.name, p.name_len // 2) if p.name else ""
+            out[(p.pid, p.created)] = (name, (p.user + p.kernel) / 1e7, p.working_set)
+            if not p.next:
+                return out
+            at += p.next
+    out = {}
+    for p in psutil.process_iter(["name", "create_time", "cpu_times", "memory_info"]):
+        i = p.info
+        if i.get("cpu_times") and i.get("memory_info"):
+            out[(p.pid, i["create_time"])] = (i["name"] or "", i["cpu_times"].user + i["cpu_times"].system, i["memory_info"].rss)
+    return out
 
 
-def _proc_usage(p) -> tuple[float, int]:
-    """CPU % (all cores) and memory of one process. Windows takes about 10 ms for each protected system process; with
-    a few hundred of them every refresh cost 7 s, so those are read once a minute and all others every time."""
-    known = _slow_reading(p)
-    if known:
-        return known
-    began = time.perf_counter()
-    cpu, mem = p.cpu_percent(None), p.memory_info().rss
-    if time.perf_counter() - began > 0.004:
-        # spread the next readings out, so they do not all come back in the same refresh
-        _slow_procs[p.pid] = (p, time.time() + SLOW_PROC_TTL * (1 + p.pid % 100 / 100), cpu, mem)
-    return cpu, mem
+_procs_lock = threading.Lock()
+_procs_last: dict = {}  # {"at": when, "all": the last _all_processes(), "rows": the last grouped rows}
+NOT_PROGRAMS = {"system idle process", "idle", "registry", "memory compression", "memcompression", "secure system"}
 
 
-def processes(limit: int = 15) -> dict:
-    """Running programs grouped by name (Chrome runs dozens of processes). CPU is measured since the previous reading
-    when that was under 30 s ago (psutil keeps the process objects, so the dashboard's 10 s refresh gives a 10 s
-    average without waiting), otherwise over 0.7 s. A program started since the last reading shows 0% once."""
-    procs = list(psutil.process_iter(["pid", "name"]))
-    if time.time() - _proc_read["at"] > 30:
-        for p in procs:
-            if _slow_reading(p):
+def _program_rows() -> list[dict]:
+    with _procs_lock:
+        age = time.monotonic() - _procs_last.get("at", -1e9)
+        if age < 1.5:
+            return _procs_last["rows"]
+        if age > 90:  # no recent reading to compare with
+            _procs_last.update(at=time.monotonic(), all=_all_processes())
+            time.sleep(0.5)
+        began, before = _procs_last["at"], _procs_last["all"]
+        now, found = time.monotonic(), _all_processes()
+        room = max(0.1, now - began) * (psutil.cpu_count() or 1)
+        total_mem = psutil.virtual_memory().total
+        closable = _closable_pids()
+        grouped: dict[str, dict] = {}
+        for key, (name, cpu_s, mem) in found.items():
+            if not name or name.lower() in NOT_PROGRAMS:
                 continue
-            try:
-                p.cpu_percent(None)
-            except (psutil.Error, OSError):
-                pass
-        time.sleep(0.7)
-    cores = psutil.cpu_count() or 1
-    total_mem = psutil.virtual_memory().total
-    grouped: dict[str, dict] = {}
-    for pid in set(_slow_procs) - {p.pid for p in procs}:
-        _slow_procs.pop(pid, None)  # that program has closed
-    for p in procs:
-        try:
-            cpu, mem = _proc_usage(p)
-            cpu /= cores
-        except (psutil.Error, OSError):
-            continue
-        name = p.info.get("name") or ""
-        if not name or name.lower() in ("system idle process", "idle", "registry", "memory compression", "memcompression"):
-            continue
-        g = grouped.setdefault(name.lower(), {"name": name, "cpu": 0.0, "mem_mb": 0, "count": 0, "pids": []})
-        g["cpu"] += cpu
-        g["mem_mb"] += mem / 2**20
-        g["count"] += 1
-        if len(g["pids"]) < 5:
-            g["pids"].append(p.pid)  # p.info can lack "pid" when the process exits mid-scan
-    _proc_read["at"] = time.time()
-    rows = [{**g, "cpu": round(g["cpu"], 1), "mem_mb": round(g["mem_mb"]),
-             "mem_pct": round(g["mem_mb"] * 2**20 / total_mem * 100, 1)} for g in grouped.values()]
+            g = grouped.setdefault(name.lower(), {"name": name, "cpu": 0.0, "mem": 0, "count": 0, "pids": [], "closable": False})
+            g["cpu"] += max(0.0, cpu_s - before[key][1] if key in before else 0.0) / room * 100
+            g["mem"] += mem
+            g["count"] += 1
+            g["closable"] = g["closable"] or key[0] in closable
+            if len(g["pids"]) < 5:
+                g["pids"].append(key[0])
+        rows = [{"name": g["name"], "cpu": round(min(100.0, g["cpu"]), 1), "mem_mb": round(g["mem"] / 2**20),
+                 "count": g["count"], "pids": g["pids"], "closable": g["closable"],
+                 "mem_pct": round(g["mem"] / total_mem * 100, 1)} for g in grouped.values()]
+        _procs_last.update(at=now, all=found, rows=rows)
+        return rows
+
+
+# ---------------------------------------------------------------- processes, windows, services
+def processes(limit: int = 15) -> dict:
+    """Running programs grouped by name (Chrome runs dozens of processes). CPU is the average since the previous
+    reading, or over half a second when there is no recent one."""
+    rows = _program_rows()
     return {
         "count": sum(g["count"] for g in rows), "programs": len(rows),
         "by_cpu": sorted(rows, key=lambda r: r["cpu"], reverse=True)[:limit],
         "by_mem": sorted(rows, key=lambda r: r["mem_mb"], reverse=True)[:limit],
     }
+
+
+def _closable_pids() -> set[int]:
+    """Programs with an open window that PC control may close: not Windows itself, not Autopilot."""
+    from . import computer
+
+    try:
+        pids = computer._windows_by_pid()
+        return {pid for pid in pids if computer._closable_name(psutil.Process(pid).name())}
+    except (psutil.Error, OSError, AttributeError):
+        return set()
 
 
 def windows() -> dict:
@@ -678,33 +756,91 @@ def _spans_minutes(rows: list[dict]) -> float:
     return (max(stamps) - min(stamps)).total_seconds() / 60 if len(stamps) >= 2 else 0.0
 
 
-def analyze(history_rows: list[dict] | None = None) -> dict:
-    """What is slowing the PC down: measured facts first, then suggestions. Never closes anything."""
-    lv, pr = live(), processes(8)
+def week_findings(rows: list[dict]) -> list[dict]:
+    """What the last seven days say that one look cannot: days that were much busier than today and which program was
+    behind it, and a system drive that is filling up."""
+    out: list[dict] = []
+    days: dict = {}
+    for r in rows:
+        days.setdefault(datetime.fromisoformat(r["at"]).astimezone().date(), []).append(r)
+    days = {d: v for d, v in days.items() if len(v) >= 60}  # an hour of readings, or the day says little
+    today = datetime.now().astimezone().date()
+    avg = {d: sum(x["cpu"] for x in v) / len(v) for d, v in days.items()}
+    busy = sorted(d for d in days if d != today and avg[d] >= 80)
+    if busy and today in days:
+        apps: dict[str, int] = {}
+        total = 0
+        for d in busy:
+            for x in days[d]:
+                total += 1
+                if x["top_app"]:
+                    apps[x["top_app"]] = apps.get(x["top_app"], 0) + 1
+        name, n = max(apps.items(), key=lambda kv: kv[1]) if apps else ("", 0)
+        when = ", ".join(f"{d.day} {d:%b}" for d in busy)
+        mean = sum(avg[d] for d in busy) / len(busy)
+        who = f" {name} was the busiest program in {n / total * 100:.0f}% of those readings." if n >= total * 0.25 else ""
+        better = avg[today] < 70
+        out.append({"id": "week", "level": "low" if better else "medium", "kind": "fact", "fixes": [],
+                    "title": "It was much busier on earlier days" if better else "Busy for several days",
+                    "text": f"The processor averaged {mean:.0f}% on {when}.{who} Today it averages {avg[today]:.0f}%."})
+    ends = [(d, days[d][-1]["disk"]) for d in sorted(days) if days[d][-1]["disk"] is not None]
+    for i in range(len(ends) - 1, 0, -1):  # after a clean-up, only the days since then count
+        if ends[i][1] <= ends[i - 1][1] - 3:
+            ends = ends[i:]
+            break
+    if len(ends) >= 3:
+        rate = (ends[-1][1] - ends[0][1]) / (ends[-1][0] - ends[0][0]).days
+        if rate >= 0.5:
+            left = max(1, round((100 - ends[-1][1]) / rate))
+            if left <= 30:
+                out.append({"id": "filling", "level": "medium", "kind": "estimate", "fixes": [_FIX_STORAGE, _FIX_BIG],
+                            "title": "The system drive is filling up", "text": f"It went from {ends[0][1]:.0f}% to "
+                            f"{ends[-1][1]:.0f}% full since {ends[0][0].day} {ends[0][0]:%b}. At this rate it is full in "
+                            f"about {left} days."})
+    return out
+
+
+_FIX_STORAGE = {"kind": "open", "app": "storage", "label": "Open Storage settings"}
+_FIX_BIG = {"kind": "files", "folder": "downloads", "label": "Show my largest downloads"}
+_FIX_STARTUP = {"kind": "open", "app": "startupapps", "label": "Choose startup apps"}
+COST = {"high": 25, "medium": 10, "low": 3, "ok": 0}  # health points each finding takes off 100
+
+
+def analyze(history_rows: list[dict] | None = None, week: list[dict] | None = None) -> dict:
+    """What is slowing the PC down: measured facts first, then suggestions, each with the fixes the page can offer.
+    Never closes or changes anything itself."""
+    lv, pr = live(), processes(15)
     sp = specs()
     findings: list[dict] = []
 
-    def add(level, title, text, kind="fact"):
-        findings.append({"level": level, "title": title, "text": text, "kind": kind})
+    def add(level, title, text, kind="fact", fixes=()):
+        findings.append({"id": re.sub(r"[^a-z]+", "-", title.lower()), "level": level, "title": title, "text": text,
+                         "kind": kind, "fixes": list(fixes)})
+
+    def closers(rows, key, least):
+        """The biggest programs PC control may close. The page leaves out the browser it is shown in."""
+        return [{"kind": "close", "name": r["name"], "mem_mb": r["mem_mb"], "label": f"Close {r['name'].removesuffix('.exe')}"}
+                for r in rows if r.get("closable") and r[key] >= least][:3]
 
     top_cpu = pr["by_cpu"][0] if pr["by_cpu"] else None
     top_mem = pr["by_mem"][0] if pr["by_mem"] else None
     if lv["cpu"]["percent"] >= 80:
         add("high", "Processor is busy", f"CPU is at {lv['cpu']['percent']:.0f}%"
-            + (f", mostly {top_cpu['name']} ({top_cpu['cpu']}%)." if top_cpu else "."))
+            + (f", mostly {top_cpu['name']} ({top_cpu['cpu']}%)." if top_cpu else "."), fixes=closers(pr["by_cpu"], "cpu", 5))
     if lv["mem"]["percent"] >= 85:
         add("high", "Memory is nearly full", f"RAM is {lv['mem']['percent']}% used ({lv['mem']['available_gb']} GB free)"
-            + (f"; {top_mem['name']} uses the most ({top_mem['mem_mb']} MB)." if top_mem else "."))
+            + (f"; {top_mem['name']} uses the most ({top_mem['mem_mb']} MB)." if top_mem else "."),
+            fixes=closers(pr["by_mem"], "mem_mb", 200))
     elif lv["mem"]["percent"] >= 70 and top_mem:
         add("medium", "Memory is filling up", f"RAM is {lv['mem']['percent']}% used; {top_mem['name']} holds "
-            f"{top_mem['mem_mb']} MB.")
+            f"{top_mem['mem_mb']} MB.", fixes=closers(pr["by_mem"], "mem_mb", 200))
     if lv["mem"]["swap_percent"] >= 60:
         add("medium", "Using the page file", f"The page file is {lv['mem']['swap_percent']}% used, which means Windows "
             "is moving memory to disk. That feels like stutter.")
     sd = lv.get("system_disk")
     if sd and sd["percent"] >= 90:
         add("high", "System drive almost full", f"{sd['mount']} is {sd['percent']}% full ({sd['free_gb']} GB free). "
-            "Windows slows down below about 10% free space.")
+            "Windows slows down below about 10% free space.", fixes=[_FIX_STORAGE, _FIX_BIG])
     total_ram = (sp.get("ram") or {}).get("total_gb") or lv["mem"]["total_gb"]
     if total_ram and total_ram < 7.5:
         add("medium", "Limited RAM", f"This PC has {total_ram} GB of RAM. Modern browsers and IDEs comfortably need 8 GB "
@@ -717,14 +853,14 @@ def analyze(history_rows: list[dict] | None = None) -> dict:
         if d["health"] not in ("Healthy", "", "None"):
             add("high", "Drive health", f"{d['name']} reports health: {d['health']}. Back up important files.")
     try:
-        st = startup_apps()
+        st = _cached("startup", 300, startup_apps)
     except Exception:  # noqa: BLE001 - optional
         st = {"apps": []}
     heavy = sorted({a["name"] for a in st.get("apps", []) if HEAVY_STARTUP.search(a["name"] + a["command"])})
     if len(st.get("apps", [])) >= 8 or len(heavy) >= 3:
         add("medium", "Many startup apps", f"{len(st['apps'])} programs start with Windows"
             + (f", including {', '.join(heavy[:6])}" if heavy else "")
-            + ". Turning off the ones you don't need (Task Manager > Startup apps) makes boot and idle faster.", "suggestion")
+            + ". Turning off the ones you don't need makes boot and idle faster.", "suggestion", [_FIX_STARTUP])
     if lv["uptime_h"] > 72:
         add("low", "No restart for a while", f"Running for {int(lv['uptime_h'] // 24)} days. A restart clears leaked "
             "memory and finishes pending updates.", "suggestion")
@@ -741,11 +877,21 @@ def analyze(history_rows: list[dict] | None = None) -> dict:
     for bh in sp.get("battery_health", []):
         if bh.get("wear_pct") and bh["wear_pct"] >= 30:
             add("low", "Battery wear", f"The battery holds about {100 - bh['wear_pct']}% of its original capacity.")
+    findings += week_findings(week or [])
     if not findings:
         add("ok", "Nothing overloaded", "CPU, memory and disks are in a healthy range right now.")
     order = {"high": 0, "medium": 1, "low": 2, "ok": 3}
     findings.sort(key=lambda f: order[f["level"]])
-    return {"findings": findings, "live": lv, "top_cpu": pr["by_cpu"][:5], "top_mem": pr["by_mem"][:5]}
+    score = max(5, 100 - sum(COST[f["level"]] for f in findings))
+    return {"findings": findings, "live": lv, "top_cpu": pr["by_cpu"][:5], "top_mem": pr["by_mem"][:5], "score": score,
+            "verdict": "Running well" if score >= 90 else "Fine, with a few things to fix" if score >= 65 else
+            "Needs attention", "at": datetime.now(UTC).isoformat()}
+
+
+def analyze_now(db) -> dict:
+    week = _rows(db, HISTORY_DAYS * 24)
+    hour = datetime.now(UTC) - timedelta(hours=1)
+    return analyze([r for r in week if datetime.fromisoformat(r["at"]) >= hour], week)
 
 
 # ---------------------------------------------------------------- history (sampled by the background worker)
@@ -753,10 +899,8 @@ def sample() -> dict:
     lv = live()
     pr_top = ""
     try:
-        procs = sorted(psutil.process_iter(["name", "cpu_percent"]), key=lambda p: p.info.get("cpu_percent") or 0,
-                       reverse=True)
-        pr_top = next((p.info["name"] for p in procs if p.info.get("name") and
-                       p.info["name"].lower() not in ("system idle process", "idle")), "")
+        by_cpu = processes()["by_cpu"]
+        pr_top = by_cpu[0]["name"] if by_cpu else ""
     except (psutil.Error, OSError):
         pass
     _gpu_last.update(at=time.time(), value=gpu_load())
@@ -780,16 +924,51 @@ def record_sample(db) -> None:
     cutoff = datetime.now(UTC) - timedelta(days=HISTORY_DAYS)
     db.query(PcSample).filter(PcSample.at < cutoff).delete(synchronize_session=False)
     db.commit()
+    try:
+        from . import pcwatch
+
+        pcwatch.check(db, _battery(), (processes()["by_mem"] or [None])[0])
+    except Exception:  # noqa: BLE001 - a failed alert must not stop the readings
+        db.rollback()
+        log.exception("PC auto-watch failed")
 
 
-def history(db, hours: int = 24) -> dict:
+FIELDS = ("cpu", "mem", "disk", "gpu", "rx_kbps", "tx_kbps", "battery", "top_app")
+MAX_POINTS = 300  # a chart is a few hundred pixels wide
+
+
+def _rows(db, hours: int) -> list[dict]:
     from ..models import PcSample
 
     since = datetime.now(UTC) - timedelta(hours=hours)
-    rows = db.query(PcSample).filter(PcSample.at >= since).order_by(PcSample.at).all()
-    points = [{"at": (r.at.replace(tzinfo=r.at.tzinfo or UTC)).isoformat(), "cpu": r.cpu, "mem": r.mem, "disk": r.disk,
-               "gpu": r.gpu, "rx_kbps": r.rx_kbps, "tx_kbps": r.tx_kbps, "battery": r.battery, "top_app": r.top_app}
-              for r in rows]
+    found = (db.query(PcSample.at, *(getattr(PcSample, f) for f in FIELDS)).filter(PcSample.at >= since)
+             .order_by(PcSample.at).all())
+    return [{"at": r[0].replace(tzinfo=r[0].tzinfo or UTC).isoformat(), **dict(zip(FIELDS, r[1:], strict=True))}
+            for r in found]
+
+
+def _thin(points: list[dict], hours: int) -> tuple[list[dict], int]:
+    """Average neighbouring readings into at most MAX_POINTS equal time steps; returns them and the step in seconds."""
+    if len(points) <= MAX_POINTS:
+        return points, 0
+    step = hours * 3600 // MAX_POINTS
+    groups: dict[int, list[dict]] = {}
+    for p in points:
+        groups.setdefault(int(datetime.fromisoformat(p["at"]).timestamp()) // step, []).append(p)
+    out = []
+    for g in groups.values():
+        row = {"at": g[len(g) // 2]["at"]}
+        for f in FIELDS[:-1]:
+            vals = [p[f] for p in g if p[f] is not None]
+            row[f] = round(sum(vals) / len(vals), 1) if vals else None
+        names = [p["top_app"] for p in g if p["top_app"]]
+        row["top_app"] = max(set(names), key=names.count) if names else ""
+        out.append(row)
+    return out, step
+
+
+def history(db, hours: int = 24) -> dict:
+    points = _rows(db, hours)
 
     def stat(key):
         vals = [p[key] for p in points if p[key] is not None]
@@ -799,7 +978,8 @@ def history(db, hours: int = 24) -> dict:
     for p in points:
         if p["top_app"]:
             apps[p["top_app"]] = apps.get(p["top_app"], 0) + 1
-    return {"hours": hours, "points": points, "count": len(points),
+    shown, step = _thin(points, hours)
+    return {"hours": hours, "points": shown, "step_s": step, "count": len(points),
             "summary": {k: stat(k) for k in ("cpu", "mem", "gpu", "disk")},
             "busiest_apps": sorted(({"name": k, "samples": v} for k, v in apps.items()), key=lambda x: -x["samples"])[:5],
             "interval_s": settings.jarvis_pc_sample_seconds}
@@ -1032,8 +1212,7 @@ def answer(text: str, db=None) -> dict | None:
             reply = (f"Windows logged {len(e['events'])} errors in the last 24 hours, mostly from {top}. "
                      f"Latest: {e['events'][0]['source']}: {e['events'][0]['message'][:140]}")
     elif key == "slow":
-        rows = history(db, 1)["points"] if db is not None else None
-        a = analyze(rows)
+        a = analyze_now(db) if db is not None else analyze()
         bad = [f for f in a["findings"] if f["level"] != "ok"]
         reply = ("Here's what I found: " + " ".join(f"{f['title']}: {f['text']}" for f in bad[:4]) if bad else
                  "Nothing looks overloaded right now: CPU, memory and disks are in a healthy range.")

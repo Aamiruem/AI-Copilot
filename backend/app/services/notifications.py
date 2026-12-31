@@ -22,6 +22,7 @@ KINDS = {
     "job.completed": ("Task completed", "A background task finished successfully."),
     "job.failed": ("Task failed", "A background task failed after all retries."),
     "mcp.offline": ("MCP server offline", "A connected MCP server stopped responding (administrators)."),
+    "pc.alert": ("PC alerts", "Your computer's memory, processor, drive or battery needs attention (administrators)."),
     "system": ("System updates", "Platform announcements and maintenance notices."),
 }
 

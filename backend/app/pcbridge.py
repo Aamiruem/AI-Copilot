@@ -41,7 +41,7 @@ from .db import get_db, init_db
 from . import desktop_agents as agents
 from . import pc_apps
 from .api.jiwa_flows import make_router
-from .jarvis import computer, hands, pcinfo
+from .jarvis import computer, hands, pcinfo, pcwatch
 from .pc_relay_client import relay
 from .security.rate_limit import RateLimiter
 
@@ -163,7 +163,14 @@ def history(hours: int = Query(24, ge=1, le=168), db: Session = Depends(get_db))
 @app.get("/bridge/pc/analyze")
 def analyze(db: Session = Depends(get_db)):
     _gate()
-    return pcinfo.analyze(pcinfo.history(db, 1)["points"])
+    return pcinfo.analyze_now(db)
+
+
+@app.get("/bridge/pc/watch")
+def watch(db: Session = Depends(get_db)):
+    """The auto-watch rules and what they noticed. Switching a rule needs a sign-in: /bridge/desk/computer/watch."""
+    _gate()
+    return pcwatch.status(db)
 
 
 @app.get("/bridge/pc/answer")
@@ -449,6 +456,17 @@ async def desk_computer_launch(req: _Launch, request: Request):
     await _pc(request)
     await _pc_run(computer.launch, req.app)
     return {"ok": True, "app": req.app}
+
+
+class _Watch(BaseModel):
+    rule: Literal["memory", "cpu", "disk", "battery"]
+    on: bool
+
+
+@desk.post("/computer/watch")
+async def desk_computer_watch(req: _Watch, request: Request, db: Session = Depends(get_db)):
+    await _pc(request)
+    return pcwatch.switch(db, req.rule, req.on)
 
 
 class _Close(BaseModel):

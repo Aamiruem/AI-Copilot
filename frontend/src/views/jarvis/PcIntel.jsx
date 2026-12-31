@@ -6,39 +6,27 @@ import {
   AppWindow,
   Battery,
   BatteryCharging,
+  ChevronDown,
   Cpu,
   HardDrive,
-  ListTree,
   MemoryStick,
   MonitorCog,
   Power,
   RefreshCw,
-  Search,
   Server,
-  Thermometer,
-  Volume2,
   Wifi,
-  Wrench,
 } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../../lib/api'
-import { bridgeAnswer, pcGet, probeBridge, setPcBridge } from '../../lib/pcSource'
+import { computerStatus } from '../../lib/computer'
+import { pcGet, pcWatchSwitch, probeBridge, setPcBridge } from '../../lib/pcSource'
 import { toast } from '../../lib/toast'
+import { AskPc, CloseBar, Fixes, Health, Programs, readingsText, Watch } from './PcHealth'
 import './pcintel.css'
 
 const LINE = '#1fa9d6' // validated against the dark panel (lightness band + 3:1 contrast)
-const QUESTIONS = [
-  'What is slowing down my computer?',
-  'Which application is consuming the most resources?',
-  'How much RAM is available?',
-  'How much storage is remaining?',
-  'Is my GPU being utilized?',
-  'What applications start automatically?',
-  'What errors have occurred recently?',
-  'Am I connected to Wi-Fi?',
-]
-const LEVEL = { high: 'High', medium: 'Medium', low: 'Low', ok: 'OK' }
-const KIND = { fact: 'Measured', estimate: 'Estimate', suggestion: 'Suggestion' }
+const LIVE_MS = 4000 // one refresh costs about a third of a second, most of it waiting
+const TRAIL = 45 // live readings kept for the small line in each tile
 
 const tone = (pct, warn = 70, high = 85) => (pct == null ? 'off' : pct >= high ? 'high' : pct >= warn ? 'warn' : 'ok')
 const toneWord = { ok: 'Normal', warn: 'Elevated', high: 'High', off: 'No data' }
@@ -51,16 +39,25 @@ function useJson(path, { auto = true } = {}) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const running = useRef('') // the request under way: a slow answer must not pile up behind the timer
   const load = useCallback(
     async (suffix = '') => {
+      const url = path + suffix
+      if (running.current === url) return
+      running.current = url
       setBusy(true)
       try {
-        setData(await pcGet(path + suffix))
+        const d = await pcGet(url)
+        if (running.current !== url) return // another request (a new time range) has taken over
+        setData(d)
         setError('')
       } catch (e) {
-        setError(e.message)
+        if (running.current === url) setError(e.message)
       } finally {
-        setBusy(false)
+        if (running.current === url) {
+          running.current = ''
+          setBusy(false)
+        }
       }
     },
     [path],
@@ -168,77 +165,121 @@ export function PcIntel({ jv }) {
   )
 }
 
+const every = (ms, fn) => {
+  const t = setInterval(() => document.visibilityState === 'visible' && fn(), ms)
+  return () => clearInterval(t)
+}
+
 function Dashboard({ jv, sampling, interval, bridge = false }) {
-  const overview = useJson('/api/jarvis/pc/overview')
+  const { data: now, error: nowError, load: loadNow } = useJson('/api/jarvis/pc/overview')
   const specs = useJson('/api/jarvis/pc/specs')
   const analysis = useJson('/api/jarvis/pc/analyze')
+  const watch = useJson('/api/jarvis/pc/watch')
   const [hours, setHours] = useState(6)
   const history = useJson(`/api/jarvis/pc/history?hours=${hours}`)
-  const live = overview.data?.live
+  const [trail, setTrail] = useState([])
+  const [control, setControl] = useState({ checked: false, enabled: false })
+  const [closing, setClosing] = useState(null) // the program JARVIS is asking about
+  const live = now?.live
   const sp = specs.data
 
-  // live counters every 10 s while the tab is visible (measuring is itself load on a small laptop); history every minute
-  const reloadOverview = overview.load
-  const reloadHistory = history.load
   useEffect(() => {
-    const tick = () => document.visibilityState === 'visible' && void reloadOverview()
-    const a = setInterval(tick, 10000)
-    const b = setInterval(() => document.visibilityState === 'visible' && void reloadHistory(), 60000)
+    let on = true
+    computerStatus()
+      .then(
+        (s) => on && setControl({ checked: true, enabled: Boolean(s?.enabled), reason: s?.bridgeReason || s?.reason }),
+      )
+      .catch((e) => on && setControl({ checked: true, enabled: false, reason: e.message }))
     return () => {
-      clearInterval(a)
-      clearInterval(b)
+      on = false
     }
-  }, [reloadOverview, reloadHistory])
+  }, [])
 
+  const loadAnalysis = analysis.load
+  const loadHistory = history.load
+  const loadWatch = watch.load
+  useEffect(() => every(LIVE_MS, loadNow), [loadNow])
+  useEffect(() => every(120000, loadAnalysis), [loadAnalysis])
+  useEffect(() => every(60000, loadHistory), [loadHistory])
+  useEffect(() => every(60000, loadWatch), [loadWatch])
+  useEffect(() => {
+    if (live) setTrail((t) => [...t, live].slice(-TRAIL))
+  }, [live])
+
+  // an alert that arrives while this page is open is also said aloud
+  const seen = useRef(null)
+  const speak = jv?.speak
+  useEffect(() => {
+    if (!watch.data) return
+    const newest = watch.data.events[0]?.at || ''
+    if (seen.current != null && newest > seen.current) {
+      const e = watch.data.events[0]
+      toast.err(`${e.title}. ${e.text}`)
+      speak?.(`${e.title}. ${e.text}`)
+    }
+    seen.current = newest
+  }, [watch.data, speak])
+
+  const facts = () =>
+    readingsText({ live, processes: now?.processes, specs: sp, analysis: analysis.data, history: history.data })
   const speakFindings = () => {
-    const f = analysis.data?.findings || []
-    const bad = f.filter((x) => x.level !== 'ok')
-    const text = bad.length
-      ? `I found ${bad.length} thing${bad.length === 1 ? '' : 's'}. ${bad
-          .slice(0, 3)
-          .map((x) => `${x.title}. ${x.text}`)
-          .join(' ')}`
-      : 'Your PC looks healthy right now. Nothing is overloaded.'
-    jv?.speak?.(text)
+    const bad = analysis.data.findings.filter((x) => x.level !== 'ok')
+    speak(
+      bad.length
+        ? `Your PC's health is ${analysis.data.score} out of 100. ${bad
+            .slice(0, 3)
+            .map((x) => `${x.title}. ${x.text}`)
+            .join(' ')}`
+        : 'Your PC looks healthy right now. Nothing is overloaded.',
+    )
   }
+  const closed = (did) => {
+    setClosing(null)
+    if (did) {
+      void loadNow()
+      void loadAnalysis()
+    }
+  }
+  const p = now?.processes
+  const programs = p ? [...p.by_mem, ...p.by_cpu] : []
+  const machine = [
+    sp && [sp.manufacturer, sp.model].filter(Boolean).join(' '),
+    sp?.os.name,
+    live && `on for ${hm(live.uptime_h)}`,
+    bridge && 'via the PC bridge on this computer',
+  ]
 
   return (
     <div className="pi">
-      <header className="pi-head">
-        <div>
-          <h2>
-            <MonitorCog size={18} aria-hidden="true" /> PC Intelligence
-          </h2>
-          <p className="jv-dim jv-small">
-            {sp ? `${[sp.manufacturer, sp.model].filter(Boolean).join(' ')} · ${sp.os.name} · ` : ''}
-            {live ? `up ${hm(live.uptime_h)} · ${live.processes} processes` : 'reading live counters…'}
-            {bridge && ' · via the PC bridge on this computer'}
-          </p>
-        </div>
-        <div className="jv-row">
-          <button className="jv-btn sm" onClick={() => void analysis.load()} disabled={analysis.busy}>
-            <Activity size={13} aria-hidden="true" /> {analysis.busy ? 'Analyzing…' : 'Analyze now'}
-          </button>
-          <button className="jv-btn sm" onClick={speakFindings} disabled={!analysis.data || !jv?.speak}>
-            <Volume2 size={13} aria-hidden="true" /> Read it to me
-          </button>
-          <button
-            className="jv-btn sm ghost"
-            onClick={() => void specs.load('?refresh=true')}
-            disabled={specs.busy}
-            title="Read the hardware again"
-          >
-            <RefreshCw size={13} aria-hidden="true" className={specs.busy ? 'pi-spin' : ''} /> Hardware
-          </button>
-        </div>
-      </header>
+      <Health
+        analysis={analysis.data}
+        busy={analysis.busy}
+        error={analysis.error}
+        machine={machine.filter(Boolean).join(' · ')}
+        onCheck={() => void loadAnalysis()}
+        onSpeak={speak && speakFindings}
+      >
+        <AskPc jv={jv} facts={facts} programs={programs} canControl={control.enabled} onClose={setClosing} />
+      </Health>
+      <CloseBar key={closing?.name} program={closing} onDone={closed} jv={jv} />
 
-      {overview.error && <div className="pi-error">{overview.error}</div>}
-      <Kpis live={live} specs={sp} />
+      {nowError && <div className="pi-error">{nowError}</div>}
+      <Kpis live={live} specs={sp} trail={trail} />
 
       <div className="pi-grid">
-        <Findings data={analysis.data} busy={analysis.busy} error={analysis.error} />
-        <AskPc jv={jv} />
+        <Fixes analysis={analysis.data} control={control} onClose={setClosing} />
+        <div className="pi-col">
+          <Programs procs={p} canControl={control.enabled} onClose={setClosing} />
+          <Watch
+            data={watch.data}
+            error={watch.error}
+            sampling={sampling}
+            onSwitch={async (rule, on) => {
+              await pcWatchSwitch(rule, on)
+              await loadWatch()
+            }}
+          />
+        </div>
       </div>
 
       <Trends
@@ -249,13 +290,7 @@ function Dashboard({ jv, sampling, interval, bridge = false }) {
         interval={interval}
         error={history.error}
       />
-
-      <div className="pi-grid">
-        <TopPrograms procs={overview.data?.processes} />
-        <Specs specs={sp} busy={specs.busy} error={specs.error} />
-      </div>
-
-      <Explorer />
+      <Explorer specs={specs} />
     </div>
   )
 }
@@ -269,7 +304,22 @@ function Meter({ pct, t }) {
   )
 }
 
-function Tile({ icon: Icon, label, value, pct, t, sub }) {
+/** The last few minutes of one reading, 0-100% (or scaled to its own highest value when `max` is not given). */
+function Spark({ values, max }) {
+  const v = values.filter((x) => x != null)
+  if (v.length < 2) return <span className="pi-spark" aria-hidden="true" />
+  const top = max || Math.max(1, ...v)
+  const x = (i) => 100 - (v.length - 1 - i) * (100 / (TRAIL - 1))
+  const pts = v.map((n, i) => `${x(i).toFixed(1)},${(23 - (Math.min(n, top) / top) * 22).toFixed(1)}`)
+  return (
+    <svg className="pi-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
+      <polygon points={`${x(0)},24 ${pts.join(' ')} 100,24`} />
+      <polyline points={pts.join(' ')} />
+    </svg>
+  )
+}
+
+function Tile({ icon: Icon, label, value, pct, t, sub, trail, max }) {
   return (
     <div className={`pi-tile ${t}`}>
       <div className="pi-tile-top">
@@ -278,14 +328,25 @@ function Tile({ icon: Icon, label, value, pct, t, sub }) {
         <em>{toneWord[t]}</em>
       </div>
       <b>{value}</b>
-      {pct != null && <Meter pct={pct} t={t} />}
-      <small>{sub}</small>
+      {trail ? <Spark values={trail} max={max} /> : pct != null && <Meter pct={pct} t={t} />}
+      <small title={sub}>{sub}</small>
     </div>
   )
 }
 
-function Kpis({ live, specs }) {
-  if (!live) return <div className="jv-empty">Reading live counters…</div>
+function Kpis({ live, specs, trail }) {
+  if (!live)
+    return (
+      <section className="pi-kpis" aria-label="Live system status" aria-busy="true">
+        {['CPU', 'Memory', 'Drive', 'Network'].map((l) => (
+          <div key={l} className="pi-tile off wait">
+            <div className="pi-tile-top">{l}</div>
+            <b>…</b>
+            <small>reading</small>
+          </div>
+        ))}
+      </section>
+    )
   const gpuName = specs?.gpus?.[0]?.name || 'GPU'
   const g = live.gpu
   const sd = live.system_disk
@@ -298,6 +359,8 @@ function Kpis({ live, specs }) {
         value={`${Math.round(live.cpu.percent)}%`}
         pct={live.cpu.percent}
         t={tone(live.cpu.percent, 60, 85)}
+        trail={trail.map((l) => l.cpu.percent)}
+        max={100}
         sub={`${specs?.cpu?.cores ?? '?'} cores / ${specs?.cpu?.threads ?? live.cpu.per_core.length} threads${
           live.cpu.mhz ? ` · ${(live.cpu.mhz / 1000).toFixed(2)} GHz` : ''
         }`}
@@ -308,16 +371,20 @@ function Kpis({ live, specs }) {
         value={`${live.mem.percent}%`}
         pct={live.mem.percent}
         t={tone(live.mem.percent)}
+        trail={trail.map((l) => l.mem.percent)}
+        max={100}
         sub={`${live.mem.used_gb} of ${live.mem.total_gb} GB · ${live.mem.available_gb} GB free`}
       />
-      <Tile
-        icon={MonitorCog}
-        label="GPU"
-        value={g?.util != null ? `${Math.round(g.util)}%` : '—'}
-        pct={g?.util}
-        t={tone(g?.util)}
-        sub={gpuName}
-      />
+      {g?.util != null && (
+        <Tile
+          icon={MonitorCog}
+          label="Graphics"
+          value={`${Math.round(g.util)}%`}
+          pct={g.util}
+          t={tone(g.util)}
+          sub={gpuName}
+        />
+      )}
       <Tile
         icon={HardDrive}
         label={`Drive ${sd?.mount || ''}`}
@@ -331,121 +398,25 @@ function Kpis({ live, specs }) {
         label="Network"
         value={`↓ ${kbps(live.net.rx_kbps)}`}
         t="ok"
+        trail={trail.map((l) => l.net.rx_kbps)}
         sub={`↑ ${kbps(live.net.tx_kbps)}`}
       />
-      <Tile
-        icon={b?.plugged ? BatteryCharging : Battery}
-        label="Battery"
-        value={b ? `${b.percent}%` : '—'}
-        pct={b?.percent}
-        t={!b ? 'off' : b.plugged || b.percent > 30 ? 'ok' : b.percent > 15 ? 'warn' : 'high'}
-        sub={
-          !b
-            ? 'no battery reported'
-            : b.plugged
-              ? 'plugged in'
-              : b.minutes_left
-                ? `${hm(b.minutes_left / 60)} left`
-                : 'on battery'
-        }
-      />
-    </section>
-  )
-}
-
-// ---------------------------------------------------------------- findings + ask
-function Findings({ data, busy, error }) {
-  return (
-    <section className="jv-panel" aria-labelledby="pi-find-h">
-      <div className="jv-ph">
-        <AlertTriangle size={15} className="jv-dim" aria-hidden="true" />
-        <h3 id="pi-find-h">What's slowing it down</h3>
-      </div>
-      {error && <div className="pi-error">{error}</div>}
-      {!data ? (
-        <div className="jv-empty">{busy ? 'Measuring CPU, memory, disks and startup apps…' : 'Not analyzed yet.'}</div>
-      ) : (
-        <ul className="pi-findings">
-          {data.findings.map((f) => (
-            <li key={f.title} className={f.level}>
-              <span className="pi-badge">{LEVEL[f.level]}</span>
-              <div>
-                <b>{f.title}</b>
-                <p>{f.text}</p>
-              </div>
-              {f.level !== 'ok' && <small className="pi-kind">{KIND[f.kind] || f.kind}</small>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-function AskPc({ jv }) {
-  const [q, setQ] = useState('')
-  const [a, setA] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const ask = async (text) => {
-    const t = (text ?? q).trim()
-    if (!t) return
-    setBusy(true)
-    setQ(t)
-    try {
-      // through the PC bridge, PC questions are answered from this computer; anything else goes to JARVIS
-      const r =
-        (await bridgeAnswer(t).catch(() => null)) ||
-        (await api('/api/jarvis/ask', { method: 'POST', json: { text: t } }))
-      setA({ q: t, reply: r.reply, intent: r.intent })
-      jv?.speak?.(r.reply)
-    } catch (e) {
-      toast.err(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section className="jv-panel" aria-labelledby="pi-ask-h">
-      <div className="jv-ph">
-        <Search size={15} className="jv-dim" aria-hidden="true" />
-        <h3 id="pi-ask-h">Ask about this PC</h3>
-      </div>
-      <form
-        className="pi-ask"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void ask()
-        }}
-      >
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="e.g. Is Git installed?"
-          aria-label="Question about this PC"
+      {b && (
+        <Tile
+          icon={b.plugged ? BatteryCharging : Battery}
+          label="Battery"
+          value={`${b.percent}%`}
+          pct={b.percent}
+          t={b.plugged || b.percent > 30 ? 'ok' : b.percent > 15 ? 'warn' : 'high'}
+          sub={b.plugged ? 'plugged in' : b.minutes_left ? `${hm(b.minutes_left / 60)} left` : 'on battery'}
         />
-        <button className="jv-btn sm primary" disabled={busy || !q.trim()}>
-          {busy ? 'Checking…' : 'Ask'}
-        </button>
-      </form>
-      <div className="pi-chips">
-        {QUESTIONS.map((x) => (
-          <button key={x} className="jv-btn sm ghost" onClick={() => void ask(x)} disabled={busy}>
-            {x}
-          </button>
-        ))}
-      </div>
-      {a && (
-        <div className="pi-answer" aria-live="polite">
-          <small className="jv-dim">{a.q}</small>
-          <p>{a.reply}</p>
-        </div>
       )}
     </section>
   )
 }
 
 // ---------------------------------------------------------------- trends (small multiples, one 0-100% scale)
-function TrendChart({ title, points, keyName, showTable }) {
+function TrendChart({ title, points, keyName, showTable, hours, step, stat }) {
   const id = useId().replace(/:/g, '')
   const [hover, setHover] = useState(null)
   const W = 320
@@ -454,13 +425,20 @@ function TrendChart({ title, points, keyName, showTable }) {
   const iw = W - P.l - P.r
   const ih = H - P.t - P.b
   const n = points.length
-  const x = (i) => P.l + (n > 1 ? (i / (n - 1)) * iw : iw / 2)
+  const day = hours > 24
+  const when = (iso) =>
+    day ? new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : clock(iso)
+  const [t0, span] = useMemo(() => {
+    const end = n ? +new Date(points[n - 1].at) : 0
+    return [n ? +new Date(points[0].at) : 0, Math.max(1, end - (n ? +new Date(points[0].at) : 0))]
+  }, [points, n])
+  const x = (i) => P.l + (n > 1 ? ((new Date(points[i].at) - t0) / span) * iw : iw / 2)
   const y = (v) => P.t + ih - (Math.min(100, Math.max(0, v)) / 100) * ih
   const runs = useMemo(() => {
     const out = []
     let cur = []
     points.forEach((p, i) => {
-      const gap = i > 0 && new Date(p.at) - new Date(points[i - 1].at) > 5 * 60 * 1000 // sampler was off
+      const gap = i > 0 && new Date(p.at) - new Date(points[i - 1].at) > Math.max(300, step * 2.5) * 1000 // sampler was off
       if (p[keyName] == null || gap) {
         if (cur.length) out.push(cur)
         cur = []
@@ -469,16 +447,18 @@ function TrendChart({ title, points, keyName, showTable }) {
     })
     if (cur.length) out.push(cur)
     return out
-  }, [points, keyName])
+  }, [points, keyName, step])
   const vals = points.map((p) => p[keyName]).filter((v) => v != null)
-  const avg = vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : null
+  const avg = vals.length ? (stat?.avg ?? vals.reduce((s, v) => s + v, 0) / vals.length) : null
+  const most = vals.length ? (stat?.max ?? Math.max(...vals)) : null
   const line = (run) =>
     run.map((i, k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(points[i][keyName]).toFixed(1)}`).join('')
   const area = (run) => `${line(run)}L${x(run.at(-1)).toFixed(1)},${P.t + ih}L${x(run[0]).toFixed(1)},${P.t + ih}Z`
   const pick = (clientX, rect) => {
     const px = ((clientX - rect.left) / rect.width) * W
-    const i = Math.round(((px - P.l) / iw) * (n - 1))
-    setHover(Math.max(0, Math.min(n - 1, i)))
+    let best = 0
+    for (let i = 1; i < n; i++) if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i
+    setHover(best)
   }
   const h = hover != null ? points[hover] : null
   return (
@@ -486,7 +466,7 @@ function TrendChart({ title, points, keyName, showTable }) {
       <figcaption>
         <b>{title}</b>
         <span className="jv-dim">
-          {avg != null ? `avg ${avg.toFixed(0)}% · max ${Math.max(...vals).toFixed(0)}%` : 'no samples'}
+          {avg != null ? `avg ${avg.toFixed(0)}% · max ${most.toFixed(0)}%` : 'no samples'}
         </span>
       </figcaption>
       {showTable ? (
@@ -506,7 +486,7 @@ function TrendChart({ title, points, keyName, showTable }) {
                 .reverse()
                 .map((p) => (
                   <tr key={p.at}>
-                    <td>{clock(p.at)}</td>
+                    <td>{when(p.at)}</td>
                     <td>{p[keyName].toFixed(0)}%</td>
                   </tr>
                 ))}
@@ -546,10 +526,10 @@ function TrendChart({ title, points, keyName, showTable }) {
             {n > 0 && (
               <>
                 <text x={P.l} y={H - 4} className="pi-axis">
-                  {clock(points[0].at)}
+                  {when(points[0].at)}
                 </text>
                 <text x={W - P.r} y={H - 4} className="pi-axis" textAnchor="end">
-                  {clock(points[n - 1].at)}
+                  {when(points[n - 1].at)}
                 </text>
               </>
             )}
@@ -568,7 +548,7 @@ function TrendChart({ title, points, keyName, showTable }) {
           </svg>
           {h && h[keyName] != null && (
             <div className="pi-tip" style={{ left: `${(x(hover) / W) * 100}%` }} role="status">
-              <b>{h[keyName].toFixed(0)}%</b> at {clock(h.at)}
+              <b>{h[keyName].toFixed(0)}%</b> at {when(h.at)}
               {h.top_app && <small>busiest: {h.top_app}</small>}
             </div>
           )}
@@ -615,95 +595,40 @@ function Trends({ data, hours, setHours, sampling, interval, error }) {
         </p>
       )}
       <div className="pi-charts">
-        <TrendChart title="CPU" keyName="cpu" points={points} showTable={table} />
-        <TrendChart title="Memory" keyName="mem" points={points} showTable={table} />
-        <TrendChart title="GPU" keyName="gpu" points={points} showTable={table} />
+        {[
+          ['CPU', 'cpu'],
+          ['Memory', 'mem'],
+          ['Graphics', 'gpu'],
+        ]
+          .filter(([, k]) => k !== 'gpu' || points.some((p) => p.gpu != null))
+          .map(([title, k]) => (
+            <TrendChart
+              key={k}
+              title={title}
+              keyName={k}
+              points={points}
+              showTable={table}
+              hours={hours}
+              step={data?.step_s || 0}
+              stat={data?.summary?.[k]}
+            />
+          ))}
       </div>
       {data?.busiest_apps?.length > 0 && (
         <p className="jv-small pi-busiest">
           <span className="jv-dim">Busiest program most often in this period:</span>{' '}
-          {data.busiest_apps.map((a) => `${a.name} (${a.samples} samples)`).join(', ')}
+          {data.busiest_apps
+            .slice(0, 3)
+            .map((a) => `${a.name} (${Math.round((a.samples / Math.max(1, data.count)) * 100)}% of the time)`)
+            .join(', ')}
         </p>
       )}
     </section>
   )
 }
 
-// ---------------------------------------------------------------- top programs
-function TopPrograms({ procs }) {
-  const [by, setBy] = useState('cpu')
-  const rows = procs ? (by === 'cpu' ? procs.by_cpu : procs.by_mem) : []
-  return (
-    <section className="jv-panel" aria-labelledby="pi-top-h">
-      <div className="jv-ph">
-        <ListTree size={15} className="jv-dim" aria-hidden="true" />
-        <h3 id="pi-top-h">Running programs</h3>
-        <span className="sp" />
-        <div className="pi-seg" role="group" aria-label="Sort by">
-          <button className={by === 'cpu' ? 'on' : ''} aria-pressed={by === 'cpu'} onClick={() => setBy('cpu')}>
-            CPU
-          </button>
-          <button className={by === 'mem' ? 'on' : ''} aria-pressed={by === 'mem'} onClick={() => setBy('mem')}>
-            Memory
-          </button>
-        </div>
-      </div>
-      {!procs ? (
-        <div className="jv-empty">Measuring…</div>
-      ) : (
-        <>
-          <p className="jv-dim jv-small">
-            {procs.programs} programs, {procs.count} processes (grouped by program name)
-          </p>
-          <table className="pi-table">
-            <thead>
-              <tr>
-                <th scope="col">Program</th>
-                <th scope="col" className="num">
-                  CPU
-                </th>
-                <th scope="col" className="num">
-                  Memory
-                </th>
-                <th scope="col" className="num">
-                  Processes
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.name}>
-                  <td>{r.name}</td>
-                  <td className="num">{r.cpu}%</td>
-                  <td className="num">{r.mem_mb.toLocaleString()} MB</td>
-                  <td className="num">{r.count}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
-    </section>
-  )
-}
-
 // ---------------------------------------------------------------- hardware
-function Specs({ specs: s, busy, error }) {
-  if (!s) {
-    return (
-      <section className="jv-panel">
-        <div className="jv-ph">
-          <Server size={15} className="jv-dim" aria-hidden="true" />
-          <h3>Hardware & system</h3>
-        </div>
-        {error ? (
-          <div className="pi-error">{error}</div>
-        ) : (
-          <div className="jv-empty">{busy ? 'Reading hardware (takes a few seconds the first time)…' : '—'}</div>
-        )}
-      </section>
-    )
-  }
+function Specs({ specs: s }) {
   const rows = [
     ['Computer', [s.manufacturer, s.model].filter(Boolean).join(' ') || s.hostname],
     ['Name on network', s.hostname],
@@ -740,21 +665,14 @@ function Specs({ specs: s, busy, error }) {
     ['Booted', new Date(s.boot_time).toLocaleString()],
   ].filter(([, v]) => v)
   return (
-    <section className="jv-panel" aria-labelledby="pi-spec-h">
-      <div className="jv-ph">
-        <Server size={15} className="jv-dim" aria-hidden="true" />
-        <h3 id="pi-spec-h">Hardware & system</h3>
-        {s.source === 'basic' && <span className="jv-dim jv-small">basic details only</span>}
-      </div>
-      <dl className="pi-dl">
-        {rows.map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+    <dl className="pi-dl">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -763,14 +681,13 @@ const SECTIONS = [
   ['startup', 'Startup apps', Power, '/api/jarvis/pc/startup'],
   ['apps', 'Installed apps', AppWindow, '/api/jarvis/pc/apps'],
   ['windows', 'Open windows', AppWindow, '/api/jarvis/pc/windows'],
+  ['hardware', 'Hardware', Server, ''],
   ['network', 'Network', Wifi, '/api/jarvis/pc/network'],
   ['errors', 'Recent errors', AlertTriangle, '/api/jarvis/pc/errors?hours=24'],
-  ['services', 'Services', Server, '/api/jarvis/pc/services'],
-  ['tools', 'Developer tools', Wrench, '/api/jarvis/pc/tools'],
-  ['temps', 'Temperatures', Thermometer, '/api/jarvis/pc/temps'],
 ]
 
-function Explorer() {
+function Explorer({ specs }) {
+  const [shown, setShown] = useState(false)
   const [open, setOpen] = useState('startup')
   const [cache, setCache] = useState({})
   const [busy, setBusy] = useState('')
@@ -791,43 +708,58 @@ function Explorer() {
   }, [])
   const sec = SECTIONS.find((x) => x[0] === open)
   useEffect(() => {
-    if (sec && !cache[open]) void load(open, sec[3])
-  }, [open, sec, cache, load])
-  const entry = cache[open]
+    if (shown && sec[3] && !cache[open]) void load(open, sec[3])
+  }, [shown, open, sec, cache, load])
+  const hw = open === 'hardware'
+  const entry = hw ? (specs.data ? { data: specs.data } : specs.error ? { error: specs.error } : null) : cache[open]
+  const loadingNow = hw ? specs.busy : busy === open
   return (
     <section className="jv-panel" aria-labelledby="pi-exp-h">
-      <div className="jv-ph">
-        <ListTree size={15} className="jv-dim" aria-hidden="true" />
-        <h3 id="pi-exp-h">Explore this PC</h3>
-        <span className="sp" />
-        <button className="jv-btn sm ghost" onClick={() => void load(open, sec[3])} disabled={busy === open}>
-          <RefreshCw size={12} aria-hidden="true" className={busy === open ? 'pi-spin' : ''} /> Refresh
-        </button>
-      </div>
-      <div className="pi-tabs" role="tablist" aria-label="PC details">
-        {SECTIONS.map(([k, label, Icon]) => (
-          <button
-            key={k}
-            role="tab"
-            id={`pi-tab-${k}`}
-            aria-selected={open === k}
-            aria-controls="pi-tabpanel"
-            className={open === k ? 'on' : ''}
-            onClick={() => setOpen(k)}
-          >
-            <Icon size={13} aria-hidden="true" /> {label}
+      <div className="jv-ph pi-more">
+        <h3 id="pi-exp-h">
+          <button aria-expanded={shown} onClick={() => setShown((v) => !v)}>
+            <ChevronDown size={16} aria-hidden="true" className={shown ? 'up' : ''} /> More details
+            <small className="jv-dim">startup apps, installed apps, windows, hardware, network, errors</small>
           </button>
-        ))}
-      </div>
-      <div className="pi-tabpanel" id="pi-tabpanel" role="tabpanel" aria-labelledby={`pi-tab-${open}`}>
-        {!entry ? (
-          <div className="jv-empty">Reading…</div>
-        ) : entry.error ? (
-          <div className="pi-error">{entry.error}</div>
-        ) : (
-          <SectionBody key={open} k={open} d={entry.data} />
+        </h3>
+        {shown && (
+          <button
+            className="jv-btn sm ghost"
+            onClick={() => void (hw ? specs.load('?refresh=true') : load(open, sec[3]))}
+            disabled={loadingNow}
+          >
+            <RefreshCw size={12} aria-hidden="true" className={loadingNow ? 'pi-spin' : ''} /> Refresh
+          </button>
         )}
       </div>
+      {shown && (
+        <>
+          <div className="pi-tabs" role="tablist" aria-label="PC details">
+            {SECTIONS.map(([k, label, Icon]) => (
+              <button
+                key={k}
+                role="tab"
+                id={`pi-tab-${k}`}
+                aria-selected={open === k}
+                aria-controls="pi-tabpanel"
+                className={open === k ? 'on' : ''}
+                onClick={() => setOpen(k)}
+              >
+                <Icon size={13} aria-hidden="true" /> {label}
+              </button>
+            ))}
+          </div>
+          <div className="pi-tabpanel" id="pi-tabpanel" role="tabpanel" aria-labelledby={`pi-tab-${open}`}>
+            {!entry ? (
+              <div className="jv-empty">Reading…</div>
+            ) : entry.error ? (
+              <div className="pi-error">{entry.error}</div>
+            ) : (
+              <SectionBody key={open} k={open} d={entry.data} />
+            )}
+          </div>
+        </>
+      )}
     </section>
   )
 }
@@ -864,13 +796,14 @@ function Table({ cols, rows, empty = 'Nothing to show.' }) {
 
 function SectionBody({ k, d }) {
   const [q, setQ] = useState('')
+  if (k === 'hardware') return <Specs specs={d} />
   if (d.supported === false) return <div className="jv-empty">Only available on Windows.</div>
   if (k === 'startup') {
     return (
       <>
         <p className="jv-dim jv-small">
-          {d.count} programs start with Windows. Turn off the ones you don't need in Task Manager &gt; Startup apps;
-          JARVIS only reads this list.
+          {d.count} programs start with Windows. JARVIS only reads this list; the “Choose startup apps” button under
+          What to fix opens the Windows page that switches them off.
         </p>
         <Table
           cols={[
@@ -970,74 +903,6 @@ function SectionBody({ k, d }) {
           rows={d.events.map((e, i) => ({ ...e, key: `${e.at}-${i}`, when: new Date(e.at).toLocaleString() }))}
         />
       </>
-    )
-  }
-  if (k === 'services') {
-    const rows = d.running.filter((s) => !q || `${s.name} ${s.display}`.toLowerCase().includes(q.toLowerCase()))
-    return (
-      <>
-        <p className="jv-dim jv-small">
-          {d.counts.running} running, {d.counts.stopped} stopped of {d.counts.total} services.
-          {d.stopped_auto.length
-            ? ` ${d.stopped_auto.length} are set to Automatic but not running (many of those start only when needed).`
-            : ''}
-        </p>
-        <input
-          className="pi-search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search running services"
-          aria-label="Search running services"
-        />
-        <Table
-          cols={[
-            ['display', 'Service'],
-            ['name', 'Name'],
-            ['start', 'Start type'],
-          ]}
-          rows={rows.map((s) => ({ ...s, key: s.name }))}
-        />
-      </>
-    )
-  }
-  if (k === 'tools') {
-    return (
-      <>
-        <p className="jv-dim jv-small">Autopilot's own backend runs on Python {d.backend_python}.</p>
-        <Table
-          cols={[
-            ['tool', 'Tool'],
-            ['state', 'Version'],
-            ['path', 'Location'],
-          ]}
-          rows={Object.entries(d.tools).map(([tool, t]) => ({
-            key: tool,
-            tool,
-            state: t.installed ? t.version || 'installed' : 'not found',
-            path: t.path || '',
-          }))}
-        />
-      </>
-    )
-  }
-  if (k === 'temps') {
-    return (
-      <dl className="pi-dl">
-        <div>
-          <dt>CPU</dt>
-          <dd>{d.cpu_c != null ? `${d.cpu_c} °C` : 'not reported'}</dd>
-        </div>
-        <div>
-          <dt>GPU</dt>
-          <dd>{d.gpu_c != null ? `${d.gpu_c} °C` : 'not reported'}</dd>
-        </div>
-        {d.note && (
-          <div>
-            <dt>Note</dt>
-            <dd>{d.note}</dd>
-          </div>
-        )}
-      </dl>
     )
   }
   return null

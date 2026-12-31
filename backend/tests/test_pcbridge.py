@@ -178,6 +178,11 @@ def test_computer_control_for_the_online_site_needs_a_checked_sign_in(monkeypatc
                       ).status_code == 401
         assert c.post("/bridge/desk/computer/close", headers=good, json={"name": "chrome.exe"}).json()["closed"]
         assert c.post("/bridge/desk/computer/close", headers=good, json={"name": "a; del"}).status_code == 422
+        assert c.post("/bridge/desk/computer/watch", headers={"Origin": APP}, json={"rule": "cpu", "on": False}
+                      ).status_code == 401
+        rules = c.post("/bridge/desk/computer/watch", headers=good, json={"rule": "cpu", "on": False}).json()["rules"]
+        assert {x["id"]: x["on"] for x in rules}["cpu"] is False
+        assert c.post("/bridge/desk/computer/watch", headers=good, json={"rule": "cpu", "on": True}).status_code == 200
         monkeypatch.setattr(settings, "jarvis_allow_computer_control", False)
         r = c.post("/bridge/desk/computer/launch", headers=good, json={"app": "notepad"})
         assert r.status_code == 403 and "JARVIS_ALLOW_COMPUTER_CONTROL" in r.json()["detail"]

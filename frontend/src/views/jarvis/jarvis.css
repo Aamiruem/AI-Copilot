@@ -284,9 +284,6 @@
   background: rgba(5, 10, 23, 0.72);
   backdrop-filter: blur(6px);
 }
-.jv-hero ~ .pi .pi-head h2 {
-  display: none;
-}
 .jv-viewer {
   position: fixed;
   inset: 0;

@@ -2,6 +2,7 @@
 // app talks to a hosted server, which cannot see your PC, it reads from the Autopilot PC bridge on this computer
 // (backend/app/pcbridge.py, 127.0.0.1:8765, read-only), if it is installed and running.
 import { api } from './api'
+import { bridge } from './desktopAgents'
 
 export const BRIDGE = 'http://127.0.0.1:8765'
 let viaBridge = false
@@ -38,9 +39,16 @@ export async function probeBridge() {
   }
 }
 
-/** A measured answer to a PC question from the bridge, or null when the bridge is off or it is not a PC question. */
-export async function bridgeAnswer(text) {
-  if (!viaBridge) return null
-  const r = await bridgeGet(`/bridge/pc/answer?q=${encodeURIComponent(text.slice(0, 500))}`)
-  return r?.reply ? r : null
+/** A measured answer to a PC question ({reply}), with reply null when the readings do not answer it directly. */
+export const pcAnswer = (text) => pcGet(`/api/jarvis/pc/answer?q=${encodeURIComponent(text.slice(0, 500))}`)
+
+/** Why and what-should-I-do questions: the AI model answers from the readings this page already has. */
+export const pcExplain = (question, readings) =>
+  api('/api/jarvis/pc/explain', { method: 'POST', json: { question: question.slice(0, 500), readings } })
+
+/** Switch one auto-watch rule. Through the bridge this needs the signed-in route. */
+export async function pcWatchSwitch(rule, on) {
+  const json = { rule, on }
+  if (!viaBridge) return api('/api/jarvis/pc/watch', { method: 'POST', json })
+  return bridge('/computer/watch', { method: 'POST', json })
 }

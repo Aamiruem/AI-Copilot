@@ -105,9 +105,10 @@ def decision(
     agent = agent_for(intent, category, routed_by)
     skills = skills or []
     acts = [a for a in (actions or []) if a.get("type") != "link"]
-    if engine == "builtin":
-        verify = ("prepared", "Action prepared; it runs on your device, so its outcome is reported there.") if acts \
-            else ("verified", "Answered by an instant skill from live data, not guessed by a model.")
+    if acts:
+        verify = ("prepared", "Action prepared; it runs on your device, so its outcome is reported there.")
+    elif engine == "builtin":
+        verify = ("verified", "Answered by an instant skill from live data, not guessed by a model.")
     elif engine == "none":
         verify = ("failed", "No model answered, so nothing was done.")
     elif knowledge:

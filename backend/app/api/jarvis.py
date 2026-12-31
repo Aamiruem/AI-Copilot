@@ -55,6 +55,7 @@ class AskIn(BaseModel):
     mode: Literal["", "commander", "advisor"] = ""  # ALTRON operating mode ("" = plain JARVIS)
     context: str = Field(default="", max_length=20000)  # live data + attached document text ALTRON collected
     topic: Literal["", "pc", "network", "social", "build", "research", "docs", "day", "mail", "general"] = ""
+    hands: bool = False  # the page can carry out orders on this PC (action "command")
 
 
 @router.post("/ask")
@@ -63,7 +64,7 @@ async def ask(req: AskIn, request: Request, user: User = Depends(current_user), 
         raise HTTPException(429, "Too many requests — give me a moment.")
     pc = pcinfo.access(request.client.host if request.client else None)
     out = await brain.ask(db, user, req.text, req.history, _ctx(db, user), vision=req.vision, mode=req.mode,
-                         context=req.context, topic=req.topic, pc=pc, assistant_name=req.assistant_name)
+                         context=req.context, topic=req.topic, pc=pc, assistant_name=req.assistant_name, hands=req.hands)
     record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", user.email, user.id)
     return out
 
@@ -91,7 +92,7 @@ async def ask_stream(req: AskIn, request: Request, user: User = Depends(current_
             me = db.get(User, uid)
             out = await brain.ask(db, me, req.text, req.history, _ctx(db, me), vision=req.vision, mode=req.mode,
                                   context=req.context, topic=req.topic, pc=pc, on_delta=on_delta, on_reset=on_reset,
-                                  assistant_name=req.assistant_name)
+                                  assistant_name=req.assistant_name, hands=req.hands)
             record(db, "jarvis.ask", f"{out['intent']}: {req.text[:200]}", me.email, me.id)
             await queue.put({"type": "done", "result": out})
         except Exception as exc:  # noqa: BLE001 - reported to the client instead of a broken stream

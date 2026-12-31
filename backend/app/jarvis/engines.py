@@ -194,11 +194,13 @@ def _with_brains(order: list) -> list:
 async def answer(
     messages: list[dict], policy: str = "local_first", prefer_cloud: bool = False, local_model: str = "",
     cloud_reason: str = "", on_delta=None, on_reset=None, cloud_model: str = "", provider=None, hide_secrets: bool = False,
+    hurry: bool = False,
 ) -> Answer:
     """With `on_delta` the reply streams token by token (the first words reach the user in about a second). If an
     engine fails after it started writing, `on_reset` tells the caller to clear the partial text, then the next
     engine answers. `provider` sends this one request to that cloud provider only. With the "redacted" policy (or
-    `hide_secrets`) passwords and keys are removed before anything goes to a cloud model."""
+    `hide_secrets`) passwords and keys are removed before anything goes to a cloud model. `hurry`: a short spoken
+    answer, so a second model is asked when the first is slow to start (FallbackProvider.race)."""
     errors: list[str] = []
     order = ([("cloud", lambda chosen=provider: chosen, cloud_reason or "you chose the model")] if provider is not None
              else _order(policy, prefer_cloud, cloud_reason, local_model, cloud_model))
@@ -223,8 +225,10 @@ async def answer(
             await on_delta(text)
 
         try:
-            if on_delta is not None and hasattr(provider, "stream"):
-                res: LLMResult = await provider.stream(sent, None, delta, on_reset)
+            if hurry and on_delta is not None and hasattr(provider, "race"):
+                res: LLMResult = await provider.race(sent, delta, on_reset)
+            elif on_delta is not None and hasattr(provider, "stream"):
+                res = await provider.stream(sent, None, delta, on_reset)
             else:
                 res = await provider.complete(sent)
         except Exception as exc:  # noqa: BLE001 - try the next engine

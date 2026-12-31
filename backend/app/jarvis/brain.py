@@ -498,7 +498,9 @@ def _system_prompt(
     base = (
         f"{identity}, speaking with {user_name}. Local time: {now:%A %d %B %Y %H:%M}.\n"
         "How you think:\n"
-        "- Work out what the user actually wants, including indirect requests and the emotion behind them; "
+        "- Work out what the user actually wants, including indirect requests and the emotion behind them. When they sound "
+        "stressed, sad, angry or happy, answer that first in a few warm words of your own, then help; "
+        "never name or diagnose their emotion; "
         "use the conversation so far and what you remember about them. Never ask for information you already have.\n"
         "- Ask one short clarifying question only when the request is genuinely ambiguous and a wrong guess "
         "would waste their time; otherwise make the sensible assumption and state it in a few words.\n"
@@ -639,15 +641,39 @@ async def _instant(db, user, s: JarvisSettings, vp: dict, text: str, mode: str, 
     return q
 
 
+def _page_order(command: str) -> dict:
+    """An order for the page itself: it does it on this PC, checks it and says what happened."""
+    return {"intent": "page_order", "category": "system", "reply": f"{command[0].upper()}{command[1:]}: one moment.",
+            "actions": [{"type": "command", "text": command}], "sources": []}
+
+
+async def _carry_out(db, user, s: JarvisSettings, command: str, said: str, hands: bool, ctx) -> dict:
+    """Run the command the model chose for an order. Only the listed ones; anything else is refused honestly."""
+    from . import orders
+
+    which = orders.kind(command, said, hands)
+    if which == "page":
+        return _page_order(command.lower())
+    q = await actions.quick(command, tz_min=s.tz_offset_min, location=s.location, news_topic=s.news_topic,
+                            ctx=ctx) if which else None
+    if q and q["intent"] == "remind":
+        apply_remind(db, user, q)
+    if not q and which and hands and (name := orders.lone_open(command)):
+        q = _page_order(f"open {name}")
+    return q or {"intent": "unsupported", "category": "system", "actions": [], "sources": [],
+                 "reply": f"I understood “{command}”, but I can't do that from here."}
+
+
 async def ask(
     db: Session, user, text: str, history: list[dict], ctx=None, vision: str = "", mode: str = "",
     context: str = "", topic: str = "", pc: dict | None = None, on_delta=None, on_reset=None,
-    assistant_name: str = "jarvis", spoken: bool = False,
+    assistant_name: str = "jarvis", spoken: bool = False, hands: bool = False,
 ) -> dict:
-    """`pc` is pcinfo.access() for this request (None for callers that don't know: legacy behaviour). On this machine
+    """`hands`: the page that asks can carry out orders on this PC (JARVIS on the PC itself).
+    `pc` is pcinfo.access() for this request (None for callers that don't know: legacy behaviour). On this machine
     PC questions get measured answers; on a hosted server an honest "I can't see your PC"; from another device on
     the user's own network only the plain status answer it always had."""
-    from . import council, multitask, shortcuts  # local import: multitask builds on this module
+    from . import council, multitask, orders, shortcuts  # local import: multitask builds on this module
 
     slash = shortcuts.slash(text) if not mode else None  # "/weather Delhi", "/help"
     if slash and slash.get("text"):
@@ -674,6 +700,8 @@ async def ask(
         text = bare
     if not q and not engine_id and not compare:
         q = await _instant(db, user, s, vp, text, mode, context, pc, ctx, name_command)
+    if not q and hands and not mode and not engine_id and not compare and (name := orders.lone_open(text)):
+        q = _page_order(f"open {name}")  # not a site or page of ours: the page looks for the program on this PC
     if q and q["intent"] == "remind":
         apply_remind(db, user, q)
     hist_n = sum(1 for h in history if h.get("role") == "user")
@@ -716,6 +744,10 @@ async def ask(
         s, picked, user.name or user.email.split("@")[0], memories, kb, complex_task, vision, mode, context,
         topic, assistant_name, spoken,
     )
+    can_order = not (mode or engine_id or compare or context)
+    if can_order:
+        prompt += orders.guide(hands)
+    hold = orders.Hold(on_delta, on_reset) if can_order and on_delta is not None else None
     msgs = [{"role": "system", "content": prompt}]
     turns = [h for h in history[-12:] if h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str)]
     if not turns and not mode and assistant_name == "jarvis":
@@ -739,7 +771,8 @@ async def ask(
         ans = await council.answer(msgs, s.policy)
     else:
         ans = await engines.answer(msgs, chosen_policy, prefer_cloud, s.local_model, cloud_reason=cloud_reason,
-                                   on_delta=on_delta, on_reset=on_reset, cloud_model=mind.model_for(tier),
+                                   on_delta=hold.delta if hold else on_delta, on_reset=hold.reset if hold else on_reset,
+                                   cloud_model=mind.model_for(tier), hurry=tier == "fast" and not mode,
                                    provider=chosen, hide_secrets=s.policy == "redacted")
     if ans.engine == "none":
         from ..llm.providers import setup_problem
@@ -755,11 +788,17 @@ async def ask(
         reply = f"{why} Instant skills — time, weather, news, Wikipedia, timers, opening apps — still work."
     else:
         reply = ans.text.strip() or "(empty reply)"
+    done = {"intent": "chat", "actions": [], "sources": kb_sources}
+    if can_order and ans.engine != "none" and (order := orders.parse(reply)):
+        done = await _carry_out(db, user, s, order, text, hands, ctx)
+        reply = done["reply"]
+    elif hold:
+        await hold.flush()
     trace = JarvisTrace(
         user_id=user.id,
         query=text[:4000],
         reply=reply[:8000],
-        intent="chat",
+        intent=done["intent"],
         category=category,
         engine=ans.engine,
         model=ans.model[:120],
@@ -773,17 +812,18 @@ async def ask(
     db.add(trace)
     db.commit()
     return {
-        "intent": "chat",
+        "intent": done["intent"],
         "category": category,
         "reply": reply,
         "lang": "hi" if voice.is_hindi(reply) else "en",
         "complex": complex_task,
-        "actions": [],
-        "sources": kb_sources,
+        "actions": done["actions"],
+        "sources": done["sources"],
         "skills": [sk.name for sk in picked],
         "trace": {**trace_dict(trace), "cost_known": ans.cost_usd is not None, "errors": ans.errors},
         "brain": mind.decision(
-            intent="chat", category=category, complex_task=complex_task, tier=tier, engine=ans.engine,
+            intent=done["intent"], category=category, complex_task=complex_task, tier=tier, engine=ans.engine,
+            actions=done["actions"],
             model=ans.model, routed_by=ans.routed_by, memories=len(memories), knowledge=len(kb_sources),
             history=max(hist_n, len(turns) // 2), skills=[sk.name for sk in picked], errors=ans.errors, mode=mode,
         ),

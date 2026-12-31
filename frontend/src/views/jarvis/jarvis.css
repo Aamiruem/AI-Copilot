@@ -490,11 +490,6 @@
 }
 
 /* the core */
-.jv-core-wrap {
-  display: grid;
-  place-items: center;
-  padding: 6px 0 2px;
-}
 .jv-core {
   width: min(300px, 70vw);
   aspect-ratio: 1;
@@ -598,19 +593,6 @@
     animation: none !important;
   }
 }
-.jv-core-state {
-  font-family: var(--jv-mono);
-  letter-spacing: 0.22em;
-  font-size: 12px;
-  text-transform: uppercase;
-  margin-top: 4px;
-}
-.jv-interim {
-  min-height: 20px;
-  text-align: center;
-  font-style: italic;
-  color: var(--jv-cyan);
-}
 .jv-ask {
   display: flex;
   gap: 8px;
@@ -621,14 +603,6 @@
 }
 
 /* transcript */
-.jv-chat {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-height: 620px;
-  overflow: auto;
-  padding-right: 4px;
-}
 .jv-msg {
   border-radius: 14px;
   padding: 10px 13px;
@@ -637,11 +611,6 @@
   max-width: 92%;
   white-space: pre-wrap;
   word-break: break-word;
-}
-.jv-msg.user {
-  align-self: flex-end;
-  background: rgba(59, 130, 246, 0.2);
-  border: 1px solid rgba(59, 130, 246, 0.4);
 }
 .jv-msg.bot {
   align-self: flex-start;
@@ -788,44 +757,6 @@
 }
 
 /* grouped quick-command buttons */
-.jv-groups {
-  display: grid;
-  gap: 12px;
-  margin-top: 14px;
-}
-.jv-group-title {
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--jv-dim);
-  margin-bottom: 6px;
-}
-.jv-cmd {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--jv-line2);
-  background: linear-gradient(180deg, rgba(34, 211, 238, 0.1), rgba(34, 211, 238, 0.03));
-  color: var(--jv-text);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: 0.15s;
-}
-.jv-cmd svg {
-  color: var(--jv-cyan);
-}
-.jv-cmd:hover:not(:disabled) {
-  border-color: var(--jv-cyan);
-  box-shadow: 0 0 14px rgba(34, 211, 238, 0.3);
-  transform: translateY(-1px);
-}
-.jv-cmd:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
 
 /* ---------------------------------------------------------------- voice: controls, waveform, command center */
 .jv input[type='range'] {
@@ -847,33 +778,6 @@
   display: block;
   width: 100%;
   margin: 4px 0 6px;
-}
-.jv-vol {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 420px;
-  margin: 10px auto 4px;
-  font-size: 12px;
-  color: var(--jv-dim);
-}
-.jv-vol svg {
-  color: var(--jv-cyan);
-  flex-shrink: 0;
-}
-.jv-vol input[type='range'] {
-  flex: 1;
-  min-width: 0;
-}
-.jv-vol span {
-  width: 38px;
-  text-align: right;
-  font-family: var(--jv-mono);
-}
-.jv-vol select {
-  width: auto;
-  padding: 5px 8px;
-  font-size: 12px;
 }
 .jv-vc {
   display: grid;
@@ -1314,22 +1218,6 @@
 .jv-ev.gesture .k,
 .jv-ev.command .k {
   color: var(--jv-green);
-}
-.jv-mini-eyes {
-  display: grid;
-  gap: 4px;
-  width: min(360px, 100%);
-  margin-top: 8px;
-  padding: 6px;
-  border-radius: 12px;
-  border: 1px solid var(--jv-line2);
-  background: rgba(2, 8, 18, 0.6);
-  color: var(--jv-dim);
-  font: inherit;
-  cursor: pointer;
-}
-.jv-mini-eyes small {
-  font-size: 11.5px;
 }
 
 /* JARVIS is always dark. In the app's light theme, styles.css `:root[data-theme='light'] input|select|textarea`

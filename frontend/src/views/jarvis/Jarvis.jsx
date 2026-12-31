@@ -10,7 +10,6 @@ import {
   ExternalLink,
   Eye,
   Gauge,
-  Hand,
   ListChecks,
   Loader2,
   Maximize2,
@@ -24,21 +23,15 @@ import {
   RefreshCw,
   ScanEye,
   Search,
-  Send,
   Settings2,
   Sparkles,
   Stethoscope,
-  ThumbsDown,
-  ThumbsUp,
-  Undo2,
   Trash2,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { TaskList } from './TaskList'
-import { BrainTrace } from './BrainTrace'
 import { api, apiStream, currentUser } from '../../lib/api'
 import { useClapWake } from '../../lib/useClapWake'
 import {
@@ -52,19 +45,13 @@ import {
   undoOrganize,
 } from '../../lib/computer'
 import { toast } from '../../lib/toast'
-import {
-  JARVIS_GROUPS,
-  downloadPresentation,
-  emergencyStop,
-  queueCreatorStart,
-  stopAllPublishing,
-} from '../../lib/jarvisCommands'
+import { downloadPresentation, emergencyStop, queueCreatorStart, stopAllPublishing } from '../../lib/jarvisCommands'
 import { useVoiceCommand, wakeLabel } from '../../lib/useVoiceCommand'
 import { useJarvisVoice } from '../../lib/jarvisVoice'
-import { VoiceCenter, Waveform, DEFAULT_VOICE } from './VoiceCenter'
+import { VoiceCenter, DEFAULT_VOICE } from './VoiceCenter'
 import { useVisionEngine } from '../../lib/vision/engine'
 import { asksExpression, friendly, needsLook } from '../../lib/vision/scene'
-import { COMMANDS, DEFAULT_VISION, Eyes, EyesCanvas, beep } from './Eyes'
+import { COMMANDS, DEFAULT_VISION, Eyes, beep } from './Eyes'
 import './jarvis.css'
 import './commandCenter.css'
 import { CommandCenter } from './CommandCenter'
@@ -73,14 +60,15 @@ import { PRIVACY, approvalText, deckCommand, sayNow } from './deckVoice'
 import { useControl } from './useControl'
 import { useHands } from './useHands'
 import { HandsPanel } from './HandsPanel'
-import { asksScreen, isStop, openOnPc, parseHands, screenTask, wantsScreen } from '../../lib/hands'
+import { asksScreen, isStop, openOnPc, parseHands, quickPlan, screenTask, wantsScreen } from '../../lib/hands'
 import { asksDev, explainScreen, fileOrder, prepareDev, writeFile } from './errands'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
 import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
 import { BOARD_TABS, LiveBoard } from './LiveBoards'
 import { unclear } from './listenSettings'
-import { tidy, understand, whatElse } from './understand'
+import { Presence, Talk } from './ConsoleView'
+import { everyday, tidy, understand, whatElse } from './understand'
 import './controls.css'
 import { JarvisBrand, JarvisTabs } from './JarvisHead'
 
@@ -227,14 +215,6 @@ const TABS = [
   ],
 ]
 const isDesktop = typeof window !== 'undefined' && Boolean(window.copilotDesktop?.launchApp)
-const STATE_COLOR = {
-  listening: 'var(--jv-green)',
-  thinking: 'var(--jv-amber)',
-  processing: '#a78bfa',
-  executing: '#4285f4',
-  completed: 'var(--jv-green)',
-  error: 'var(--jv-red)',
-}
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 /** What JARVIS says aloud after a multi-task command: the outcome, then the first sentence of each answer. */
 const spokenSummary = (r) =>
@@ -841,7 +821,7 @@ export function Jarvis({ go }) {
       />
       {help && <ShortcutsDialog onClose={() => setHelp(false)} send={(q) => bridge.current.send?.(q)} />}
       {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
-      {greeting && tab !== 'interface' && (
+      {greeting && !['interface', 'console'].includes(tab) && (
         <GreetingCard
           greeting={greeting}
           compact
@@ -877,7 +857,7 @@ export function Jarvis({ go }) {
           onHelp={() => setHelp(true)}
         />
       )}
-      {!['hud', 'pc', 'interface'].includes(tab) && <TabBanner tab={tab} />}
+      {!['hud', 'pc', 'interface', 'console'].includes(tab) && <TabBanner tab={tab} />}
       {tab !== 'hud' && <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />}
       <div hidden={tab !== 'console'}>
         <Console
@@ -891,6 +871,8 @@ export function Jarvis({ go }) {
           onStatus={setStatus}
           eyes={eyes}
           updateVision={updateVision}
+          vision={vision}
+          greeting={greeting}
           bridge={bridge}
           pending={pending}
           askConfirm={askConfirm}
@@ -968,21 +950,15 @@ export function Jarvis({ go }) {
 }
 
 // ------------------------------------------------------------------ console
-// one colour per command group, so the buttons are easy to tell apart
-const GROUP_HUE = {
-  Info: '#38bdf8',
-  'My PC': '#818cf8',
-  Creator: '#f472b6',
-  Productivity: '#fbbf24',
-  Knowledge: '#34d399',
-  'Apps & web': '#fb7185',
-  Fun: '#c084fc',
+const STATE_TEXT = {
+  listening: 'Listening. Just speak',
+  thinking: 'Thinking',
+  processing: 'Still working on it',
+  executing: 'Doing it',
+  speaking: 'Speaking',
+  completed: 'Done',
+  error: 'That did not work',
 }
-const STARTERS = [
-  ['What can you do?', Sparkles, 'What can you do?'],
-  ['How is my PC?', Activity, "What's slowing down my PC?"],
-  ["Today's headlines", BookOpen, 'Give me the top news headlines'],
-]
 function Core({ state, onClick }) {
   const color = {
     idle: '#3fd0ff',
@@ -1108,6 +1084,8 @@ function Console({
   onStatus,
   eyes,
   updateVision,
+  vision,
+  greeting,
   bridge,
   pending,
   askConfirm,
@@ -1192,7 +1170,6 @@ function Console({
     }
   })
   const [timers, setTimers] = useState([])
-  const chatRef = useRef(null)
   const sendRef = useRef(null)
   const asked = useRef('') // the request being answered, for the dashboard
   const voiceOut = !prefs.muted
@@ -1321,10 +1298,6 @@ function Console({
     }, 60)
     return () => clearTimeout(t)
   }, [busy])
-  useEffect(() => {
-    chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
-  }, [msgs.length])
-
   // Presentation maker (from JARVIS-MARK5's Powerpointer): the server writes the .pptx, the browser saves it.
   const makePresentation = async (topic) => {
     try {
@@ -1547,7 +1520,9 @@ function Console({
       }
     }
   }
-  const handleLocal = async (q) => {
+  /** Everything the page does itself. `order`: a command the server worked out, so "open X" alone counts too. */
+  const handleLocal = async (spoken, order = false) => {
+    const q = everyday(spoken)
     const low = plainWords(q)
     const t0 = performance.now()
     const local = (reply, extra) => (say(reply, { local: Math.round(performance.now() - t0), ...extra }), true)
@@ -1619,7 +1594,7 @@ function Console({
         if (!file.what) return local(`What should the ${file.lang} file do? Say “create a ${file.lang} file that …”.`)
         return local(await writeFile(file, privacy).catch((e) => `I could not write the file: ${e.message}`))
       }
-      const steps = parseHands(q, { active: hands.active() })
+      const steps = (order && quickPlan(q)?.steps) || parseHands(q, { active: hands.active() })
       if (steps?.unknown)
         return local(
           `I don't know how to do “${steps.unknown}” step by step. Say “on my screen” and then the whole task.`,
@@ -1784,7 +1759,7 @@ function Console({
     const t0 = performance.now()
     try {
       if (await handleLocal(q)) return
-      const body = { text: q, history, vision: eyes.contextText() }
+      const body = { text: q, history, vision: eyes.contextText(), hands: Boolean(hands) }
       // the answer streams in word by word and JARVIS starts speaking after its first sentence
       let live = false
       let said = null
@@ -1816,6 +1791,17 @@ function Console({
           }
         },
       })
+      clearTimeout(phaseTimer.current)
+      const order = r.actions?.find((a) => a.type === 'command')
+      if (order) {
+        // an order for this PC: the page does it and says what really happened
+        said?.cancel()
+        if (live) setMsgs((m) => m.slice(0, -1))
+        setPhase('executing')
+        const did = await handleLocal(order.text, true)
+        if (!did) say(`I understood “${order.text}”, but I can't do that here.`)
+        return showPhase(did ? 'completed' : null)
+      }
       const idx = msgs.length + 1 // after the user's message appended above
       const multi = Array.isArray(r.tasks)
       const final = {
@@ -1827,6 +1813,8 @@ function Console({
         skills: r.skills,
         tasks: r.tasks,
         brain: r.brain,
+        lang: r.lang,
+        ms: Math.round(performance.now() - t0),
       }
       setMsgs((m) => (live ? [...m.slice(0, -1), final] : [...m, final]))
       onExchange?.({ q, r, at: Date.now(), ms: Math.round(performance.now() - t0) })
@@ -1849,7 +1837,7 @@ function Console({
       }
       onExchange?.({ q, error: e.message, at: Date.now() })
       showPhase('error', 3500)
-      setMsgs((m) => [...m, { role: 'bot', text: `⚠ ${e.message}` }])
+      setMsgs((m) => [...m, { role: 'bot', text: e.message, failed: true }])
     } finally {
       abortRef.current = null
       setBusy(false)
@@ -1893,306 +1881,55 @@ function Console({
     }
     void send(item.send)
   }
+  const last = msgs.findLast?.((m) => m.role === 'bot')
   return (
-    <div className="jv-grid">
-      <section className="jv-panel">
-        <div className="jv-core-wrap">
-          <Core state={state} onClick={voice.listenOnce} />
-          <div className="jv-core-state" style={{ color: STATE_COLOR[state] || 'var(--jv-cyan)' }}>
-            {state === 'idle'
-              ? handsFree
-                ? wakeNeeded
-                  ? `say “${wakeLabel(prefs.wake_word)}”`
-                  : 'listening · just speak'
-                : 'online'
-              : state}
-          </div>
-          <div className="jv-interim">{voice.interim}</div>
-          <Waveform jv={jv} height={46} />
-          {eyes.ui.status === 'live' && (
-            <button className="jv-mini-eyes" onClick={() => onSpecial?.('eyes')} title="Open JARVIS EYES">
-              <EyesCanvas eyes={eyes} height={150} />
-              <small>
-                👁 {plural(eyes.ui.people || 0, 'person', 'people')} ·{' '}
-                {plural((eyes.ui.objects || []).filter((o) => o.label !== 'person').length, 'object')}
-                {eyes.ui.lastGesture ? ` · ${eyes.ui.lastGesture.gesture.replace(/_/g, ' ')}` : ''}
-              </small>
-            </button>
-          )}
-          {pending && (
-            <div className="jv-pending">
-              <b>Confirm?</b> {pending.label}
-              <button className="jv-btn sm primary" onClick={confirmPending}>
-                Yes
-              </button>
-              <button className="jv-btn sm" onClick={cancelPending}>
-                No
-              </button>
-            </div>
-          )}
-          {timers.length > 0 && (
+    <div className="jc">
+      <Presence
+        core={<Core state={state} onClick={voice.listenOnce} />}
+        state={state}
+        stateText={
+          state === 'idle'
+            ? handsFree
+              ? wakeNeeded
+                ? `Asleep. Say “${wakeLabel(prefs.wake_word)}”`
+                : 'Listening. Just speak'
+              : 'Ready'
+            : STATE_TEXT[state] || state
+        }
+        onDoIt={() => bridge.current.sendIgnored?.()}
+        onLeaveIt={() => setIgnored('')}
+        onYes={confirmPending}
+        onNo={cancelPending}
+        timers={
+          timers.length > 0 && (
             <div className="jv-timers">
               {timers.map((t) => (
                 <TimerChip key={t.id} t={t} />
               ))}
             </div>
-          )}
-        </div>
-        {clap.error && clapWake && (
-          <div className="jv-small" style={{ color: 'var(--jv-red)', textAlign: 'center' }}>
-            {clap.error}
-          </div>
-        )}
-        {voice.error && (
-          <div className="jv-small" style={{ color: 'var(--jv-red)', textAlign: 'center' }}>
-            {voice.error}
-          </div>
-        )}
-        <div className="jv-row" style={{ justifyContent: 'center' }}>
-          {voice.sttSupported ? (
-            <>
-              <button
-                className={`jv-btn ${voice.pushing ? 'on' : ''}`}
-                onClick={() => (voice.pushing ? voice.stopListening() : voice.listenOnce())}
-              >
-                {voice.pushing ? <MicOff size={15} /> : <Mic size={15} />} {voice.pushing ? 'Stop' : 'Push to talk'}
-              </button>
-              <button className={`jv-btn ${handsFree ? 'on' : ''}`} onClick={() => setHandsFree((h) => !h)}>
-                <Activity size={15} /> Hands-free “{wakeLabel(prefs.wake_word)}” {handsFree ? 'on' : 'off'}
-              </button>
-              <button
-                className={`jv-btn ${clapWake ? 'on' : ''}`}
-                onClick={toggleClap}
-                title="Clap twice to start listening (audio stays on this device)"
-              >
-                <Hand size={15} /> Clap to wake {clapWake ? (clap.active ? 'on' : '…') : 'off'}
-              </button>
-            </>
-          ) : (
-            <span className="jv-dim jv-small">Voice input needs Chrome or Edge.</span>
-          )}
-          <button
-            className={`jv-btn ${voiceOut ? 'on' : ''}`}
-            onClick={() => (voiceOut ? (jv.stop(), updatePrefs({ muted: true })) : updatePrefs({ muted: false }))}
-          >
-            {voiceOut ? <Volume2 size={15} /> : <VolumeX size={15} />} Voice replies
-          </button>
-          {jv.speaking && (
-            <button className="jv-btn on" onClick={jv.stop}>
-              <VolumeX size={15} /> Interrupt
-            </button>
-          )}
-        </div>
-        <div className="jv-vol" title="Master volume (more options in Voice center)">
-          <Volume2 size={14} />
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={prefs.volume}
-            onChange={(e) => updatePrefs({ volume: Number(e.target.value) })}
-            aria-label="JARVIS volume"
-          />
-          <span>{prefs.volume}%</span>
-          <select
-            value={prefs.boost}
-            onChange={(e) => updatePrefs({ boost: e.target.value })}
-            aria-label="Loudness boost"
-          >
-            <option value="normal">Normal</option>
-            <option value="loud">Loud</option>
-            <option value="max">Max</option>
-          </select>
-        </div>
-        {jv.notice && (
-          <div className="jv-small jv-dim" style={{ textAlign: 'center' }}>
-            {jv.notice}
-          </div>
-        )}
-        <form
-          className="jv-ask"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void send()
-          }}
-        >
-          <input
-            ref={inputRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Ask JARVIS anything…"
-            aria-label="Message JARVIS"
-          />
-          <button className="jv-btn primary" disabled={busy || !text.trim()} aria-label="Send">
-            {busy ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
-          </button>
-        </form>
-        <div className="jv-groups">
-          {JARVIS_GROUPS.map((g) => (
-            <div key={g.title} className="jv-group" style={{ '--h': GROUP_HUE[g.title] }}>
-              <div className="jv-group-title">{g.title}</div>
-              <div className="jv-row">
-                {g.items.map((item) => {
-                  const Icon = item.icon
-                  return (
-                    <button
-                      key={item.label}
-                      className="jv-cmd"
-                      onClick={() => press(item)}
-                      disabled={busy && !item.fill}
-                      title={item.send || item.fill || 'Open the briefing'}
-                    >
-                      <span className="ic" aria-hidden="true">
-                        <Icon size={16} />
-                      </span>
-                      {item.label}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="jv-panel jv-convo">
-        <div className="jv-ph">
-          <Brain size={15} className="jv-dim" />
-          <h3>Conversation</h3>
-          <span className="sp" />
-          {msgs.length > 0 && (
-            <button className="jv-btn sm ghost" onClick={() => setMsgs([])}>
-              Clear
-            </button>
-          )}
-        </div>
-        <div className="jv-chat" ref={chatRef} aria-live="polite">
-          {msgs.length === 0 && (
-            <div className="jv-empty jv-convo-empty">
-              <span className="jv-convo-ico" aria-hidden="true">
-                <Sparkles size={22} />
-              </span>
-              <b>How can I help?</b>
-              <p>
-                Say “{wakeLabel(prefs.wake_word)}” (hands-free) or type a message. Instant skills answer offline;
-                everything else goes to your AI model.
-              </p>
-              <div className="jv-starters">
-                {STARTERS.map(([label, Icon, q]) => (
-                  <button key={label} type="button" className="jv-btn" disabled={busy} onClick={() => void send(q)}>
-                    <Icon size={14} aria-hidden="true" /> {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {msgs.map((m, i) => (
-            <div key={i} className={`jv-msg ${m.role}`}>
-              {m.text}
-              {m.tasks && <TaskList tasks={m.tasks} />}
-              {m.brain && <BrainTrace brain={m.brain} />}
-              {m.files?.length > 0 && (
-                <ul className="jv-files">
-                  {m.files.map((f, k) => (
-                    <li key={k}>
-                      <span>{f.name}</span>
-                      <small>{f.meta}</small>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {m.undo && (
-                <button className="jv-btn sm" style={{ marginTop: 8, display: 'flex' }} onClick={() => undo(m.undo)}>
-                  <Undo2 size={13} /> Undo
-                </button>
-              )}
-              {m.blocked?.map((u) => (
-                <div key={u}>
-                  <a href={u} target="_blank" rel="noreferrer">
-                    <ExternalLink size={12} /> Open {u}
-                  </a>
-                </div>
-              ))}
-              {m.actions
-                ?.filter((a) => a.type === 'link')
-                .map((a) => (
-                  <div key={a.url}>
-                    <a href={a.url} target="_blank" rel="noreferrer">
-                      <ExternalLink size={12} /> {a.label}
-                    </a>
-                  </div>
-                ))}
-              {m.sources?.length > 0 && (
-                <div className="jv-srcs">
-                  {m.sources.slice(0, 5).map((s, k) =>
-                    s.url ? (
-                      <a key={k} href={s.url} target="_blank" rel="noreferrer">
-                        [{k + 1}] {s.title}
-                      </a>
-                    ) : (
-                      <span key={k}>
-                        [{k + 1}] {s.title}
-                      </span>
-                    ),
-                  )}
-                </div>
-              )}
-              {m.local != null && (
-                <div className="jv-tele">
-                  <span className="jv-chip builtin">{m.kind || 'instant'}</span>
-                  <span className="jv-chip">{m.local} ms</span>
-                </div>
-              )}
-              {m.trace && (
-                <div className="jv-tele">
-                  <span className={`jv-chip ${m.trace.engine}`}>
-                    {m.trace.engine === 'builtin' ? 'instant skill' : m.trace.engine}
-                  </span>
-                  {m.trace.model && m.trace.engine !== 'builtin' && <span className="jv-chip">{m.trace.model}</span>}
-                  <span className="jv-chip">{m.trace.latency_ms} ms</span>
-                  {m.trace.prompt_tokens + m.trace.completion_tokens > 0 && (
-                    <span className="jv-chip">{m.trace.prompt_tokens + m.trace.completion_tokens} tok</span>
-                  )}
-                  {m.trace.engine === 'cloud' && (
-                    <span className="jv-chip">
-                      {m.trace.cost_known === false ? 'cost n/a' : `$${m.trace.cost_usd.toFixed(5)}`}
-                    </span>
-                  )}
-                  {m.trace.engine === 'local' && <span className="jv-chip">$0 · on-device</span>}
-                  {m.skills?.map((s) => (
-                    <span key={s} className="jv-chip">
-                      skill: {s}
-                    </span>
-                  ))}
-                  {m.trace.routed_by && m.trace.engine !== 'builtin' && (
-                    <span className="jv-chip" title="Why this engine">
-                      {m.trace.routed_by}
-                    </span>
-                  )}
-                  <button
-                    className={`jv-fb up ${m.trace.feedback === 1 ? 'on' : ''}`}
-                    onClick={() => rate(i, 1)}
-                    aria-label="Good answer"
-                  >
-                    <ThumbsUp size={11} />
-                  </button>
-                  <button
-                    className={`jv-fb down ${m.trace.feedback === -1 ? 'on' : ''}`}
-                    onClick={() => rate(i, -1)}
-                    aria-label="Bad answer"
-                  >
-                    <ThumbsDown size={11} />
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-          {busy && (
-            <div className="jv-msg bot">
-              <Loader2 size={14} className="spin" /> thinking…
-            </div>
-          )}
-        </div>
-      </section>
+          )
+        }
+        clap={{ on: clapWake, toggle: toggleClap, error: clapWake ? clap.error : '' }}
+        openEyes={() => onSpecial?.('eyes')}
+        wakeWord={prefs.wake_word}
+        {...{ voice, waitingFor, ignored, pending, handsFree, setHandsFree, wakeNeeded, setWakeNeeded }}
+        {...{ eyes, vision, updateVision, prefs, updatePrefs, jv }}
+      />
+      <Talk
+        speaking={jv.speaking}
+        hearing={voice.interim}
+        muted={prefs.muted}
+        onStop={() => {
+          jv.stop()
+          bridge.current.drop()
+        }}
+        onClear={() => setMsgs([])}
+        onRate={rate}
+        onUndo={undo}
+        onSay={(t) => (jv.stop(), void jv.speak(t, { lang: last?.text === t ? last.lang : undefined }))}
+        openVoice={() => onSpecial?.('voice')}
+        {...{ msgs, busy, queued, text, setText, inputRef, send, press, greeting }}
+      />
     </div>
   )
 }

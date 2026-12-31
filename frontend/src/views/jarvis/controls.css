@@ -11,8 +11,7 @@
 .jv .jv-btn,
 .jv .jv-hud-actions button,
 .jv .jv-hchips button,
-.jv .jv-tab,
-.jv .jv-cmd {
+.jv .jv-tab {
   min-height: 36px;
   border: 1px solid var(--jv-line2);
   border-radius: 11px;
@@ -34,8 +33,7 @@
 .jv .jv-btn:hover:not(:disabled),
 .jv .jv-hud-actions button:hover,
 .jv .jv-hchips button:hover,
-.jv .jv-tab:hover,
-.jv .jv-cmd:hover:not(:disabled) {
+.jv .jv-tab:hover {
   background: var(--jv-face-hover);
   border-color: rgba(168, 199, 250, 0.5);
   transform: translateY(-1px);
@@ -43,14 +41,12 @@
 .jv .jv-btn:active:not(:disabled),
 .jv .jv-hud-actions button:active,
 .jv .jv-hchips button:active,
-.jv .jv-tab:active,
-.jv .jv-cmd:active:not(:disabled) {
+.jv .jv-tab:active {
   box-shadow: var(--jv-pressed);
   transform: translateY(0);
 }
 .jv .jv-btn:focus-visible,
-.jv .jv-hchips button:focus-visible,
-.jv .jv-cmd:focus-visible {
+.jv .jv-hchips button:focus-visible {
   outline: 2px solid var(--jv-cyan);
   outline-offset: 2px;
 }
@@ -112,31 +108,6 @@
 }
 
 /* ---- console command buttons: a coloured icon tile per group */
-.jv .jv-cmd {
-  padding: 5px 13px 5px 6px;
-  gap: 9px;
-}
-.jv .jv-cmd .ic {
-  display: grid;
-  place-items: center;
-  width: 27px;
-  height: 27px;
-  flex: none;
-  border-radius: 8px;
-  background: linear-gradient(
-    160deg,
-    color-mix(in srgb, var(--h, #38bdf8) 92%, #fff 8%),
-    color-mix(in srgb, var(--h, #38bdf8) 60%, #05070f)
-  );
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-}
-.jv .jv-cmd svg {
-  color: #fff;
-}
-.jv .jv-cmd:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--h, #38bdf8) 65%, transparent);
-  box-shadow: var(--jv-edge);
-}
 
 /* ---- tab banner: less height, so the tab's own content starts on the first screen */
 .jv .jv-hero {
@@ -191,66 +162,11 @@
   transform: rotate(180deg);
 }
 
-/* ---- console: the conversation stays beside the controls while they scroll */
-.jv .jv-grid {
-  align-items: start;
-}
-.jv .jv-convo {
-  position: sticky;
-  top: 76px;
-  display: flex;
-  flex-direction: column;
-  height: min(760px, calc(100vh - 100px));
-  min-height: 420px;
-}
-.jv .jv-convo .jv-chat {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-}
-.jv .jv-convo-empty {
-  margin: auto;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  max-width: 380px;
-}
-.jv .jv-convo-empty b {
-  font-size: 17px;
-  color: var(--jv-text);
-}
-.jv .jv-convo-empty p {
-  margin: 0;
-  line-height: 1.6;
-}
-.jv .jv-convo-ico {
-  display: grid;
-  place-items: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 15px;
-  color: #fff;
-  background: linear-gradient(135deg, #22a6f2, #6366f1);
-}
-.jv .jv-starters {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-
 /* ---- live boards: panels are as tall as what they show */
 .jv .jv-hud-cmd input {
   text-overflow: ellipsis;
 }
 
-@media (max-width: 1100px) {
-  .jv .jv-convo {
-    position: static;
-    height: 520px;
-  }
-}
 @media (max-width: 720px) {
   .jv .jv-hero-art {
     flex-basis: auto;

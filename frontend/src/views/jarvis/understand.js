@@ -131,6 +131,42 @@ export function understand(readings, { direct, asked, talking, noisy, half } = {
   return { do: unfinished(text) ? 'wait' : 'run', text }
 }
 
+// everyday ways to say what the page can do on this PC, in English and Hindi: answered at once, without AI
+const EVERYDAY = [
+  [
+    /^(?:it'?s |it is |this is |that'?s )?(?:way |much )?too loud$|^(?:turn|bring) (?:it|the (?:volume|sound)) down(?: a (?:little|bit))?$|^(?:awaa?z|volume|sound) (?:thod[ai] )?kam (?:karo|kar do|kardo)$|^आवाज़? (?:थोड़ी )?कम (?:करो|कर दो)$/,
+    'volume down',
+  ],
+  [
+    /^(?:it'?s |it is |this is |that'?s )?(?:way |much )?too (?:quiet|low)$|^i can'?t hear (?:it|anything|you)$|^turn (?:it|the (?:volume|sound)) up(?: a (?:little|bit))?$|^(?:awaa?z|volume|sound) (?:thod[ai] )?(?:badhao|badha do|tez karo|tez kar do|zyada karo)$|^आवाज़? (?:थोड़ी )?(?:बढ़ाओ|बढ़ा दो|तेज़? करो)$/,
+    'volume up',
+  ],
+  [
+    /^(?:gaa?na|music|song|video) (?:roko|rok do|band karo|band kar do|pause karo)$|^(?:गाना|म्यूजिक|वीडियो) (?:रोको|रोक दो|बंद करो|बंद कर दो)$|^pause it$/,
+    'pause the music',
+  ],
+  [
+    /^(?:agla|doosra|dusra|next) (?:gaa?na|song|video)(?: (?:lagao|chalao|bajao|baja do|karo))?$|^(?:अगला|दूसरा) (?:गाना|वीडियो)(?: (?:लगाओ|चलाओ|बजाओ))?$/,
+    'next song',
+  ],
+  [
+    /^(?:ye |yeh |is )?window (?:ko )?band (?:karo|kar do|kardo)$|^(?:ये |यह )?विंडो बंद (?:करो|कर दो)$/,
+    'close window',
+  ],
+  [/^(?:camera|kamera) (?:kholo|khol do|on karo|chalu karo)$|^कैमरा (?:खोलो|चालू करो|ऑन करो)$/, 'open your eyes'],
+  [/^(?:camera|kamera) (?:band karo|band kar do|off karo)$|^कैमरा (?:बंद करो|बंद कर दो|ऑफ करो)$/, 'close your eyes'],
+  [/^(?:neeche|niche) (?:scroll )?(?:karo|jao)$|^नीचे (?:करो|जाओ)$/, 'scroll down'],
+  [/^(?:upar|oopar) (?:scroll )?(?:karo|jao)$|^ऊपर (?:करो|जाओ)$/, 'scroll up'],
+]
+/** "awaaz kam karo" -> "volume down"; any other sentence comes back unchanged. */
+export function everyday(q) {
+  const t = tidy(q.trim().replace(NAMED, ''))
+    .toLowerCase()
+    .replace(/[.!?।]+$/, '')
+    .replace(/^(?:zara|thoda|please|bhai) /, '')
+  return EVERYDAY.find(([rx]) => rx.test(t))?.[1] || q
+}
+
 /** A short question for a sentence that never got its end: "Open what?" */
 export const whatElse = (half) => {
   const t = low(half).replace(/\s(and|the|a|an|my)$/, '')

@@ -374,6 +374,16 @@ def _creator_command(low: str) -> dict | None:
 
 async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic: str = "", ctx=None) -> dict | None:
     """Return an instant answer, or None when the request needs the language model."""
+    from .orders import plain  # local import: orders reads the names above
+
+    for said in (plain(text), text):  # "could you please open the YouTube" is "open youtube"
+        if said or said == text:
+            if q := await _quick(said, tz_min=tz_min, location=location, news_topic=news_topic, ctx=ctx):
+                return q
+    return None
+
+
+async def _quick(text: str, *, tz_min: int, location: str, news_topic: str, ctx) -> dict | None:
     t = text.strip()
     low = re.sub(r"[?!.]+$", "", t.lower()).strip()
     if not low:

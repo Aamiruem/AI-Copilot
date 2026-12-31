@@ -463,6 +463,61 @@ class FallbackProvider:
             except LLMError as fallback_error:
                 raise LLMError(f"Primary failed ({primary_error}); fallback failed ({fallback_error}).") from None
 
+    async def race(self, messages, on_delta: Delta, on_reset: Reset | None = None, head_start: float = 0.9) -> LLMResult:
+        """For a short spoken answer. The primary model gets `head_start` seconds; when it has not said a word by then
+        (the service is sometimes busy for several seconds), the fallback model is asked as well. Whichever speaks
+        first answers and the other request is dropped. Costs a second request only when the first one is slow."""
+        both = (self.primary, self.fallback)
+        if not all(getattr(p, "supports_streaming", False) for p in both):
+            return await self.stream(messages, None, on_delta, on_reset)
+        tasks: list[asyncio.Task] = []
+        winner: int | None = None
+
+        def runner(i: int) -> asyncio.Task:
+            async def delta(text: str) -> None:
+                nonlocal winner
+                if winner is None:
+                    winner = i
+                    for n, other in enumerate(tasks):
+                        if n != i:
+                            other.cancel()
+                if winner == i:
+                    await on_delta(text)
+
+            async def reset() -> None:
+                if winner == i and on_reset:
+                    await on_reset()
+
+            return asyncio.create_task(both[i].stream(messages, None, delta, reset))
+
+        errors: list[str] = []
+        try:
+            tasks.append(runner(0))
+            await asyncio.wait(tasks, timeout=head_start)
+            if winner is None and not (tasks[0].done() and tasks[0].exception() is None):
+                tasks.append(runner(1))
+            waiting = set(tasks)
+            while waiting:
+                done, waiting = await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+                for t in done:
+                    if t.cancelled():
+                        continue
+                    if (exc := t.exception()) is None:
+                        self.fallbacks_used += t is not tasks[0]
+                        return t.result()
+                    if not isinstance(exc, LLMError):
+                        raise exc
+                    errors.append(str(exc))
+        finally:
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        if winner is not None:  # it stopped in the middle of the answer: start again on the other model
+            if on_reset:
+                await on_reset()
+            return await both[1 - winner].stream(messages, None, on_delta, on_reset)
+        raise LLMError(f"Both models failed ({'; '.join(errors)}).")
+
     async def complete(self, messages, tools=None) -> LLMResult:
         try:
             return await self.primary.complete(messages, tools)

@@ -40,6 +40,7 @@ import { GESTURE_LABELS } from '../../lib/vision/gestures'
 import { friendly } from '../../lib/vision/scene'
 import { latestDay } from '../../lib/vision/satellite'
 import { COMMANDS, EyesCanvas, EyesDetails } from './Eyes'
+import './jarvis.css' // the live picture, the flash and the question bar are styled there
 import './eyes.css'
 
 const STATE = {

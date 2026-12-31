@@ -1930,3 +1930,15 @@ button.al-so-pill:hover {
     display: none;
   }
 }
+
+/* the eyes: the picture takes the full width of the column, the answers sit under it */
+.al .je-main {
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+}
+.al .je-stage {
+  height: clamp(280px, 34vw, 560px);
+}
+.al .je-side {
+  max-height: 60vh;
+}

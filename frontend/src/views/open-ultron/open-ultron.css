@@ -581,6 +581,7 @@
   inset: 0 0 0 auto;
   z-index: 3;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 10px;
   width: min(390px, 100%);
@@ -652,7 +653,7 @@
 }
 .ou-colours {
   display: flex;
-  gap: 10px;
+  justify-content: space-between;
 }
 .ou-colours button {
   width: 38px;

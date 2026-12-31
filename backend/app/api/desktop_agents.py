@@ -1,5 +1,6 @@
 """Desktop agents API: the Jiwa and Freefall pages. Local only, opt-in, permission-gated (see app/desktop_agents.py)."""
 import asyncio
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -173,6 +174,7 @@ class FreefallRunIn(BaseModel):
     task: str = Field("", max_length=2000)
     live: bool = False
     voice: bool = False
+    speed: Literal["fast", "careful"] = "fast"
     instant: bool = True  # let Jiwa's instant engine take tasks it fully understands
 
 
@@ -208,7 +210,7 @@ async def freefall_run(req: FreefallRunIn, request: Request, user: User = Depend
         m = await agents.pick_models(key)
     except agents.AgentError as exc:
         raise HTTPException(exc.status, str(exc)) from exc
-    out = await _call(agents.freefall_start, req.task, req.live, req.voice, m["planner"], m["stt"], key)
+    out = await _call(agents.freefall_start, req.task, req.live, req.voice, agents.planner_for(m, req.speed), m["stt"], key)
     mode = "live" if req.live else "dry run"
     record(db, "desktop.freefall.run", f"{mode}{' voice' if req.voice else ''}: {req.task[:200]}", user.email, user.id)
     return out

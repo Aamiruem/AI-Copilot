@@ -6,7 +6,7 @@ import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { doSoon, pageCommand, understand, unfinished, yesNo } from './skydiveBrain'
 
 /** `overheard(text)`: true when speech may only be talk in the room; it is then asked on screen and needs a click.
- * `quick`: do complete, harmless commands (doSoon) as soon as they are said.
+ * `quick`: do complete, harmless commands (doSoon) as soon as they are said; 'page': only the page's own commands.
  * `env` is what pageCommand() knows on this page, `wake` the assistant's name, `onCommand(text)` does the request. */
 export function useCarefulVoice({ wake, listen, lang, env, jv, speaker, aloud, overheard, onCommand, quick }) {
   const [check, setCheck] = useState(null) // an unclear spoken request, waiting for yes or no
@@ -70,7 +70,9 @@ export function useCarefulVoice({ wake, listen, lang, env, jv, speaker, aloud, o
       else setIgnored(heard)
     },
     name: wake,
-    early: quick ? (t) => !check && !half.current.text && doSoon(t, env) : undefined,
+    early: quick
+      ? (t) => !check && !half.current.text && (quick !== 'page' || Boolean(pageCommand(t, env))) && doSoon(t, env)
+      : undefined,
     isUser: jv.isUser,
     isEcho: jv.isEcho,
   })

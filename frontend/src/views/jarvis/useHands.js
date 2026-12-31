@@ -9,11 +9,14 @@ const EMPTY = { open: false, title: '', steps: [], running: false }
 const MAX_SHOWN = 8 // steps of the screen agent kept in view
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
-export function useHands({ askConfirm, pending, every = 900 }) {
+/** `onEnd({ ok, said, at, status })`: a list of steps ended by itself; `at` is the step that failed. */
+export function useHands({ askConfirm, pending, every = 900, onEnd }) {
   const [view, setView] = useState(EMPTY)
   const run = useRef(0) // each list of steps has its number; Stop and a new list end the older one
   const busy = useRef('') // '' | 'steps' | 'agent'
   const lastAt = useRef(0)
+  const ended = useRef(onEnd)
+  ended.current = onEnd
   const answered = useRef(false) // the screen agent's question got its yes
   const mark = (i, patch) =>
     setView((v) => ({ ...v, steps: v.steps.map((s, k) => (k === i ? { ...s, ...patch } : s)) }))
@@ -28,20 +31,23 @@ export function useHands({ askConfirm, pending, every = 900 }) {
       busy.current = 'steps'
       setView((v) => ({ ...v, running: true }))
       let said = ''
+      let i = from
       try {
-        for (let i = from; i < steps.length; i++) {
+        for (; i < steps.length; i++) {
           mark(i, { state: 'now', note: '' })
           const r = await handsStep(steps[i], sure && i === from)
           if (id !== run.current) return 'Stopped.'
           if (!r.done) {
             mark(i, { state: 'ask', note: r.ask })
-            askConfirm(r.ask, () => (id === run.current ? go(steps, i, true, id) : 'That was stopped.'))
+            const at = i
+            askConfirm(r.ask, () => (id === run.current ? go(steps, at, true, id) : 'That was stopped.'))
             return `${r.ask}? Say yes to go ahead.`
           }
           said = r.say
           mark(i, { state: 'done', note: r.say })
         }
         lastAt.current = Date.now()
+        ended.current?.({ ok: true, said })
         return steps.length > 1 ? `Done: all ${steps.length} steps.` : said
       } catch (e) {
         if (id !== run.current) return 'Stopped.'
@@ -49,6 +55,7 @@ export function useHands({ askConfirm, pending, every = 900 }) {
           ...v,
           steps: v.steps.map((s) => (s.state === 'now' ? { ...s, state: 'failed', note: e.message } : s)),
         }))
+        ended.current?.({ ok: false, said: e.message, at: i, status: e.status })
         return e.message
       } finally {
         end(id)
@@ -78,6 +85,7 @@ export function useHands({ askConfirm, pending, every = 900 }) {
       try {
         await handsReady()
       } catch (e) {
+        ended.current?.({ ok: false, said: e.message, at: 0, status: 0 })
         return e.message
       }
       if (id !== run.current) return 'Stopped.'

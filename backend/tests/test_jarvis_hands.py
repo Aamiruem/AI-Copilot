@@ -196,3 +196,26 @@ def test_other_devices_can_not_reach_it():
     paths = pcbridge.app.openapi()["paths"]
     for method, path in (("POST", "/computer/hands"), ("POST", "/computer/hands/stop"), ("GET", "/computer/screen")):
         assert f"/bridge/desk{path}" in paths and not allowed(method, path)
+
+
+def test_the_picture_is_of_the_monitor_with_the_arrow(monkeypatch):
+    import base64
+    import io
+
+    from PIL import Image, ImageGrab
+
+    asked = {}
+
+    def grab(bbox, all_screens):
+        asked.update(bbox=bbox, all=all_screens)
+        return Image.new("RGB", (bbox[2] - bbox[0], bbox[3] - bbox[1]), "white")
+
+    monkeypatch.setattr(ImageGrab, "grab", grab)
+    monkeypatch.setattr(hands, "WIN", True)
+    monkeypatch.setattr(hands, "_aware", lambda: None)
+    monkeypatch.setattr(hands, "_pos", lambda: (1366 + 960, 540))  # in the middle of the second monitor
+    monkeypatch.setattr(hands, "_screen_of", lambda x, y: (1366, 0, 3286, 1080))
+    s = hands.screen()
+    assert asked == {"bbox": (1366, 0, 3286, 1080), "all": True} and (s["w"], s["h"]) == (1280, 720)
+    im = Image.open(io.BytesIO(base64.b64decode(s["image"].split(",")[1])))
+    assert im.getpixel((642, 366))[0] > 200 and im.getpixel((656, 360))[0] < 160  # the ring is around the arrow

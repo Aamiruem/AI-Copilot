@@ -1,6 +1,5 @@
 import { Check, CircleDashed, Hand, Loader2, MonitorPlay, OctagonX, X, XCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { handsReady, screenShot } from '../../lib/hands'
+import { useScreen } from './useScreen'
 import './handsPanel.css'
 
 const ICONS = { now: Loader2, done: Check, ask: Hand, failed: XCircle, stopped: XCircle, next: CircleDashed }
@@ -15,32 +14,7 @@ const WORDS = {
 
 /** What JARVIS is doing on this PC: a live picture of the screen and every step, one by one. */
 export function HandsPanel({ view, onStop, onClose, pending, onYes, onNo, every = 500 }) {
-  const [shot, setShot] = useState(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    if (!view.open) return undefined
-    let alive = true
-    let timer
-    const tick = async () => {
-      if (!document.hidden) {
-        try {
-          const s = await screenShot()
-          if (alive) {
-            setShot(s)
-            setError('')
-          }
-        } catch (e) {
-          if (alive) setError(e.message)
-        }
-      }
-      if (alive) timer = setTimeout(tick, every)
-    }
-    handsReady().then(tick, (e) => alive && setError(e.message))
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
-  }, [view.open, every])
+  const { shot, error } = useScreen(view.open, every)
   if (!view.open) return null
   const asking = pending && view.steps.some((s) => s.state === 'ask')
   return (

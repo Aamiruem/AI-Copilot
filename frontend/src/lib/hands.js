@@ -122,25 +122,52 @@ const JOIN =
 const SURE = new Set(['move', 'goto', 'click', 'scroll', 'type', 'key', 'window', 'find'])
 const MAX_STEPS = 12
 
+// "type hello and send it": the second part is another order, not more of the text
+const ORDER =
+  /^(?:play|book|buy|send|save|submit|post|delete|open|click|download|tell|show|read|copy|reply|share|turn)\b/i
+
+/** The steps up to the first part that is not one, and `rest`: that part and everything after it, as it was said. */
+function read(text, active, strict) {
+  const parts = text.split(JOIN)
+  const steps = []
+  for (let i = 0; i < parts.length; i += 2) {
+    if (!parts[i].trim()) continue
+    const step = one(parts[i], active || steps.length > 0)
+    const last = steps.at(-1)
+    const more = !(strict && ORDER.test(parts[i].trim()))
+    if (step) steps.push(step)
+    // "type salt and pepper": what follows still belongs to the text
+    else if (last?.kind === 'type' && more) last.text = (last.text + parts[i - 1] + parts[i]).slice(0, 500)
+    else if (last?.kind === 'search' && more) last.q = (last.q + parts[i - 1] + parts[i]).slice(0, 200)
+    else return { steps, unknown: parts[i].trim(), rest: parts.slice(i).join('').trim() }
+  }
+  return { steps, unknown: '', rest: '' }
+}
+
+/**
+ * For Freefall: what can be done at once on this PC, and the `rest` that needs a look at the screen. Every step counts
+ * here, also opening an app or a search alone. Null when nothing can be done at once.
+ */
+export function quickPlan(task) {
+  const { steps, rest } = read(task.trim(), false, true)
+  if (!steps.length || steps.length > MAX_STEPS) return null
+  // before a longer job only the opening is done ahead: the agent should see the screen for everything else
+  if (rest) {
+    const n = steps.findIndex((s) => s.kind !== 'open')
+    if (n >= 0) return null
+    const app = steps.at(-1).name
+    return { steps, rest: `${rest} (in ${app}, which is already open)` }
+  }
+  return { steps, rest: '' }
+}
+
 /**
  * The steps in a sentence, in order: "open notepad and type hello" -> [open, type]. Null when it is not about the mouse
  * and keyboard; { unknown } when one part of it is not a step this understands.
  */
 export function parseHands(sentence, { active = false } = {}) {
   const text = sentence.trim().replace(/^(?:hey |ok |okay )?jarvis[\s,:]+/i, '')
-  const parts = text.split(JOIN)
-  const steps = []
-  let unknown = ''
-  for (let i = 0; i < parts.length; i += 2) {
-    if (!parts[i].trim()) continue
-    const step = one(parts[i], active || steps.length > 0)
-    const last = steps.at(-1)
-    if (step) steps.push(step)
-    // "type salt and pepper": what follows still belongs to the text
-    else if (last?.kind === 'type' && !unknown) last.text = (last.text + parts[i - 1] + parts[i]).slice(0, 500)
-    else if (last?.kind === 'search' && !unknown) last.q = (last.q + parts[i - 1] + parts[i]).slice(0, 200)
-    else unknown ||= parts[i].trim()
-  }
+  const { steps, unknown } = read(text, active, false)
   if (!steps.some((s) => SURE.has(s.kind))) return null
   if (unknown) return steps.length > 1 || SURE.has(steps[0].kind) ? { unknown } : null
   return steps.length <= MAX_STEPS ? steps : { unknown: `more than ${MAX_STEPS} steps at once` }

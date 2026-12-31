@@ -375,3 +375,59 @@ def test_status_shows_what_jiwa_is_doing(monkeypatch):
 ])
 def test_open_and_type_in_hinglish_takes_the_instant_path(said, plain):
     assert agents._plain_english(said) == plain
+
+
+# (status, seconds) each model answers with; anything else is "no longer available"
+def _models_answer(monkeypatch, table):
+    import asyncio
+
+    async def probe(client, key, model):
+        return table.get(model, (404, 0.1))
+
+    monkeypatch.setattr(agents, "_probe", probe)
+    monkeypatch.setattr(agents, "_warming", None)
+    monkeypatch.setattr(agents, "_models", {"fp": "", "at": 0.0, "planner": "", "careful": "", "stt": ""})
+    return lambda: asyncio.run(agents.pick_models("k"))
+
+
+def test_the_model_is_picked_by_how_fast_it_reads_a_screen(monkeypatch):
+    pick = _models_answer(monkeypatch, {"gemini-3.8-flash": (503, 1), "gemini-3.5-flash": (200, 11.2),
+                                        "gemini-2.5-flash": (200, 3.4), "gemini-3.1-flash-lite": (200, 0.9)})
+    m = pick()
+    assert (m["planner"], m["careful"], m["stt"]) == ("gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-3.1-flash-lite")
+    assert agents.planner_for(m, "fast") == "gemini-3.1-flash-lite"
+    assert agents.planner_for(m, "careful") == "gemini-2.5-flash"
+    assert agents.planner_for({"planner": "p"}, "careful") == "p"
+
+
+def test_the_best_model_wins_when_it_is_quick_and_the_quickest_when_none_is(monkeypatch):
+    assert _models_answer(monkeypatch, {"gemini-3.8-flash": (200, 1.4), "gemini-3.1-flash-lite": (200, 0.8)})()[
+        "planner"] == "gemini-3.8-flash"
+    m = _models_answer(monkeypatch, {"gemini-3.8-flash": (200, 9), "gemini-3.5-flash": (200, 7)})()
+    assert m["planner"] == m["careful"] == "gemini-3.5-flash"
+
+
+@pytest.mark.parametrize(("code", "status", "words"), [(429, 429, "free limit"), (0, 502, "did not answer"),
+                                                       (503, 502, "did not answer"), (403, 502, "refused")])
+def test_why_no_model_can_be_used(monkeypatch, code, status, words):
+    names = (*agents.PLANNER_PREFS, *agents.STT_PREFS)
+    with pytest.raises(agents.AgentError, match=words) as e:
+        _models_answer(monkeypatch, dict.fromkeys(names, (code, 1)))()
+    assert e.value.status == status
+
+
+def test_thinking_levels_match_what_each_model_takes():
+    assert agents._least_thinking("gemini-2.5-flash") == {"thinkingBudget": 0}
+    assert agents._least_thinking("gemini-3.8-flash") == {"thinkingLevel": "low"}
+    assert agents._least_thinking("gemini-3.1-flash-lite") == {"thinkingLevel": "minimal"}
+
+
+def test_careful_runs_use_the_better_model(client, desk, monkeypatch):
+    async def models(key, refresh=False):
+        return {"planner": "gemini-quick", "careful": "gemini-better", "stt": "s"}
+
+    monkeypatch.setattr(agents, "pick_models", models)
+    r = client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "wait", "speed": "careful"})
+    assert r.status_code == 200 and r.json()["planner"] == "gemini-better"
+    client.post(f"{URL}/freefall/stop", headers=desk["h"])
+    assert client.post(f"{URL}/freefall/run", headers=desk["h"], json={"task": "x", "speed": "warp"}).status_code == 422

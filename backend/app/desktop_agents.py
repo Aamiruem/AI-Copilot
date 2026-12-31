@@ -22,7 +22,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import codecs
+import functools
 import hashlib
+import io
 import json
 import os
 import re
@@ -48,9 +50,14 @@ GEMINI_HOST = "generativelanguage.googleapis.com"
 GEMINI_API = f"https://{GEMINI_HOST}/v1beta/models"
 # Freefall's planner must read screenshots; its speech-to-text only needs audio. Tried in order; the first model the
 # key may use is kept (Google closes older models to new keys and gives some no free quota).
-PLANNER_PREFS = ("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash")
+# best first; not 3.7 Flash: Freefall asks it for a thinking level it refuses, so every step is sent twice
+PLANNER_PREFS = ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash",
+                 "gemini-3.1-flash-lite", "gemini-3.5-flash-lite")
 STT_PREFS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite")
 MODEL_TTL = 6 * 3600
+FAST_SECONDS = 2.0  # "Fast": the best model that reads a screen this quickly; every step waits this long
+CAREFUL_SECONDS = 6.0  # "Careful": a better model may take longer
+PROBE_WAIT = 8.0
 MAX_LINES = 1500
 MAX_HISTORY = 15
 CONFIRM_SECONDS = 60  # Freefall counts an unanswered confirmation as No after 60 s
@@ -58,6 +65,7 @@ VOICE_WAIT = 60  # Freefall's own microphone listens until it hears a command; g
 SECRET_ENV = re.compile(r"KEY|SECRET|TOKEN|PASSW|CREDENTIAL|DATABASE_URL|DSN", re.I)
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 STAMP = re.compile(r"^\[\s*(\d+\.\d+)\]\s?")
+BUSY = re.compile(r"\b(?:429|503)\b|quota|high demand|overloaded", re.I)
 CONFIRM = re.compile(r"\[confirm\]\s*(.+?)\s*Run it\? \[y/N\]\s*$", re.S)
 
 
@@ -406,26 +414,58 @@ def freefall_paths() -> tuple[Path, Path]:
     return root, py
 
 
-_models: dict = {"fp": "", "at": 0.0, "planner": "", "stt": ""}
+_models: dict = {"fp": "", "at": 0.0, "planner": "", "careful": "", "stt": ""}
 
 
-async def _answers(client: httpx.AsyncClient, key: str, model: str) -> int:
-    body = {"contents": [{"parts": [{"text": "Reply OK"}]}], "generationConfig": {"maxOutputTokens": 5}}
+@functools.cache
+def _test_picture() -> str:
+    """A drawn window the size of a real screenshot: how fast a model reads a screen can't be told from text alone."""
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGB", (1280, 720), "#2b5d8a")
+    d = ImageDraw.Draw(im)
+    d.rectangle((300, 120, 900, 560), fill="white")
+    d.rectangle((700, 500, 780, 540), fill="#0a64c8")
+    d.text((725, 514), "Save", fill="white")
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=70)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def _least_thinking(model: str) -> dict:
+    """The lowest thinking setting each model takes, the same one Freefall uses while it works."""
+    version = re.search(r"gemini-(\d+)(?:\.(\d+))?", model)
+    v = (int(version[1]), int(version[2] or 0)) if version else (2, 0)
+    if v < (3, 0):
+        return {"thinkingBudget": 0}
+    return {"thinkingLevel": "low" if v >= (3, 8) and "lite" not in model else "minimal"}
+
+
+async def _probe(client: httpx.AsyncClient, key: str, model: str) -> tuple[int, float]:
+    """(HTTP status, seconds) for one look at a screen; status 0 when it did not answer in time."""
+    body = {"contents": [{"role": "user", "parts": [
+                {"inline_data": {"mime_type": "image/jpeg", "data": _test_picture()}},
+                {"text": "Reply with one word: the text on the blue button."}]}],
+            "generationConfig": {"maxOutputTokens": 256, "thinkingConfig": _least_thinking(model)}}
+    began = time.monotonic()
     try:
         r = await client.post(f"{GEMINI_API}/{model}:generateContent", json=body, headers={"x-goog-api-key": key})
-        return r.status_code
+        return r.status_code, time.monotonic() - began
     except httpx.HTTPError:
-        return 0
+        return 0, time.monotonic() - began
 
 
-async def _first(client: httpx.AsyncClient, key: str, names) -> tuple[str, set[int]]:
-    seen = set()
-    for name in names:
-        code = await _answers(client, key, name)
-        if code == 200:
-            return name, seen
-        seen.add(code)
-    return "", seen
+async def _measure(client: httpx.AsyncClient, key: str, model: str) -> tuple[set[int], float | None]:
+    """Two looks at once; the slower one counts, because one quick answer from a busy model proves little."""
+    both = await asyncio.gather(_probe(client, key, model), _probe(client, key, model))
+    codes = {code for code, _ in both}
+    return codes, max(t for _, t in both) if codes == {200} else None
+
+
+def _choose(took: dict[str, float], names, limit: float) -> str:
+    """The first of `names` (best first) that answers within `limit`, else the quickest one."""
+    ready = [n for n in names if n in took]
+    return next((n for n in ready if took[n] <= limit), min(ready, key=took.get) if ready else "")
 
 
 _warming: asyncio.Task | None = None
@@ -459,21 +499,32 @@ async def pick_models(key: str, refresh: bool = False) -> dict:
     """The planner and speech models this key may use, checked once and kept for MODEL_TTL."""
     fp = hashlib.sha256(key.encode()).hexdigest()[:16]
     warming = _warming
+    if not refresh and warming is not asyncio.current_task() and _models["fp"] == fp and _models["at"] and _models["planner"]:
+        return dict(_models)  # measured before: good enough while the page's background check measures again
     if not refresh and warming and not warming.done() and warming is not asyncio.current_task():
         await asyncio.shield(warming)  # the background check is already on it
     if models_fresh(key) and not refresh:
         return dict(_models)
-    async with httpx.AsyncClient(timeout=25) as client:  # slower than this is too slow to drive a screen
-        planner, seen = await _first(client, key, PLANNER_PREFS)
-        if not planner:
-            if 429 in seen:
-                raise AgentError("Your Gemini key has used up its free limit for now. Try again later.", 429)
-            if seen == {0}:
-                raise AgentError("Google Gemini could not be reached. Check the internet connection.", 502)
-            raise AgentError("Your Gemini key was refused. Connect a working key on the AI Models page.", 502)
-        stt, _ = await _first(client, key, STT_PREFS)
-    _models.update(fp=fp, at=time.time(), planner=planner, stt=stt or planner)
+    names = list(dict.fromkeys((*PLANNER_PREFS, *STT_PREFS)))
+    async with httpx.AsyncClient(timeout=PROBE_WAIT) as client:  # slower than this is too slow to drive a screen
+        results = await asyncio.gather(*(_measure(client, key, n) for n in names))
+    seen = set().union(*(codes for codes, _ in results))
+    took = {n: t for n, (_, t) in zip(names, results, strict=True) if t is not None}
+    planner = _choose(took, PLANNER_PREFS, FAST_SECONDS)
+    if not planner:
+        if 429 in seen:
+            raise AgentError("Your Gemini key has used up its free limit for now. Try again later.", 429)
+        if not seen - {0, 500, 502, 503, 504}:
+            raise AgentError("Google Gemini did not answer in time. It may be busy: try again in a minute.", 502)
+        raise AgentError("Your Gemini key was refused. Connect a working key on the AI Models page.", 502)
+    careful = _choose(took, PLANNER_PREFS, CAREFUL_SECONDS)
+    stt = next((n for n in STT_PREFS if n in took), planner)
+    _models.update(fp=fp, at=time.time(), planner=planner, careful=careful, stt=stt)
     return dict(_models)
+
+
+def planner_for(models: dict, speed: str) -> str:
+    return (models.get("careful") if speed == "careful" else "") or models["planner"]
 
 
 # ---------------------------------------------------------------- Freefall: runs
@@ -590,7 +641,10 @@ def _pump(run: Run) -> None:
             break
         run.feed(decode.decode(chunk))
     run.feed(decode.decode(b"", final=True))
-    run.finish(run.proc.wait())
+    code = run.proc.wait()
+    if code and any(ln["kind"] == "error" and BUSY.search(ln["text"]) for ln in list(run.lines)):
+        _models["at"] = 0.0  # the model got busy or ran out: measure again before the next task
+    run.finish(code)
     with _lock:
         _history.appendleft(run.summary())
 
@@ -655,7 +709,7 @@ def freefall_status() -> dict:
     installed = py.is_file() and (root / "pyproject.toml").is_file()
     run = _run
     return {"installed": installed, "dir": str(root), "key": bool(gemini_key()),
-            "planner": _models["planner"] or None, "stt": _models["stt"] or None,
+            "planner": _models["planner"] or None, "careful": _models.get("careful") or None, "stt": _models["stt"] or None,
             "running": bool(run and run.running), "run": run.summary() if run else None, "history": list(_history),
             # a run the other Autopilot process (local app or PC bridge) started: shown so it can be stopped here
             "elsewhere": installed and not (run and run.running) and _other_run(py)}

@@ -139,6 +139,21 @@ def _primary() -> tuple[int, int]:
     return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
 
 
+def _screen_of(x: int, y: int) -> tuple[int, int, int, int]:
+    """Left, top, right and bottom of the monitor that holds this point (a PC can have several)."""
+    class Info(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("area", wintypes.RECT), ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
+
+    info = Info(size=ctypes.sizeof(Info))
+    user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+    user32.MonitorFromPoint.restype = wintypes.HMONITOR
+    user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.c_void_p]
+    if not user32.GetMonitorInfoW(user32.MonitorFromPoint(wintypes.POINT(x, y), 2), ctypes.byref(info)):  # 2: nearest
+        return (0, 0, *_primary())
+    r = info.area
+    return r.left, r.top, r.right, r.bottom
+
+
 def _button(kind: str) -> None:
     down, up = (0x0008, 0x0010) if kind == "right" else (0x0002, 0x0004)
     for i in range(2 if kind == "double" else 1):
@@ -666,20 +681,22 @@ def stop() -> dict:
 
 
 def screen(width: int = 1280) -> dict:
-    """What the main screen shows now, with the arrow drawn on it."""
+    """What the screen with the arrow shows now, with the arrow drawn on it."""
     if not WIN:
         raise ControlError("Showing the screen works on Windows only.", 501)
     from PIL import ImageDraw, ImageGrab
 
     _aware()
     try:
-        im = ImageGrab.grab()
+        at = _pos()
+        box = _screen_of(*at)
+        im = ImageGrab.grab(bbox=box, all_screens=True)
     except OSError as exc:
         raise ControlError("The screen can't be shown now; it may be locked.", 409) from exc
     k = min(1, width / im.width)
     size = round(im.width * k), round(im.height * k)
     im = im.convert("RGB").resize(size)
-    x, y = (round(v * k) for v in _pos())
+    x, y = round((at[0] - box[0]) * k), round((at[1] - box[1]) * k)
     d = ImageDraw.Draw(im)
     d.ellipse((x - 16, y - 16, x + 16, y + 16), outline="#22d3ee", width=3)
     d.polygon([(x, y), (x, y + 18), (x + 5, y + 13), (x + 12, y + 13)], fill="white", outline="black")

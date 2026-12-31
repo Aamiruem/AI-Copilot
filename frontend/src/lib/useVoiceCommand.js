@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 const HEARD_AS = {
   altron: ['altron', 'ultron', 'alt ron', 'all tron', 'altran', 'aldron'],
   jarvis: ['jarvis', 'jervis'],
+  freefall: ['freefall', 'free fall', 'freeform', 'free form', 'three fall', 'freefall ai'],
   jiwa: ['jiwa', 'jeeva', 'jiva', 'jeewa', 'geeva', 'jeeba'],
   skydive: ['skydive', 'sky dive', 'sky drive', 'skydiving', 'sky die'],
   ultron: ['ultron', 'altron', 'ultran', 'altran', 'alt ron', 'all tron', 'ultra on'],
@@ -142,7 +143,10 @@ export function useVoiceCommand({
     const w = (opts.current.wakeWord || '').trim()
     const t = text.trim()
     if (!w) return t
-    const re = new RegExp(`^(hey|ok|okay|hi)?\\s*(${wakeAlternation(w, opts.current.exactWake)})\\b[\\s,.!]*`, 'i')
+    const re = new RegExp(
+      `^(hey|ok|okay|hi|hello)?\\s*(${wakeAlternation(w, opts.current.exactWake)})\\b[\\s,.!]*`,
+      'i',
+    )
     return re.test(t) ? t.replace(re, '') || ' ' : null
   }
 

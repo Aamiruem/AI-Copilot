@@ -268,6 +268,7 @@ class _Run(BaseModel):
     task: str = Field("", max_length=2000)
     live: bool = False
     voice: bool = False
+    speed: Literal["fast", "careful"] = "fast"
     instant: bool = True
 
 
@@ -346,7 +347,7 @@ async def desk_run(req: _Run, request: Request):
         m = await agents.pick_models(key)
     except agents.AgentError as exc:
         raise HTTPException(exc.status, str(exc)) from exc
-    return await _call(agents.freefall_start, req.task, req.live, req.voice, m["planner"], m["stt"], key)
+    return await _call(agents.freefall_start, req.task, req.live, req.voice, agents.planner_for(m, req.speed), m["stt"], key)
 
 
 @desk.get("/freefall/run")

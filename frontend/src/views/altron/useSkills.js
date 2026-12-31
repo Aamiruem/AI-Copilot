@@ -123,8 +123,10 @@ export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget
     }
     let r = eyesRef.current.answer(q)
     if (asksExpression(q)) {
-      for (let i = 0; i < 40 && (!r || r.actions.length) && eyesRef.current.isLive(); i++) {
-        await wait(250) // the face model loads on first use
+      let ready = 0 // looks since the face model is loaded: it loads on first use
+      for (let i = 0; i < 40 && ready < 5 && (!r || r.actions.length) && eyesRef.current.isLive(); i++) {
+        await wait(250)
+        if (eyesRef.current.ui.models?.face === 'ready') ready++
         r = eyesRef.current.answer(q)
       }
       return r && !r.actions.length

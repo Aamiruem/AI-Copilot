@@ -1942,3 +1942,11 @@ button.al-so-pill:hover {
 .al .je-side {
   max-height: 60vh;
 }
+.al .je {
+  --jv-line2: var(--al-line);
+  --jv-panel-2: #16203f;
+  --jv-text: var(--al-text);
+  --jv-cyan: var(--al-accent-2);
+  --jv-green: var(--al-ok);
+  --jv-dim: var(--al-dim);
+}

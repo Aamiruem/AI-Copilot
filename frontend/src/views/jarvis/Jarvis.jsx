@@ -80,6 +80,7 @@ import { PcIntel } from './PcIntel'
 import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
 import { BOARD_TABS, LiveBoard } from './LiveBoards'
 import { unclear } from './listenSettings'
+import { tidy, understand, whatElse } from './understand'
 import './controls.css'
 import { JarvisBrand, JarvisTabs } from './JarvisHead'
 
@@ -589,6 +590,30 @@ export function Jarvis({ go }) {
         return value
           ? 'Free hand is on. Start with my name.'
           : 'Free hand is off. I take every clear sentence while the mic is on.'
+      case 'doze':
+        bridge.current.setWakeNeeded?.(value)
+        bridge.current.setHandsFree?.(true)
+        return value ? 'Sleeping. Say “Jarvis, wake up” when you need me.' : 'I am listening.'
+      case 'repeat': {
+        const last = transcript.at(-1)
+        return last?.r?.reply || 'I have not said anything yet.'
+      }
+      case 'clear':
+        setTimeout(() => setTranscript([]), 0)
+        return 'Cleared.'
+      case 'forme':
+        return bridge.current.sendIgnored?.() ? 'Sorry, on it.' : 'What would you like me to do?'
+      case 'pace': {
+        const [[key, by]] = Object.entries(value)
+        const [min, max] = key === 'rate' ? [-50, 50] : [10, 100]
+        const next = Math.max(min, Math.min(max, (prefs[key] ?? 0) + by))
+        if (next === prefs[key]) return `That is the ${by > 0 ? 'highest' : 'lowest'} setting.`
+        updatePrefs({ [key]: next })
+        return key === 'rate' ? `Speaking ${by > 0 ? 'faster' : 'slower'}.` : `My volume is ${next} percent.`
+      }
+      case 'hear':
+        updatePrefs({ lang: value })
+        return value === 'hi-IN' ? 'अब मैं हिन्दी में सुन रहा हूँ।' : 'I am listening in English.'
       case 'speak':
         updatePrefs({ muted: !value })
         if (!value) jv.stop()
@@ -775,7 +800,7 @@ export function Jarvis({ go }) {
               status.blocked
                 ? `${status.blocked} Click to try again.`
                 : status.handsFree
-                  ? 'Microphone on: listening on the Dashboard and Console. Click to mute.'
+                  ? 'Microphone on: listening on every JARVIS tab. Click to mute.'
                   : 'Microphone off. Click to listen hands-free for the wake word.'
             }
           >
@@ -816,7 +841,7 @@ export function Jarvis({ go }) {
       />
       {help && <ShortcutsDialog onClose={() => setHelp(false)} send={(q) => bridge.current.send?.(q)} />}
       {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
-      {greeting && (
+      {greeting && tab !== 'interface' && (
         <GreetingCard
           greeting={greeting}
           compact
@@ -852,12 +877,11 @@ export function Jarvis({ go }) {
           onHelp={() => setHelp(true)}
         />
       )}
-      {tab !== 'hud' && tab !== 'pc' && <TabBanner tab={tab} />}
+      {!['hud', 'pc', 'interface'].includes(tab) && <TabBanner tab={tab} />}
       {tab !== 'hud' && <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />}
       <div hidden={tab !== 'console'}>
         <Console
           go={go}
-          visible={tab === 'console' || tab === 'hud'}
           onSpecial={(t) => setTab(t)}
           onExchange={onExchange}
           onPhase={setPhase}
@@ -888,6 +912,19 @@ export function Jarvis({ go }) {
           phase={phase}
           transcript={transcript}
           bridge={bridge}
+          greeting={greeting}
+          pending={hands.view.open ? null : pending}
+          onYes={() => void confirmPending()}
+          onNo={cancelPending}
+          onStop={() => {
+            // this one ends the work under way and keeps listening; the red Stop at the top also turns the mic off
+            hands.stop()
+            jv.stop()
+            bridge.current.drop?.()
+            setPending(null)
+          }}
+          onClear={() => setTranscript([])}
+          onHelp={() => setHelp(true)}
           onSettings={() => setTab('voice')}
         />
       )}
@@ -1057,12 +1094,13 @@ const plainWords = (q) =>
     .replace(/[?!.]+$/, '')
     .trim()
 
+const TALK_MS = 15000 // how long after a reply an answer needs no name and no order
+
 const VISUAL_RX =
   /^(what (can|do) you see|(detect|show|list|count) (all )?(the )?objects|find my |describe (the room|what you see)|how many (people|persons)|count .*|where('s| is| are) (my|the) |what am i (holding|showing)|identify (this|that)|read (this|that|the text)|what is (this|that)|track |follow my hand|describe (this|the scene|everything)|scan (the )?qr)/
 
 function Console({
   go,
-  visible,
   onSpecial,
   jv,
   prefs,
@@ -1132,7 +1170,18 @@ function Console({
       /* storage unavailable */
     }
   }, [])
-  const [ignored, setIgnored] = useState('') // last phrase heard without the wake word
+  const [ignored, setIgnored] = useState('') // last phrase JARVIS heard and did not act on
+  const ignoredAt = useRef({ text: '', at: 0 }) // the same phrase, still there for “that was for you”
+  const half = useRef({ text: '', timer: 0 }) // the start of a sentence that was cut off ("remind me to …")
+  const [waitingFor, setWaitingFor] = useState('')
+  const talkUntil = useRef(0) // until then a phrase is an answer in the conversation, not talk in the room
+  const noisyRef = useRef(false) // a loud room, measured by the Voice HUD
+  const dropHalf = () => {
+    clearTimeout(half.current.timer)
+    half.current.text = ''
+    setWaitingFor('')
+  }
+  useEffect(() => () => clearTimeout(half.current.timer), [])
   const queueRef = useRef([]) // commands said or typed while JARVIS was still busy: they run next, in order
   const [queued, setQueued] = useState(0)
   const [clapWake, setClapWake] = useState(() => {
@@ -1148,10 +1197,37 @@ function Console({
   const asked = useRef('') // the request being answered, for the dashboard
   const voiceOut = !prefs.muted
   const voice = useVoiceCommand({
-    onCommand: (cmd, _source, conf) => {
+    onCommand: (said, _source, conf, readings) => {
+      // which guess makes sense, is it meant for JARVIS, and is the sentence complete?
+      const got = understand(readings || [said], {
+        direct: wakeNeeded || pushingRef.current,
+        asked: Boolean(pending),
+        talking: Date.now() < talkUntil.current,
+        noisy: noisyRef.current,
+        half: half.current.text,
+      })
+      const cmd = got.text
+      if (got.do === 'ignore') {
+        if (!cmd || heldRef?.current) return
+        ignoredAt.current = { text: cmd, at: Date.now() }
+        return setIgnored(cmd)
+      }
       // while you have control JARVIS stays silent, whatever it hears, until you give control back
       if (heldRef?.current && !['release', 'estop'].includes(deckCommand(plainWords(cmd))?.do)) return
+      setIgnored('')
+      dropHalf()
+      talkUntil.current = Date.now() + TALK_MS
       if (!cmd) return jv.speak('Yes, sir?')
+      if (got.do === 'wait') {
+        half.current.text = cmd
+        setWaitingFor(cmd)
+        half.current.timer = setTimeout(() => {
+          talkUntil.current = Date.now() + TALK_MS
+          void jv.speak(whatElse(cmd))
+          half.current.timer = setTimeout(dropHalf, 10000)
+        }, 3500)
+        return
+      }
       if (unclear(conf, prefs)) {
         // never act on a guess: unclear speech is confirmed first ("yes" or the Confirm button runs it)
         askConfirm(`Did you say: “${cmd}”?`, async () => {
@@ -1162,21 +1238,33 @@ function Console({
       }
       sendRef.current?.(cmd)
     },
-    early: (cmd) => sayNow(plainWords(cmd)), // whole commands start at once, not when the browser ends the phrase
+    early: (cmd) => sayNow(plainWords(tidy(cmd))), // whole commands start at once, not when the browser ends the phrase
     wakeWord: wakeNeeded ? prefs.wake_word || 'jarvis' : '',
     name: prefs.wake_word || 'jarvis', // saying the name always interrupts JARVIS, also with an open mic
-    onIgnored: setIgnored,
+    onIgnored: (heard) => {
+      ignoredAt.current = { text: heard, at: Date.now() }
+      setIgnored(heard)
+    },
     exactWake: prefs.wake_match === 'exact',
     lang: prefs.lang === 'auto' ? 'en-IN' : prefs.lang,
-    handsFree: handsFree && visible,
+    handsFree, // on every JARVIS tab: changing the tab by voice must not leave you unheard
     onBargeIn: prefs.interrupt === false ? undefined : jv.stop,
+    isUser: prefs.interrupt === false ? undefined : jv.isUser, // just talk over JARVIS and it listens
     isEcho: jv.isEcho, // its own voice through the speakers is never the user (nor the wake word)
     paused: jv.speaking, // never act on JARVIS's own voice (while it only thinks, new commands queue up)
     followUpMs: 8000, // "Hey JARVIS" once, then keep talking: no wake word until 8 s of silence
   })
+  const pushingRef = useRef(false)
+  pushingRef.current = voice.pushing
+  // after JARVIS answers (or greets), the next sentence is most likely for it
+  const spoke = useRef(false)
+  useEffect(() => {
+    if (spoke.current && !jv.speaking && !busy) talkUntil.current = Math.max(talkUntil.current, Date.now() + TALK_MS)
+    spoke.current = jv.speaking || busy
+  }, [jv.speaking, busy])
   // Clap to wake (from JARVIS-MARK5): a double clap starts one push-to-talk turn. Paused while JARVIS talks or works.
   const clap = useClapWake({
-    enabled: clapWake && visible && voice.sttSupported,
+    enabled: clapWake && voice.sttSupported,
     paused: jv.speaking || busy || voice.listening,
     onDoubleClap: () => {
       beep()
@@ -1203,7 +1291,9 @@ function Console({
       wakeNeeded,
       wakeWord: wakeLabel(prefs.wake_word),
       ignored,
+      waitingFor,
       queued,
+      supported: voice.sttSupported,
     })
   }, [
     voice.listening,
@@ -1216,7 +1306,9 @@ function Console({
     wakeNeeded,
     prefs.wake_word,
     ignored,
+    waitingFor,
     queued,
+    voice.sttSupported,
     onStatus,
   ])
   // run the next queued command as soon as the current one has finished
@@ -1620,7 +1712,20 @@ function Console({
       send: (q) => sendRef.current?.(q),
       setHandsFree,
       setWakeNeeded,
-      engage: (ms) => voice.engage(ms),
+      engage: (ms) => {
+        talkUntil.current = Date.now() + ms
+        voice.engage(ms)
+      },
+      setNoisy: (on) => (noisyRef.current = on),
+      sendIgnored: () => {
+        const { text: heard, at } = ignoredAt.current
+        const q = Date.now() - at < 60000 ? heard : ''
+        ignoredAt.current = { text: '', at: 0 }
+        setIgnored('')
+        if (q) setTimeout(() => sendRef.current?.(q), 0)
+        return q
+      },
+      dropIgnored: () => setIgnored(''),
       // stop the current request and forget the queue, but keep the microphone as it is
       drop: () => {
         queueRef.current = []
@@ -1640,6 +1745,14 @@ function Console({
   const send = async (value = text) => {
     const q = value.trim()
     if (!q) return
+    // "stop" with nothing else to stop: end the speech and the answer under way, no AI needed
+    if (isStop(plainWords(q)) && !pending && !hands?.working()) {
+      setText('')
+      dropHalf()
+      jv.stop()
+      bridge.current.drop()
+      return
+    }
     // taking control and stopping never wait behind the request they interrupt
     const urgent =
       ['hold', 'release', 'estop'].includes(deckCommand(plainWords(q))?.do) ||

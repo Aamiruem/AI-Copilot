@@ -14,6 +14,8 @@ function toggled(low, name) {
 const TAB_WORDS = {
   'pc intelligence': 'pc',
   'voice hud': 'interface',
+  'voice mode': 'interface',
+  'my pc': 'pc',
   console: 'console',
   'ai voice': 'voice',
   'voice center': 'voice',
@@ -53,6 +55,24 @@ export function deckCommand(low) {
     return { do: 'help' }
   if (/^(run (a )?)?(system scan|full diagnostics|diagnostics)$|^scan (my |the )?system$/.test(t))
     return { do: 'tab', value: 'doctor' }
+  // the voice itself: when it listens, how it speaks, and the last thing it said
+  if (/^(go to sleep|sleep mode|stop listening( to me)?)$/.test(t)) return { do: 'doze', value: true }
+  if (/^(wake up|start listening|listen( to me)?( again)?|are you there)$/.test(t)) return { do: 'doze', value: false }
+  if (/^(repeat( that| it)?|say (that|it) again|what did you say|come again|pardon|phir se bolo|dobara bolo)$/.test(t))
+    return { do: 'repeat' }
+  if (/^clear (the |my |this )?(transcript|conversation|chat)$/.test(t)) return { do: 'clear' }
+  if (/^((that|it|this) was for you|i was talking to you|i meant you)$/.test(t)) return { do: 'forme' }
+  const quiet =
+    t.match(/^(mute|unmute) (?:yourself|your voice|jarvis)$/) || (/^(be quiet|quiet)$/.test(t) && ['', 'mute'])
+  if (quiet) return { do: 'speak', value: quiet[1] === 'unmute' }
+  const pace = t.match(/^(?:speak|talk) (?:a (?:bit|little) )?(faster|slower|louder|softer|quieter)$/)
+  if (pace)
+    return {
+      do: 'pace',
+      value: { faster: { rate: 10 }, slower: { rate: -10 }, louder: { volume: 15 } }[pace[1]] || { volume: -15 },
+    }
+  const ear = t.match(/^(?:listen|hear me) in (english|hindi)$/)
+  if (ear) return { do: 'hear', value: ear[1] === 'hindi' ? 'hi-IN' : 'en-IN' }
   const auto = toggled(t, 'auto[- ]?approve|auto[- ]?approval')
   if (auto !== null) return { do: 'auto', value: auto }
   const free = toggled(t, 'free ?hand(?:s)?(?: mode)?|hands[- ]?free(?: mode)?')
@@ -87,6 +107,18 @@ export function sayNow(low) {
 
 /** Shown in the shortcuts window and, shortened, on the command center. */
 export const SAY = [
+  [
+    'My voice',
+    [
+      'Say that again',
+      'Speak slower',
+      'Speak louder',
+      'Mute yourself',
+      'Listen in Hindi',
+      'Go to sleep',
+      'Jarvis, wake up',
+    ],
+  ],
   ['Your day', ['Check my tasks', 'What should I do now?', 'Remind me to call Sam in 10 minutes', 'Start my day']],
   ['This page', ['What needs me?', 'Approve it', 'Take control', 'Emergency stop', 'Auto approve off', 'Free hand on']],
   [

@@ -7,7 +7,6 @@ vi.mock('../lib/live', () => ({ live: { on: () => () => {}, emit: () => {} } }))
 import { api } from '../lib/api'
 import { wakeAlternation, wakeLabel, wakeWords } from '../lib/useVoiceCommand'
 import { AgentObservability, fmtMs, healthLabel } from '../views/fleet/AgentObservability'
-import { LiveWave, replyStats } from '../views/jarvis/LiveWave'
 import { MemoryGraph, buildGraph } from '../views/MemoryGraph'
 
 afterEach(() => vi.mocked(api).mockReset())
@@ -176,20 +175,5 @@ describe('Memory Center', () => {
     fireEvent.change(screen.getByLabelText('New memory'), { target: { value: 'Call me boss' } })
     fireEvent.click(screen.getByRole('button', { name: /Save memory/ }))
     expect(await screen.findByRole('button', { name: 'Call me boss' })).toBeInTheDocument()
-  })
-})
-
-describe('Live voice waveform', () => {
-  it('reports measured reply times only', () => {
-    expect(replyStats([])).toEqual({ last: null, avg: null, count: 0 })
-    expect(replyStats([{ ms: 800 }, { error: 'x' }, { ms: 1200 }])).toEqual({ last: 1200, avg: 1000, count: 2 })
-  })
-
-  it('shows stream state, transcription and timings', () => {
-    const jv = { speaking: false, analyser: () => null }
-    render(<LiveWave jv={jv} listening={false} interim="" transcript={[{ q: 'hi', ms: 640 }]} />)
-    expect(screen.getByText('STANDBY')).toBeInTheDocument()
-    expect(screen.getByText('OFF')).toBeInTheDocument()
-    expect(screen.getAllByText('640 ms')).toHaveLength(2)
   })
 })

@@ -414,42 +414,93 @@ describe('ULTRON core', () => {
 })
 
 describe('JARVIS voice interface', () => {
+  const setup = (status, props = {}) => {
+    const bridge = Object.fromEntries(
+      ['send', 'listen', 'setHandsFree', 'setWakeNeeded', 'setNoisy', 'sendIgnored', 'dropIgnored'].map((k) => [
+        k,
+        vi.fn(),
+      ]),
+    )
+    const all = {
+      jv: { speaking: false, stop: vi.fn(), analyser: () => null },
+      prefs: { muted: false },
+      updatePrefs: vi.fn(),
+      phase: 'idle',
+      transcript: [],
+      onYes: vi.fn(),
+      onNo: vi.fn(),
+      onStop: vi.fn(),
+      onClear: vi.fn(),
+      onHelp: vi.fn(),
+      onSettings: vi.fn(),
+      ...props,
+    }
+    render(
+      <VoiceInterface {...all} status={{ handsFree: true, listening: true, ...status }} bridge={{ current: bridge }} />,
+    )
+    return { ...all, bridge }
+  }
+  const press = (name) => fireEvent.click(screen.getByRole('button', { name }))
+
   it('names the state in priority order', () => {
     expect(voiceState({ speaking: true, listening: true })).toBe('speaking')
-    expect(voiceState({ listening: true, busy: true })).toBe('listening')
+    expect(voiceState({ pushing: true, busy: true })).toBe('listening')
+    expect(voiceState({ listening: true, busy: true })).toBe('thinking') // the open microphone is always listening
     expect(voiceState({ phase: 'processing' })).toBe('thinking')
     expect(voiceState({})).toBe('standby')
   })
 
-  it('shows the transcript, sends typed commands, mutes and interrupts', async () => {
-    route([['/api/jarvis/hud', HUD]])
+  it('shows the answer, sends typed commands, mutes and interrupts', () => {
     const jv = { speaking: true, stop: vi.fn(), analyser: () => null }
-    const updatePrefs = vi.fn()
-    const send = vi.fn()
-    const listen = vi.fn()
-    render(
-      <VoiceInterface
-        jv={jv}
-        prefs={{ muted: false }}
-        updatePrefs={updatePrefs}
-        status={{ listening: false, busy: false }}
-        phase="idle"
-        transcript={[{ q: "How's it going?", r: { reply: 'All systems running.' }, at: 1 }]}
-        bridge={{ current: { send, listen } }}
-        onSettings={vi.fn()}
-      />,
+    const { bridge, updatePrefs } = setup(
+      {},
+      { jv, transcript: [{ q: "How's it going?", r: { reply: 'All systems running.' }, at: 1 }] },
     )
-    expect(screen.getByText('All systems running.')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Speaking…')
-    expect(await screen.findByText('31%')).toBeInTheDocument()
+    expect(screen.getAllByText('All systems running.')).toHaveLength(2) // the caption and the conversation
+    expect(screen.getByRole('status')).toHaveTextContent('Speaking')
     fireEvent.change(screen.getByLabelText('Type a command to JARVIS'), { target: { value: 'open youtube' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    expect(send).toHaveBeenCalledWith('open youtube')
-    fireEvent.click(screen.getByRole('button', { name: 'Interrupt' }))
+    press('Send')
+    expect(bridge.send).toHaveBeenCalledWith('open youtube')
+    press('Interrupt')
     expect(jv.stop).toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Mute' }))
+    press('Voice on')
     expect(updatePrefs).toHaveBeenCalledWith({ muted: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Tap to talk' }))
-    expect(listen).toHaveBeenCalled()
+    press('Tap to talk')
+    expect(bridge.listen).toHaveBeenCalled()
+  })
+
+  it('shows the words as they are heard, and only the controls that apply', () => {
+    const { bridge } = setup({ interim: 'open you' })
+    expect(screen.getByText('open you')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Listening. Just speak')
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Clear the conversation' })).toBeNull()
+    press('Mic on')
+    expect(bridge.setHandsFree).toHaveBeenCalledWith(false)
+    press('Sleep')
+    expect(bridge.setWakeNeeded).toHaveBeenCalledWith(true)
+  })
+
+  it('shows what it heard and left alone, and does it when told', () => {
+    const { bridge } = setup({ ignored: 'the blue one' })
+    expect(screen.getByText(/I heard “the blue one”/)).toBeInTheDocument()
+    press('Do it')
+    expect(bridge.sendIgnored).toHaveBeenCalled()
+    press('Leave it')
+    expect(bridge.dropIgnored).toHaveBeenCalled()
+  })
+
+  it('asks before a risky step, stops running work and says when it cannot hear', () => {
+    const { onYes, onStop, bridge } = setup(
+      { busy: true, blocked: 'The microphone is blocked.' },
+      { pending: { label: 'Delete the file?' } },
+    )
+    press('Yes')
+    expect(onYes).toHaveBeenCalled()
+    press('Stop')
+    expect(onStop).toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('The microphone is blocked.')
+    press('Try again')
+    expect(bridge.listen).toHaveBeenCalled()
   })
 })

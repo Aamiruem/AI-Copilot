@@ -27,8 +27,6 @@ import {
   Sparkles,
   Stethoscope,
   Trash2,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -54,6 +52,8 @@ import { asksExpression, friendly, needsLook } from '../../lib/vision/scene'
 import { COMMANDS, DEFAULT_VISION, beep } from './Eyes'
 import { EyesView } from './EyesView'
 import { eyesCommand, useEyesDesk } from './eyesDesk'
+import { BriefingBoard } from './BriefingBoard'
+import { briefingCommand, useBriefingDesk } from './briefingDesk'
 import './jarvis.css'
 import './commandCenter.css'
 import { CommandCenter } from './CommandCenter'
@@ -461,8 +461,10 @@ export function Jarvis({ go }) {
     void greet()
   }, [prefsLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
   // ---- the red Stop button: speech, listening, the request in flight and anything waiting for a "yes"
+  const quietRef = useRef(null)
   const stopAll = useCallback(() => {
     handsRef.current?.stop()
+    quietRef.current?.()
     jv.stop()
     bridge.current.stop?.()
     setPending(null)
@@ -729,6 +731,16 @@ export function Jarvis({ go }) {
   eyesRef.current = eyes
   const openEyes = useCallback(() => setTab('eyes'), []) // eslint-disable-line react-hooks/exhaustive-deps
   const desk = useEyesDesk({ eyes, updateVision, open: openEyes })
+  const openBriefing = useCallback(() => setTab('briefing'), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const brief = useBriefingDesk({ open: openBriefing, speak: (t) => void jv.speak(t), ring: beep, askConfirm })
+  quietRef.current = () => brief.ringing && void brief.run({ do: 'quiet' })
+  // the board is read when JARVIS opens, so an alarm rings on every tab; what was just said may have changed it
+  const readBoard = brief.load
+  useEffect(() => {
+    void readBoard().catch(() => {})
+    const id = setInterval(() => document.hidden || readBoard().catch(() => {}), 5 * 60000)
+    return () => clearInterval(id)
+  }, [readBoard, lastExchange])
   // changes apply instantly; saving to the server is debounced (sliders fire many events)
   const updatePrefs = useCallback((patch) => {
     setPrefs((cur) => {
@@ -825,7 +837,7 @@ export function Jarvis({ go }) {
       />
       {help && <ShortcutsDialog onClose={() => setHelp(false)} send={(q) => bridge.current.send?.(q)} />}
       {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
-      {greeting && !['interface', 'console', 'eyes'].includes(tab) && (
+      {greeting && !['interface', 'console', 'eyes', 'briefing'].includes(tab) && (
         <GreetingCard
           greeting={greeting}
           compact
@@ -861,7 +873,7 @@ export function Jarvis({ go }) {
           onHelp={() => setHelp(true)}
         />
       )}
-      {!['hud', 'pc', 'interface', 'console', 'eyes'].includes(tab) && <TabBanner tab={tab} />}
+      {!['hud', 'pc', 'interface', 'console', 'eyes', 'briefing'].includes(tab) && <TabBanner tab={tab} />}
       {tab !== 'hud' && <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />}
       <div hidden={tab !== 'console'}>
         <Console
@@ -876,6 +888,8 @@ export function Jarvis({ go }) {
           eyes={eyes}
           desk={desk}
           onEyes={tab === 'eyes'}
+          brief={brief}
+          onBriefing={tab === 'briefing'}
           updateVision={updateVision}
           vision={vision}
           greeting={greeting}
@@ -937,7 +951,16 @@ export function Jarvis({ go }) {
           <ConversationPanel prefs={prefs} updatePrefs={updatePrefs} />
         </div>
       )}
-      {tab === 'briefing' && <Briefing jv={jv} />}
+      {tab === 'briefing' && (
+        <BriefingBoard
+          desk={brief}
+          jv={jv}
+          go={go}
+          pending={pending}
+          confirmPending={confirmPending}
+          cancelPending={cancelPending}
+        />
+      )}
       {tab === 'research' && <Research />}
       {tab === 'monitors' && <Monitors />}
       {tab === 'skills' && <Skills />}
@@ -1092,6 +1115,8 @@ function Console({
   eyes,
   desk,
   onEyes,
+  brief,
+  onBriefing,
   updateVision,
   vision,
   greeting,
@@ -1557,6 +1582,13 @@ function Console({
       }
       return local(reply)
     }
+    const day = brief
+      ? briefingCommand(q.replace(/^(?:hey |ok |okay )?jarvis[,!.]?\s*/i, ''), brief.clock(), {
+          at: onBriefing,
+          ringing: Boolean(brief.ringing),
+        })
+      : null
+    if (day) return local(await brief.run(day).catch((e) => e.message), { kind: 'your day' })
     const see = desk ? eyesCommand(low, onEyes || eyes.isLive()) : null
     if (see) {
       const known = await desk.run(see).then(
@@ -1962,70 +1994,6 @@ function TimerChip({ t }) {
     <span className="jv-timer">
       ⏱ {t.label}: {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
     </span>
-  )
-}
-
-// ------------------------------------------------------------------ briefing
-function Briefing({ jv }) {
-  const [d, setD] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const run = async () => {
-    setBusy(true)
-    try {
-      setD(await api('/api/jarvis/digest', { method: 'POST' }))
-    } catch (e) {
-      toast.err(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section className="jv-panel">
-      <div className="jv-ph">
-        <Newspaper size={15} className="jv-dim" />
-        <h3>Morning briefing (OpenJarvis “morning_digest”)</h3>
-        <span className="sp" />
-        <button className="jv-btn primary" onClick={run} disabled={busy}>
-          {busy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Generate now
-        </button>
-        {d && (
-          <button className="jv-btn" onClick={() => (jv.speaking ? jv.stop() : void jv.speak(d.spoken))}>
-            {jv.speaking ? <VolumeX size={14} /> : <Volume2 size={14} />} {jv.speaking ? 'Stop' : 'Read aloud'}
-          </button>
-        )}
-      </div>
-      <p className="jv-dim jv-small">
-        Date, weather for your city, open reminders, security findings, monitors and headlines. Schedule it daily in
-        Settings — it arrives as a notification.
-      </p>
-      {!d ? (
-        <div className="jv-empty">Press “Generate now”.</div>
-      ) : (
-        <>
-          <h2 style={{ fontSize: 20, margin: '6px 0 10px' }}>{d.greeting}.</h2>
-          {d.sections.map((s) => (
-            <div key={s.title} className="jv-item">
-              <div className="g">
-                <b>{s.title}</b>
-                <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5 }}>{s.text}</div>
-                {s.sources?.map((x) => (
-                  <a
-                    key={x.url}
-                    href={x.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="jv-small"
-                    style={{ display: 'block' }}
-                  >
-                    <ExternalLink size={11} /> {x.title}
-                  </a>
-                ))}
-              </div>
-            </div>
-          ))}
-        </>
-      )}
-    </section>
   )
 }
 

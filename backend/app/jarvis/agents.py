@@ -25,20 +25,30 @@ async def digest(db: Session, user_id: str, s: JarvisSettings, ctx=None) -> dict
     hour = now.hour
     greet = "Good morning" if hour < 12 else "Good afternoon" if hour < 17 else "Good evening"
     sections: list[dict] = [{"title": "Today", "text": f"{now:%A, %d %B %Y}, {now:%I:%M %p}."}]
-    if s.location:
-        try:
-            from ..tools.weather import get_weather
+    from ..life import core
+    from ..tools.weather import get_weather
 
-            sections.append({"title": f"Weather in {s.location}", "text": (await get_weather(ctx, s.location))[:600]})
-        except Exception as exc:  # noqa: BLE001
-            sections.append({"title": "Weather", "text": f"Unavailable ({exc})."})
+    async def nothing():
+        return ""
+
+    # the two slow parts run side by side
+    weather, headlines = await asyncio.gather(get_weather(ctx, s.location) if s.location else nothing(),
+                                              actions.news(s.news_topic), return_exceptions=True)
+    if s.location:
+        if isinstance(weather, Exception):
+            sections.append({"title": "Weather", "text": f"Unavailable ({weather})."})
+        else:
+            sections.append({"title": f"Weather in {s.location}", "text": weather[:600]})
     else:
         sections.append({"title": "Weather", "text": "Set your city in JARVIS settings to include the forecast."})
     open_tasks = db.query(Task).filter(Task.user_id == user_id, Task.status == "open").order_by(Task.created_at.desc()).limit(8).all()
     sections.append(
         {
             "title": f"Reminders ({len(open_tasks)} open)",
-            "text": "; ".join(t.title + (f" (due {t.due[:16].replace('T', ' ')})" if t.due else "") for t in open_tasks) or "Nothing open.",
+            "text": "; ".join(
+                t.title + (f" (due {' '.join(core.task_due(db, user_id, t.due)).strip()})" if t.due else "") for t in open_tasks
+            )
+            or "Nothing open.",
         }
     )
     crit = (
@@ -69,17 +79,16 @@ async def digest(db: Session, user_id: str, s: JarvisSettings, ctx=None) -> dict
         sections.append(
             {"title": "Monitors", "text": f"{len(mons)} active; changed in the last 24 h: {', '.join(changed) if changed else 'none'}."}
         )
-    try:
-        n = await actions.news(s.news_topic)
+    if isinstance(headlines, Exception):
+        sections.append({"title": "Headlines", "text": f"Unavailable ({type(headlines).__name__})."})
+    else:
         sections.append(
             {
                 "title": f"Headlines{f' — {s.news_topic}' if s.news_topic else ''}",
-                "text": n["reply"].split(": ", 1)[-1],
-                "sources": n["sources"][:5],
+                "text": headlines["reply"].split(": ", 1)[-1],
+                "sources": headlines["sources"][:5],
             }
         )
-    except Exception as exc:  # noqa: BLE001
-        sections.append({"title": "Headlines", "text": f"Unavailable ({type(exc).__name__})."})
     opener = f"{greet}."
     try:  # Creator Intelligence: only what is true right now (a scan from today, real pipeline counts)
         from ..creator import pipeline as creator_pipeline
@@ -228,6 +237,13 @@ async def run_due_once() -> int:
     done = 0
     with SessionLocal() as db:
         now = datetime.now(UTC)
+        from ..life import board
+
+        try:  # first and on its own: an alarm must not wait for a slow web page, nor fail with it
+            done += board.ring_due(db, now)
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            log.exception("task alarms failed")
         for m in db.query(JarvisMonitor).filter(JarvisMonitor.enabled.is_(True)).all():
             last = m.last_checked.replace(tzinfo=m.last_checked.tzinfo or UTC) if m.last_checked else None
             if last and now - last < timedelta(minutes=m.interval_min):

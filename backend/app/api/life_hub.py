@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..life import agents, automations, hub
+from ..life import agents, automations, board, hub
 from ..life.core import LifeError
 from ..models import LifeAgentRun, Memory, User
 from ..security.auth import current_user
@@ -31,12 +31,22 @@ def home(request: Request, user: User = Depends(current_user), db: Session = Dep
     return hub.home(db, user, _host(request))
 
 
-@router.get("/calendar")
-def calendar(month: str = Query("", max_length=7), user: User = Depends(current_user), db: Session = Depends(get_db)):
+def _month(month: str) -> str | None:
     if month and not (len(month) == 7 and month[4] == "-" and month.replace("-", "").isdigit()
                       and 1 <= int(month[5:]) <= 12):
         raise HTTPException(422, "month must be YYYY-MM")
-    return hub.calendar(db, user.id, month or None)
+    return month or None
+
+
+@router.get("/calendar")
+def calendar(month: str = Query("", max_length=7), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return hub.calendar(db, user.id, _month(month))
+
+
+@router.get("/board")
+def board_view(month: str = Query("", max_length=7), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Everything on the JARVIS briefing board in one answer."""
+    return board.board(db, user.id, _month(month))
 
 
 # ---------------------------------------------------------------- agents

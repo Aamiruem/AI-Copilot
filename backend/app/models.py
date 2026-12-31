@@ -240,6 +240,8 @@ class Task(Base):
     estimate_min: Mapped[int] = mapped_column(Integer, default=0)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     goal_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    start_day: Mapped[str] = mapped_column(String(10), default="")  # first day (YYYY-MM-DD) of work that takes several
+    reminded_for: Mapped[str] = mapped_column(String(40), default="")  # the due time its alarm already rang for
 
 
 class EmailDraft(Base):

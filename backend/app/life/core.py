@@ -79,7 +79,8 @@ def task_due(db: Session, user_id: str, due: str) -> tuple[str, str]:
 # ------------------------------------------------------------------ generic records
 # kind -> (model, editable fields, {field: allowed values})
 SPECS: dict[str, tuple[type, tuple[str, ...], dict[str, tuple]]] = {
-    "tasks": (Task, ("title", "notes", "due", "priority", "status", "category", "estimate_min", "goal_id"),
+    "tasks": (Task, ("title", "notes", "due", "priority", "status", "category", "estimate_min", "goal_id",
+                      "start_day"),
               {"priority": PRIORITIES, "status": ("open", "done"), "category": TASK_CATEGORIES}),
     "goals": (LifeGoal, ("title", "area", "why", "target_date", "progress", "status"),
               {"area": AREAS, "status": ("active", "done", "paused")}),
@@ -105,7 +106,7 @@ SPECS: dict[str, tuple[type, tuple[str, ...], dict[str, tuple]]] = {
 REQUIRED = {"tasks": "title", "goals": "title", "habits": "title", "items": "title", "logs": "kind",
             "routines": "title", "txns": "amount", "budgets": "category", "bills": "name", "savings": "name",
             "jobs": "company", "learning": "topic", "study": "minutes", "projects": "name"}
-DAY_FIELDS = {"target_date", "date", "day", "next_due", "applied_on", "next_date"}
+DAY_FIELDS = {"start_day", "target_date", "date", "day", "next_due", "applied_on", "next_date"}
 NUMBER_LIMITS = {"progress": (0, 100), "level": (0, 5), "target_level": (0, 5), "estimate_min": (0, 24 * 60),
                  "every_min": (0, 24 * 60), "minutes": (1, 24 * 60), "weekly_hours": (0, 80)}
 

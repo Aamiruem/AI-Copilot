@@ -120,6 +120,18 @@ export const SAY = [
     ],
   ],
   ['Your day', ['Check my tasks', 'What should I do now?', 'Remind me to call Sam in 10 minutes', 'Start my day']],
+  [
+    'Briefing',
+    [
+      'Brief me',
+      'Add call Ravi to my list tomorrow at 5 pm',
+      'Schedule Goa trip from 5 to 8 January',
+      'Set an alarm for 6 am',
+      'What do I have on Friday?',
+      'Mark call Ravi as done',
+      'Set my briefing at 8 am',
+    ],
+  ],
   ['This page', ['What needs me?', 'Approve it', 'Take control', 'Emergency stop', 'Auto approve off', 'Free hand on']],
   [
     'My screen',

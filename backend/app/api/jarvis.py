@@ -228,7 +228,8 @@ async def vision_describe(req: DescribeIn, user: User = Depends(current_user), d
     if not heavy_limiter.allow(f"jvision:{user.id}"):
         raise HTTPException(429, "Too many detailed descriptions this minute.")
     try:
-        out = await vision.describe(req.image, req.question, req.context)
+        private = brain.get_settings(db, user.id).policy == "local_only"
+        out = await vision.describe(req.image, req.question, req.context, local_only=private)
     except vision.VisionError as exc:
         raise HTTPException(503, str(exc)) from exc
     db.add(JarvisTrace(user_id=user.id, query=(req.question or "describe the camera view")[:4000],
@@ -242,7 +243,7 @@ async def vision_describe(req: DescribeIn, user: User = Depends(current_user), d
 # ------------------------------------------------------------------ settings & engines
 class SettingsIn(BaseModel):
     persona: str | None = Field(default=None, min_length=1, max_length=40)
-    policy: Literal["cloud_first", "local_first", "local_only", "cloud_only"] | None = None
+    policy: Literal["cloud_first", "local_first", "local_only", "cloud_only", "redacted"] | None = None
     local_model: str | None = Field(default=None, max_length=120)
     learn_routing: bool | None = None
     location: str | None = Field(default=None, max_length=120)
@@ -701,6 +702,23 @@ async def hud(user: User = Depends(current_user), db: Session = Depends(get_db))
     }
 
 
+@router.get("/command")
+def command_panels(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The command center's slower panels: today's schedule, the best next step and why, actions waiting for a yes,
+    and which services are really connected."""
+    from ..jarvis import deck
+
+    return deck.build(db, user, mail_connected=bool(mailbox.access(user.email)["enabled"]))
+
+
+@router.get("/weather")
+async def weather_now(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Current weather for the city in JARVIS settings (cached 15 minutes by the weather tool)."""
+    from ..jarvis import deck
+
+    return await deck.weather(brain.get_settings(db, user.id).location)
+
+
 # ------------------------------------------------------------------ computer control (phase 5, opt-in, local only)
 computer_limiter = RateLimiter(30)
 
@@ -766,6 +784,26 @@ def computer_files(request: Request, folder: Literal["downloads", "documents", "
 def computer_search(request: Request, q: str = Query(min_length=2, max_length=100), user: User = Depends(current_user)):
     _computer(request, user, "search")
     return _run(computer.search, q)
+
+
+@router.get("/computer/largest")
+def computer_largest(request: Request, folder: computer.ReadFolder = "downloads", user: User = Depends(current_user)):
+    _computer(request, user, "largest")
+    return _run(computer.largest, folder)
+
+
+@router.get("/computer/duplicates")
+def computer_duplicates(request: Request, folder: computer.ReadFolder = "downloads", user: User = Depends(current_user)):
+    """Files with identical contents. Read-only: nothing is deleted."""
+    _computer(request, user, "duplicates")
+    return _run(computer.duplicates, folder)
+
+
+@router.get("/computer/history")
+def computer_history(request: Request, user: User = Depends(current_user)):
+    """Tidy-ups that can still be undone, newest first."""
+    _computer(request, user, "history")
+    return _run(computer.undo_history, user.id)
 
 
 @router.post("/computer/organize/plan")
@@ -885,12 +923,14 @@ class DraftIn(BaseModel):
 
 
 @router.post("/mail/{uid}/draft")
-async def mail_draft(uid: str, req: DraftIn, user: User = Depends(current_user)):
+async def mail_draft(uid: str, req: DraftIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _mail(user)
     if not mailbox.UID_RX.match(uid):
         raise HTTPException(400, "Bad message id.")
+    policy = brain.get_settings(db, user.id).policy
+    policy = policy if policy in ("local_only", "redacted") else "local_first"  # a privacy mode also covers email drafts
     try:
-        return await mailbox.draft(uid, _owner_name(user), req.tone, req.instructions)
+        return await mailbox.draft(uid, _owner_name(user), req.tone, req.instructions, policy)
     except mailbox.MailError as exc:
         raise HTTPException(exc.status, str(exc)) from exc
 

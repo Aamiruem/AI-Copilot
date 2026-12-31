@@ -14,6 +14,7 @@ import httpx
 
 from ..config import settings
 from ..llm.providers import LLMResult, OpenAICompatibleProvider, get_provider
+from ..security.secret_text import redact
 
 # Rough public list prices (USD per 1M input / output tokens) for cost estimates; unknown models show no cost.
 PRICES = {
@@ -98,6 +99,40 @@ def local_provider(model: str = ""):
     return p
 
 
+# "groq: ..." sends one request to that provider. How each is recognised from its name, address or model.
+PROVIDER_LABELS = {"gemini": "Gemini", "openai": "OpenAI", "claude": "Claude", "groq": "Groq", "openrouter": "OpenRouter"}
+_PROVIDER_HINTS = {
+    "openrouter": ("openrouter",), "groq": ("groq",), "gemini": ("generativelanguage", "gemini"),
+    "claude": ("anthropic", "claude"), "openai": ("api.openai.com", "gpt-"),
+}
+
+
+def connected_providers() -> dict[str, object]:
+    """The cloud providers this server can use now: {"gemini": provider, ...} (the main model and its fallback)."""
+    p = cloud_provider()
+    out: dict[str, object] = {}
+    for one in (getattr(p, "primary", p), getattr(p, "fallback", None)):
+        if one is None or not getattr(one, "available", False) or _is_local_url(getattr(one, "base_url", "")):
+            continue
+        for hay in (getattr(one, "base_url", ""), getattr(one, "model", "")):  # the address says more than the model
+            hit = next((k for k, hints in _PROVIDER_HINTS.items() if any(h in hay.lower() for h in hints)), "")
+            if hit:
+                out.setdefault(hit, one)
+                break
+    return out
+
+
+def without_secrets(messages: list[dict]) -> tuple[list[dict], int]:
+    """A copy of the messages with passwords, keys and card numbers removed, and how many were removed."""
+    out, total = [], 0
+    for m in messages:
+        if isinstance(m.get("content"), str):
+            clean, n = redact(m["content"])
+            m, total = {**m, "content": clean}, total + n
+        out.append(m)
+    return out, total
+
+
 def estimate_cost(model: str, usage: dict) -> float | None:
     m = (model or "").lower()
     for key, (pin, pout) in PRICES.items():
@@ -128,7 +163,9 @@ def _order(policy: str, prefer_cloud: bool, cloud_reason: str, local_model: str,
     cld = lazy("cloud", lambda: cloud_provider(cloud_model) if cloud_model else cloud_provider())
     if policy == "cloud_only":
         return [("cloud", cld, "policy: cloud only")]
-    if policy == "cloud_first":  # fast, strong cloud model; the local engine answers when the cloud is down
+    # cloud first: fast, strong cloud model; the local engine answers when the cloud is down.
+    # redacted: the same order, with secrets removed before the cloud call
+    if policy in ("cloud_first", "redacted"):
         return [("cloud", cld, "policy: cloud first"), ("local", loc, "fallback: cloud unavailable or failed")]
     if policy == "local_only":
         return [("local", loc, "policy: local only")]
@@ -140,16 +177,25 @@ def _order(policy: str, prefer_cloud: bool, cloud_reason: str, local_model: str,
 
 async def answer(
     messages: list[dict], policy: str = "local_first", prefer_cloud: bool = False, local_model: str = "",
-    cloud_reason: str = "", on_delta=None, on_reset=None, cloud_model: str = "",
+    cloud_reason: str = "", on_delta=None, on_reset=None, cloud_model: str = "", provider=None, hide_secrets: bool = False,
 ) -> Answer:
     """With `on_delta` the reply streams token by token (the first words reach the user in about a second). If an
     engine fails after it started writing, `on_reset` tells the caller to clear the partial text, then the next
-    engine answers."""
+    engine answers. `provider` sends this one request to that cloud provider only. With the "redacted" policy (or
+    `hide_secrets`) passwords and keys are removed before anything goes to a cloud model."""
     errors: list[str] = []
-    for engine, make, why in _order(policy, prefer_cloud, cloud_reason, local_model, cloud_model):
+    order = ([("cloud", lambda chosen=provider: chosen, cloud_reason or "you chose the model")] if provider is not None
+             else _order(policy, prefer_cloud, cloud_reason, local_model, cloud_model))
+    hide_secrets = hide_secrets or policy == "redacted"
+    for engine, make, why in order:
         provider = make()
         if provider is None:
             continue
+        sent = messages
+        if hide_secrets and engine == "cloud":
+            sent, hidden = without_secrets(messages)
+            if hidden:
+                why = f"{why}, {hidden} secret{'s' if hidden != 1 else ''} removed"
         t0 = time.perf_counter()
         wrote = False
 
@@ -160,9 +206,9 @@ async def answer(
 
         try:
             if on_delta is not None and hasattr(provider, "stream"):
-                res: LLMResult = await provider.stream(messages, None, delta, on_reset)
+                res: LLMResult = await provider.stream(sent, None, delta, on_reset)
             else:
-                res = await provider.complete(messages)
+                res = await provider.complete(sent)
         except Exception as exc:  # noqa: BLE001 - try the next engine
             errors.append(f"{engine}: {exc}")
             if wrote and on_reset is not None:

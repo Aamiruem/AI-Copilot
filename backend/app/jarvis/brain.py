@@ -576,6 +576,24 @@ def greeting(tz_offset_min: int, report: dict, next_task: dict | None = None) ->
     return " ".join(lines)
 
 
+TASKS_RX = re.compile(r"(?:check|show|list|read)(?: me)? my (?:open )?(?:tasks|reminders|to-?do list)"
+                      r"|what(?:'s| is| are) (?:on )?my (?:open )?(?:tasks|reminders|to-?do list)(?: today)?")
+
+
+def tasks_answer(db: Session, user_id: str) -> dict:
+    """"Check my tasks": the open tasks, most important first."""
+    from ..life import day
+
+    rows = day.ranked(db, user_id)
+    total = db.query(Task).filter(Task.user_id == user_id, Task.status == "open").count()
+    if not total:
+        return {"intent": "tasks", "category": "productivity", "reply": "You have no open tasks.", "actions": [], "sources": []}
+    names = "; ".join(t.title + (f" ({', '.join(why)})" if why else "") for t, _, why in rows[:5])
+    reply = f"You have {total} open task{'s' if total != 1 else ''}."
+    reply += f" Most important first: {names}." if names else " None are due today."
+    return {"intent": "tasks", "category": "productivity", "reply": reply, "actions": [], "sources": []}
+
+
 def apply_remind(db: Session, user, q: dict) -> None:
     """Save a "remind me ..." instant-skill result as a task (and a timer when it has a delay)."""
     due = (datetime.now(UTC) + timedelta(seconds=q["seconds"])).isoformat() if q.get("seconds") else ""
@@ -586,31 +604,14 @@ def apply_remind(db: Session, user, q: dict) -> None:
         q["actions"] = [{"type": "timer", "seconds": q["seconds"], "label": q["title"]}]
 
 
-async def ask(
-    db: Session, user, text: str, history: list[dict], ctx=None, vision: str = "", mode: str = "",
-    context: str = "", topic: str = "", pc: dict | None = None, on_delta=None, on_reset=None,
-    assistant_name: str = "jarvis", spoken: bool = False,
-) -> dict:
-    """`pc` is pcinfo.access() for this request (None for callers that don't know: legacy behaviour). On this machine
-    PC questions get measured answers; on a hosted server an honest "I can't see your PC"; from another device on
-    the user's own network only the plain status answer it always had."""
-    import asyncio
-
-    from . import multitask, pcinfo  # local import: multitask builds on this module
-
-    if assistant_name == "alexa":
-        text = re.sub(r"^(?:hey\s+)?alexa[\s,!?]*", "", text.strip(), flags=re.I)
-    # a specialist ULTRON mode answers the whole request as one piece ("design the API and write the tests")
-    whole = mode in PERSONAS and topic not in ("", "assistant", "command", "voice")
-    if not whole and len(parts := multitask.plan(text)) >= 2:  # several commands: ordered, dependency-aware task plan
-        return await multitask.run(db, user, parts, ctx, mode, assistant_name)
-    s = get_settings(db, user.id)
-    started = datetime.now(UTC)
-    vp = voice_prefs(s)
-    from .startup import name_command  # local import: startup builds on this module
+async def _instant(db, user, s: JarvisSettings, vp: dict, text: str, mode: str, context: str, pc, ctx, name_command):
+    """An answer that needs no language model, or None."""
+    from . import pcinfo
 
     q = (name_command(db, user, text) or mode_command(db, s, text)
          or memory_command(db, user.id, text, vp["personalize"]))
+    if not q and not mode and TASKS_RX.fullmatch(re.sub(r"[?!.]+$", "", text.lower().strip())):
+        q = tasks_answer(db, user.id)
     if not q:  # "what is the status of my content?" is answered from real package data
         from ..creator.policy import status_command
 
@@ -633,6 +634,42 @@ async def ask(
     )
     if q and mode and context and q["intent"] == "system":  # ALTRON measured more: let the model diagnose
         q = None
+    return q
+
+
+async def ask(
+    db: Session, user, text: str, history: list[dict], ctx=None, vision: str = "", mode: str = "",
+    context: str = "", topic: str = "", pc: dict | None = None, on_delta=None, on_reset=None,
+    assistant_name: str = "jarvis", spoken: bool = False,
+) -> dict:
+    """`pc` is pcinfo.access() for this request (None for callers that don't know: legacy behaviour). On this machine
+    PC questions get measured answers; on a hosted server an honest "I can't see your PC"; from another device on
+    the user's own network only the plain status answer it always had."""
+    from . import multitask, shortcuts  # local import: multitask builds on this module
+
+    slash = shortcuts.slash(text) if not mode else None  # "/weather Delhi", "/help"
+    if slash and slash.get("text"):
+        text = slash["text"]
+    if assistant_name == "alexa":
+        text = re.sub(r"^(?:hey\s+)?alexa[\s,!?]*", "", text.strip(), flags=re.I)
+    # a specialist ULTRON mode answers the whole request as one piece ("design the API and write the tests")
+    whole = mode in PERSONAS and topic not in ("", "assistant", "command", "voice")
+    engine_id, bare = shortcuts.prefix(text) if not mode and not slash else ("", text)  # "groq: translate this"
+    one_piece = whole or engine_id or (slash and slash.get("reply"))
+    if not one_piece and len(parts := multitask.plan(text)) >= 2:  # several commands: ordered, dependency-aware task plan
+        return await multitask.run(db, user, parts, ctx, mode, assistant_name)
+    s = get_settings(db, user.id)
+    started = datetime.now(UTC)
+    vp = voice_prefs(s)
+    from .startup import name_command  # local import: startup builds on this module
+
+    chosen, chosen_policy = None, s.policy
+    q = slash if slash and slash.get("reply") else None
+    if engine_id:
+        chosen, chosen_policy, q = shortcuts.choose(engine_id, s.policy)
+        text = bare
+    if not q and not engine_id:
+        q = await _instant(db, user, s, vp, text, mode, context, pc, ctx, name_command)
     if q and q["intent"] == "remind":
         apply_remind(db, user, q)
     hist_n = sum(1 for h in history if h.get("role") == "user")
@@ -692,8 +729,11 @@ async def ask(
     for h in turns:
         msgs.append({"role": h["role"], "content": h["content"][:4000]})
     msgs.append({"role": "user", "content": text[:8000]})
-    ans = await engines.answer(msgs, s.policy, prefer_cloud, s.local_model, cloud_reason=cloud_reason,
-                               on_delta=on_delta, on_reset=on_reset, cloud_model=mind.model_for(tier))
+    if engine_id:
+        cloud_reason = f"you asked for {shortcuts.label(engine_id)}"
+    ans = await engines.answer(msgs, chosen_policy, prefer_cloud, s.local_model, cloud_reason=cloud_reason,
+                               on_delta=on_delta, on_reset=on_reset, cloud_model=mind.model_for(tier),
+                               provider=chosen, hide_secrets=s.policy == "redacted")
     if ans.engine == "none":
         from ..llm.providers import setup_problem
 

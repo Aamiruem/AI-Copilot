@@ -11,6 +11,7 @@ Safety model (enforced here, not in the UI):
   "undo" works even after a restart.
 """
 
+import hashlib
 import json
 import os
 import platform
@@ -22,6 +23,7 @@ import uuid
 import webbrowser
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from ..config import DATA_DIR, settings
 from . import pcinfo
@@ -214,6 +216,115 @@ def search(query: str, keys: list[str] | None = None, limit: int = 40) -> dict:
 
 
 # ---------------------------------------------------------------- organize (write, with confirmation + undo)
+# reading only: Pictures is included here, but JARVIS never moves anything in it
+ReadFolder = Literal["downloads", "documents", "desktop", "pictures"]
+WALK_FILES, WALK_DEPTH, WALK_SECONDS = 20000, 8, 8.0
+HASH_SECONDS = 15.0
+_ONLINE_ONLY = 0x1000 | 0x40000 | 0x400000  # offline / recall-on-open: reading a cloud-only file would download it
+
+
+def _read_root(key: str) -> Path:
+    if key != "pictures":
+        return _root(key)
+    for cand in (Path.home() / "Pictures", Path.home() / "OneDrive" / "Pictures"):
+        if cand.is_dir():
+            return cand.resolve()
+    raise ControlError("Your pictures folder was not found.", 404)
+
+
+def _walk(root: Path) -> tuple[list[tuple[Path, os.stat_result]], bool]:
+    """Files under `root` with their stat, and whether the scan stopped early (very big folders)."""
+    found, stack, stop = [], [(root, 0)], time.monotonic() + WALK_SECONDS
+    while stack:
+        folder, depth = stack.pop()
+        try:
+            children = list(folder.iterdir())
+        except OSError:
+            continue
+        for p in children:
+            if len(found) >= WALK_FILES or time.monotonic() > stop:
+                return found, True
+            try:
+                if not _visible(p) or p.is_junction():
+                    continue
+                if p.is_dir():
+                    if depth < WALK_DEPTH:
+                        stack.append((p, depth + 1))
+                else:
+                    found.append((p, p.stat()))
+            except OSError:
+                continue
+    return found, False
+
+
+def largest(key: str, limit: int = 12) -> dict:
+    root = _read_root(key)
+    files, cut = _walk(root)
+    files.sort(key=lambda x: x[1].st_size, reverse=True)
+    return {"folder": key, "scanned": len(files), "truncated": cut, "bytes": sum(s.st_size for _, s in files),
+            "items": [{"path": str(p.relative_to(root)), "size": s.st_size} for p, s in files[:limit]]}
+
+
+def _digest(path: Path, head: bool, stop: float) -> str | None:
+    h = hashlib.blake2b(digest_size=20)
+    with path.open("rb") as f:
+        while chunk := f.read(65536 if head else 1 << 20):
+            h.update(chunk)
+            if head:
+                break
+            if time.monotonic() > stop:
+                return None
+    return h.hexdigest()
+
+
+def duplicates(key: str, limit: int = 12) -> dict:
+    """Files with identical contents, compared by size, then the first 64 KB, then everything. Never deletes."""
+    root = _read_root(key)
+    files, cut = _walk(root)
+    stop = time.monotonic() + HASH_SECONDS
+    by_size: dict[int, list[Path]] = {}
+    for p, s in files:
+        if s.st_size and not getattr(s, "st_file_attributes", 0) & _ONLINE_ONLY:
+            by_size.setdefault(s.st_size, []).append(p)
+    groups = []
+    for size, same in sorted(((k, v) for k, v in by_size.items() if len(v) > 1), key=lambda x: -x[0] * (len(x[1]) - 1)):
+        sets: dict = {None: same}
+        for head in (True, False):
+            nxt: dict = {}
+            for prefix, members in sets.items():
+                for p in members if len(members) > 1 else ():
+                    if time.monotonic() > stop:
+                        cut = True
+                        break
+                    try:
+                        d = _digest(p, head, stop)
+                    except OSError:  # open in another program, or it just went away
+                        continue
+                    if d is None:
+                        cut = True
+                        continue
+                    nxt.setdefault((prefix, d), []).append(p)
+            sets = nxt
+            if size <= 65536:  # the first read was already the whole file
+                break
+        groups += [{"size": size, "files": sorted(str(p.relative_to(root)) for p in g)} for g in sets.values() if len(g) > 1]
+    return {"folder": key, "scanned": len(files), "truncated": cut, "groups": len(groups),
+            "wasted": sum(g["size"] * (len(g["files"]) - 1) for g in groups), "items": groups[:limit]}
+
+
+def undo_history(user_id: str, limit: int = 5) -> dict:
+    """Tidy-ups that can still be put back, newest first."""
+    out = []
+    for f in UNDO_DIR.glob("*.json") if UNDO_DIR.is_dir() else ():
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("user_id") == user_id and data.get("moves"):
+            out.append({"id": f.stem, "moved": len(data["moves"]), "at": data.get("at", "")})
+    return {"items": sorted(out, key=lambda x: x["at"], reverse=True)[:limit]}
+
+
 def _free_name(target: Path, taken: set[str]) -> Path:
     stem, ext, n = target.stem, target.suffix, 1
     cand = target

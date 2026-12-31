@@ -264,13 +264,14 @@ def draft_messages(m: dict, owner_name: str, tone: str, instructions: str) -> li
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
-async def draft(uid: str, owner_name: str, tone: str = "professional", instructions: str = "") -> dict:
+async def draft(uid: str, owner_name: str, tone: str = "professional", instructions: str = "",
+                policy: str = "local_first") -> dict:
     m = await asyncio.to_thread(message, uid)
     if m["automated"] and not instructions:
         note = "This looks like an automated message (newsletter or notification); it usually needs no reply."
     else:
         note = ""
-    ans = await engines.answer(draft_messages(m, owner_name, tone, instructions), prefer_cloud=True)
+    ans = await engines.answer(draft_messages(m, owner_name, tone, instructions), policy, prefer_cloud=True)
     if ans.engine == "none" or not ans.text.strip():
         raise MailError("No language model is available to draft the reply. Start Ollama or configure a cloud model.", 503)
     return {"uid": uid, "to": m["reply_to"], "subject": reply_subject(m["subject"]), "draft": ans.text.strip(),

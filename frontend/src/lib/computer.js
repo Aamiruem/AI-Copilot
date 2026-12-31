@@ -9,7 +9,7 @@ import { bridge } from './desktopAgents'
 let viaBridge = false
 const pc = (path, opts) => (viaBridge ? bridge(`/computer${path}`, opts) : api(`/api/jarvis/computer${path}`, opts))
 
-const FOLDER = { downloads: 'Downloads', documents: 'Documents', desktop: 'Desktop' }
+const FOLDER = { downloads: 'Downloads', documents: 'Documents', desktop: 'Desktop', pictures: 'Pictures' }
 
 export function size(n) {
   if (!n) return '0 B'
@@ -66,6 +66,39 @@ export async function searchFiles(q) {
       meta: `${FOLDER[x.folder] || x.folder}${x.dir ? '' : ` · ${size(x.size)}`}`,
     })),
   }
+}
+
+const partial = (r) => (r.truncated ? ' The folder is very large, so I checked only part of it.' : '')
+
+export async function largestFiles(folder) {
+  const r = await pc(`/largest?folder=${encodeURIComponent(folder)}`, { timeout: 30000 })
+  const name = FOLDER[folder] || folder
+  if (!r.items.length) return { text: `There are no files in ${name}.`, items: [] }
+  return {
+    text: `The largest files in ${name} (${r.scanned} files, ${size(r.bytes)} in all):${partial(r)}`,
+    items: r.items.map((x) => ({ name: x.path, meta: size(x.size) })),
+  }
+}
+
+export async function duplicateFiles(folder) {
+  const r = await pc(`/duplicates?folder=${encodeURIComponent(folder)}`, { timeout: 45000 })
+  const name = FOLDER[folder] || folder
+  if (!r.groups) return { text: `No identical files found in ${name} (${r.scanned} checked).${partial(r)}`, items: [] }
+  return {
+    text:
+      `${r.groups} set${r.groups === 1 ? '' : 's'} of identical files in ${name}. The extra copies use ` +
+      `${size(r.wasted)}. I don't delete files, so remove the ones you don't need yourself.${partial(r)}`,
+    items: r.items
+      .flatMap((g, i) => g.files.map((f) => ({ name: f, meta: `set ${i + 1} · ${size(g.size)}` })))
+      .slice(0, 30),
+  }
+}
+
+/** Tidy-ups that can still be undone; none when this page can't reach the PC. */
+export async function undoable() {
+  const s = await computerStatus()
+  if (!s?.enabled) return []
+  return (await pc('/history')).items
 }
 
 export async function planOrganize() {

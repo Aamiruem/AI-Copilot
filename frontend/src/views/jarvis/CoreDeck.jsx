@@ -580,7 +580,7 @@ export function LlmStatus({ providers, go }) {
   )
 }
 
-function useOnline() {
+export function useOnline() {
   const [net, setNet] = useState(() => ({
     online: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
     type: typeof navigator !== 'undefined' ? navigator.connection?.effectiveType || '' : '',

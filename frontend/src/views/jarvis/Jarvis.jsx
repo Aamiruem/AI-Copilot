@@ -41,7 +41,16 @@ import { TaskList } from './TaskList'
 import { BrainTrace } from './BrainTrace'
 import { api, apiStream, currentUser } from '../../lib/api'
 import { useClapWake } from '../../lib/useClapWake'
-import { applyOrganize, describeFolder, launchOnPc, planOrganize, searchFiles, undoOrganize } from '../../lib/computer'
+import {
+  applyOrganize,
+  describeFolder,
+  duplicateFiles,
+  largestFiles,
+  launchOnPc,
+  planOrganize,
+  searchFiles,
+  undoOrganize,
+} from '../../lib/computer'
 import { toast } from '../../lib/toast'
 import {
   JARVIS_GROUPS,
@@ -59,6 +68,9 @@ import { COMMANDS, DEFAULT_VISION, Eyes, EyesCanvas, beep } from './Eyes'
 import './jarvis.css'
 import './commandCenter.css'
 import { CommandCenter } from './CommandCenter'
+import { PrivacyPanel, ShortcutsDialog } from './CommandDeck'
+import { PRIVACY, approvalText, deckCommand, sayNow } from './deckVoice'
+import { useControl } from './useControl'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
 import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
@@ -357,10 +369,14 @@ export function Jarvis({ go }) {
   const bridge = useRef({}) // Console registers listen() / send() here so gestures can use them
   const eyesRef = useRef(null)
   const [prefsLoaded, setPrefsLoaded] = useState(false)
+  const [help, setHelp] = useState(false) // the shortcuts window
+  const [layoutAsk, setLayoutAsk] = useState(null)
+  const [privacy, setPrivacyState] = useState('')
   useEffect(() => {
     api('/api/jarvis/settings')
       .then((s) => {
         if (s?.voice) setPrefs({ ...DEFAULT_VOICE, ...s.voice })
+        if (s?.policy) setPrivacyState(s.policy)
         if (s?.vision) setVision({ ...DEFAULT_VISION, ...s.vision })
       })
       .catch(() => {})
@@ -493,11 +509,110 @@ export function Jarvis({ go }) {
     setPending(null)
     jv.speak('Cancelled.')
   }, [jv])
+  // ---- take control, emergency stop, privacy and the page's own voice commands
+  const { held, heldRef, takeControl, stopEverything, resumeEverything } = useControl({
+    quiet: () => {
+      jv.stop()
+      bridge.current.drop?.()
+      setPending(null)
+    },
+  })
+  const setPrivacy = useCallback(async (policy) => {
+    await api('/api/jarvis/settings', { method: 'PUT', json: { policy } })
+    setPrivacyState(policy)
+    return `Privacy mode: ${PRIVACY.find(([id]) => id === policy)[1]}.`
+  }, [])
+  const runDeck = async ({ do: what, value }) => {
+    switch (what) {
+      case 'estop':
+        return stopEverything()
+      case 'resume':
+        return resumeEverything()
+      case 'hold':
+        await takeControl(true)
+        return 'You have control. I will wait. Say “give back control” when you are done.'
+      case 'release':
+        if (!heldRef.current) return 'I was not paused. Ready when you are.'
+        await takeControl(false)
+        return 'Thank you. I am back.'
+      case 'waiting':
+      case 'decide': {
+        const list = await api('/api/approvals?status=pending')
+        if (!list.length) return 'Nothing is waiting for your approval.'
+        const first = approvalText(list[0])
+        if (list.length > 1 || what === 'waiting' || (value && !first.complete)) {
+          setTab('hud')
+          const names = list.slice(0, 3).map((a) => approvalText(a).title)
+          return `${plural(list.length, 'action')} waiting: ${names.join(', ')}. ${
+            list.length > 1
+              ? 'Choose on the command center.'
+              : first.complete
+                ? first.detail
+                : 'Read it on the Approvals page first.'
+          }`
+        }
+        const label = `${value ? 'Approve' : 'Decline'}: ${first.title}`
+        askConfirm(`${label} (${first.detail})`, async () => {
+          const r = await api(`/api/approvals/${list[0].id}/decision`, { method: 'POST', json: { approved: value } })
+          return r.status === 'failed' ? `It failed: ${r.result}` : value ? 'Approved.' : 'Declined.'
+        })
+        return `${label}. ${first.detail}. Say yes to go ahead.`
+      }
+      case 'help':
+        setHelp(true)
+        return 'Here is what you can say.'
+      case 'tab':
+        setTab(value)
+        return `Opening ${TABS.find(([id]) => id === value)[1]}.`
+      case 'layout':
+        setTab('hud')
+        setLayoutAsk({ view: value, n: Date.now() })
+        return 'Here you are.'
+      case 'auto':
+        updatePrefs({ autonomy: value ? 2 : 1 })
+        return value
+          ? 'Auto-approve is on. I still ask before sending, publishing or moving files.'
+          : 'Auto-approve is off. I will ask before I open anything.'
+      case 'free':
+        bridge.current.setWakeNeeded?.(value)
+        if (value) bridge.current.setHandsFree?.(true)
+        return value
+          ? 'Free hand is on. Start with my name.'
+          : 'Free hand is off. I take every clear sentence while the mic is on.'
+      case 'speak':
+        updatePrefs({ muted: !value })
+        if (!value) jv.stop()
+        return value ? 'I will read my answers aloud.' : 'I will answer on screen only.'
+      case 'privacy':
+        return setPrivacy(value)
+      default:
+        return null
+    }
+  }
+  useEffect(() => {
+    const onKey = (e) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable
+      const key = e.key.toLowerCase()
+      if (e.ctrlKey && e.altKey && e.shiftKey && e.code === 'KeyJ') {
+        e.preventDefault()
+        stopEverything().then(toast.ok, toast.err)
+      } else if (e.altKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyJ') {
+        e.preventDefault()
+        if (!heldRef.current) bridge.current.listen?.()
+      } else if (((e.ctrlKey || e.metaKey) && key === '/') || (key === '?' && !typing)) {
+        e.preventDefault()
+        setHelp((x) => !x)
+      } else if (key === 'escape') setHelp(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [stopEverything, heldRef])
   // ---- gestures -> JARVIS commands
   const tabRef = useRef(tab)
   tabRef.current = tab
   const onVisionCommand = useCallback(
     (cmd, gesture) => {
+      if (heldRef.current) return // you have control
       const eyes = eyesRef.current
       setFlash({ gesture, command: cmd, t: Date.now() })
       const ids = TABS.map((t) => t[0])
@@ -678,6 +793,7 @@ export function Jarvis({ go }) {
         </div>
       </header>
       <JarvisTabs tabs={TABS} tab={tab} setTab={setTab} />
+      {help && <ShortcutsDialog onClose={() => setHelp(false)} send={(q) => bridge.current.send?.(q)} />}
       {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
       {greeting && (
         <GreetingCard
@@ -708,6 +824,8 @@ export function Jarvis({ go }) {
           onConnect={() => setConnectOpen(true)}
           setWakeNeeded={(on) => bridge.current.setWakeNeeded?.(on)}
           onMic={() => bridge.current.setHandsFree?.((on) => !on)}
+          {...{ prefs, updatePrefs, held, takeControl, layoutAsk }}
+          onHelp={() => setHelp(true)}
         />
       )}
       {tab !== 'hud' && <TabBanner tab={tab} />}
@@ -729,6 +847,8 @@ export function Jarvis({ go }) {
           askConfirm={askConfirm}
           confirmPending={confirmPending}
           cancelPending={cancelPending}
+          runDeck={runDeck}
+          heldRef={heldRef}
         />
       </div>
       {tab === 'interface' && (
@@ -772,7 +892,8 @@ export function Jarvis({ go }) {
       {tab === 'settings' && (
         <div className="jv-vc">
           <SafetyPanel prefs={prefs} updatePrefs={updatePrefs} go={go} onGreet={() => void greet(true)} />
-          <SettingsTab />
+          <PrivacyPanel privacy={privacy} setPrivacy={(p) => setPrivacy(p).then(toast.ok, toast.err)} />
+          <SettingsTab key={privacy} onPolicy={setPrivacyState} />
         </div>
       )}
       {tab === 'abilities' && <Capabilities go={go} openTab={setTab} />}
@@ -900,6 +1021,14 @@ function Core({ state, onClick }) {
   )
 }
 
+/** A phrase as the page's own commands match it: lower case, without "hey Jarvis" and the final punctuation. */
+const plainWords = (q) =>
+  q
+    .toLowerCase()
+    .replace(/^(hey |ok |okay )?jarvis[,!.]?\s*/, '')
+    .replace(/[?!.]+$/, '')
+    .trim()
+
 const VISUAL_RX =
   /^(what (can|do) you see|(detect|show|list|count) (all )?(the )?objects|find my |describe (the room|what you see)|how many (people|persons)|count .*|where('s| is| are) (my|the) |what am i (holding|showing)|identify (this|that)|read (this|that|the text)|what is (this|that)|track |follow my hand|describe (this|the scene|everything)|scan (the )?qr)/
 
@@ -919,6 +1048,8 @@ function Console({
   cancelPending,
   onExchange,
   onPhase,
+  runDeck,
+  heldRef,
 }) {
   const inputRef = useRef(null)
   const [msgs, setMsgs] = useState([])
@@ -985,6 +1116,8 @@ function Console({
   const voiceOut = !prefs.muted
   const voice = useVoiceCommand({
     onCommand: (cmd, _source, conf) => {
+      // while you have control JARVIS stays silent, whatever it hears, until you give control back
+      if (heldRef?.current && !['release', 'estop'].includes(deckCommand(plainWords(cmd))?.do)) return
       if (!cmd) return jv.speak('Yes, sir?')
       if (unclear(conf, prefs)) {
         // never act on a guess: unclear speech is confirmed first ("yes" or the Confirm button runs it)
@@ -996,6 +1129,7 @@ function Console({
       }
       sendRef.current?.(cmd)
     },
+    early: (cmd) => sayNow(plainWords(cmd)), // whole commands start at once, not when the browser ends the phrase
     wakeWord: wakeNeeded ? prefs.wake_word || 'jarvis' : '',
     name: prefs.wake_word || 'jarvis', // saying the name always interrupts JARVIS, also with an open mic
     onIgnored: setIgnored,
@@ -1154,6 +1288,8 @@ function Console({
       }
     } else if (a.type === 'organize') void organize()
     else if (a.type === 'list_files') void fileReport(() => describeFolder(a.folder))
+    else if (a.type === 'largest_files') void fileReport(() => largestFiles(a.folder))
+    else if (a.type === 'duplicates_files') void fileReport(() => duplicateFiles(a.folder))
     else if (a.type === 'search_files') void fileReport(() => searchFiles(a.q))
   }
 
@@ -1249,17 +1385,28 @@ function Console({
     }
   }
   const handleLocal = async (q) => {
-    const low = q
-      .toLowerCase()
-      .replace(/^(hey |ok |okay )?jarvis[,!.]?\s*/, '')
-      .replace(/[?!.]+$/, '')
-      .trim()
+    const low = plainWords(q)
     const t0 = performance.now()
     const local = (reply, extra) => (say(reply, { local: Math.round(performance.now() - t0), ...extra }), true)
+    const deck = runDeck ? deckCommand(low) : null
+    if (heldRef?.current && !['release', 'estop'].includes(deck?.do)) {
+      toast.ok('You have control. Press “Give back control” to let JARVIS work again.')
+      return true
+    }
     if (pending) {
       if (/^(yes|yeah|yep|confirm|do it|go ahead|haan|han|ha|ok|okay|sure)\b/.test(low))
         return void confirmPending(), true
       if (/^(no|nope|cancel|don'?t|nahi|mat)\b/.test(low)) return cancelPending(), true
+    }
+    if (deck) {
+      let reply
+      try {
+        reply = await runDeck(deck)
+      } catch (e) {
+        reply = `That didn't work: ${e.message}`
+      }
+      onExchange?.({ q, r: { reply }, at: Date.now(), ms: Math.round(performance.now() - t0) })
+      return local(reply)
     }
     if (/^undo( that| it| the organi[sz](e|ing)| organi[sz](e|ing)( my downloads)?)?$/.test(low) && lastRun.current) {
       await undo()
@@ -1343,6 +1490,12 @@ function Console({
       setHandsFree,
       setWakeNeeded,
       engage: (ms) => voice.engage(ms),
+      // stop the current request and forget the queue, but keep the microphone as it is
+      drop: () => {
+        queueRef.current = []
+        setQueued(0)
+        abortRef.current?.abort()
+      },
       stop: () => {
         queueRef.current = []
         setQueued(0)
@@ -1356,6 +1509,13 @@ function Console({
   const send = async (value = text) => {
     const q = value.trim()
     if (!q) return
+    // taking control and stopping never wait behind the request they interrupt
+    const urgent = ['hold', 'release', 'estop'].includes(deckCommand(plainWords(q))?.do)
+    if (urgent && busy) {
+      setText('')
+      setMsgs((m) => [...m, { role: 'user', text: q }])
+      return void handleLocal(q)
+    }
     if (busy) {
       // never drop a command: it runs right after the current one
       if (queueRef.current.length < 5) {
@@ -2330,7 +2490,7 @@ function Doctor() {
   )
 }
 
-function SettingsTab() {
+function SettingsTab({ onPolicy }) {
   const [s, , setS] = useLoad('/api/jarvis/settings')
   const [eng] = useLoad('/api/jarvis/engines')
   const [busy, setBusy] = useState(false)
@@ -2346,6 +2506,7 @@ function SettingsTab() {
           json: { ...body, tz_offset_min: Number(body.tz_offset_min) },
         }),
       )
+      onPolicy?.(body.policy)
       toast.ok('JARVIS settings saved')
     } catch (e) {
       toast.err(e)
@@ -2371,6 +2532,7 @@ function SettingsTab() {
             <option value="local_first">Local first — private, slower on small PCs (OpenJarvis style)</option>
             <option value="local_only">Local only — never use the cloud</option>
             <option value="cloud_only">Cloud only</option>
+            <option value="redacted">Cloud first, with passwords and keys removed</option>
           </select>
         </label>
         <label className="f">

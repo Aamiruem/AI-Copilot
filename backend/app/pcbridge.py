@@ -472,6 +472,24 @@ async def desk_computer_search(request: Request, q: str = Query(min_length=2, ma
     return await _pc_run(computer.search, q)
 
 
+@desk.get("/computer/largest")
+async def desk_computer_largest(request: Request, folder: computer.ReadFolder = "downloads"):
+    await _pc(request)
+    return await _pc_run(computer.largest, folder)
+
+
+@desk.get("/computer/duplicates")
+async def desk_computer_duplicates(request: Request, folder: computer.ReadFolder = "downloads"):
+    await _pc(request)
+    return await _pc_run(computer.duplicates, folder)
+
+
+@desk.get("/computer/history")
+async def desk_computer_history(request: Request):
+    user = await _pc(request)
+    return await _pc_run(computer.undo_history, str(user.get("id") or user.get("email")))
+
+
 @desk.post("/computer/organize/plan")
 async def desk_computer_plan(request: Request):
     user = await _pc(request)

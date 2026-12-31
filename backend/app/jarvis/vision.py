@@ -90,7 +90,7 @@ def _prompt(question: str, context: str) -> str:
     return q
 
 
-async def describe(image_data_url: str, question: str = "", context: str = "") -> dict:
+async def describe(image_data_url: str, question: str = "", context: str = "", local_only: bool = False) -> dict:
     raw, mime = decode_image(image_data_url)
     b64 = base64.b64encode(raw).decode()
     prompt = _prompt(question, context)
@@ -114,7 +114,7 @@ async def describe(image_data_url: str, question: str = "", context: str = "") -
         except (httpx.HTTPError, ValueError) as exc:
             errors.append(f"local {local}: {type(exc).__name__}")
 
-    cloud = _cloud()
+    cloud = None if local_only else _cloud()
     if cloud is not None:
         try:
             async with httpx.AsyncClient(timeout=90) as c:
@@ -145,5 +145,8 @@ async def describe(image_data_url: str, question: str = "", context: str = "") -
 
     if errors:
         raise VisionError("The vision model failed: " + "; ".join(errors))
+    if local_only and _cloud() is not None:
+        raise VisionError("“This computer only” is on, so the picture was not sent to the cloud. For descriptions on "
+                          "this computer run: ollama pull moondream")
     raise VisionError(status()["hint"])
 

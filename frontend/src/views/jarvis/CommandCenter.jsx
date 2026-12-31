@@ -47,6 +47,7 @@ import {
 } from './CoreDeck'
 import './coreDeck.css'
 import { Mainframe } from './Mainframe'
+import { CommandDeck } from './CommandDeck'
 import { BrainTrace } from './BrainTrace'
 import { api, can, currentUser } from '../../lib/api'
 import { toast } from '../../lib/toast'
@@ -141,6 +142,12 @@ export function hudStats(hud, alerts) {
   ]
 }
 
+const LAYOUTS = [
+  ['command', 'Command Center'],
+  ['mainframe', 'Mainframe'],
+  ['core', 'AI Core'],
+]
+
 export function CommandCenter({
   jv,
   status,
@@ -152,24 +159,34 @@ export function CommandCenter({
   onConnect,
   setWakeNeeded,
   onMic,
+  prefs,
+  updatePrefs,
+  onHelp,
+  held,
+  takeControl,
+  layoutAsk, // { view, n }: a layout asked for by voice
 }) {
-  // two layouts of the same live data: the starship mainframe (default) and the AI core deck
+  // three layouts of the same live data: the command center (default), the starship mainframe and the AI core deck
   const [view, setViewState] = useState(() => {
     try {
-      return localStorage.getItem('jarvis.hudView') === 'core' ? 'core' : 'mainframe'
+      const saved = localStorage.getItem('jarvis.layout')
+      return LAYOUTS.some(([id]) => id === saved) ? saved : 'command'
     } catch {
-      return 'mainframe'
+      return 'command'
     }
   })
   const setView = (v) => {
     setViewState(v)
     try {
-      localStorage.setItem('jarvis.hudView', v)
+      localStorage.setItem('jarvis.layout', v)
     } catch {
       /* storage unavailable */
     }
   }
-  // full screen: the mainframe fills the whole display (browser full screen when allowed), Esc leaves
+  useEffect(() => {
+    if (layoutAsk?.view) setView(layoutAsk.view)
+  }, [layoutAsk])
+  // full screen: the dashboard fills the whole display (browser full screen when allowed), Esc leaves
   const rootRef = useRef(null)
   const [full, setFull] = useState(false)
   const toggleFull = () => {
@@ -364,10 +381,7 @@ export function CommandCenter({
           </>
         )}
         <div className="jv-cd-view" role="tablist" aria-label="Dashboard layout">
-          {[
-            ['mainframe', 'Mainframe'],
-            ['core', 'AI Core'],
-          ].map(([id, label]) => (
+          {LAYOUTS.map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -380,7 +394,7 @@ export function CommandCenter({
             </button>
           ))}
         </div>
-        {view === 'mainframe' && (
+        {view !== 'core' && (
           <button
             type="button"
             className="jv-cd-full"
@@ -392,7 +406,7 @@ export function CommandCenter({
             {full ? 'Exit full screen' : 'Full screen'}
           </button>
         )}
-        {view !== 'mainframe' && (
+        {view === 'core' && (
           <nav className="jv-hud-actions" aria-label="Quick actions">
             {actions.map((a) => (
               <button key={a.id} type="button" className={a.primary ? 'primary' : ''} onClick={a.run}>
@@ -405,7 +419,7 @@ export function CommandCenter({
         )}
       </header>
 
-      {view !== 'mainframe' && (
+      {view === 'core' && (
         <div className="jv-hud-stats">
           {hudStats(hud, alerts).map((s) => (
             <div key={s.id} className={`jv-hud-stat ${s.tone}`}>
@@ -431,7 +445,19 @@ export function CommandCenter({
         </button>
       )}
 
-      {view === 'mainframe' ? (
+      {view === 'command' ? (
+        <CommandDeck
+          {...{ hud, state, status, tasks, providers, insights, version, jv, lastExchange, prefs, updatePrefs }}
+          {...{ send, listen, go, openTab, onConnect, onMic, setWakeNeeded, onHelp, held, takeControl, halt, acting }}
+          fmt={bytes}
+          jobAction={jobAction}
+          canControl={can(user, 'system.control')}
+          reload={() => {
+            void load()
+            loadSlow()
+          }}
+        />
+      ) : view === 'mainframe' ? (
         <Mainframe
           hud={hud}
           error={error}

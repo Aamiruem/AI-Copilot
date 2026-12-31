@@ -407,6 +407,18 @@ async def quick(text: str, *, tz_min: int = 330, location: str = "", news_topic:
             f"Building a presentation on {topic}. It will download in a moment.",
             [{"type": "presentation", "topic": topic[:200]}],
         )
+    if m := re.fullmatch(
+        r"(?:find|show|list|what(?:'s| is| are)|which are)?(?: me)? ?(?:the |my |all )*(largest|biggest|duplicate|double) "
+        r"(?:files?|photos?|pictures?|images?|documents?)?(?: (?:in|on|from) (?:my |the )?"
+        r"(downloads?|documents|desktop|pictures|photos)(?: folder)?)?",
+        low,
+    ):
+        kind = "largest" if m.group(1) in ("largest", "biggest") else "duplicates"
+        said = m.group(2) or ("pictures" if re.search(r"photo|picture|image", low) else "downloads")
+        folder = {"download": "downloads", "photos": "pictures"}.get(said, said)
+        what = "the largest files" if kind == "largest" else "identical files"
+        return _r(f"{kind}_files", "system", f"Looking for {what} in your {folder}.",
+                  [{"type": f"{kind}_files", "folder": folder}])
     # computer control (phase 5): the browser/desktop app runs these against /api/jarvis/computer/* (opt-in, local)
     if re.fullmatch(
         r"(?:please )?(?:organi[sz]e|clean ?up|tidy(?: up)?|sort(?: out)?|arrange) (?:my |the )?downloads?(?: folder)?", low

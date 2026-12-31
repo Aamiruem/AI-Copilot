@@ -40,8 +40,10 @@ export function deckCommand(low) {
     return { do: 'hold' }
   if (/^((give|take|have) (you )?(back )?(the )?control( back)?|carry on|resume( jarvis)?|continue working)$/.test(t))
     return { do: 'release' }
-  if (/^(approve|accept) (it|((the|this|that) )?(request|action)|this|that)$/.test(t)) return { do: 'decide', value: true }
-  if (/^(decline|deny|reject) (it|((the|this|that) )?(request|action)|this|that)$/.test(t)) return { do: 'decide', value: false }
+  if (/^(approve|accept) (it|((the|this|that) )?(request|action)|this|that)$/.test(t))
+    return { do: 'decide', value: true }
+  if (/^(decline|deny|reject) (it|((the|this|that) )?(request|action)|this|that)$/.test(t))
+    return { do: 'decide', value: false }
   if (/^what (needs|is waiting for|needs) (me|my (approval|attention))$/.test(t)) return { do: 'waiting' }
   if (
     /^((show|open)( me)? )?((the )?keyboard )?shortcuts$|^(what can i say|(show|list)( me)? (the |all )?(voice )?commands)$/.test(

@@ -244,6 +244,7 @@
 .jv-dk-list,
 .jv-dk-tasks {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
 }
 .jv-dk-list li,
@@ -349,6 +350,7 @@
 }
 .jv-dk-act {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 .jv-dk-act li {
@@ -568,7 +570,7 @@
   padding: 10px 14px;
   border-radius: 14px;
   border: 1px solid var(--cd-edge);
-  background: rgba(3, 12, 26, 0.94);
+  background: #040f20;
 }
 .jv-dk-bar .info,
 .jv-dk-bar .sw {

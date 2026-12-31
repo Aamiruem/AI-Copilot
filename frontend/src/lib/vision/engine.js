@@ -782,6 +782,7 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
   const start = useCallback(
     async (source = { kind: 'camera' }) => {
       const s = S.current
+      if (source.kind !== 'camera') watchRef.current?.(false) // the watch belongs to the camera
       release()
       const id = ++s.startId
       const current = () => id === s.startId
@@ -830,9 +831,12 @@ export function useVisionEngine({ prefs, onCommand, onAlert }) {
           s.el = v
           s.file = source.file
           s.trackLabel = source.file.name
-          await v.play().catch(() => {
-            throw new Error('This browser cannot play that video. MP4 or WebM works best.')
+          v.preload = 'auto'
+          await new Promise((ok, bad) => {
+            v.onloadeddata = ok
+            v.onerror = () => bad(new Error('This browser cannot play that video. MP4 or WebM works best.'))
           })
+          void v.play().catch(() => {}) // in a background tab it starts when the tab is shown
         } else if (source.kind === 'satellite') {
           const view = satellite(source)
           const img = new Image()

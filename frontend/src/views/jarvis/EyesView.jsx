@@ -212,7 +212,9 @@ export function EyesView({ eyes, desk, vision, updateVision, ask, speak, flash, 
                     ? 'Frozen'
                     : ui.kind === 'image'
                       ? 'Photo'
-                      : 'Live'}
+                      : ui.kind === 'video'
+                        ? 'Video'
+                        : 'Live'}
               </span>
               {ui.recording && (
                 <span className="rec">
@@ -496,7 +498,9 @@ function Answer({ look, live, ui, press, check }) {
                     </a>
                   ))}
                 </div>
-                <small className="je-dim">Found by name on Wikipedia and Wikimedia Commons. Open one for its author and licence.</small>
+                <small className="je-dim">
+                  Found by name on Wikipedia and Wikimedia Commons. Open one for its author and licence.
+                </small>
               </>
             )}
             {refs?.sources.length > 0 && (

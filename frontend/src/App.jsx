@@ -160,6 +160,7 @@ const SkyDive = lazyView(() => import('./views/skydive/SkyDive'), 'SkyDive')
 const VisionX = lazyView(() => import('./views/visionx/VisionX'), 'VisionX')
 const Fairness = lazyView(() => import('./views/fairness/Fairness'), 'Fairness')
 const FreefallPage = lazyView(() => import('./views/desktop/FreefallPage'), 'FreefallPage')
+const OpenUltron = lazyView(() => import('./views/open-ultron/OpenUltron'), 'OpenUltron')
 const FreefallAI = lazyView(() => import('./views/freefall-ai/FreefallAI'), 'FreefallAI')
 
 // sidebar categories open on a first visit; the rest start folded
@@ -912,6 +913,7 @@ function Shell({ user, setUser }) {
               {view === 'agent-network' && <AgentNetwork go={go} />}
               {view === 'agent-observability' && <AgentObservability go={go} />}
               {view === 'memory-center' && <MemoryGraph go={go} />}
+              {view === 'open-ultron' && <OpenUltron go={go} />}
               {view === 'ultron' && <UltronCore go={go} />}
               {view === 'altron' && <Altron go={go} />}
               {view === 'cyber-network' && <CyberNetworkMap go={go} />}
@@ -984,6 +986,7 @@ function Shell({ user, setUser }) {
         hidden={
           [
             'jarvis',
+            'open-ultron',
             'workspace',
             'nova-ai',
             'freefall-ai',

@@ -110,6 +110,12 @@ export const NAV_CATEGORIES = [
       item('alexa', 'Alexa', AudioLines, 'Personal AI assistant: voice orb, reminders, memory, live dashboard'),
       item('altron', 'ALTRON', Cpu, 'Your personal AI: greets you, asks what to do, solves PC, social and Gmail tasks'),
       item('jarvis', 'JARVIS', AudioLines, 'Local-first voice assistant, briefing, research, monitors'),
+      item(
+        'open-ultron',
+        'Open Ultron',
+        Crosshair,
+        'Red neural HUD: voice, Pilot that clicks for you, camera, routines',
+      ),
       item('ultron', 'ULTRON Core', Atom, 'Command dashboard: live core, objectives, health'),
       item('jiwa-ai', 'JIWA AI', Orbit, 'AI operating system: setup check, voice, 12 agents, tasks, PC control'),
       item('skydive', 'SkyDive AI', CloudSun, 'One AI, one interface: live status, every module, permissions, STOP'),

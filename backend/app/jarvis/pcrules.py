@@ -19,6 +19,7 @@ RULES = {
     "controls": ("Sound, screen and radios", "Volume, brightness, Wi-Fi, Bluetooth, music", "Switching a radio off asks first"),
     "input": ("Mouse and keyboard", "Move the arrow, click, type and press keys", "Sending, buying or deleting asks first"),
     "terminal": ("Terminal", "Commands from a fixed list, in your own projects", "Anything that changes something asks first"),
+    "cleanup": ("Temporary files", "Delete temporary files nobody used for a week", "Always asks first"),
     "power": ("Power", "Lock, sleep, restart and shut down", "Everything except lock asks first"),
 }
 _lock = threading.Lock()

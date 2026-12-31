@@ -135,6 +135,10 @@ async def lifespan(_app: FastAPI):
     from .jarvis.pcinfo import sampler as pc_sampler
 
     pc_sampler.interval = settings.jarvis_pc_sample_seconds
+    if settings.jarvis_allow_computer_control:
+        from .jarvis import pccare
+
+        pccare.start()  # only when the person switched counting app use on
     await pc_sampler.start()  # no-op on hosted servers or when JARVIS_PC_INSIGHT / the interval is off
     try:
         yield

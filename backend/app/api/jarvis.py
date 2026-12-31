@@ -1,7 +1,7 @@
 """JARVIS API: ask (instant skills + local-first model), engines, learning loop, skills (SKILL.md), morning
 briefing, deep research, monitors and doctor."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 import asyncio
 import json
@@ -10,15 +10,15 @@ import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..config import settings as app_settings
 from ..db import SessionLocal, get_db
 from ..llm.providers import setup_problem
-from ..jarvis import (agents, brain, computer, engines, gemini_voice, hands, inspector, mailbox, pcinfo, pcwatch, research,
-                      skills, slides, vision, voice)
+from ..jarvis import (agents, brain, computer, engines, gemini_voice, hands, inspector, mailbox, pcinfo, pcwatch, pilot,
+                      research, skills, slides, vision, voice)
 from ..models import JarvisMonitor, JarvisReport, JarvisSkill, JarvisTrace, User, dumps, iso, loads, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -34,6 +34,7 @@ from .pc_desk import make_pc_router
 router = APIRouter(prefix="/api/jarvis", tags=["jarvis"])
 ask_limiter = RateLimiter(40)
 heavy_limiter = RateLimiter(6)  # research / digest / skill installs per minute
+pilot_limiter = RateLimiter(40)  # one look at the screen each
 tts_limiter = RateLimiter(90)  # replies are spoken sentence by sentence
 
 log = logging.getLogger("copilot.jarvis")
@@ -1307,6 +1308,37 @@ TERMINAL = (
 class OutputIn(BaseModel):
     command: str = Field(min_length=1, max_length=300)
     output: str = Field(min_length=1, max_length=12000)
+
+
+class PilotIn(BaseModel):
+    request: str = Field(min_length=2, max_length=1000)
+    window: str = Field(default="", max_length=200)
+    items: list[Annotated[str, Field(max_length=140)]] = Field(default_factory=list, max_length=150)
+    done: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=60)
+    hint: bool = False
+
+
+@router.post("/pilot/next")
+async def pilot_next(req: PilotIn, user: User = Depends(require_permission("desktop.agents")), db: Session = Depends(get_db)):
+    """What Pilot should do on this screen. It only writes steps; the PC in front of the person carries them out."""
+    if not pilot_limiter.allow(f"pilot:{user.id}"):
+        raise HTTPException(429, "Too many Pilot steps this minute. Give me a moment.")
+    s = brain.get_settings(db, user.id)
+    ans = await engines.answer(pilot.messages(req.request, req.window, req.items, req.done, req.hint),
+                               s.policy, prefer_cloud=True, local_model=s.local_model, hide_secrets=True)
+    if ans.engine == "none" or not ans.text.strip():
+        raise HTTPException(503, setup_problem() or "The AI model did not answer. Try again in a moment.")
+    return {"steps": pilot.parse_all(ans.text), "engine": ans.engine, "model": ans.model}
+
+
+@router.get("/voice-id/model")
+async def voice_id_model(user: User = Depends(current_user)):
+    """The speaker model for Voice ID (WeSpeaker, CC BY 4.0). It runs in the browser: no voice is sent to this server."""
+    try:
+        path = await asyncio.to_thread(voice.speaker_model)
+    except voice.SpeakerModelError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return FileResponse(path, media_type="application/octet-stream", headers={"Cache-Control": "private, max-age=31536000"})
 
 
 @router.post("/pc/explain-output")

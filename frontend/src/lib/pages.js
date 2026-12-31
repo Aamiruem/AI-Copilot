@@ -1585,6 +1585,14 @@ export const PAGES = {
     sub: 'Pipeline, code workspace, builds and tests, versions and settings.',
     cards: [],
   },
+  'open-ultron': {
+    icon: Cpu,
+    hue: HUES.rose,
+    eyebrow: 'JARVIS',
+    title: 'Open Ultron',
+    sub: 'Talk to your PC. It answers, and with Pilot it does the work.',
+    cards: [],
+  },
   ultron: {
     icon: Cpu,
     hue: HUES.rose,

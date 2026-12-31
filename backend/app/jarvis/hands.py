@@ -94,6 +94,7 @@ class HandsIn(BaseModel):
     kind: Literal["move", "goto", "find", "click", "scroll", "type", "key", "open", "search", "window",
                   "shot", "media", "power", "url"]
     sure: bool = False
+    pilot: bool = False  # written by Pilot's AI model, not said by the person: jarvis/pilot.py adds its own rules
     dir: Literal["up", "down", "left", "right"] = "down"
     px: int = Field(default=150, ge=1, le=4000)
     place: Literal["center", "top", "bottom", "left", "right", "top left", "top right", "bottom left", "bottom right"] = "center"
@@ -303,14 +304,16 @@ public static class Look {
       var i = e.Cached; var r = i.BoundingRectangle;
       if (String.IsNullOrEmpty(i.Name) || r.IsEmpty || r.Width < 2 || r.Height < 2) continue;
       if (i.Name.IndexOf(want, StringComparison.CurrentCultureIgnoreCase) >= 0) o.Add(One(i));
-      if (o.Count >= 60) break;
+      if (o.Count >= (want.Length == 0 ? 220 : 60)) break;
     }
     return all.Count + ";" + String.Join(";", o);
   }
   public static string Focus() {
     SetThreadDpiAwarenessContext(new IntPtr(-4));
     var e = AutomationElement.FocusedElement;
-    return e == null ? "0;" : "1;" + One(e.Current);
+    if (e == null) return "0;";
+    if (e.Current.IsPassword) return "1;" + Convert.ToBase64String(Encoding.UTF8.GetBytes(e.Current.Name ?? "")) + "|Password|0|0|0|0";
+    return "1;" + One(e.Current);
   }
   public static string At(int x, int y) {
     SetThreadDpiAwarenessContext(new IntPtr(-4));
@@ -786,6 +789,11 @@ def do(step: HandsIn) -> dict:
                 "shot": ""}.get(kind, "input")
         if rule and not (kind == "power" and step.power == "cancel"):  # keeping the PC on is always allowed
             pcrules.check(rule)
+        if step.pilot:
+            from . import pilot
+
+            if asked := pilot.guard(step):
+                return asked
         if kind == "move":
             out = _move(step.dir, step.px)
         elif kind == "goto":
@@ -817,6 +825,8 @@ def do(step: HandsIn) -> dict:
             out = _window(step.op, sure)
         if isinstance(out, dict):
             return out
+        if step.pilot:
+            pilot.mark()
         x, y = _pos()
         return {"done": True, "say": out, "x": x, "y": y}
     finally:

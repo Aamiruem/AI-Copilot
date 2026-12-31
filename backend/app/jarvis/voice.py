@@ -9,8 +9,13 @@ Privacy: the text being spoken is sent to that online service. Users who do not 
 import asyncio
 import hashlib
 import re
+import threading
 from collections import OrderedDict
+from pathlib import Path
 
+import httpx
+
+from ..config import DATA_DIR
 from . import gemini_voice
 
 try:  # optional dependency: without it JARVIS falls back to the browser voice
@@ -174,3 +179,35 @@ async def synthesize(text: str, persona: str = "professional", lang: str = "auto
         raise VoiceError("The neural voice service returned no audio.")
     _cache_put(key, audio)
     return audio
+
+
+# ------------------------------------------------------------------ Voice ID
+class SpeakerModelError(Exception):
+    pass
+
+
+# WeSpeaker ResNet34, trained on VoxCeleb, by the WeSpeaker authors (CC BY 4.0), used unmodified
+SPEAKER_URL = ("https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/main/"
+               "voxceleb_resnet34_LM.onnx")
+SPEAKER_SHA = "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068"
+_speaker_lock = threading.Lock()
+
+
+def speaker_model() -> Path:
+    """The model file on this server, downloaded once and used only when its checksum is the published one."""
+    path = DATA_DIR / "models" / "voxceleb_resnet34_LM.onnx"
+    with _speaker_lock:
+        if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == SPEAKER_SHA:
+            return path
+        try:
+            r = httpx.get(SPEAKER_URL, follow_redirects=True, timeout=120)
+            r.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise SpeakerModelError("The voice model could not be downloaded. Check the internet and try again.") from exc
+        if hashlib.sha256(r.content).hexdigest() != SPEAKER_SHA:
+            raise SpeakerModelError("The voice model that arrived is not the published one, so I did not use it.")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(r.content)
+        tmp.replace(path)
+        return path

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..jarvis import pcdesk, pcfiles, pcrules, pcterm
+from ..jarvis import pccare, pcdesk, pcfiles, pcrules, pcterm, pilot
 from ..jarvis.computer import ControlError
 from ..models import AuditEvent, iso
 from ..security.rate_limit import RateLimiter
@@ -28,12 +28,22 @@ ACTIVITY = {
     "jarvis.computer.organize": "Tidy",
     "jarvis.computer.undo": "Undo",
     "jarvis.computer.save": "File",
+    "jarvis.computer.pilot": "Pilot",
+    "jarvis.computer.cleanup": "Temporary files",
 }
 
 
 class RuleIn(BaseModel):
     rule: str = Field(max_length=20)
     on: bool
+
+
+class OnIn(BaseModel):
+    on: bool
+
+
+class SureIn(BaseModel):
+    sure: bool = False
 
 
 class ForgetIn(BaseModel):
@@ -66,6 +76,39 @@ def make_pc_router(gate: Callable) -> APIRouter:
 
     def note(db: Session, user: dict, event: str, detail: str) -> None:
         record(db, f"jarvis.computer.{event}", detail, user["email"], user.get("id"))
+
+    # ---- Pilot: reading the window in front, and when it starts and ends
+    @r.post("/pilot/begin")
+    async def pilot_begin(user: dict = Depends(who), db: Session = Depends(get_db)):
+        out = await go(pilot.begin)
+        note(db, user, "pilot", "Pilot started")
+        return out
+
+    @r.post("/pilot/end")
+    async def pilot_end(user: dict = Depends(who)):
+        return await go(pilot.end)
+
+    @r.get("/pilot/look")
+    async def pilot_look(user: dict = Depends(who)):
+        return await go(pilot.look)
+
+    # ---- PC care
+    @r.get("/usage")
+    async def usage(user: dict = Depends(who)):
+        return await go(pccare.usage)
+
+    @r.post("/usage")
+    async def usage_switch(req: OnIn, user: dict = Depends(who), db: Session = Depends(get_db)):
+        out = await go(pccare.switch, req.on)
+        note(db, user, "permission", f"counting app use switched {'on' if req.on else 'off'}")
+        return out
+
+    @r.post("/temp")
+    async def temp(req: SureIn, user: dict = Depends(who), db: Session = Depends(get_db)):
+        out = await go(pccare.clean, req.sure)
+        if req.sure:
+            note(db, user, "cleanup", out["say"])
+        return out
 
     # ---- sound, screen, radios
     @r.get("/controls")

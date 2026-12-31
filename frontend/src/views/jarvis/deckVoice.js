@@ -89,6 +89,20 @@ export function sayNow(low) {
 export const SAY = [
   ['Your day', ['Check my tasks', 'What should I do now?', 'Remind me to call Sam in 10 minutes', 'Start my day']],
   ['This page', ['What needs me?', 'Approve it', 'Take control', 'Emergency stop', 'Auto approve off', 'Free hand on']],
+  [
+    'My screen',
+    [
+      'Show my screen',
+      'Move the cursor left',
+      'Click on File',
+      'Open Notepad and type hello',
+      'Press enter',
+      'Scroll down',
+      'Switch window',
+      'Stop',
+      'On my screen, turn on dark mode',
+    ],
+  ],
   ['Files', ['Find the largest files in Downloads', 'Find duplicate photos', 'Organize my downloads', 'Undo that']],
   ['Ask', ['Weather', 'Latest news', 'System status', 'Search the web for solar panels']],
   ['Brains', ['Ask Claude to explain this', 'Ask ChatGPT for ideas', 'Double check: is this right?']],

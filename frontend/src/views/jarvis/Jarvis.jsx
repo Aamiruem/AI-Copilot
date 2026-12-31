@@ -71,6 +71,9 @@ import { CommandCenter } from './CommandCenter'
 import { PrivacyPanel, ShortcutsDialog } from './CommandDeck'
 import { PRIVACY, approvalText, deckCommand, sayNow } from './deckVoice'
 import { useControl } from './useControl'
+import { useHands } from './useHands'
+import { HandsPanel } from './HandsPanel'
+import { isStop, parseHands, screenTask, wantsScreen } from '../../lib/hands'
 import { VoiceInterface } from './VoiceInterface'
 import { PcIntel } from './PcIntel'
 import { ASK_FIRST, Capabilities, ConnectGuide, ConversationPanel, GreetingCard, SafetyPanel } from './Behaviour'
@@ -355,6 +358,7 @@ export function Jarvis({ go }) {
   const [status, setStatus] = useState({ listening: false, busy: false, handsFree: false })
   const saveTimer = useRef(null)
   const visionTimer = useRef(null)
+  const handsRef = useRef(null) // the mouse and keyboard steps, for the Stop button
   const jv = useJarvisVoice(prefs)
   const [system, setSystem] = useState(null) // which AI model is connected, for the header chip
   const [connectOpen, setConnectOpen] = useState(false)
@@ -474,6 +478,7 @@ export function Jarvis({ go }) {
   }, [prefsLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
   // ---- the red Stop button: speech, listening, the request in flight and anything waiting for a "yes"
   const stopAll = useCallback(() => {
+    handsRef.current?.stop()
     jv.stop()
     bridge.current.stop?.()
     setPending(null)
@@ -509,9 +514,13 @@ export function Jarvis({ go }) {
     setPending(null)
     jv.speak('Cancelled.')
   }, [jv])
+  const hands = useHands({ askConfirm, pending })
+  const stopHands = hands.stop
+  handsRef.current = hands
   // ---- take control, emergency stop, privacy and the page's own voice commands
   const { held, heldRef, takeControl, stopEverything, resumeEverything } = useControl({
     quiet: () => {
+      stopHands()
       jv.stop()
       bridge.current.drop?.()
       setPending(null)
@@ -793,6 +802,17 @@ export function Jarvis({ go }) {
         </div>
       </header>
       <JarvisTabs tabs={TABS} tab={tab} setTab={setTab} />
+      <HandsPanel
+        view={hands.view}
+        onStop={() => {
+          hands.stop()
+          setPending(null)
+        }}
+        onClose={() => hands.show(false)}
+        pending={pending}
+        onYes={() => void confirmPending()}
+        onNo={cancelPending}
+      />
       {help && <ShortcutsDialog onClose={() => setHelp(false)} send={(q) => bridge.current.send?.(q)} />}
       {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
       {greeting && (
@@ -849,6 +869,9 @@ export function Jarvis({ go }) {
           confirmPending={confirmPending}
           cancelPending={cancelPending}
           runDeck={runDeck}
+          hands={hands}
+          autonomy={prefs.autonomy}
+          privacy={privacy}
           heldRef={heldRef}
         />
       </div>
@@ -1051,6 +1074,9 @@ function Console({
   onExchange,
   onPhase,
   runDeck,
+  hands,
+  autonomy,
+  privacy,
   heldRef,
 }) {
   const inputRef = useRef(null)
@@ -1342,7 +1368,7 @@ function Console({
   // ---- JARVIS EYES: answers from what the camera sees, camera control, confirmations
   const say = (reply, extra = {}) => {
     setMsgs((m) => [...m, { role: 'bot', text: reply, ...extra }])
-    if (voiceOut) void jv.speak(reply.length > 700 ? `${reply.slice(0, 700)}…` : reply)
+    if (voiceOut && !extra.quiet) void jv.speak(reply.length > 700 ? `${reply.slice(0, 700)}…` : reply)
   }
   const saveText = (content) => async () => {
     await api('/api/knowledge', {
@@ -1422,7 +1448,10 @@ function Console({
     if (pending) {
       if (/^(yes|yeah|yep|confirm|do it|go ahead|haan|han|ha|ok|okay|sure)\b/.test(low))
         return void confirmPending(), true
-      if (/^(no|nope|cancel|don'?t|nahi|mat)\b/.test(low)) return cancelPending(), true
+      if (/^(no|nope|cancel|stop|don'?t|nahi|mat)\b/.test(low)) {
+        if (isStop(low)) hands?.stop() // "stop" at a question ends the whole task, "no" only that step
+        return cancelPending(), true
+      }
     }
     if (deck) {
       let reply
@@ -1433,6 +1462,46 @@ function Console({
       }
       onExchange?.({ q, r: { reply }, at: Date.now(), ms: Math.round(performance.now() - t0) })
       return local(reply)
+    }
+    if (hands) {
+      const show = wantsScreen(low)
+      if (show !== null) {
+        hands.show(show)
+        return local(show ? 'Here is your screen. It stays on this computer.' : 'The live screen is closed.')
+      }
+      if (isStop(low) && hands.busy.current) {
+        hands.stop()
+        return local('Stopped.')
+      }
+      const task = screenTask(q)
+      if (task) {
+        if (!privacy)
+          return local('I could not read your privacy setting yet, so I did not start. Try again in a moment.')
+        if (privacy === 'local_only')
+          return local(
+            '“This computer only” is on. That task needs an online AI to look at your screen, so I did not start.',
+          )
+        // it can take minutes and ask questions, so the page stays free to hear "yes" and "stop"
+        const go = async () => {
+          void hands.agent(task).then((reply) => say(reply))
+          return 'I am looking at your screen. Say stop at any time.'
+        }
+        if ((autonomy || 2) < 2) {
+          askConfirm(`On your screen: ${task}`, go)
+          return local(`On your screen: ${task}. Shall I start? Say yes to go ahead.`)
+        }
+        return local(await go())
+      }
+      const steps = parseHands(q, { active: hands.active() })
+      if (steps?.unknown)
+        return local(
+          `I don't know how to do “${steps.unknown}” step by step. Say “on my screen” and then the whole task.`,
+        )
+      if (steps) {
+        const reply = await hands.start(steps, q)
+        const small = steps.length === 1 && ['move', 'goto', 'scroll', 'click'].includes(steps[0].kind)
+        return local(reply, { quiet: small && /^(Moved|The arrow is|Scrolled|Clicked)/.test(reply) })
+      }
     }
     if (/^undo( that| it| the organi[sz](e|ing)| organi[sz](e|ing)( my downloads)?)?$/.test(low) && lastRun.current) {
       await undo()
@@ -1537,7 +1606,9 @@ function Console({
     const q = value.trim()
     if (!q) return
     // taking control and stopping never wait behind the request they interrupt
-    const urgent = ['hold', 'release', 'estop'].includes(deckCommand(plainWords(q))?.do)
+    const urgent =
+      ['hold', 'release', 'estop'].includes(deckCommand(plainWords(q))?.do) ||
+      (isStop(plainWords(q)) && Boolean(hands?.busy.current))
     if (urgent && busy) {
       setText('')
       setMsgs((m) => [...m, { role: 'user', text: q }])

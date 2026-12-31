@@ -35,6 +35,8 @@ export async function computerStatus() {
   }
 }
 export const pcViaBridge = () => viaBridge
+/** Any computer-control route, the way this page reaches the PC (after computerStatus() found it). */
+export const onPc = (path, opts) => pc(path, opts)
 export const launchOnPc = (app) => pc('/launch', { method: 'POST', json: { app } })
 export const diagnosePc = () => pc('/diagnose', { timeout: 30000 })
 /** Close a program the normal way (like its X button, so it can still ask to save). Approval happens in the UI. */

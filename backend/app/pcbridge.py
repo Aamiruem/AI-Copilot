@@ -41,7 +41,7 @@ from .db import get_db, init_db
 from . import desktop_agents as agents
 from . import pc_apps
 from .api.jiwa_flows import make_router
-from .jarvis import computer, pcinfo
+from .jarvis import computer, hands, pcinfo
 from .pc_relay_client import relay
 from .security.rate_limit import RateLimiter
 
@@ -507,6 +507,37 @@ async def desk_computer_organize(plan_id: str, action: Literal["apply", "undo"],
 async def desk_computer_diagnose(request: Request):
     await _pc(request)
     return await _pc_run(computer.diagnose)
+
+
+hands_limiter = RateLimiter(120)
+screen_limiter = RateLimiter(240)
+
+
+async def _hands_user(request: Request, limiter: RateLimiter) -> None:
+    """The mouse, the keyboard and the live screen are only for a page open on this PC, never through the relay."""
+    if relay.user_for(request) is not None:
+        raise HTTPException(403, "The mouse and the live screen work only from a page on the PC itself.")
+    user = await _desk(request)
+    if not limiter.allow(f"bridge-hands:{user.get('id') or user.get('email')}"):
+        raise HTTPException(429, "Too many steps this minute.")
+
+
+@desk.post("/computer/hands")
+async def desk_hands(req: hands.HandsIn, request: Request):
+    await _hands_user(request, hands_limiter)
+    return await _pc_run(hands.do, req)
+
+
+@desk.post("/computer/hands/stop")
+async def desk_hands_stop(request: Request):
+    await _hands_user(request, screen_limiter)
+    return await _pc_run(hands.stop)
+
+
+@desk.get("/computer/screen")
+async def desk_screen(request: Request):
+    await _hands_user(request, screen_limiter)
+    return await _pc_run(hands.screen)
 
 
 app.include_router(desk)

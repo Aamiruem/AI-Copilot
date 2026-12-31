@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ..config import settings as app_settings
 from ..db import SessionLocal, get_db
 from ..llm.providers import setup_problem
-from ..jarvis import agents, brain, computer, engines, gemini_voice, mailbox, pcinfo, skills, slides, vision, voice
+from ..jarvis import agents, brain, computer, engines, gemini_voice, hands, mailbox, pcinfo, skills, slides, vision, voice
 from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
@@ -859,6 +859,42 @@ async def computer_diagnose(request: Request, user: User = Depends(current_user)
     import asyncio
 
     return await asyncio.to_thread(computer.diagnose)
+
+
+# JARVIS's hands (jarvis/hands.py): the mouse arrow, clicks and typing, one step per call, and the live screen
+hands_limiter = RateLimiter(120)
+screen_limiter = RateLimiter(240)
+
+
+def _hands(request: Request, user: User, limiter: RateLimiter) -> None:
+    try:
+        computer.require(request.client.host if request.client else None)
+    except computer.ControlError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    if not limiter.allow(f"hands:{user.id}"):
+        raise HTTPException(429, "Too many steps this minute.")
+
+
+@router.post("/computer/hands")
+def computer_hands(req: hands.HandsIn, request: Request, user: User = Depends(require_permission("desktop.agents")),
+                   db: Session = Depends(get_db)):
+    _hands(request, user, hands_limiter)
+    out = _run(hands.do, req)
+    if out["done"]:
+        record(db, "jarvis.computer.hands", req.note(), user.email, user.id)
+    return out
+
+
+@router.post("/computer/hands/stop")
+def computer_hands_stop(request: Request, user: User = Depends(require_permission("desktop.agents"))):
+    _run(computer.require, request.client.host if request.client else None)
+    return hands.stop()
+
+
+@router.get("/computer/screen")
+def computer_screen(request: Request, user: User = Depends(require_permission("desktop.agents"))):
+    _hands(request, user, screen_limiter)
+    return _run(hands.screen)
 
 
 # ------------------------------------------------------------------ ALTRON mailbox (owner only)

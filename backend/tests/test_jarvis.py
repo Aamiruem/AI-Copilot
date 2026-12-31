@@ -236,7 +236,7 @@ def test_research_cites_sources(client, fake_engines, monkeypatch):
     monkeypatch.setattr(research, "page", fake_page)
     fake_engines["local"].reply = "Answer with a claim [1]."
     r = client.post("/api/jarvis/research", headers=u["headers"], json={"question": "what is quantum computing"}).json()
-    assert r["answer"].endswith("[1].") and len(r["sources"]) == 3 and r["sources"][0]["n"] == 1
+    assert r["answer"].endswith("[1].") and len(r["sources"]) == 2 and r["sources"][0]["n"] == 1
     assert "numbered sources" in fake_engines["local"].calls[-1][0]["content"]
     fake_engines["local"] = None
     r = client.post("/api/jarvis/research", headers=u["headers"], json={"question": "what is quantum computing"}).json()

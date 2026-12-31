@@ -54,6 +54,8 @@ import { EyesView } from './EyesView'
 import { eyesCommand, useEyesDesk } from './eyesDesk'
 import { BriefingBoard } from './BriefingBoard'
 import { briefingCommand, useBriefingDesk } from './briefingDesk'
+import { ResearchBoard } from './ResearchBoard'
+import { researchCommand, useResearchDesk } from './researchDesk'
 import './jarvis.css'
 import './commandCenter.css'
 import { CommandCenter } from './CommandCenter'
@@ -733,7 +735,12 @@ export function Jarvis({ go }) {
   const desk = useEyesDesk({ eyes, updateVision, open: openEyes })
   const openBriefing = useCallback(() => setTab('briefing'), []) // eslint-disable-line react-hooks/exhaustive-deps
   const brief = useBriefingDesk({ open: openBriefing, speak: (t) => void jv.speak(t), ring: beep, askConfirm })
-  quietRef.current = () => brief.ringing && void brief.run({ do: 'quiet' })
+  const openResearch = useCallback(() => setTab('research'), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const study = useResearchDesk({ open: openResearch, speak: (t) => void jv.speak(t), askConfirm })
+  quietRef.current = () => {
+    if (brief.ringing) void brief.run({ do: 'quiet' })
+    study.stop()
+  }
   // the board is read when JARVIS opens, so an alarm rings on every tab; what was just said may have changed it
   const readBoard = brief.load
   useEffect(() => {
@@ -837,7 +844,7 @@ export function Jarvis({ go }) {
       />
       {help && <ShortcutsDialog onClose={() => setHelp(false)} send={(q) => bridge.current.send?.(q)} />}
       {connectOpen && <ConnectGuide system={system} onClose={() => setConnectOpen(false)} onConnected={setSystem} />}
-      {greeting && !['interface', 'console', 'eyes', 'briefing'].includes(tab) && (
+      {greeting && !['interface', 'console', 'eyes', 'briefing', 'research'].includes(tab) && (
         <GreetingCard
           greeting={greeting}
           compact
@@ -873,7 +880,7 @@ export function Jarvis({ go }) {
           onHelp={() => setHelp(true)}
         />
       )}
-      {!['hud', 'pc', 'interface', 'console', 'eyes', 'briefing'].includes(tab) && <TabBanner tab={tab} />}
+      {!['hud', 'pc', 'interface', 'console', 'eyes', 'briefing', 'research'].includes(tab) && <TabBanner tab={tab} />}
       {tab !== 'hud' && <LiveBoard tab={tab} go={go} openTab={setTab} onConnect={() => setConnectOpen(true)} />}
       <div hidden={tab !== 'console'}>
         <Console
@@ -890,6 +897,8 @@ export function Jarvis({ go }) {
           onEyes={tab === 'eyes'}
           brief={brief}
           onBriefing={tab === 'briefing'}
+          study={study}
+          onResearch={tab === 'research'}
           updateVision={updateVision}
           vision={vision}
           greeting={greeting}
@@ -961,7 +970,15 @@ export function Jarvis({ go }) {
           cancelPending={cancelPending}
         />
       )}
-      {tab === 'research' && <Research />}
+      {tab === 'research' && (
+        <ResearchBoard
+          desk={study}
+          jv={jv}
+          pending={pending}
+          confirmPending={confirmPending}
+          cancelPending={cancelPending}
+        />
+      )}
       {tab === 'monitors' && <Monitors />}
       {tab === 'skills' && <Skills />}
       {tab === 'engines' && <Engines />}
@@ -1117,6 +1134,8 @@ function Console({
   onEyes,
   brief,
   onBriefing,
+  study,
+  onResearch,
   updateVision,
   vision,
   greeting,
@@ -1582,8 +1601,11 @@ function Console({
       }
       return local(reply)
     }
+    const bare = q.replace(/^(?:hey |ok |okay )?jarvis[,!.]?\s*/i, '')
+    const find = study ? researchCommand(bare, { at: onResearch, working: Boolean(study.job) }) : null
+    if (find) return local(await study.run(find, { aloud: true }).catch((e) => e.message), { kind: 'research' })
     const day = brief
-      ? briefingCommand(q.replace(/^(?:hey |ok |okay )?jarvis[,!.]?\s*/i, ''), brief.clock(), {
+      ? briefingCommand(bare, brief.clock(), {
           at: onBriefing,
           ringing: Boolean(brief.ringing),
         })
@@ -1994,74 +2016,6 @@ function TimerChip({ t }) {
     <span className="jv-timer">
       ⏱ {t.label}: {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
     </span>
-  )
-}
-
-// ------------------------------------------------------------------ research
-function Research() {
-  const [q, setQ] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [r, setR] = useState(null)
-  const run = async (e) => {
-    e.preventDefault()
-    setBusy(true)
-    setR(null)
-    try {
-      setR(await api('/api/jarvis/research', { method: 'POST', json: { question: q }, timeout: 180000 }))
-    } catch (err) {
-      toast.err(err)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section className="jv-panel">
-      <div className="jv-ph">
-        <Search size={15} className="jv-dim" />
-        <h3>Deep research with citations (OpenJarvis “deep_research”)</h3>
-      </div>
-      <form className="jv-row" onSubmit={run}>
-        <input
-          style={{ flex: 1 }}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="e.g. Is RISC-V ready for laptops in 2026?"
-          minLength={3}
-        />
-        <button className="jv-btn primary" disabled={busy || q.trim().length < 3}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Search size={14} />} Research
-        </button>
-      </form>
-      <p className="jv-dim jv-small">
-        Searches the web three ways, reads the top pages, then answers only from them with [n] citations.
-      </p>
-      {busy && <div className="jv-empty">Searching and reading sources… this can take up to a minute.</div>}
-      {r && (
-        <>
-          <div className="jv-msg bot" style={{ maxWidth: '100%' }}>
-            {r.answer}
-          </div>
-          <div className="jv-tele">
-            <span className={`jv-chip ${r.engine}`}>{r.engine}</span>
-            {r.model && <span className="jv-chip">{r.model}</span>}
-            {r.latency_ms ? <span className="jv-chip">{r.latency_ms} ms</span> : null}
-          </div>
-          <div style={{ marginTop: 10 }}>
-            {r.sources.map((s) => (
-              <div key={s.n} className="jv-item">
-                <b className="jv-dim">[{s.n}]</b>
-                <div className="g">
-                  <a href={s.url} target="_blank" rel="noreferrer">
-                    {s.title}
-                  </a>
-                  <div className="jv-dim jv-small">{s.snippet}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-    </section>
   )
 }
 

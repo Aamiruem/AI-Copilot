@@ -17,9 +17,9 @@ from sqlalchemy.orm import Session
 from ..config import settings as app_settings
 from ..db import SessionLocal, get_db
 from ..llm.providers import setup_problem
-from ..jarvis import (agents, brain, computer, engines, gemini_voice, hands, inspector, mailbox, pcinfo, pcwatch, skills, slides,
-                      vision, voice)
-from ..models import JarvisMonitor, JarvisSkill, JarvisTrace, User, now_utc
+from ..jarvis import (agents, brain, computer, engines, gemini_voice, hands, inspector, mailbox, pcinfo, pcwatch, research,
+                      skills, slides, vision, voice)
+from ..models import JarvisMonitor, JarvisReport, JarvisSkill, JarvisTrace, User, dumps, iso, loads, now_utc
 from ..security.auth import current_user
 from ..security.rate_limit import RateLimiter
 from ..security.rbac import has
@@ -482,31 +482,106 @@ async def run_digest(user: User = Depends(current_user), db: Session = Depends(g
 
 class ResearchIn(BaseModel):
     question: str = Field(min_length=3, max_length=500)
+    depth: Literal["quick", "standard", "deep"] = "standard"
+    report_id: str = Field(default="", max_length=36)  # a follow-up question to this report
+
+
+KEEP_REPORTS = 60  # for each user; the oldest leave first
+
+
+def _report(r: JarvisReport) -> dict:
+    return {**loads(r.data, {}), "id": r.id, "question": r.question, "depth": r.depth, "created_at": iso(r.created_at)}
+
+
+async def _research(db: Session, user: User, req: ResearchIn, emit=None) -> dict:
+    s = brain.get_settings(db, user.id)
+    about = None
+    if req.report_id:
+        old = _report(_own(db, JarvisReport, user, req.report_id))
+        about = {"question": old["question"], "answer": old.get("answer", ""), "sources": old.get("sources") or []}
+    out = await research.run(req.question.strip(), s, req.depth, about, emit)
+    db.add(JarvisTrace(user_id=user.id, query=req.question, reply=research.as_text(out)[:8000], intent="research",
+                       category="research", engine=out.get("engine", "none"), model=out.get("model", "")[:120],
+                       latency_ms=out.get("latency_ms", 0), cost_usd=out.get("cost_usd") or 0.0,
+                       routed_by=(out.get("routed_by") or "")[:60]))
+    if out["engine"] != "none":  # a failed try is shown, not kept
+        row = JarvisReport(user_id=user.id, question=req.question.strip(), depth=req.depth, data=dumps(out))
+        db.add(row)
+        db.flush()
+        out = _report(row)
+        old_ids = [i for (i,) in db.query(JarvisReport.id).filter(JarvisReport.user_id == user.id)
+                   .order_by(JarvisReport.created_at.desc()).offset(KEEP_REPORTS)]
+        if old_ids:
+            db.query(JarvisReport).filter(JarvisReport.id.in_(old_ids)).delete()
+    db.commit()
+    record(db, "jarvis.research", req.question[:200], user.email, user.id)
+    return out
 
 
 @router.post("/research")
 async def run_research(req: ResearchIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not heavy_limiter.allow(f"jresearch:{user.id}"):
         raise HTTPException(429, "Too many research requests this minute.")
-    s = brain.get_settings(db, user.id)
-    out = await agents.research(req.question, s)
-    db.add(
-        JarvisTrace(
-            user_id=user.id,
-            query=req.question,
-            reply=out["answer"][:8000],
-            intent="research",
-            category="research",
-            engine=out.get("engine", "none"),
-            model=out.get("model", "")[:120],
-            latency_ms=out.get("latency_ms", 0),
-            cost_usd=out.get("cost_usd") or 0.0,
-            routed_by=(out.get("routed_by") or "")[:60],
-        )
-    )
-    db.commit()
-    record(db, "jarvis.research", req.question[:200], user.email, user.id)
+    return await _research(db, user, req)
+
+
+@router.post("/research/stream")
+async def stream_research(req: ResearchIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The same research as NDJSON lines while it happens: search, sources, read, write, delta, reset, then done or error."""
+    if not heavy_limiter.allow(f"jresearch:{user.id}"):
+        raise HTTPException(429, "Too many research requests this minute.")
+    if req.report_id:
+        _own(db, JarvisReport, user, req.report_id)  # a missing report is a plain 404, not a broken stream
+    uid = user.id
+    queue: asyncio.Queue[dict] = asyncio.Queue()
+
+    async def work() -> None:
+        with SessionLocal() as own:  # the request's session closes before the stream finishes
+            try:
+                out = await _research(own, own.get(User, uid), req, queue.put)
+                await queue.put({"type": "done", "result": out})
+            except Exception as exc:  # noqa: BLE001 - reported to the client instead of a broken stream
+                log.exception("jarvis research failed")
+                await queue.put({"type": "error", "detail": f"The research stopped: {type(exc).__name__}"})
+
+    async def lines():
+        task = asyncio.create_task(work())
+        try:
+            while True:
+                item = await queue.get()
+                yield json.dumps(item, default=str) + "\n"
+                if item["type"] in ("done", "error"):
+                    break
+        finally:
+            if not task.done():
+                task.cancel()  # the user pressed stop
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.get("/research/reports")
+def list_reports(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = (db.query(JarvisReport).filter(JarvisReport.user_id == user.id).order_by(JarvisReport.created_at.desc())
+            .limit(KEEP_REPORTS))
+    out = []
+    for r in map(_report, rows):
+        out.append({"id": r["id"], "question": r["question"], "depth": r["depth"], "created_at": r["created_at"],
+                    "answer": r.get("answer", "")[:220], "sources": len(r.get("sources", [])),
+                    "confidence": r.get("confidence", "")})
     return out
+
+
+@router.get("/research/reports/{rid}")
+def get_report(rid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _report(_own(db, JarvisReport, user, rid))
+
+
+@router.delete("/research/reports/{rid}")
+def delete_report(rid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    db.delete(_own(db, JarvisReport, user, rid))
+    db.commit()
+    return {"deleted": rid}
 
 
 class PresentationIn(BaseModel):

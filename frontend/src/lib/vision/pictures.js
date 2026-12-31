@@ -55,7 +55,7 @@ export async function pictures(names) {
       if (!seen.has(n)) {
         const p = await one(n).catch(() => null)
         if (!p) return null
-        seen.set(n, p)
+        seen.set(n, { ...p, asked: n })
       }
       return seen.get(n)
     }),

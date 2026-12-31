@@ -3,6 +3,8 @@ import html
 import ipaddress
 import re
 import socket
+import ssl
+from functools import lru_cache
 from urllib.parse import parse_qs, quote_plus, urljoin, urlparse
 
 import httpx
@@ -13,6 +15,12 @@ from .base import ToolError, register, schema
 USER_AGENT = "Mozilla/5.0 (compatible; CopilotResearchAgent/1.0)"
 MAX_BYTES = 2_000_000
 MAX_REDIRECTS = 3
+
+
+@lru_cache(maxsize=1)
+def _tls() -> ssl.SSLContext:
+    """One TLS setup for all requests: building it takes about half a second and stops everything meanwhile."""
+    return httpx.create_ssl_context()
 
 
 def check_url(url: str) -> str:
@@ -51,7 +59,8 @@ def html_to_text(raw: str) -> tuple[str, str]:
 
 async def safe_get(url: str, *, params: dict | None = None) -> httpx.Response:
     current = check_url(url)
-    async with httpx.AsyncClient(timeout=15, follow_redirects=False, headers={"User-Agent": USER_AGENT}) as client:
+    async with httpx.AsyncClient(timeout=15, follow_redirects=False, headers={"User-Agent": USER_AGENT},
+                                 verify=_tls()) as client:
         for _ in range(MAX_REDIRECTS + 1):
             resp = await client.get(current, params=params)
             params = None

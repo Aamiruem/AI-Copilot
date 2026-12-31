@@ -1429,6 +1429,18 @@ class JarvisTrace(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
 
 
+class JarvisReport(Base):
+    """A finished deep-research report, kept so it can be opened again."""
+
+    __tablename__ = "jarvis_reports"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    question: Mapped[str] = mapped_column(String(500), default="")
+    depth: Mapped[str] = mapped_column(String(10), default="standard")  # quick | standard | deep
+    data: Mapped[str] = mapped_column(Text, default="{}")  # what research.run() returned
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
 class JarvisMonitor(Base):
     """A watcher (OpenJarvis 'monitor operative'): checks a public URL on a schedule and remembers its state."""
 

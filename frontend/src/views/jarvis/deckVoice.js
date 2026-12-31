@@ -132,6 +132,18 @@ export const SAY = [
       'Set my briefing at 8 am',
     ],
   ],
+  [
+    'Research',
+    [
+      'Deep research on solar power',
+      'Go deeper',
+      'Read it to me',
+      'Open source 2',
+      'Save it',
+      'Make slides',
+      'Show my reports',
+    ],
+  ],
   ['This page', ['What needs me?', 'Approve it', 'Take control', 'Emergency stop', 'Auto approve off', 'Free hand on']],
   [
     'My screen',

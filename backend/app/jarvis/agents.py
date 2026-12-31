@@ -13,8 +13,8 @@ import httpx
 from sqlalchemy.orm import Session
 
 from ..models import CyberFinding, JarvisMonitor, JarvisSettings, Notification, Task, dumps, iso, loads
-from ..tools.web import check_url, html_to_text, safe_get, search_web
-from . import actions, engines
+from ..tools.web import check_url, html_to_text, safe_get
+from . import actions
 
 log = logging.getLogger("copilot.jarvis")
 
@@ -117,62 +117,12 @@ async def digest(db: Session, user_id: str, s: JarvisSettings, ctx=None) -> dict
 
 
 # ------------------------------------------------------------------ deep research
-async def _page(url: str) -> str:
-    try:
-        check_url(url)
-        r = await safe_get(url)
-        if "html" not in r.headers.get("content-type", "") and "text" not in r.headers.get("content-type", ""):
-            return ""
-        return html_to_text(r.text)[1][:3500]
-    except Exception:  # noqa: BLE001 - unreachable or blocked page: skip it
-        return ""
+async def research(question: str, s: JarvisSettings, depth: str = "quick") -> dict:
+    """Deep research for the chat and for tasks: one text with [n] citations, and its sources."""
+    from . import research as deep
 
-
-async def research(question: str, s: JarvisSettings, prefer_cloud: bool = False) -> dict:
-    """Search (3 query variants), read the top pages, then answer with numbered citations [n]."""
-    queries = [question, f"{question} explained", f"{question} latest"]
-    seen, sources = set(), []
-    for q in queries:
-        try:
-            for r in await search_web(q, 5):
-                if r["url"] and r["url"] not in seen and len(sources) < 6:
-                    seen.add(r["url"])
-                    sources.append(r)
-        except Exception as exc:  # noqa: BLE001
-            log.info("research search failed: %s", exc)
-    if not sources:
-        return {"answer": "I couldn't reach the web search provider, so I can't research this right now.", "sources": [], "engine": "none"}
-    texts = await asyncio.gather(*[_page(src["url"]) for src in sources])
-    for src, text in zip(sources, texts, strict=True):
-        src["excerpt"] = text or src.get("snippet", "")
-    corpus = "\n\n".join(f"[{i + 1}] {src['title']} — {src['url']}\n{src['excerpt'][:2500]}" for i, src in enumerate(sources))
-    msgs = [
-        {
-            "role": "system",
-            "content": "You are a careful research analyst. Answer ONLY from the numbered sources. "
-            "Cite every claim with [n]. If sources disagree or are thin, say so. "
-            "End with a one-line confidence statement.",
-        },
-        {"role": "user", "content": f"Question: {question}\n\nSources:\n{corpus}"},
-    ]
-    ans = await engines.answer(msgs, s.policy, prefer_cloud, s.local_model)
-    out_sources = [{"n": i + 1, "title": x["title"], "url": x["url"], "snippet": x["excerpt"][:300]} for i, x in enumerate(sources)]
-    if ans.engine == "none":
-        bullets = "\n".join(f"[{x['n']}] {x['title']}: {x['snippet'][:200]}" for x in out_sources)
-        return {
-            "answer": "No language model is available to synthesise an answer, so here are the sources I found:\n" + bullets,
-            "sources": out_sources,
-            "engine": "none",
-        }
-    return {
-        "answer": ans.text,
-        "sources": out_sources,
-        "engine": ans.engine,
-        "model": ans.model,
-        "latency_ms": ans.latency_ms,
-        "cost_usd": ans.cost_usd,
-        "routed_by": ans.routed_by,
-    }
+    out = await deep.run(question, s, depth)
+    return {**out, "answer": deep.as_text(out)}
 
 
 # ------------------------------------------------------------------ monitors

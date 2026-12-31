@@ -4,7 +4,7 @@ morning briefing, deep research and doctor. External services are faked; nothing
 import httpx
 import pytest
 
-from app.jarvis import actions, agents, engines, skills
+from app.jarvis import actions, agents, engines, research, skills
 from app.llm.providers import LLMResult
 from app.models import Task
 from conftest import make_user
@@ -228,19 +228,19 @@ def test_research_cites_sources(client, fake_engines, monkeypatch):
     u = make_user(client)
 
     async def fake_search(q, n=5):
-        return [{"title": f"Src {q[:5]}", "url": f"https://ex.example/{abs(hash(q))}", "snippet": "facts"}]
+        return [{"title": f"Src {q[:5]}", "url": f"https://ex{abs(hash(q))}.example/a", "snippet": "facts"}]
 
     async def fake_page(url):
         return "Detailed facts about the topic."
-    monkeypatch.setattr(agents, "search_web", fake_search)
-    monkeypatch.setattr(agents, "_page", fake_page)
+    monkeypatch.setattr(research, "search_web", fake_search)
+    monkeypatch.setattr(research, "page", fake_page)
     fake_engines["local"].reply = "Answer with a claim [1]."
     r = client.post("/api/jarvis/research", headers=u["headers"], json={"question": "what is quantum computing"}).json()
     assert r["answer"].endswith("[1].") and len(r["sources"]) == 3 and r["sources"][0]["n"] == 1
     assert "numbered sources" in fake_engines["local"].calls[-1][0]["content"]
     fake_engines["local"] = None
     r = client.post("/api/jarvis/research", headers=u["headers"], json={"question": "what is quantum computing"}).json()
-    assert r["engine"] == "none" and "[1]" in r["answer"]
+    assert r["engine"] == "none" and r["single"][0]["cites"] == [1]
 
 
 def test_news_parsing_and_doctor(client, monkeypatch):

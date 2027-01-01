@@ -107,7 +107,9 @@ def auth_config(db: Session = Depends(get_db)):
     """Public: lets the UI decide which sign-up / sign-in options to show."""
     channels = otp_delivery.channels()
     return {"registration_open": settings.allow_registration or db.query(User).count() == 0,
-            "has_users": db.query(User).count() > 0, "auth_configured": settings.auth_configured,
+            "has_users": db.query(User).count() > 0,
+            "setup_code_needed": bool(settings.owner_setup_code) and db.query(User).count() == 0,
+            "auth_configured": settings.auth_configured,
             "verification_required": otp.verification_required(),
             "otp_channels": {c: bool(p) for c, p in channels.items()},
             "email_dev_console": channels["email"] == "console", "otp_length": settings.otp_length,
@@ -121,8 +123,8 @@ async def register(req: RegisterRequest, request: Request, db: Session = Depends
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is closed. Ask an administrator for an account.")
     if first_user and settings.owner_setup_code and not secrets.compare_digest(
             req.setup_code.encode(), settings.owner_setup_code.encode()):
-        raise HTTPException(403, "This server is waiting for its owner. Open the private setup link to create the "
-                                 "first account.")
+        raise HTTPException(403, "This server is waiting for its owner. Enter the setup code, or open the private "
+                                 "setup link, to create the first account.")
     if problem := password_problems(req.password):
         raise HTTPException(422, problem)
     needs_verification = otp.verification_required()

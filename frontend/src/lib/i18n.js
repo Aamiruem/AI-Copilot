@@ -202,6 +202,9 @@ const HI = {
   'Create an account': 'खाता बनाइए',
   'Already have an account?': 'पहले से खाता है?',
   'At least 10 characters, mixing letters and numbers.': 'कम से कम 10 अक्षर, जिनमें अक्षर और अंक दोनों हों।',
+  'Setup code': 'सेटअप कोड',
+  'Only the owner has it. You can also paste the whole private link here.':
+    'यह केवल मालिक के पास है। आप पूरा निजी लिंक भी यहाँ चिपका सकते हैं।',
   'Your AI problem-solving team.': 'आपकी एआई समस्या-समाधान टीम।',
   'Understand, plan, delegate, verify and deliver — with your approval on anything risky.':
     'समझना, योजना बनाना, काम सौंपना, जाँचना और प्रस्तुत करना — हर जोखिम भरे काम पर आपकी अनुमति के साथ।',

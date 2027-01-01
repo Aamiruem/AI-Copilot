@@ -54,3 +54,36 @@ it('counts down after too many tries, then lets the person try again', async () 
   expect(screen.queryByRole('alert')).toBeNull()
   globalThis.fetch = config
 })
+
+it('asks for the setup code for the first account, and accepts the whole private link', async () => {
+  const sent = []
+  globalThis.fetch = vi.fn(async (url, init) => {
+    if (!String(url).endsWith('/register'))
+      return Response.json({
+        has_users: false,
+        setup_code_needed: true,
+        registration_open: true,
+        auth_configured: true,
+      })
+    sent.push(JSON.parse(init.body))
+    return Response.json({ detail: 'stop here' }, { status: 403 })
+  })
+  render(<Login />)
+  const code = await screen.findByLabelText(/Setup code/)
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@example.com' } })
+  fireEvent.change(document.getElementById('login-password'), { target: { value: 'Long-enough-1' } })
+  const go = screen.getByRole('button', { name: /Create the Super Admin account/ })
+  for (const text of [' ab-C_9 ', 'https://site.example/register#setup=ab-C_9']) {
+    fireEvent.change(code, { target: { value: text } })
+    fireEvent.click(go)
+    await waitFor(() => expect(go).toBeEnabled())
+  }
+  expect(sent.map((x) => x.setup_code)).toEqual(['ab-C_9', 'ab-C_9'])
+})
+
+it('uses the new online server when a browser remembers the retired one', async () => {
+  const { getApiBase } = await import('../lib/api')
+  localStorage.setItem('copilot.apiBase', 'https://aamir-ai-api.onrender.com')
+  expect(getApiBase()).not.toMatch(/onrender/)
+  expect(localStorage.getItem('copilot.apiBase')).toBeNull()
+})

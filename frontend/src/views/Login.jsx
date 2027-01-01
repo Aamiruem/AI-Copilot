@@ -25,6 +25,7 @@ import {
   getApiBase,
   googleSignInUrl,
   login,
+  linkSetupCode,
   register,
   sendCode,
   serverIsRemote,
@@ -94,6 +95,7 @@ export function Login({ initialMode = 'login' }) {
   const [showPassword, setShowPassword] = useState(false)
   const [googleNote, setGoogleNote] = useState(false)
   const [name, setName] = useState('')
+  const [setup, setSetup] = useState(linkSetupCode) // the owner's code for the first account
   const [channel, setChannel] = useState('email')
   const [phone, setPhone] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -199,7 +201,7 @@ export function Login({ initialMode = 'login' }) {
     setBusy(true)
     setError('')
     try {
-      const r = mode === 'login' ? await login(email, password) : await register(email, password, name)
+      const r = mode === 'login' ? await login(email, password) : await register(email, password, name, setup)
       if (r.verification) needCode(r.verification, mode)
       else if (r.mfa) needMfa(r.mfa)
     } catch (err) {
@@ -463,6 +465,22 @@ export function Login({ initialMode = 'login' }) {
                   <small className="muted">{t('At least 10 characters, mixing letters and numbers.')}</small>
                 )}
               </div>
+              {mode === 'register' && config?.setup_code_needed && (
+                <label className="field">
+                  {t('Setup code')}
+                  <input
+                    required
+                    value={setup}
+                    onChange={(e) => setSetup(e.target.value)}
+                    autoComplete="off"
+                    spellCheck="false"
+                    maxLength={300}
+                  />
+                  <small className="muted">
+                    {t('Only the owner has it. You can also paste the whole private link here.')}
+                  </small>
+                </label>
+              )}
               {errorBox}
               <button className="btn primary lg" disabled={busy || !config || wait > 0}>
                 {busy ? <Loader2 size={16} className="spin" /> : <ArrowRight size={16} />}

@@ -116,7 +116,7 @@ services:
     autoDeployTrigger: checksPass
     envVars:
       - key: VITE_API_BASE
-        value: https://aamir-ai-api.onrender.com
+        value: https://autopilot-api-one.vercel.app
       # SEO: canonical URL, absolute Open Graph image and sitemap.xml
       # one canonical address for every copy of the site, so search engines do not see duplicates
       - key: VITE_SITE_URL

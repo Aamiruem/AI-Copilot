@@ -6,7 +6,11 @@
 
 const BASE_KEY = 'copilot.apiBase'
 const REFRESH_KEY = 'copilot.refresh'
-const DEFAULT_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000'
+// The first online server is gone. A copy of the site built for it, or a browser that remembers it, uses the new one.
+const RETIRED = /\/\/aamir-ai-api\.onrender\.com/i
+const ONLINE_BASE = 'https://autopilot-api-one.vercel.app'
+const BUILT_BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8000'
+const DEFAULT_BASE = RETIRED.test(BUILT_BASE) ? ONLINE_BASE : BUILT_BASE
 
 function storageGet(key) {
   try {
@@ -51,8 +55,7 @@ export function getApiBase() {
     storageSet(BASE_KEY, null)
     saved = null
   }
-  // the first online server, replaced by the one on Vercel: a browser may still remember it
-  if (saved && /\/\/aamir-ai-api\.onrender\.com/i.test(saved)) {
+  if (saved && RETIRED.test(saved)) {
     storageSet(BASE_KEY, null)
     saved = null
   }
@@ -225,11 +228,13 @@ export async function consumeOAuthRedirect() {
 
 export const login = (email, password) => authPost('/api/auth/login', { email, password })
 /** The owner's private link ends in #setup=<code>. The part after # is never sent to a server with the address. */
-const setupCode = () => new URLSearchParams(window.location.hash.slice(1)).get('setup')
-export const register = (email, password, name) => {
-  const code = setupCode()
-  return authPost('/api/auth/register', { email, password, name, ...(code && { setup_code: code }) })
-}
+const codeIn = (text) => (text.match(/(?:^|[#&\s])setup=([\w-]+)/) || [])[1] || ''
+// read once at the start, so the code is kept while the visitor moves between pages
+export const linkSetupCode = typeof window === 'undefined' ? '' : codeIn(window.location.hash)
+/** What was typed or pasted: the code alone, or the whole private link. */
+export const cleanSetupCode = (text) => codeIn(text) || text.trim()
+export const register = (email, password, name, code = '') =>
+  authPost('/api/auth/register', { email, password, name, ...(code && { setup_code: cleanSetupCode(code) }) })
 
 // One-time codes: sign in with a code, password reset, email/phone verification.
 export const sendCode = (purpose, channel, destination) =>

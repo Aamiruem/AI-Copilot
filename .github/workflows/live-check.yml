@@ -1,20 +1,25 @@
-# Keeps the free Render server awake (it sleeps after about 15 idle minutes) and reports when it does not answer.
+# Wakes the server on Vercel every 30 minutes so that due work runs (scheduled posts, workflows, reminders, queued
+# jobs) and reports when it does not answer. More often would use up the free database's monthly hours.
 name: Live check
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
   group: live-check
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  health:
+  tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
-      - run: curl -fsS --retry 6 --retry-delay 15 --retry-all-errors --max-time 30 https://aamir-ai-api.onrender.com/health
+      - env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: >-
+          curl -fsS --retry 1 --retry-delay 20 --retry-all-errors --max-time 300
+          -H "Authorization: Bearer $CRON_SECRET" https://autopilot-api-one.vercel.app/api/cron/tick

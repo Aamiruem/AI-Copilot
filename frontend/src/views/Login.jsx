@@ -291,7 +291,7 @@ export function Login({ initialMode = 'login' }) {
   const channelLabel = CHANNELS.find((c) => c.id === channel).label
   const isReset = challenge?.purpose === 'reset_password'
   const google = config && !isDesktop && ['login', 'register', 'code'].includes(mode)
-  const signingIn = (mode === 'login' || mode === 'code') && !firstRun
+  const signingIn = mode === 'login' || mode === 'code'
   const method = mode === 'login' ? 'password' : channel
   function pickMethod(id) {
     setError('')
@@ -302,7 +302,9 @@ export function Login({ initialMode = 'login' }) {
   }
 
   const subtitle = {
-    login: t('Welcome back. Sign in to your workspace.'),
+    login: firstRun
+      ? t('This server has no account yet. Choose Sign up to create the first one.')
+      : t('Welcome back. Sign in to your workspace.'),
     register: firstRun
       ? 'This is a new installation. The first account becomes the Super Admin.'
       : config?.verification_required
@@ -348,28 +350,26 @@ export function Login({ initialMode = 'login' }) {
           <div className="row between auth-top">
             <Logo size={44} />
             <div className="auth-top-right">
-              {!firstRun && (
-                <div className="auth-tabs" role="group" aria-label={t('Account')}>
+              <div className="auth-tabs" role="group" aria-label={t('Account')}>
+                <button
+                  type="button"
+                  className={signingIn ? 'on' : ''}
+                  aria-pressed={signingIn}
+                  onClick={() => go('login')}
+                >
+                  {t('Log in')}
+                </button>
+                {config?.registration_open !== false && (
                   <button
                     type="button"
-                    className={signingIn ? 'on' : ''}
-                    aria-pressed={signingIn}
-                    onClick={() => go('login')}
+                    className={mode === 'register' ? 'on' : ''}
+                    aria-pressed={mode === 'register'}
+                    onClick={() => go('register')}
                   >
-                    {t('Log in')}
+                    {t('Sign up')}
                   </button>
-                  {config?.registration_open !== false && (
-                    <button
-                      type="button"
-                      className={mode === 'register' ? 'on' : ''}
-                      aria-pressed={mode === 'register'}
-                      onClick={() => go('register')}
-                    >
-                      {t('Sign up')}
-                    </button>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
               <label className="lang-pick">
                 <Languages size={14} aria-hidden="true" />
                 <span className="sr-only">{t('Language')}</span>
@@ -553,7 +553,7 @@ export function Login({ initialMode = 'login' }) {
             </form>
           )}
 
-          {google && !firstRun && (
+          {google && (
             <>
               <div className="divider" role="separator">
                 <span>{t('or')}</span>
@@ -577,7 +577,7 @@ export function Login({ initialMode = 'login' }) {
 
           {config?.guest_enabled && ['login', 'register', 'code'].includes(mode) && (
             <div className="stack">
-              {!google || firstRun ? (
+              {!google ? (
                 <div className="divider" role="separator">
                   <span>{t('or')}</span>
                 </div>
@@ -681,7 +681,7 @@ export function Login({ initialMode = 'login' }) {
               )}
             </p>
           )}
-          {config && !firstRun && (signingIn || mode === 'register') && (
+          {config && (signingIn || mode === 'register') && (
             <p className="auth-switch">
               {signingIn ? (
                 canRegister ? (

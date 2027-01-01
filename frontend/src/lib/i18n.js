@@ -205,6 +205,8 @@ const HI = {
   'Setup code': 'सेटअप कोड',
   'This is not your password. Only the owner has it; you can also paste the whole private link here.':
     'यह आपका पासवर्ड नहीं है। यह केवल मालिक के पास है; आप पूरा निजी लिंक भी यहाँ चिपका सकते हैं।',
+  'This server has no account yet. Choose Sign up to create the first one.':
+    'इस सर्वर पर अभी कोई खाता नहीं है। पहला खाता बनाने के लिए साइन अप चुनें।',
   'Continue without an account': 'बिना खाते के आगे बढ़ें',
   'Private and temporary: your work is deleted when you sign out. Email, calls, publishing and computer control need an account.':
     'निजी और अस्थायी: साइन आउट करने पर आपका काम हटा दिया जाता है। ईमेल, कॉल, प्रकाशन और कंप्यूटर नियंत्रण के लिए खाता चाहिए।',

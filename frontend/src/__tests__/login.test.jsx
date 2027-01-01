@@ -116,3 +116,18 @@ it('opens the app without an account, also before the server has an owner, and o
   expect(calls).toEqual(['POST'])
   adoptSession({ refresh_token: null })
 })
+
+it('always shows Log in, Sign up and Google, also before the first account exists', async () => {
+  globalThis.fetch = vi.fn(async () =>
+    Response.json({ has_users: false, setup_code_needed: true, registration_open: true, auth_configured: true }),
+  )
+  render(<Login />)
+  await screen.findByLabelText(/Setup code/)
+  expect(screen.getByRole('button', { name: 'Sign up' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: /Continue with Google/ })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  expect(screen.queryByLabelText(/Setup code/)).toBeNull()
+  expect(screen.getByText(/no account yet/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
+  expect(screen.getByLabelText(/Setup code/)).toBeInTheDocument()
+})

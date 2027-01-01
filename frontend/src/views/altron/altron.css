@@ -2374,6 +2374,9 @@ button.al-so-pill:hover {
   flex-wrap: wrap;
 }
 @container (max-width: 960px) {
+  .al-stage > :is(.al-pc, .al-photo) {
+    align-self: start;
+  }
   .al-stage {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }

@@ -11,13 +11,14 @@ from datetime import UTC, datetime, timedelta
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
 from ..models import RefreshToken, User, new_id
+from . import guests
 
 ALGORITHM = "HS256"
 _hasher = PasswordHasher()  # argon2id with library-recommended parameters
@@ -139,16 +140,19 @@ def user_from_token(db: Session, token: str | None) -> User:
 
 
 def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
-                 db: Session = Depends(get_db)) -> User:
+                 db: Session = Depends(get_db), request: Request = None) -> User:
     """The signed-in account. A plain function, so its query runs in a worker thread and never stalls the server."""
     _require_secret()
     try:
         user = user_from_token(db, creds.credentials if creds else None)
         db.commit()  # nothing to save: hands the connection back while the request waits for a free worker thread
-        return user
     except AuthError as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc),
                             headers={"WWW-Authenticate": "Bearer"}) from exc
+    if request is not None and guests.is_guest(user) and (
+            refused := guests.refusal(user, request.method, request.url.path)):
+        raise HTTPException(*refused)
+    return user
 
 
 async def require_admin(user: User = Depends(current_user)) -> User:

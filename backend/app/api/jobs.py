@@ -208,7 +208,7 @@ def read_one(notification_id: str, user: User = Depends(current_user), db: Sessi
 # ------------------------------------------------------------------ admin
 @router.get("/admin/users", dependencies=[Depends(require("users.view"))])
 def admin_users(db: Session = Depends(get_db)):
-    return [user_dict(u) for u in db.query(User).order_by(User.created_at).all()]
+    return [user_dict(u) for u in db.query(User).filter(User.role != "guest").order_by(User.created_at).all()]
 
 
 @router.get("/admin/roles")

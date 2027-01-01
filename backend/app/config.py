@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     refresh_token_days: int = 14
     allow_registration: bool = True  # the first account created becomes admin
+    allow_guests: bool = False  # "Continue without an account": private, temporary accounts (security/guests.py)
     # With a code set, the first account (the owner) needs it, so a stranger cannot claim a new public server.
     owner_setup_code: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:4173,app://copilot"

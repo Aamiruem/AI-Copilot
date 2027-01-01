@@ -12,6 +12,16 @@
 **First account:** while the database has no account, creating one needs the private link
 `https://ai-copilot-7jkj.vercel.app/register#setup=<OWNER_SETUP_CODE>`. That account becomes the Super Admin.
 
+**Without an account:** `ALLOW_GUESTS=true` shows "Continue without an account" on the sign-in page. Each visitor gets a
+private, temporary account that is deleted after signing out (or 14 days without a visit). Mail, calls, publishing,
+scans, connections, running code and computer control need a real account (`backend/app/security/guests.py`). Guests use
+the server's AI key, so they are limited per minute and per day. Set it to `false` and redeploy to switch guests off.
+
+**Sign in with Google:** needs `PUBLIC_API_URL=https://autopilot-api-one.vercel.app`. In Google Cloud Console create an
+OAuth client of type *Web application* with the redirect address
+`https://autopilot-api-one.vercel.app/api/auth/oauth/google/callback`, then paste its client ID and secret in
+**Admin → Sign-in options** as the Super Admin.
+
 **Settings** are environment variables of `autopilot-api`: `DATABASE_URL` (set by Neon), `JWT_SECRET`, `SECRETS_KEY`,
 `CRON_SECRET`, `OWNER_SETUP_CODE`, `LLM_*`, `CORS_ORIGINS` (every website address that may use the server). Redeploy after
 a change. Keep `SECRETS_KEY`: saved passwords and tokens cannot be read without it.

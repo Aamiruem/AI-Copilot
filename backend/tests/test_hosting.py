@@ -71,6 +71,9 @@ def test_only_the_owner_can_make_the_first_account(client, monkeypatch):
         def query(self, *_):
             return self
 
+        def filter(self, *_):
+            return self
+
         def count(self):
             return 0
 

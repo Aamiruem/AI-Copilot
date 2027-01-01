@@ -203,8 +203,11 @@ const HI = {
   'Already have an account?': 'पहले से खाता है?',
   'At least 10 characters, mixing letters and numbers.': 'कम से कम 10 अक्षर, जिनमें अक्षर और अंक दोनों हों।',
   'Setup code': 'सेटअप कोड',
-  'Only the owner has it. You can also paste the whole private link here.':
-    'यह केवल मालिक के पास है। आप पूरा निजी लिंक भी यहाँ चिपका सकते हैं।',
+  'This is not your password. Only the owner has it; you can also paste the whole private link here.':
+    'यह आपका पासवर्ड नहीं है। यह केवल मालिक के पास है; आप पूरा निजी लिंक भी यहाँ चिपका सकते हैं।',
+  'Continue without an account': 'बिना खाते के आगे बढ़ें',
+  'Private and temporary: your work is deleted when you sign out. Email, calls, publishing and computer control need an account.':
+    'निजी और अस्थायी: साइन आउट करने पर आपका काम हटा दिया जाता है। ईमेल, कॉल, प्रकाशन और कंप्यूटर नियंत्रण के लिए खाता चाहिए।',
   'Your AI problem-solving team.': 'आपकी एआई समस्या-समाधान टीम।',
   'Understand, plan, delegate, verify and deliver — with your approval on anything risky.':
     'समझना, योजना बनाना, काम सौंपना, जाँचना और प्रस्तुत करना — हर जोखिम भरे काम पर आपकी अनुमति के साथ।',

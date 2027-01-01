@@ -10,6 +10,7 @@ ROLE_LABELS = {
     "developer": "Developer",
     "operator": "Agent Operator",
     "user": "User",
+    "guest": "Guest",  # no account (security/guests.py); never assigned by hand, so not in ROLES
 }
 PRIVILEGED = {"super_admin", "admin"}  # only a Super Admin may grant, change or revoke these
 

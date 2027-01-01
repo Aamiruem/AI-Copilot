@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { adoptSession, currentUser } from '../lib/api'
 import { Login } from '../views/Login'
 
 beforeEach(() => {
@@ -86,4 +87,32 @@ it('uses the new online server when a browser remembers the retired one', async 
   localStorage.setItem('copilot.apiBase', 'https://aamir-ai-api.onrender.com')
   expect(getApiBase()).not.toMatch(/onrender/)
   expect(localStorage.getItem('copilot.apiBase')).toBeNull()
+})
+
+it('opens the app without an account, also before the server has an owner, and only when allowed', async () => {
+  const calls = []
+  let allowed = false
+  globalThis.fetch = vi.fn(async (url, init) => {
+    if (String(url).endsWith('/guest')) {
+      calls.push(init.method)
+      return Response.json({ access_token: 'a', refresh_token: 'r', user: { id: 'g', role: 'guest' } }, { status: 201 })
+    }
+    return Response.json({
+      has_users: false,
+      setup_code_needed: true,
+      registration_open: true,
+      auth_configured: true,
+      guest_enabled: allowed,
+    })
+  })
+  const { unmount } = render(<Login />)
+  await screen.findByLabelText(/Setup code/)
+  expect(screen.queryByRole('button', { name: 'Continue without an account' })).toBeNull()
+  unmount()
+  allowed = true
+  render(<Login />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Continue without an account' }))
+  await waitFor(() => expect(currentUser()?.role).toBe('guest'))
+  expect(calls).toEqual(['POST'])
+  adoptSession({ refresh_token: null })
 })

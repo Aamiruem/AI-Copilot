@@ -19,7 +19,7 @@ from ..models import (AgentMessage, AltronChat, AltronLog, AltronMemory, AltronT
                       MessageFeedback, MlModel, MlPrediction, Note, Notification, Run, RunEvent, SupportCall, SupportCustomer, SupportEvent,
                       SupportIssue, Task, User, Workflow, iso)
 from ..schemas import LoginRequest, PasswordChange, ProfileUpdate, RefreshRequest, RegisterRequest
-from ..security import mfa, oauth, otp
+from ..security import guests, mfa, oauth, otp
 from ..security.auth import (AuthError, create_access_token, create_mfa_token, current_user, decode_access_token,
                              hash_password, issue_refresh_token, password_problems, revoke_all_for_user,
                              revoke_refresh_token, rotate_refresh_token, verify_password)
@@ -106,9 +106,10 @@ def _verification_pending(challenge: dict | None, error: str = "", status_code: 
 def auth_config(db: Session = Depends(get_db)):
     """Public: lets the UI decide which sign-up / sign-in options to show."""
     channels = otp_delivery.channels()
-    return {"registration_open": settings.allow_registration or db.query(User).count() == 0,
-            "has_users": db.query(User).count() > 0,
-            "setup_code_needed": bool(settings.owner_setup_code) and db.query(User).count() == 0,
+    no_owner = guests.no_owner_yet(db)
+    return {"registration_open": settings.allow_registration or no_owner, "has_users": not no_owner,
+            "setup_code_needed": bool(settings.owner_setup_code) and no_owner,
+            "guest_enabled": settings.allow_guests and settings.auth_configured,
             "auth_configured": settings.auth_configured,
             "verification_required": otp.verification_required(),
             "otp_channels": {c: bool(p) for c, p in channels.items()},
@@ -118,13 +119,13 @@ def auth_config(db: Session = Depends(get_db)):
 
 @router.post("/register", status_code=201, dependencies=[_limit("register")])
 async def register(req: RegisterRequest, request: Request, db: Session = Depends(get_db)):
-    first_user = db.query(User).count() == 0
+    first_user = guests.no_owner_yet(db)
     if not (settings.allow_registration or first_user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is closed. Ask an administrator for an account.")
     if first_user and settings.owner_setup_code and not secrets.compare_digest(
             req.setup_code.encode(), settings.owner_setup_code.encode()):
-        raise HTTPException(403, "This server is waiting for its owner. Enter the setup code, or open the private "
-                                 "setup link, to create the first account.")
+        raise HTTPException(403, "That is not the setup code. The first account belongs to the owner of this server: "
+                                 "paste the code or the private link the owner was given. It is not your password.")
     if problem := password_problems(req.password):
         raise HTTPException(422, problem)
     needs_verification = otp.verification_required()
@@ -146,6 +147,20 @@ async def register(req: RegisterRequest, request: Request, db: Session = Depends
     except otp.OtpError as exc:
         return _verification_pending(None, str(exc), status_code=201)  # account exists; sign in to get a new code
     return _verification_pending(otp.public(ch), status_code=201)
+
+
+@router.post("/guest", status_code=201)
+def continue_as_guest(request: Request, db: Session = Depends(get_db)):
+    """Use the app without an account. The session and its data last until sign-out or 14 days without a visit."""
+    if not settings.allow_guests:
+        raise HTTPException(403, "This server needs an account. Sign in or create one.")
+    if wait := guests.new_guests.take(_client_ip(request)):
+        raise _too_many(wait)
+    user = guests.create(db)
+    if user is None:
+        raise HTTPException(429, "Too many guests today. Create a free account, or come back tomorrow.")
+    record(db, "auth.guest", f"user={user.id}", actor="guest", user_id=user.id)
+    return _session(db, user)
 
 
 @router.post("/login")
@@ -502,7 +517,7 @@ def _google_user(db: Session, identity: dict) -> User:
             db.commit()
             record(db, "auth.google_linked", f"user={user.id}", actor=user.email, user_id=user.id)
         else:
-            first_user = db.query(User).count() == 0
+            first_user = guests.no_owner_yet(db)
             if not (settings.allow_registration or first_user):
                 raise oauth.OAuthError("Registration is closed. Ask an administrator for an account.")
             if first_user and settings.owner_setup_code:

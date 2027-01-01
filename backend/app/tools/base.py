@@ -96,9 +96,28 @@ def validate_args(tool: Tool, args: dict[str, Any]) -> dict[str, Any]:
     return clean
 
 
+def _check_account(tool: Tool, user_id: str) -> None:
+    """Approving a call is not enough for everyone: accounts approve their own calls."""
+    from .. import hosting
+    from ..db import SessionLocal
+    from ..models import User
+    from ..security import guests
+    from ..security.rbac import has
+
+    with SessionLocal() as db:
+        user = db.get(User, user_id) if user_id else None
+        if user is not None and guests.is_guest(user):
+            raise ToolError(guests.NEEDS_ACCOUNT)
+        # online, code runs beside the server's own secrets, so it needs the role that may run commands there
+        if tool.risk == "execute" and hosting.SERVERLESS and not has(user, "autopilot.exec"):
+            raise ToolError("Running code on the online server needs the Developer or Admin role.")
+
+
 async def invoke(tool: Tool, args: dict[str, Any], ctx: ToolContext) -> str:
     """Validate and run a tool. Raises ToolError for expected failures."""
     clean = validate_args(tool, args)
+    if tool.risk in {"execute", "external"}:
+        await asyncio.to_thread(_check_account, tool, ctx.user_id)
     if inspect.iscoroutinefunction(tool.handler):
         result = await tool.handler(ctx=ctx, **clean)
     else:

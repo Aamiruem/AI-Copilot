@@ -13,6 +13,7 @@ import {
   Server,
   ShieldCheck,
   Smartphone,
+  UserRound,
   Workflow,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -22,6 +23,7 @@ import { ResponsiveImage } from '../components/Media'
 import {
   api,
   consumeOAuthRedirect,
+  continueAsGuest,
   getApiBase,
   googleSignInUrl,
   login,
@@ -204,6 +206,18 @@ export function Login({ initialMode = 'login' }) {
       const r = mode === 'login' ? await login(email, password) : await register(email, password, name, setup)
       if (r.verification) needCode(r.verification, mode)
       else if (r.mfa) needMfa(r.mfa)
+    } catch (err) {
+      fail(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function guest() {
+    setBusy(true)
+    setError('')
+    try {
+      await continueAsGuest() // App re-renders into the workspace
     } catch (err) {
       fail(err)
     } finally {
@@ -477,7 +491,9 @@ export function Login({ initialMode = 'login' }) {
                     maxLength={300}
                   />
                   <small className="muted">
-                    {t('Only the owner has it. You can also paste the whole private link here.')}
+                    {t(
+                      'This is not your password. Only the owner has it; you can also paste the whole private link here.',
+                    )}
                   </small>
                 </label>
               )}
@@ -557,6 +573,24 @@ export function Login({ initialMode = 'login' }) {
                 </div>
               )}
             </>
+          )}
+
+          {config?.guest_enabled && ['login', 'register', 'code'].includes(mode) && (
+            <div className="stack">
+              {!google || firstRun ? (
+                <div className="divider" role="separator">
+                  <span>{t('or')}</span>
+                </div>
+              ) : null}
+              <button type="button" className="btn ghost lg google-btn" disabled={busy} onClick={() => void guest()}>
+                <UserRound size={16} /> {t('Continue without an account')}
+              </button>
+              <small className="muted">
+                {t(
+                  'Private and temporary: your work is deleted when you sign out. Email, calls, publishing and computer control need an account.',
+                )}
+              </small>
+            </div>
           )}
 
           {mode === 'verify' && challenge && (

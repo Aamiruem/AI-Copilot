@@ -235,6 +235,8 @@ export const linkSetupCode = typeof window === 'undefined' ? '' : codeIn(window.
 export const cleanSetupCode = (text) => codeIn(text) || text.trim()
 export const register = (email, password, name, code = '') =>
   authPost('/api/auth/register', { email, password, name, ...(code && { setup_code: cleanSetupCode(code) }) })
+/** Use the app without an account: a private, temporary one that ends with the session. */
+export const continueAsGuest = () => authPost('/api/auth/guest', {})
 
 // One-time codes: sign in with a code, password reset, email/phone verification.
 export const sendCode = (purpose, channel, destination) =>

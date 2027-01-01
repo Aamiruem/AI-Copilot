@@ -33,7 +33,7 @@ function loadVision() {
   }
 }
 
-export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget }) {
+export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget, speedUp, setLook }) {
   const [vision, setVision] = useState(loadVision)
   const [pending, setPending] = useState(null) // { label, run } or, from Pilot, { label, decide }
   const [pilot, setPilot] = useState(null) // { task, steps: [{ text, state }], running }
@@ -170,6 +170,12 @@ export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget
     const q = bare(raw).replace(/^(?:hey |ok |okay )?altron[\s,.!:]+/i, '')
     const low = q.toLowerCase()
     const done = (p) => Promise.resolve(p).then((r) => (typeof r === 'string' ? { reply: r, ok: true } : r))
+    const page = low.match(
+      /^(?:show |open |go to |switch to |change to )?(?:the )?(red|blue)(?: page| theme| colou?r| look)$/,
+    )
+    if (page) return setLook(page[1]), done(`The ${page[1]} page is open.`)
+    if (/^(?:please )?(?:speed up|boost|optimi[sz]e)(?: my| the| this)?(?: pc| computer| laptop)?$/.test(low))
+      return done(speedUp())
     const c = control(q)
     if (/^(?:open|close) your eyes$/.test(low)) return done(own({ do: 'camera', value: low.startsWith('open') }))
     if (c?.do === 'pilot') {
@@ -205,6 +211,7 @@ export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget
     updateVision,
     pending,
     decide,
+    askConfirm,
     pilot,
     clearPilot: () => setPilot(null),
     quick,

@@ -10,6 +10,7 @@ import {
   Check,
   Code2,
   Eye,
+  Gauge,
   Globe2,
   Mail,
   Paperclip,
@@ -45,7 +46,7 @@ import { useVoiceCommand } from '../../lib/useVoiceCommand'
 import { Markdown } from '../../components/Markdown'
 import { DEFAULT_VOICE } from '../jarvis/VoiceCenter'
 import { emergencyStop, queueCreatorStart, stopAllPublishing } from '../../lib/jarvisCommands'
-import { probeBridge } from '../../lib/pcSource'
+import { probeBridge, setPcBridge } from '../../lib/pcSource'
 import { Learn } from '../open-ultron/Learn'
 import { routines } from '../open-ultron/ultronSay'
 import { forgetVoice, likeOwner, listenTo, THRESHOLD, voiceprint } from '../open-ultron/voiceId'
@@ -77,12 +78,14 @@ import {
   taskSummary,
   socialOrder,
 } from './logic'
+import { Speed, useSpeed } from './Speed'
 import { Doing, Sight, Stage, Systems } from './Stage'
 import { HeardCheck, TaskBoard } from './TaskBoard'
 import { NO, useSkills, YES } from './useSkills'
 import './altron.css'
 
-const EyesView = lazy(() => import('../jarvis/EyesView').then((m) => ({ default: m.EyesView })))
+const loadEyes = () => import('../jarvis/EyesView')
+const EyesView = lazy(() => loadEyes().then((m) => ({ default: m.EyesView })))
 // whole short orders start before the browser ends the phrase
 const EARLY = /^(?:stop|cancel|mute|unmute|volume (?:up|down)|what (?:do|can) you see|look around)$/i
 
@@ -123,6 +126,13 @@ const CHIPS = [
         fill: true,
       },
     ],
+  },
+  {
+    id: 'speed',
+    label: 'Speed up my PC',
+    about: 'Live readings, heavy programs and safe clean-up',
+    icon: Gauge,
+    tab: 'speed',
   },
   {
     id: 'eyes',
@@ -229,11 +239,17 @@ export function Altron({ go }) {
   const [tab, setTab] = useState(() => {
     const t = sessionStorage.getItem('altron.tab')
     sessionStorage.removeItem('altron.tab')
-    return ['mail', 'social', 'eyes'].includes(t) ? t : 'home'
+    return ['mail', 'social', 'eyes', 'speed'].includes(t) ? t : 'home'
   })
   const [mode, setModeState] = useState(() =>
     store.get('altron.mode', 'advisor') === 'commander' ? 'commander' : 'advisor',
   )
+  const [skin, setSkin] = useState(() => (store.get('altron.look', 'blue') === 'red' ? 'red' : 'blue'))
+  const setLook = (v) => {
+    setSkin(v)
+    store.set('altron.look', v)
+  }
+  const red = skin === 'red'
   const [greetOn, setGreetOn] = useState(() => store.get('altron.greet', '1') === '1')
   const [prefs, setPrefs] = useState(DEFAULT_VOICE)
   const [prefsReady, setPrefsReady] = useState(false)
@@ -289,6 +305,11 @@ export function Altron({ go }) {
     pc: pcStatus,
     say: speak,
     openEyes: useCallback(() => setTab('eyes'), []),
+    speedUp: () => {
+      setTab('speed')
+      return speed.check()
+    },
+    setLook,
     learn: () => setLearning(true),
     forget: () => {
       forgetVoice()
@@ -311,6 +332,7 @@ export function Altron({ go }) {
     },
   })
   const { eyes, look, desk } = skills
+  const speed = useSpeed(skills.askConfirm)
 
   // voice prefs are shared with JARVIS (one voice, one set of settings)
   useEffect(() => {
@@ -349,6 +371,7 @@ export function Altron({ go }) {
     const bridge = where.then((w) => (w?.hosted ? probeBridge() : null))
     const hud = Promise.all([api('/api/jarvis/hud'), where, bridge])
       .then(([h, w, b]) => {
+        setPcBridge(w?.hosted && b?.enabled) // the Speed tab reads this PC the same way
         set('core', {
           state: 'ok',
           detail: w?.hosted
@@ -461,6 +484,13 @@ export function Altron({ go }) {
       document.removeEventListener('visibilitychange', again)
     }
   }, [missing])
+
+  // the eyes are fetched while nothing else happens, so the tab opens at once
+  useEffect(() => {
+    if (!booted) return undefined
+    const t = setTimeout(() => void loadEyes().catch(() => {}), 2500)
+    return () => clearTimeout(t)
+  }, [booted])
 
   // ---- greeting: once the checks are in (and voice prefs loaded), say hello and ask the question
   const greeted = useRef(false)
@@ -1017,7 +1047,7 @@ export function Altron({ go }) {
       }
 
   return (
-    <div className={`al al-${state}`} onPointerDown={jv.unlock}>
+    <div className={`al al-${state} ${red ? 'al-red' : ''}`} onPointerDown={jv.unlock}>
       <header className="al-top">
         <div className="al-brand">
           <AltronMark />
@@ -1025,6 +1055,16 @@ export function Altron({ go }) {
             <h1>ALTRON</h1>
             <small>{handsFree ? 'Say “Altron” and your request' : 'Tap the microphone, or type'}</small>
           </div>
+        </div>
+        <div className="al-looks" role="radiogroup" aria-label="Page">
+          {[
+            ['blue', 'altron-owner-800', 'Blue'],
+            ['red', 'altron-desk-480', 'Red'],
+          ].map(([id, img, name]) => (
+            <button key={id} role="radio" aria-checked={skin === id} onClick={() => setLook(id)}>
+              <img src={`/images/${img}.webp`} alt="" width="44" height="34" /> {name}
+            </button>
+          ))}
         </div>
         <div className="al-modes" role="radiogroup" aria-label="Operating mode">
           <button
@@ -1052,6 +1092,9 @@ export function Altron({ go }) {
           </button>
           <button className={tab === 'eyes' ? 'on' : ''} onClick={() => setTab('eyes')}>
             <Eye size={15} /> Eyes
+          </button>
+          <button className={tab === 'speed' ? 'on' : ''} onClick={() => setTab('speed')}>
+            <Gauge size={15} /> Speed
           </button>
           <button className={tab === 'mail' ? 'on' : ''} onClick={() => setTab('mail')}>
             <Mail size={14} /> Inbox{inbox?.total ? <b>{inbox.total}</b> : null}
@@ -1094,6 +1137,7 @@ export function Altron({ go }) {
           always={handsFree}
           setAlways={setHandsFree}
           onStop={jv.stop}
+          red={red}
         >
           {tab !== 'eyes' && <Sight eyes={eyes} onOpen={() => setTab('eyes')} />}
           {flow && (
@@ -1112,7 +1156,7 @@ export function Altron({ go }) {
               <button onClick={() => setTab('home')}>Open the conversation</button>
             </div>
           )}
-          <Systems checks={checks} booted={booted} fixes={fixes} onAgain={() => setRecheck((n) => n + 1)} />
+          <Systems red={red} checks={checks} booted={booted} fixes={fixes} onAgain={() => setRecheck((n) => n + 1)} />
         </Stage>
 
         <section className={`al-main ${log.length ? 'al-talking' : ''}`} ref={mainRef}>
@@ -1144,6 +1188,13 @@ export function Altron({ go }) {
                 cancelPending={() => void answerYes(false)}
               />
             </Suspense>
+          ) : tab === 'speed' ? (
+            <Speed
+              speed={speed}
+              enabled={Boolean(pcStatus?.enabled)}
+              reason={pcStatus ? pcStatus.bridgeReason || pcStatus.reason : 'Checking this PC…'}
+              speak={speak}
+            />
           ) : tab === 'mail' ? (
             <AltronMail
               status={mailStatus}

@@ -13,19 +13,41 @@ const MOOD = {
   neutral: 'calm',
 }
 
-export function Stage({ state, activity, booted, jv, voice, always, setAlways, onStop, children }) {
+export function Stage({ state, activity, booted, jv, voice, always, setAlways, onStop, red, children }) {
   const word = activity || (state === 'online' ? (booted ? 'READY' : 'STARTING') : state.toUpperCase())
   return (
     <section className="al-hero">
-      <img
-        className="al-photo"
-        src="/images/altron-owner.webp"
-        srcSet="/images/altron-owner-800.webp 800w, /images/altron-owner.webp 1402w"
-        sizes="(max-width: 1000px) 96vw, 640px"
-        alt="The owner of ALTRON at a desk with three monitors, a robot and a Happy New Year 2027 wall"
-        width="1402"
-        height="1122"
-      />
+      {red ? (
+        <div className="al-pc">
+          <img
+            src="/images/altron-desk.webp"
+            srcSet="/images/altron-desk-480.webp 480w, /images/altron-desk.webp 800w"
+            sizes="(max-width: 1000px) 92vw, 600px"
+            alt="A person at a desk working with ALTRON on the computer"
+            width="800"
+            height="800"
+          />
+          {/* the live ALTRON screen, placed inside the pictured monitor */}
+          <div className="al-monitor" aria-hidden />
+          <div className="al-pc-screen" aria-hidden>
+            <Wave jv={jv} active={state !== 'online'} />
+            <div>
+              <b>ALTRON</b>
+              <span>{activity || (state === 'online' ? (booted ? 'ONLINE' : 'BOOTING') : state.toUpperCase())}</span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <img
+          className="al-photo"
+          src="/images/altron-owner.webp"
+          srcSet="/images/altron-owner-800.webp 800w, /images/altron-owner.webp 1402w"
+          sizes="(max-width: 1000px) 96vw, 640px"
+          alt="The owner of ALTRON at a desk with three monitors, a robot and a Happy New Year 2027 wall"
+          width="1402"
+          height="1122"
+        />
+      )}
       <div className="al-screen" aria-live="polite">
         <button
           className={`al-talk ${voice.listening ? 'on' : ''}`}
@@ -43,7 +65,7 @@ export function Stage({ state, activity, booted, jv, voice, always, setAlways, o
           <b>ALTRON</b>
           <span title={activity}>{word}</span>
         </div>
-        <Wave jv={jv} active={state !== 'online'} />
+        {red ? <i /> : <Wave jv={jv} active={state !== 'online'} />}
         <button
           className="al-always"
           role="switch"
@@ -116,10 +138,10 @@ export function Doing({ title, steps, running, onClose }) {
 }
 
 /** What still needs you comes first, with its button; everything that works is one short line. */
-export function Systems({ checks, booted, fixes, onAgain }) {
+export function Systems({ checks, booted, fixes, onAgain, red }) {
   const [open, setOpen] = useState(false)
   const ready = checks.filter((c) => c.state === 'ok')
-  const rest = checks.filter((c) => c.state !== 'ok')
+  const rest = red ? checks : checks.filter((c) => c.state !== 'ok') // the red page shows every system as a card
   return (
     <div className="al-systems">
       <header>
@@ -129,25 +151,31 @@ export function Systems({ checks, booted, fixes, onAgain }) {
         </button>
       </header>
       {rest.length > 0 && (
-        <ul className="al-checks" aria-label="Needs attention">
+        <ul className="al-checks" aria-label={red ? 'System checks' : 'Needs attention'}>
           {rest.map((c) => (
             <li key={c.id} className={c.state}>
-              {c.state === 'run' ? <Loader2 size={18} className="al-spin" /> : <CircleAlert size={18} />}
+              {c.state === 'run' ? (
+                <Loader2 size={18} className="al-spin" />
+              ) : c.state === 'ok' ? (
+                <Check size={18} />
+              ) : (
+                <CircleAlert size={18} />
+              )}
               <b>{c.label}</b>
               <span>{c.detail || 'checking'}</span>
-              {c.state !== 'run' && fixes[c.id]}
+              {c.state !== 'run' && c.state !== 'ok' && fixes[c.id]}
             </li>
           ))}
         </ul>
       )}
-      {ready.length > 0 && (
+      {!red && ready.length > 0 && (
         <button className="al-ready" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Check size={16} />
           <span>{joinList(ready.map((c) => c.label))}</span>
           <ChevronDown size={16} />
         </button>
       )}
-      {open && (
+      {!red && open && (
         <dl>
           {ready.map((c) => (
             <div key={c.id}>

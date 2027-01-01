@@ -29,7 +29,10 @@ import {
   partOfDay,
 } from '../views/altron/logic'
 
-afterEach(() => vi.mocked(api).mockReset())
+afterEach(() => {
+  vi.mocked(api).mockReset()
+  localStorage.removeItem('altron.look')
+})
 
 function route(map) {
   vi.mocked(api).mockImplementation((path, init) => {
@@ -473,6 +476,62 @@ describe('ALTRON does it at once', () => {
     await waitFor(() =>
       expect(vi.mocked(api).mock.calls.filter(([p]) => p === '/api/social/accounts').length).toBe(before + 1),
     )
+  })
+
+  it('has a blue and a red page with the same tools, switched by picture or by words, and remembers it', async () => {
+    const asked = await boot()
+    fireEvent.click(screen.getByRole('radio', { name: 'Red' }))
+    expect(document.querySelector('.al-pc img').getAttribute('src')).toBe('/images/altron-desk.webp')
+    expect(screen.getByLabelText('System checks').children).toHaveLength(7) // every system is a card there
+    expect(screen.getByText('Control my PC')).toBeTruthy()
+    expect(localStorage.getItem('altron.look')).toBe('red')
+    type('open the blue page')
+    await screen.findByText('The blue page is open.')
+    expect(document.querySelector('.al-photo')).toBeTruthy()
+    expect(asked).toEqual([])
+  })
+
+  it('speeds the PC up: measures, offers, and closes or clears only after a yes', async () => {
+    const sent = []
+    const g = { name: 'Teams.exe', cpu: 3, mem_mb: 1300, closable: true }
+    await boot(
+      [
+        '/api/jarvis/computer/diagnose',
+        { cpu: 22, mem: { percent: 81, total_gb: 16 }, closable: [g], findings: [], top_mem: [], top_cpu: [] },
+      ],
+      [
+        'POST /api/jarvis/computer/temp',
+        (p, i) => (
+          sent.push(i.json), i.json.sure ? { done: true, say: 'Freed 40 MB.' } : { done: false, ask: 'Delete 12 files' }
+        ),
+      ],
+      ['POST /api/jarvis/computer/close', (p, i) => (sent.push(i.json), { closed: 1, text: 'Teams is closed.' })],
+      [
+        '/api/jarvis/pc/overview',
+        {
+          live: {
+            cpu: { percent: 22, per_core: [1, 2] },
+            mem: { percent: 81, available_gb: 3, total_gb: 16 },
+            net: { rx_kbps: 5, tx_kbps: null },
+            gpu: null,
+            processes: 200,
+          },
+          processes: { by_mem: [g] },
+        },
+      ],
+    )
+    type('speed up my PC')
+    await screen.findByText('What I can do now')
+    await screen.findByText('81%')
+    expect(screen.getByText('Not measured', { selector: '.al-meter:nth-child(3) b' })).toBeTruthy()
+    fireEvent.click(screen.getAllByText('Close')[0])
+    expect(sent).toEqual([{ sure: false }])
+    fireEvent.click(screen.getByText('Yes'))
+    await screen.findByText('Teams is closed.', { selector: '.al-speed p' })
+    fireEvent.click(screen.getByText('Clear'))
+    fireEvent.click(screen.getByText('No'))
+    await waitFor(() => expect(screen.queryByText('Yes')).toBeNull())
+    expect(sent).toEqual([{ sure: false }, { name: 'Teams.exe' }])
   })
 
   it('answers a Pilot question without the model', async () => {

@@ -8,12 +8,15 @@
   --al-text: #eef3ff;
   --al-dim: #a9b6d6;
   --al-accent: #4d8dff;
+  --al-glow: 77 141 255;
+  --al-btn: #2f6bff;
+  --al-top: #0c1430;
   --al-accent-2: #8fbcff;
   --al-ok: #43dca0;
   --al-amber: #f6c453;
   --al-bad: #ff7a70;
   color: var(--al-text);
-  background: linear-gradient(180deg, #0c1430, var(--al-bg) 420px);
+  background: linear-gradient(180deg, var(--al-top), var(--al-bg) 420px);
   border: 1px solid var(--al-line);
   border-radius: 18px;
   padding: 16px 18px;
@@ -46,7 +49,7 @@
 .al textarea:focus {
   outline: none;
   border-color: var(--al-accent);
-  box-shadow: 0 0 0 3px rgba(77, 141, 255, 0.18);
+  box-shadow: 0 0 0 3px rgb(var(--al-glow) / 0.18);
 }
 .al code {
   background: rgba(255, 255, 255, 0.08);
@@ -128,9 +131,9 @@
 }
 .al-modes button.on,
 .al-tabs button.on {
-  background: linear-gradient(180deg, rgba(77, 141, 255, 0.35), rgba(77, 141, 255, 0.15));
+  background: linear-gradient(180deg, rgb(var(--al-glow) / 0.35), rgb(var(--al-glow) / 0.15));
   color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(77, 141, 255, 0.55);
+  box-shadow: inset 0 0 0 1px rgb(var(--al-glow) / 0.55);
 }
 .al-tabs b {
   background: var(--al-accent);
@@ -233,7 +236,7 @@
   height: 52px;
   border: 0;
   border-radius: 50%;
-  background: #2f6bff;
+  background: var(--al-btn);
   color: #fff;
 }
 .al-talk.on {
@@ -429,7 +432,7 @@
   padding: 9px 16px;
   border: 0;
   border-radius: 10px;
-  background: #2f6bff;
+  background: var(--al-btn);
   color: #fff;
   font-weight: 650;
   text-decoration: none;
@@ -528,7 +531,7 @@
 }
 .al-learn-modal .al-learn-main {
   border-color: transparent;
-  background: #2f6bff;
+  background: var(--al-btn);
   color: #fff;
   font-weight: 650;
 }
@@ -589,7 +592,7 @@
   border-color: var(--al-accent);
 }
 .al .al-primary {
-  background: #2f6bff;
+  background: var(--al-btn);
   border-color: transparent;
   color: #fff;
   font-weight: 700;
@@ -612,7 +615,7 @@
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--al-line);
-  background: linear-gradient(180deg, rgba(77, 141, 255, 0.12), rgba(77, 141, 255, 0.03));
+  background: linear-gradient(180deg, rgb(var(--al-glow) / 0.12), rgb(var(--al-glow) / 0.03));
   color: #fff;
   font-weight: 600;
   text-align: left;
@@ -668,11 +671,11 @@
   place-items: center;
   border-radius: 50%;
   border: 1px solid var(--al-line);
-  background: rgba(77, 141, 255, 0.12);
+  background: rgb(var(--al-glow) / 0.12);
   color: #fff;
 }
 .al-send {
-  background: #2f6bff;
+  background: var(--al-btn);
   border-color: transparent;
 }
 .al-stop {
@@ -730,7 +733,7 @@
 }
 .al-steps li.active {
   border-color: var(--al-accent);
-  box-shadow: 0 0 14px rgba(77, 141, 255, 0.35);
+  box-shadow: 0 0 14px rgb(var(--al-glow) / 0.35);
   animation: al-pulse-border 1.2s ease-in-out infinite;
 }
 .al-steps li.done {
@@ -741,7 +744,7 @@
 }
 .al-steps li.fail {
   border-color: var(--al-bad);
-  background: rgba(255, 59, 48, 0.12);
+  background: rgba(255, 122, 112, 0.12);
 }
 .al-steps li.skip {
   opacity: 0.5;
@@ -778,7 +781,7 @@
   gap: 6px;
   padding: 8px 12px;
   border-radius: 12px 12px 2px 12px;
-  background: rgba(77, 141, 255, 0.16);
+  background: rgb(var(--al-glow) / 0.16);
   border: 1px solid var(--al-line);
 }
 .al-you small {
@@ -811,7 +814,7 @@
   color: #bff5dc;
 }
 .al-result.bad {
-  background: rgba(255, 59, 48, 0.1);
+  background: rgba(255, 122, 112, 0.1);
   color: #ffc4bf;
 }
 .al-result ul {
@@ -825,8 +828,8 @@
 .al-error {
   padding: 8px 12px;
   border-radius: 10px;
-  background: rgba(255, 59, 48, 0.12);
-  border: 1px solid rgba(255, 59, 48, 0.4);
+  background: rgba(255, 122, 112, 0.12);
+  border: 1px solid rgba(255, 122, 112, 0.4);
   color: #ffd2ce;
 }
 .al-empty {
@@ -889,10 +892,10 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #2f6bff;
+  background: var(--al-btn);
   color: #fff;
   font-weight: 700;
-  box-shadow: 0 0 12px rgba(77, 141, 255, 0.45);
+  box-shadow: 0 0 12px rgb(var(--al-glow) / 0.45);
 }
 .al-setup-sub {
   margin: -4px 0 0;
@@ -1019,7 +1022,7 @@
 }
 .al-mailtools button.on {
   border-color: var(--al-accent);
-  background: rgba(77, 141, 255, 0.18);
+  background: rgb(var(--al-glow) / 0.18);
 }
 .al-msgs {
   list-style: none;
@@ -1087,7 +1090,7 @@
 }
 .al-tags i.hot {
   color: #fff;
-  background: rgba(77, 141, 255, 0.3);
+  background: rgb(var(--al-glow) / 0.3);
   border-color: var(--al-accent);
 }
 .al-tags i.ok {
@@ -1196,16 +1199,16 @@
 }
 @keyframes al-pulse {
   50% {
-    box-shadow: 0 0 0 8px rgba(77, 141, 255, 0);
+    box-shadow: 0 0 0 8px rgb(var(--al-glow) / 0);
   }
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(77, 141, 255, 0.55);
+    box-shadow: 0 0 0 0 rgb(var(--al-glow) / 0.55);
   }
 }
 @keyframes al-pulse-border {
   50% {
-    box-shadow: 0 0 4px rgba(77, 141, 255, 0.15);
+    box-shadow: 0 0 4px rgb(var(--al-glow) / 0.15);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1310,7 +1313,7 @@
   padding: 6px 12px;
   border-radius: 10px;
   border: 1px solid var(--al-line);
-  background: rgba(77, 141, 255, 0.12);
+  background: rgb(var(--al-glow) / 0.12);
   color: var(--al-text);
 }
 .al-report-actions span {
@@ -1335,7 +1338,7 @@
   gap: 4px 12px;
   padding: 9px 12px;
   border-bottom: 1px solid var(--al-line-2);
-  background: rgba(77, 141, 255, 0.06);
+  background: rgb(var(--al-glow) / 0.06);
 }
 .al-tasks > header b {
   color: var(--al-accent-2);
@@ -1373,7 +1376,7 @@
   color: var(--al-ok);
 }
 .al-task.s-failed .al-task-icon {
-  background: rgba(255, 59, 48, 0.16);
+  background: rgba(255, 122, 112, 0.16);
   color: var(--al-bad);
 }
 .al-task.s-blocked .al-task-icon {
@@ -1420,7 +1423,7 @@
   color: var(--al-ok);
 }
 .al-task-state.s-failed {
-  border-color: rgba(255, 59, 48, 0.5);
+  border-color: rgba(255, 122, 112, 0.5);
   color: var(--al-bad);
 }
 .al-task-state.s-blocked,
@@ -1550,7 +1553,7 @@ button.al-so-pill:hover {
   border-radius: 14px;
   border: 1px solid var(--al-line);
   background: var(--al-panel);
-  box-shadow: 0 0 24px rgba(77, 141, 255, 0.1);
+  box-shadow: 0 0 24px rgb(var(--al-glow) / 0.1);
 }
 .al-so-order input {
   flex: 1;
@@ -1585,8 +1588,8 @@ button.al-so-pill:hover {
   background: rgba(61, 220, 151, 0.07);
 }
 .al-so-made.bad {
-  border-color: rgba(255, 59, 48, 0.45);
-  background: rgba(255, 59, 48, 0.08);
+  border-color: rgba(255, 122, 112, 0.45);
+  background: rgba(255, 122, 112, 0.08);
 }
 .al-so-sec {
   padding: 14px;
@@ -1917,7 +1920,7 @@ button.al-so-pill:hover {
   .al-screen {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .al-wave {
+  .al-screen > :is(.al-wave, i) {
     display: none;
   }
   .al-sight {
@@ -1949,4 +1952,251 @@ button.al-so-pill:hover {
   --jv-cyan: var(--al-accent-2);
   --jv-green: var(--al-ok);
   --jv-dim: var(--al-dim);
+}
+
+/* ---- the red page: the first ALTRON design, with the live voice inside the pictured monitor */
+.al.al-red {
+  --al-bg: #0d0506;
+  --al-panel: #1e0c0e;
+  --al-line: rgba(255, 84, 72, 0.32);
+  --al-line-2: rgba(255, 190, 184, 0.13);
+  --al-text: #f8f1f1;
+  --al-dim: #c6b1b2;
+  --al-accent: #ff3b30;
+  --al-accent-2: #ff8d82;
+  --al-glow: 255 59 48;
+  --al-btn: #d3271c;
+  --al-top: #34090b;
+  --al-ok: #3ddc97;
+  --al-amber: #ffb84a;
+  --al-bad: #ff9a90;
+}
+.al-pc {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.al-pc img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.al-monitor {
+  /* the pictured screen spans x 14.2% to 76.4%, y 25% to 55.4% of the image; a scan line moves down it */
+  position: absolute;
+  inset: 25% 23.6% 44.6% 14.2%;
+  overflow: hidden;
+}
+.al-monitor::after {
+  content: '';
+  position: absolute;
+  inset: -20% 0 auto;
+  height: 18%;
+  background: linear-gradient(180deg, transparent, rgba(255, 90, 80, 0.2) 80%, transparent);
+  animation: al-scan 4.5s linear infinite;
+}
+@keyframes al-scan {
+  to {
+    transform: translateY(780%);
+  }
+}
+.al-pc-screen {
+  position: absolute;
+  inset: 48.2% 23.6% 44.6% 14.2%;
+  display: flex;
+  align-items: center;
+  gap: 2.5%;
+  padding: 0 2%;
+  background: #170203;
+}
+.al-pc-screen .al-wave {
+  flex: 1;
+  height: 76%;
+}
+.al-pc-screen .al-wave i {
+  background: linear-gradient(180deg, #ffd9d5, var(--al-accent) 60%);
+}
+.al-pc-screen > div:last-child {
+  display: grid;
+  max-width: 45%;
+  font-size: 2.2cqi;
+  line-height: 1.15;
+}
+.al-pc-screen span {
+  overflow: hidden;
+  color: var(--al-accent-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.al-red .al-checks {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+.al-red .al-checks li.ok {
+  background: rgba(61, 220, 151, 0.08);
+}
+.al-red .al-checks li.ok > svg {
+  color: var(--al-ok);
+}
+
+/* ---- the switch between the two pages */
+.al-looks {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.al-looks button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--al-line-2);
+  border-radius: 11px;
+  background: none;
+  color: var(--al-dim);
+  font-weight: 600;
+}
+.al-looks button[aria-checked='true'] {
+  border-color: var(--al-accent);
+  color: #fff;
+}
+.al-looks img {
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+/* ---- speed */
+.al-speed {
+  display: grid;
+  gap: 18px;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--al-panel);
+}
+.al-speed :is(h2, h3, p) {
+  margin: 0;
+}
+.al-speed h3 {
+  margin-bottom: 8px;
+  font-size: 1rem;
+}
+.al-speed header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.al-speed button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--al-line);
+  border-radius: 9px;
+  background: none;
+  color: var(--al-text);
+}
+.al-speed .al-primary {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  background: var(--al-btn);
+  color: #fff;
+  font-weight: 650;
+}
+.al-meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 20px;
+}
+.al-meter {
+  display: grid;
+  gap: 5px;
+  --level: var(--al-accent);
+}
+.al-meter.warm {
+  --level: var(--al-amber);
+}
+.al-meter.high {
+  --level: var(--al-bad);
+}
+.al-meter b {
+  font-size: 1.7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.al-meter > i {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--al-line-2);
+}
+.al-meter i i {
+  display: block;
+  height: 100%;
+  background: var(--level);
+  transform-origin: left;
+  transition: transform 0.4s;
+}
+.al-meter :is(span, small) {
+  color: var(--al-dim);
+}
+.al-gains {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.al-gains li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(var(--al-glow) / 0.1);
+}
+.al-gains button {
+  flex: none;
+}
+.al-speed table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.al-speed :is(th, td) {
+  height: 42px;
+  padding: 0 8px 0 0;
+  border-bottom: 1px solid var(--al-line-2);
+  text-align: right;
+}
+.al-speed :is(th, td):first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.al-speed th {
+  color: var(--al-dim);
+  font-weight: 500;
+}
+@media (max-width: 700px) {
+  .al-looks {
+    margin: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .al-monitor::after {
+    animation: none;
+  }
+}
+
+/* eleven choices in two columns: the last one takes the whole row */
+.al-chips button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.al-so-ch-head small {
+  overflow: visible;
+  white-space: normal;
 }

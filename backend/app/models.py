@@ -1441,6 +1441,64 @@ class JarvisReport(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
 
 
+class AltronSettings(Base):
+    """ALTRON's own voice and switches (JARVIS keeps its own in JarvisSettings)."""
+
+    __tablename__ = "altron_settings"
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    voice_prefs: Mapped[str] = mapped_column(Text, default="{}")
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)  # switched off: it answers and does nothing
+    keep_history: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+
+class AltronChat(Base):
+    __tablename__ = "altron_chats"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    title: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class AltronTurn(Base):
+    """One question and its answer in an ALTRON conversation."""
+
+    __tablename__ = "altron_turns"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    chat_id: Mapped[str] = mapped_column(String(36), ForeignKey("altron_chats.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str] = mapped_column(Text, default="")
+    reply: Mapped[str] = mapped_column(Text, default="")
+    data: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class AltronMemory(Base):
+    """What ALTRON was asked to remember. Same shape as Memory, kept apart from it."""
+
+    __tablename__ = "altron_memories"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(20), default="fact")  # preference | instruction | fact
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
+class AltronLog(Base):
+    """ALTRON's execution log: what it answered, did, asked and refused."""
+
+    __tablename__ = "altron_log"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = _owner()
+    kind: Mapped[str] = mapped_column(String(12), default="answer")
+    title: Mapped[str] = mapped_column(String(300), default="")
+    detail: Mapped[str] = mapped_column(Text, default="")
+    ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+
+
 class JarvisMonitor(Base):
     """A watcher (OpenJarvis 'monitor operative'): checks a public URL on a schedule and remembers its state."""
 

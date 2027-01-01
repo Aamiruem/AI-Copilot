@@ -17,8 +17,8 @@ import time
 
 from sqlalchemy.orm import Session
 
-from ..models import JarvisTrace
-from . import actions, agents, brain, engines, mind, voice
+from ..models import AltronMemory, JarvisTrace, Memory
+from . import actions, agents, altron_core, brain, engines, mind, voice
 
 MAX_TASKS = 6
 QUICK_TIMEOUT = 25
@@ -143,13 +143,15 @@ def _verify_note(t: dict) -> str:
 async def run(db: Session, user, parts: list, ctx=None, mode: str = "", assistant_name: str = "jarvis") -> dict:
     """`parts` is plan() output (or plain strings, which are treated as independent tasks)."""
     s = brain.get_settings(db, user.id)
-    vp = brain.voice_prefs(s)
+    own = altron_core.settings_of(db, user.id) if mode in altron_core.MODES else None
+    vp = brain.voice_prefs(own or s)
+    notes = AltronMemory if own else Memory
     started = time.perf_counter()
     name = user.name or user.email.split("@")[0]
     tasks = [dict(t, status="pending") for t in _as_tasks(parts)]
     by_id = {t["id"]: t for t in tasks}
     finished = {t["id"]: asyncio.Event() for t in tasks}
-    memories = [m.content for m in brain._memories(db, user.id)] if vp["personalize"] else []
+    memories = [m.content for m in brain._memories(db, user.id, notes)] if vp["personalize"] else []
 
     async def think(t: dict, prior: list[dict]) -> dict:
         if not prior and (m := RESEARCH.match(t["text"])):
@@ -160,7 +162,8 @@ async def run(db: Session, user, parts: list, ctx=None, mode: str = "", assistan
         kb, kb_sources = brain._knowledge(db, user.id, t["text"])
         category = brain.categorize(t["text"])
         hard = brain.is_complex(t["text"], category)
-        prompt = brain._system_prompt(s, [], name, memories, kb, hard, mode=mode, assistant_name=assistant_name)
+        prompt = brain._system_prompt(s, [], name, memories, kb, hard, mode=mode, assistant_name=assistant_name,
+                                      vp=vp)
         prompt += (
             "\n\nThis is one task of several the user gave at once; the others are handled separately. "
             "Answer only this task, briefly."
@@ -181,7 +184,7 @@ async def run(db: Session, user, parts: list, ctx=None, mode: str = "", assistan
     async def work(t: dict) -> None:
         prior = [by_id[d] for d in t["depends_on"]]
         if not t["uses_result"]:  # memory commands and instant skills don't need an earlier result
-            if q := brain.memory_command(db, user.id, t["text"], vp["personalize"]):
+            if q := brain.memory_command(db, user.id, t["text"], vp["personalize"], notes):
                 t.update(q, status="done", engine="builtin")
                 return
             q = await asyncio.wait_for(

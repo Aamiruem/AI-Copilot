@@ -48,7 +48,7 @@ def tier_for(text: str, category: str, complex_task: bool, mode: str = "", visio
     """Which kind of model this request needs."""
     if category == "code":
         return "coding"
-    if complex_task or mode:
+    if complex_task or (mode and mode != "commander"):  # a short order in Commander mode wants a quick answer
         return "reasoning"
     if RESEARCH_RX.search(text):
         return "research"

@@ -32,6 +32,7 @@ from .api.skydive import router as skydive_router
 from .api.visionx import router as visionx_router
 from .api.creator import router as creator_router
 from .api.nexora import router as nexora_router
+from .api.altron import router as altron_router
 from .api.jarvis import router as jarvis_router
 from .api.jobs import router as jobs_router
 from .api.mcp import router as mcp_router
@@ -204,6 +205,7 @@ app.include_router(skydive_router)
 app.include_router(visionx_router)
 app.include_router(creator_router)
 app.include_router(nexora_router)
+app.include_router(altron_router)
 app.include_router(jarvis_router)
 app.include_router(api_router)
 app.include_router(chat_hub_router)

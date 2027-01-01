@@ -2,6 +2,7 @@
 terminal runs only its list. Folders are temporary and Windows' own switches are replaced, so nothing here is changed."""
 
 import json
+import subprocess
 import sys
 import time
 
@@ -310,3 +311,17 @@ def test_the_bridge_has_them_too_but_not_for_other_devices(monkeypatch):
         ("GET", "/computer/find"),
     ):
         assert not allowed(method, path)
+
+
+def test_makes_a_starter_project_and_never_writes_into_an_existing_one(pc, monkeypatch):
+    monkeypatch.setattr(pcterm.shutil, "which", lambda n: None)
+    docs = pcfiles.places()["documents"]
+    say = pcterm.new_project("python", "Shop bot")
+    assert "Shop bot" in say and "VS Code" not in say
+    ran = subprocess.run([sys.executable, str(docs / "Shop bot" / "main.py")], capture_output=True, text=True, timeout=30)
+    assert ran.stdout.strip() == "Hello from Shop bot"
+    assert refused(pcterm.new_project, "python", "Shop bot").status == 409
+    assert refused(pcterm.new_project, "python", "..\\x").status
+    assert "<h1>My website project</h1>" in (pcterm.new_project("web"), (docs / "My website project" / "index.html").read_text())[1]
+    pcrules.switch("files", False)
+    assert refused(pcterm.new_project, "python").status == 403

@@ -94,7 +94,7 @@ function Seg({ label, items, value, onPick }) {
 }
 
 /** Voice center: how JARVIS answers. Also changeable by voice ("quick mode", "speak in Hindi"). */
-export function ConversationPanel({ prefs, updatePrefs }) {
+export function ConversationPanel({ prefs, updatePrefs, name = 'JARVIS' }) {
   return (
     <section className="jv-panel">
       <div className="jv-ph">
@@ -103,7 +103,7 @@ export function ConversationPanel({ prefs, updatePrefs }) {
       </div>
       <div className="jv-form">
         <Seg
-          label="How JARVIS answers"
+          label={`How ${name} answers`}
           items={STYLES}
           value={prefs.style || 'normal'}
           onPick={(style) => updatePrefs({ style })}

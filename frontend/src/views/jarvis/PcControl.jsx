@@ -440,7 +440,7 @@ export function ControlView({ desk, act, send }) {
                   <button type="button" disabled={w.front} onClick={() => act([{ do: 'focus', window: w.id }])}>
                     {w.icon ? <img src={w.icon} alt="" /> : <Monitor size={22} />}
                     <span>{w.title}</span>
-                    <small>{w.page ? 'JARVIS' : w.front ? 'in front' : 'Switch'}</small>
+                    <small>{w.page ? 'this page' : w.front ? 'in front' : 'Switch'}</small>
                   </button>
                 </li>
               ))}
@@ -953,7 +953,7 @@ export function TerminalView({ desk, act }) {
 }
 
 // ---------------------------------------------------------------- permissions
-export function RulesView({ desk }) {
+export function RulesView({ desk, name = 'JARVIS' }) {
   const { rules, loadRules, loadActivity, permit, forget } = desk
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
@@ -969,7 +969,7 @@ export function RulesView({ desk }) {
   }
   return (
     <div className="pd-rules">
-      <Panel title="What JARVIS may do on this PC">
+      <Panel title={`What ${name} may do on this PC`}>
         {error && <p className="pd-err">{error}</p>}
         <ul>
           {(rules?.rules || []).map((r) => (
@@ -994,7 +994,7 @@ export function RulesView({ desk }) {
           ))}
         </ul>
         <p className="pd-wait">
-          JARVIS never uses administrator rights, reads saved passwords or changes your antivirus. The red Stop button
+          {name} never uses administrator rights, reads saved passwords or changes your antivirus. The red Stop button
           ends the steps and any command that is running. A server you started keeps running until you stop it in
           Terminal.
         </p>

@@ -84,7 +84,7 @@ export function MicCheck({ prefs }) {
   )
 }
 
-export function ListeningPanel({ prefs, updatePrefs }) {
+export function ListeningPanel({ prefs, updatePrefs, name = 'JARVIS' }) {
   const sens = prefs.sensitivity || 'normal'
   const seg = (label, key, options, value) => (
     <div className="f">
@@ -142,11 +142,11 @@ export function ListeningPanel({ prefs, updatePrefs }) {
           onChange={(e) => updatePrefs({ interrupt: e.target.checked })}
           style={{ width: 'auto' }}
         />{' '}
-        Interrupt JARVIS when I start speaking
+        Interrupt {name} when I start speaking
       </label>
       <MicCheck prefs={prefs} />
       <p className="jv-small jv-dim">
-        When the recogniser is unsure what it heard, JARVIS asks “Did you say …?” instead of guessing. Speech
+        When the recogniser is unsure what it heard, {name} asks “Did you say …?” instead of guessing. Speech
         recognition runs in the browser with its own audio processing, so for very quiet rooms also raise the system
         microphone level. Nothing is recorded unless you turn listening on.
       </p>

@@ -3,6 +3,11 @@
   --pd-line: rgba(125, 180, 255, 0.14);
   --pd-fill: rgba(125, 180, 255, 0.07);
   --pd-sky: #38bdf8;
+  --pd-sky-2: #7dd3fc;
+  --pd-ink: #04202f;
+  --pd-soft: #c3d2ea;
+  --pd-deep: #050b18;
+  --pd-solid: #0f4c75;
 }
 .pd-tabs {
   display: flex;
@@ -10,7 +15,7 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
-.jv .pd-tabs button {
+:is(.jv, .al-room) .pd-tabs button {
   min-height: 42px;
   padding: 0 18px;
   border: 0;
@@ -22,12 +27,12 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.jv .pd-tabs button:hover {
+:is(.jv, .al-room) .pd-tabs button:hover {
   color: var(--jv-text);
   background: var(--pd-fill);
 }
-.jv .pd-tabs button[aria-selected='true'] {
-  color: #04202f;
+:is(.jv, .al-room) .pd-tabs button[aria-selected='true'] {
+  color: var(--pd-ink);
   background: var(--pd-sky);
 }
 .pd-tabs em {
@@ -37,9 +42,9 @@
 }
 
 /* every button and field of this half */
-.jv .pd-hero button,
-.jv .pd-panel button,
-.jv .pd-panel select {
+:is(.jv, .al-room) .pd-hero button,
+:is(.jv, .al-room) .pd-panel button,
+:is(.jv, .al-room) .pd-panel select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -55,39 +60,39 @@
   font-weight: 600;
   cursor: pointer;
 }
-.jv .pd-hero button:hover:not(:disabled),
-.jv .pd-panel button:hover:not(:disabled) {
-  border-color: rgba(56, 189, 248, 0.6);
-  background: rgba(56, 189, 248, 0.13);
+:is(.jv, .al-room) .pd-hero button:hover:not(:disabled),
+:is(.jv, .al-room) .pd-panel button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--pd-sky) 60%, transparent);
+  background: color-mix(in srgb, var(--pd-sky) 13%, transparent);
 }
-.jv .pd-hero button:disabled,
-.jv .pd-panel button:disabled {
+:is(.jv, .al-room) .pd-hero button:disabled,
+:is(.jv, .al-room) .pd-panel button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-.jv .pd-hero .pd-main,
-.jv .pd-panel .pd-main {
+:is(.jv, .al-room) .pd-hero .pd-main,
+:is(.jv, .al-room) .pd-panel .pd-main {
   border-color: transparent;
   background: var(--pd-sky);
-  color: #04202f;
+  color: var(--pd-ink);
 }
-.jv .pd-hero .pd-main:hover:not(:disabled),
-.jv .pd-panel .pd-main:hover:not(:disabled) {
-  background: #7dd3fc;
+:is(.jv, .al-room) .pd-hero .pd-main:hover:not(:disabled),
+:is(.jv, .al-room) .pd-panel .pd-main:hover:not(:disabled) {
+  background: var(--pd-sky-2);
 }
-.jv .pd-panel .pd-icon {
+:is(.jv, .al-room) .pd-panel .pd-icon {
   width: 38px;
   padding: 0;
   flex: none;
 }
-.jv .pd-hero :focus-visible,
-.jv .pd-tabs :focus-visible,
-.jv .pd-panel :focus-visible {
+:is(.jv, .al-room) .pd-hero :focus-visible,
+:is(.jv, .al-room) .pd-tabs :focus-visible,
+:is(.jv, .al-room) .pd-panel :focus-visible {
   outline: 2px solid var(--pd-sky);
   outline-offset: 2px;
 }
 .pd-panel select option {
-  background: #101a2f;
+  background: var(--pd-deep);
 }
 .pd-spin {
   animation: pi-spin 0.9s linear infinite;
@@ -116,7 +121,7 @@
   stroke-width: 7;
 }
 .pd-core .tick {
-  stroke: rgba(125, 211, 252, 0.4);
+  stroke: color-mix(in srgb, var(--pd-sky) 40%, transparent);
   stroke-width: 3;
   stroke-dasharray: 1.4 6.14;
   transform-origin: 100px 100px;
@@ -131,7 +136,7 @@
 }
 .pd-core .heart {
   fill: #0c2340;
-  stroke: rgba(56, 189, 248, 0.5);
+  stroke: color-mix(in srgb, var(--pd-sky) 50%, transparent);
   stroke-width: 1.5;
 }
 .pd-core.listen .heart {
@@ -143,11 +148,11 @@
   stroke-width: 3;
 }
 .pd-core.speak .heart {
-  stroke: #7dd3fc;
+  stroke: var(--pd-sky-2);
   stroke-width: 3;
 }
 .pd-core rect {
-  fill: #7dd3fc;
+  fill: var(--pd-sky-2);
   transform: scaleY(0.2);
   transform-box: fill-box;
   transform-origin: center;
@@ -174,7 +179,7 @@
   margin: 0;
   padding: 0 14px;
   list-style: none;
-  color: #b9c8e2;
+  color: var(--pd-soft);
   font-size: 14px;
 }
 .pd-core li {
@@ -197,7 +202,7 @@
   gap: 16px;
   min-width: 0;
 }
-.jv .pd-talk h2 {
+:is(.jv, .al-room) .pd-talk h2 {
   font-size: clamp(26px, 3vw, 40px);
   font-weight: 700;
   line-height: 1.15;
@@ -208,14 +213,14 @@
   align-items: center;
   gap: 8px;
   padding: 8px;
-  border: 1px solid rgba(125, 211, 252, 0.35);
+  border: 1px solid color-mix(in srgb, var(--pd-sky) 35%, transparent);
   border-radius: 18px;
   background: rgba(4, 10, 24, 0.75);
 }
 .pd-talk form:focus-within {
   border-color: var(--pd-sky);
 }
-.jv .pd-talk form input {
+:is(.jv, .al-room) .pd-talk form input {
   flex: 1;
   min-width: 0;
   padding: 10px 6px;
@@ -224,17 +229,17 @@
   font-size: 18px;
   outline: none;
 }
-.jv .pd-hero .pd-mic,
-.jv .pd-hero form .pd-main {
+:is(.jv, .al-room) .pd-hero .pd-mic,
+:is(.jv, .al-room) .pd-hero form .pd-main {
   min-height: 46px;
   border-radius: 12px;
 }
-.jv .pd-hero .pd-mic {
+:is(.jv, .al-room) .pd-hero .pd-mic {
   width: 46px;
   padding: 0;
   flex: none;
 }
-.jv .pd-hero .pd-mic.on {
+:is(.jv, .al-room) .pd-hero .pd-mic.on {
   border-color: transparent;
   background: #34d399;
   color: #042f22;
@@ -244,9 +249,9 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.jv .pd-examples button {
+:is(.jv, .al-room) .pd-examples button {
   font-weight: 500;
-  color: #c9d8f0;
+  color: var(--pd-soft);
 }
 .pd-flow {
   display: flex;
@@ -303,14 +308,14 @@
   display: flex;
   gap: 8px;
 }
-.jv .pd-hero .pd-x {
+:is(.jv, .al-room) .pd-hero .pd-x {
   width: 34px;
   min-height: 34px;
   padding: 0;
   border: 0;
   background: none;
 }
-.jv .pd-hero .pd-reply {
+:is(.jv, .al-room) .pd-hero .pd-reply {
   margin: 0;
   max-width: 74ch;
   max-height: 180px;
@@ -354,7 +359,7 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-.jv .pd-panel h3 {
+:is(.jv, .al-room) .pd-panel h3 {
   font-size: 17px;
   font-weight: 650;
 }
@@ -400,7 +405,7 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.jv .pd-level input {
+:is(.jv, .al-room) .pd-level input {
   display: block;
   width: 100%;
   height: 24px;
@@ -442,27 +447,27 @@
   grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
   gap: 8px;
 }
-.jv .pd-switches button {
+:is(.jv, .al-room) .pd-switches button {
   justify-content: flex-start;
   min-height: 50px;
 }
-.jv .pd-switches button.on {
+:is(.jv, .al-room) .pd-switches button.on {
   border-color: transparent;
-  background: #0f4c75;
+  background: var(--pd-solid);
 }
 .pd-switches small {
   margin-left: auto;
   font-size: 13px;
   font-weight: 500;
 }
-.jv .pd-acts button {
+:is(.jv, .al-room) .pd-acts button {
   padding: 0 10px;
 }
 .pd-jobs {
   display: grid;
   gap: 4px;
 }
-.jv .pd-jobs button {
+:is(.jv, .al-room) .pd-jobs button {
   justify-content: flex-start;
   gap: 14px;
   width: 100%;
@@ -490,7 +495,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
-.jv .pd-wins button {
+:is(.jv, .al-room) .pd-wins button {
   justify-content: flex-start;
   gap: 12px;
   width: 100%;
@@ -500,7 +505,7 @@
   background: none;
   text-align: left;
 }
-.jv .pd-wins button:disabled {
+:is(.jv, .al-room) .pd-wins button:disabled {
   opacity: 1;
   background: var(--pd-fill);
 }
@@ -534,7 +539,7 @@
   flex: 0 1 420px;
   padding: 4px 4px 4px 12px;
 }
-.jv .pd-find input {
+:is(.jv, .al-room) .pd-find input {
   flex: 1;
   min-width: 0;
   width: 150px;
@@ -552,7 +557,7 @@
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   gap: 6px;
 }
-.jv .pd-apps button {
+:is(.jv, .al-room) .pd-apps button {
   flex-direction: column;
   justify-content: flex-start;
   gap: 8px;
@@ -593,7 +598,7 @@
 }
 .pd-devices svg {
   margin-top: 2px;
-  color: #7dd3fc;
+  color: var(--pd-sky-2);
 }
 .pd-devices small,
 .pd-log small {
@@ -626,17 +631,17 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.jv .pd-chips button {
+:is(.jv, .al-room) .pd-chips button {
   min-height: 34px;
   padding: 0 12px;
   font-size: 13.5px;
   font-weight: 500;
 }
-.jv .pd-chips button.on {
+:is(.jv, .al-room) .pd-chips button.on {
   border-color: transparent;
-  background: #0f4c75;
+  background: var(--pd-solid);
 }
-.jv .pd-chips select {
+:is(.jv, .al-room) .pd-chips select {
   width: auto;
   min-height: 34px;
   margin-left: auto;
@@ -667,7 +672,7 @@
   overflow: hidden;
   border-radius: 9px;
   background: var(--pd-fill);
-  color: #7dd3fc;
+  color: var(--pd-sky-2);
 }
 .pd-thumb img {
   width: 100%;
@@ -696,13 +701,13 @@
   display: flex;
   gap: 6px;
 }
-.jv .pd-rowacts select {
+:is(.jv, .al-room) .pd-rowacts select {
   width: 136px;
 }
 .pd-rows form {
   grid-column: 3 / -1;
 }
-.jv .pd-panel form > input {
+:is(.jv, .al-room) .pd-panel form > input {
   flex: 1;
   min-width: 0;
 }
@@ -728,7 +733,7 @@
   display: grid;
   gap: 6px;
 }
-.jv .pd-servers button {
+:is(.jv, .al-room) .pd-servers button {
   justify-content: flex-start;
 }
 .pd-term header select {
@@ -738,7 +743,7 @@
   display: grid;
   gap: 2px;
 }
-.jv .pd-runs button {
+:is(.jv, .al-room) .pd-runs button {
   display: block;
   width: 100%;
   padding: 8px 10px;
@@ -746,7 +751,7 @@
   background: none;
   text-align: left;
 }
-.jv .pd-runs button.on {
+:is(.jv, .al-room) .pd-runs button.on {
   background: var(--pd-fill);
 }
 .pd-panel code {
@@ -771,14 +776,14 @@
   gap: 10px;
   padding: 6px 6px 6px 16px;
   border-radius: 13px;
-  background: #050b18;
+  background: var(--pd-deep);
 }
 .pd-prompt span {
   color: #34d399;
   font-family: var(--jv-mono);
   font-weight: 700;
 }
-.jv .pd-prompt input {
+:is(.jv, .al-room) .pd-prompt input {
   border: 0;
   background: none;
   font-family: var(--jv-mono);
@@ -788,14 +793,14 @@
 .pd-prompt:focus-within {
   outline: 2px solid var(--pd-sky);
 }
-.jv .pd-screen .pd-chips button {
+:is(.jv, .al-room) .pd-screen .pd-chips button {
   font-family: var(--jv-mono);
   font-size: 13px;
 }
 .pd-out {
   overflow: hidden;
   border-radius: 13px;
-  background: #050b18;
+  background: var(--pd-deep);
 }
 .pd-out header {
   display: flex;
@@ -809,7 +814,7 @@
   flex: 1;
 }
 .pd-out header a {
-  color: #7dd3fc;
+  color: var(--pd-sky-2);
   font-size: 14px;
 }
 .pd-explained {
@@ -826,7 +831,7 @@
   border: 0;
   background: none;
   overflow: auto;
-  color: #cfe3ff;
+  color: var(--pd-soft);
   font-family: var(--jv-mono);
   font-size: 13px;
   line-height: 1.55;
@@ -845,7 +850,7 @@
   gap: 16px;
   padding: 13px 0;
   border-top: 1px solid var(--pd-line);
-  color: #b9c8e2;
+  color: var(--pd-soft);
   font-size: 14.5px;
   line-height: 1.5;
 }
@@ -866,14 +871,14 @@
 .pd-rules .pd-log small {
   color: var(--jv-dim);
 }
-.jv .pd-panel .pi-switch {
+:is(.jv, .al-room) .pd-panel .pi-switch {
   display: block;
   flex: none;
   min-height: 0;
   padding: 0;
   border-radius: 99px;
 }
-.jv .pd-panel .pi-switch.on {
+:is(.jv, .al-room) .pd-panel .pi-switch.on {
   border-color: transparent;
   background: #0e8fcf;
 }
@@ -920,7 +925,7 @@
     grid-column: 3;
     flex-wrap: wrap;
   }
-  .jv .pd-chips select {
+  :is(.jv, .al-room) .pd-chips select {
     margin-left: 0;
   }
   .pd-find,

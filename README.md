@@ -449,6 +449,40 @@ presentation maker, GitHub search and clap detector of [JARVIS-MARK5](https://gi
 Quick start for the local brain: install [Ollama](https://ollama.com), then `ollama pull qwen2.5:1.5b` (small) or
 `ollama pull llama3.2`. `JARVIS_WORKER_SECONDS` (default 60) runs monitors and the scheduled briefing.
 
+## ALTRON (AI intelligence core)
+
+ALTRON is its own page in the app, at `/altron` (it opens `/app/altron`). It uses the same sign-in as the rest of Autopilot, but keeps its own voice settings, conversations, memory and activity log. The button is pinned in the main menu.
+
+| Group | Pages |
+|---|---|
+| ALTRON | Intelligence Core, AI Conversation, Voice Intelligence |
+| This PC | PC Intelligence, Application Manager, File Intelligence, Browser Intelligence, System Monitor |
+| Work | Automation Center, AI Agents, Knowledge Base, Memory Center, Inbox, Social media, Eyes |
+| Control | Activity Logs, Security Center, Settings |
+
+Automation, agents and the knowledge base are the app's own engines shown in ALTRON's colours, so a workflow or document made in one place is there in the other.
+
+**Set up**
+
+1. Install and start the app as in [Quick start](#quick-start). The database tables (`altron_settings`, `altron_chats`, `altron_turns`, `altron_memories`, `altron_log`, migration `0043_altron`) are created when the API starts.
+2. [Connect a language model](#connect-a-language-model). Direct orders such as “open VS Code” or “volume 40” work without one; conversation does not.
+3. To let ALTRON act on your PC, set `JARVIS_ALLOW_COMPUTER_CONTROL=true` in `backend/.env` and restart the API. Then choose what it may do in **Security Center**. PC control works on Windows only.
+4. On the hosted site, also install the [PC bridge](#pc-bridge-pc-intelligence-on-the-hosted-site). After an update, restart the bridge (or sign in to Windows again) so that it has the new routes.
+5. Open `/altron` in Chrome or Edge, allow the microphone and say “Hey ALTRON”. It listens for its name only while the page is open and **Always listen** is on.
+
+ALTRON adds no environment variables of its own. Gmail and social accounts are connected in the app.
+
+**What asks first:** closing programs, changing a running project, switching radios off, restarting or shutting down, and anything that sends, publishes, buys or deletes. Terminal commands come from a fixed list. **Stop everything** ends the running steps; **Emergency stop** in Security Center also stops the agents. Switching ALTRON off there makes the server refuse its requests until you switch it on again.
+
+**API:** `/api/altron/*` (settings, status, chats, memories, log, page), documented at `/docs`.
+
+**Test and build**
+
+```powershell
+cd backend; .\.venv\Scripts\python -m pytest -q tests/test_altron_core.py tests/test_jarvis_pcdesk.py
+cd ..\frontend; npx vitest run altron; npm run build     # production files in frontend/dist
+```
+
 ## Travel & bookings
 
 **Travel & bookings** in the sidebar works through the loop understand → search → compare → authorise → book → verify → track.

@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..memory import knowledge
-from ..models import JarvisSettings, JarvisSkill, JarvisTrace, Memory, Task, iso
+from ..models import AltronMemory, AltronSettings, JarvisSettings, JarvisSkill, JarvisTrace, Memory, Task, iso
 from ..security.secret_text import HIDDEN, REFUSAL, looks_secret
 from ..ultron import focus
 from . import actions, engines, mind, skills, voice
@@ -176,7 +176,7 @@ def vision_prefs(s: JarvisSettings) -> dict:
     return out
 
 
-def voice_prefs(s: JarvisSettings) -> dict:
+def voice_prefs(s: JarvisSettings | AltronSettings) -> dict:
     try:
         saved = json.loads(s.voice_prefs or "{}")
     except ValueError:
@@ -195,12 +195,13 @@ def is_complex(text: str, category: str) -> bool:
 
 
 # ------------------------------------------------------------------ long-term memory (user-controlled)
-def _memories(db: Session, user_id: str) -> list[Memory]:
-    return db.query(Memory).filter(Memory.user_id == user_id).order_by(Memory.created_at).limit(60).all()
+def _memories(db: Session, user_id: str, store=Memory) -> list:
+    """`store`: Memory, or AltronMemory for ALTRON's own notes."""
+    return db.query(store).filter(store.user_id == user_id).order_by(store.created_at).limit(60).all()
 
 
 REMEMBER_RX = re.compile(
-    r"(?:(?:hey |ok |okay )?jarvis,? )?(?:please )?(?:remember|note|yaad rakh(?:o|na)?)(?: that| ki)?[:,]? (?!to )(.{3,500})",
+    r"(?:(?:hey |ok |okay )?(?:jarvis|altron),? )?(?:please )?(?:remember|note|yaad rakh(?:o|na)?)(?: that| ki)?[:,]? (?!to )(.{3,500})",
     re.I,
 )
 RECALL_RX = re.compile(
@@ -224,7 +225,7 @@ def _second_person(fact: str) -> str:
     )
 
 
-def memory_command(db: Session, user_id: str, text: str, personalize: bool = True) -> dict | None:
+def memory_command(db: Session, user_id: str, text: str, personalize: bool = True, store=Memory) -> dict | None:
     """'remember that ...', 'what do you remember about me', 'forget ...' - explicit, so the user decides.
     With personalization off nothing new is saved; listing and forgetting still work."""
     low = re.sub(r"[?!.]+$", "", text.strip()).strip()
@@ -232,18 +233,19 @@ def memory_command(db: Session, user_id: str, text: str, personalize: bool = Tru
     if m := REMEMBER_RX.fullmatch(low):
         if not personalize:
             return {"intent": "memory_off", "category": "memory", "actions": [], "sources": [],
-                    "reply": "Personalization is off, so I haven't saved that. You can turn it on in JARVIS Settings."}
+                    "reply": "Personalization is off, so I haven't saved that. You can turn it on in "
+                             f"{'ALTRON' if store is AltronMemory else 'JARVIS'} Settings."}
         fact = m.group(1).strip()
         if looks_secret(fact):
             return {"intent": "memory_refused", "category": "memory", "actions": [], "sources": [], "reply": REFUSAL}
-        dup = db.query(Memory).filter(Memory.user_id == user_id, Memory.content == fact).first()
+        dup = db.query(store).filter(store.user_id == user_id, store.content == fact).first()
         if not dup:
-            db.add(Memory(user_id=user_id, kind="fact", content=fact))
+            db.add(store(user_id=user_id, kind="fact", content=fact))
             db.commit()
         return {"intent": "memory_save", "category": "memory", "reply": f"Noted. I'll remember that {_second_person(fact)}.",
                 "actions": [], "sources": []}
     if RECALL_RX.fullmatch(lower):
-        mems = _memories(db, user_id)
+        mems = _memories(db, user_id, store)
         if not mems:
             reply = "I haven't saved anything about you yet. Say \"remember that ...\" and I will."
         else:
@@ -252,9 +254,9 @@ def memory_command(db: Session, user_id: str, text: str, personalize: bool = Tru
     if m := FORGET_RX.fullmatch(lower):
         needle = m.group(1).strip()
         if needle in ("everything", "all", "it all"):
-            n = db.query(Memory).filter(Memory.user_id == user_id).delete()
+            n = db.query(store).filter(store.user_id == user_id).delete()
         else:
-            rows = [x for x in _memories(db, user_id) if needle in x.content.lower()]
+            rows = [x for x in _memories(db, user_id, store) if needle in x.content.lower()]
             n = len(rows)
             for x in rows:
                 db.delete(x)
@@ -266,11 +268,11 @@ def memory_command(db: Session, user_id: str, text: str, personalize: bool = Tru
 
 
 STYLE_RX = re.compile(
-    r"(?:(?:hey |ok |okay )?jarvis,? )?(?:please )?(?:switch to |change to |use |turn on |enable |go to |set )?"
+    r"(?:(?:hey |ok |okay )?(?:jarvis|altron),? )?(?:please )?(?:switch to |change to |use |turn on |enable |go to |set )?"
     r"(?:the )?(normal|professional|friendly|companion|detailed|detail|quick|fast|short) (?:mode|style|replies|answers)"
 )
 LANG_RX = re.compile(
-    r"(?:(?:hey |ok |okay )?jarvis,? )?(?:please )?(?:(?:speak|talk|reply|answer|baat karo|bolo)(?: to me| with me)?"
+    r"(?:(?:hey |ok |okay )?(?:jarvis|altron),? )?(?:please )?(?:(?:speak|talk|reply|answer|baat karo|bolo)(?: to me| with me)?"
     r" (?:only )?in (hindi|english|hinglish)|(?:switch to |use |turn on )?(hindi|english|hinglish|auto language) mode"
     r"|(hindi|english|hinglish) (?:mein|me) (?:baat karo|bolo))"
 )
@@ -278,7 +280,7 @@ _STYLE_WORDS = {"companion": "friendly", "detail": "detailed", "fast": "quick", 
 _LANG_WORDS = {"hindi": "hi", "english": "en", "hinglish": "hinglish", "auto language": "auto"}
 
 
-def mode_command(db: Session, s: JarvisSettings, text: str) -> dict | None:
+def mode_command(db: Session, s: JarvisSettings | AltronSettings, text: str) -> dict | None:
     """'quick mode', 'detailed mode', 'speak in Hindi', 'Hinglish mode' ... saved to the voice settings at once.
     The `prefs` action lets an open JARVIS page update its own copy."""
     low = re.sub(r"[?!.]+$", "", text.strip().lower()).strip()
@@ -393,14 +395,21 @@ ALTRON_TOPICS = {
     "realistic time-blocked plan and flag conflicts. Reminders exist only if the app set them.",
     "mail": "\nAREA: email. Summarise what needs a reply first; drafts are sent only after the user approves them.",
 }
+# the ALTRON page also has Pilot (mouse and keyboard, with questions before anything risky)
+_ALTRON_PAGE = ALTRON_COMMON.replace(
+    "It cannot click the mouse, type into other apps, change Windows settings, install software or log into social "
+    "sites for the user:",
+    "On the user's own Windows PC it works with the mouse and keyboard when the user says 'Pilot, <job>'. It cannot "
+    "install software, use administrator rights, type passwords or log into sites for the user:",
+)
 ALTRON_MODES = {
-    "advisor": ALTRON_COMMON
+    "advisor": _ALTRON_PAGE
     + (
         "\nADVISOR MODE: if an important detail is missing, ask one or two short questions first (and only those). "
         "Otherwise structure the answer as: what is going on, the recommended fix, step-by-step instructions, and "
         "what to check afterwards."
     ),
-    "commander": ALTRON_COMMON
+    "commander": _ALTRON_PAGE
     + (
         "\nCOMMANDER MODE: the user gives direct orders. Be brief and action-first: confirm what you are doing in "
         "one sentence, then give only the essential result or steps. No questions unless the order cannot be carried "
@@ -490,10 +499,10 @@ PERSONAS = ("ultron", "jiwa", "alexa", "skydive")  # modes that use the ULTRON e
 def _system_prompt(
     s: JarvisSettings, picked: list, user_name: str, memories: list[str], kb: str, complex_task: bool,
     vision: str = "", mode: str = "", context: str = "", topic: str = "", assistant_name: str = "jarvis",
-    spoken: bool = False,
+    spoken: bool = False, vp: dict | None = None,
 ) -> str:
     now = datetime.now(UTC) + timedelta(minutes=s.tz_offset_min)
-    vp = voice_prefs(s)
+    vp = vp or voice_prefs(s)
     identity = (
         "You are Alexa, Autopilot's built-in personal voice-and-chat assistant"
         if assistant_name == "alexa"
@@ -613,12 +622,12 @@ def apply_remind(db: Session, user, q: dict) -> None:
         q["actions"] = [{"type": "timer", "seconds": q["seconds"], "label": q["title"]}]
 
 
-async def _instant(db, user, s: JarvisSettings, vp: dict, text: str, mode: str, context: str, pc, ctx, name_command):
+async def _instant(db, user, s: JarvisSettings, vp: dict, text: str, mode: str, context: str, pc, ctx, name_command, own=None):
     """An answer that needs no language model, or None."""
     from . import pcinfo
 
-    q = (name_command(db, user, text) or mode_command(db, s, text)
-         or memory_command(db, user.id, text, vp["personalize"]))
+    q = (name_command(db, user, text) or mode_command(db, own or s, text)
+         or memory_command(db, user.id, text, vp["personalize"], AltronMemory if own else Memory))
     if not q and not mode and TASKS_RX.fullmatch(re.sub(r"[?!.]+$", "", text.lower().strip())):
         q = tasks_answer(db, user.id)
     if not q:  # "what is the status of my content?" is answered from real package data
@@ -678,7 +687,12 @@ async def ask(
     `pc` is pcinfo.access() for this request (None for callers that don't know: legacy behaviour). On this machine
     PC questions get measured answers; on a hosted server an honest "I can't see your PC"; from another device on
     the user's own network only the plain status answer it always had."""
-    from . import council, multitask, orders, shortcuts  # local import: multitask builds on this module
+    from . import altron_core, council, multitask, orders, shortcuts  # local import: multitask builds on this module
+
+    own = altron_core.settings_of(db, user.id) if mode in altron_core.MODES else None  # ALTRON: its own voice and memory
+    if own and own.paused:
+        return {"intent": "paused", "category": "system", "reply": altron_core.PAUSED, "actions": [], "sources": [],
+                "trace": {"engine": "builtin", "model": "switched off"}}
 
     slash = shortcuts.slash(text) if not mode else None  # "/weather Delhi", "/help"
     if slash and slash.get("text"):
@@ -695,7 +709,7 @@ async def ask(
         return await multitask.run(db, user, parts, ctx, mode, assistant_name)
     s = get_settings(db, user.id)
     started = datetime.now(UTC)
-    vp = voice_prefs(s)
+    vp = voice_prefs(own or s)
     from .startup import name_command  # local import: startup builds on this module
 
     chosen, chosen_policy = None, s.policy
@@ -704,8 +718,8 @@ async def ask(
         chosen, chosen_policy, q = shortcuts.choose(engine_id, s.policy)
         text = bare
     if not q and not engine_id and not compare:
-        q = await _instant(db, user, s, vp, text, mode, context, pc, ctx, name_command)
-    if not q and hands and not mode and not engine_id and not compare and (name := orders.lone_open(text)):
+        q = await _instant(db, user, s, vp, text, mode, context, pc, ctx, name_command, own)
+    if not q and hands and (own or not mode) and not engine_id and not compare and (name := orders.lone_open(text)):
         q = _page_order(f"open {name}")  # not a site or page of ours: the page looks for the program on this PC
     if q and q["intent"] == "remind":
         apply_remind(db, user, q)
@@ -743,13 +757,14 @@ async def ask(
     picked = skills.match(user_skills, text)
     for sk in picked:
         sk.uses += 1
-    memories = [m.content for m in _memories(db, user.id)] if vp["personalize"] else []
+    memories = [m.content for m in _memories(db, user.id, AltronMemory if own else Memory)] if vp["personalize"] else []
     kb, kb_sources = _knowledge(db, user.id, text)
     prompt = _system_prompt(
         s, picked, user.name or user.email.split("@")[0], memories, kb, complex_task, vision, mode, context,
-        topic, assistant_name, spoken,
+        topic, assistant_name, spoken, vp,
     )
-    can_order = not (mode or engine_id or compare or context)
+    # text from files and live data (context) must never become an order
+    can_order = not ((mode and not (own and hands)) or engine_id or compare or context)
     if can_order:
         prompt += orders.guide(hands)
     hold = orders.Hold(on_delta, on_reset) if can_order and on_delta is not None else None

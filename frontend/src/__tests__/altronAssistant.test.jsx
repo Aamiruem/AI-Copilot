@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../lib/api', () => ({
   api: vi.fn(),
@@ -29,9 +29,12 @@ import {
   partOfDay,
 } from '../views/altron/logic'
 
+// the pages load on first use; on a busy computer that can take longer than findBy waits
+beforeAll(() => Promise.all([import('../views/altron/Rooms'), import('../views/altron/PcRooms')]), 30000)
 afterEach(() => {
   vi.mocked(api).mockReset()
   localStorage.removeItem('altron.look')
+  sessionStorage.clear()
 })
 
 function route(map) {
@@ -267,7 +270,22 @@ describe('ALTRON reports and documents', () => {
 })
 
 const BOOT = [
-  ['/api/jarvis/settings', { voice: { muted: true } }],
+  ['/api/altron/settings', { voice: { muted: true }, paused: false, keep_history: true }],
+  [
+    '/api/altron/status',
+    {
+      database: { ok: true, ms: 1 },
+      brain: { ok: true, detail: 'test' },
+      voice: { ok: true, detail: 'Natural voice ready' },
+      automation: { ok: true, detail: 'Scheduler running', active: 2, scheduled: 1 },
+      paused: false,
+      counts: { chats: 1, memories: 2, log: 3 },
+    },
+  ],
+  ['POST /api/altron/log', {}],
+  ['POST /api/altron/chats/c1/turns', () => ({ id: `t${Math.random()}` })],
+  ['POST /api/altron/chats', { id: 'c1' }],
+  ['/api/altron/chats', []],
   ['/api/jarvis/hud', { host: { os: 'Windows 11', cpu: 30, mem: { percent: 50 } }, engines: { local: { ok: true } } }],
   ['/api/jarvis/computer/status', { enabled: true, apps: ['vscode'], reason: '' }],
   ['/api/jarvis/mail/status', { enabled: false, configured: false, reason: 'No mailbox is connected.' }],
@@ -468,6 +486,7 @@ describe('ALTRON does it at once', () => {
   }
 
   it('shows the whole photo and what still needs connecting', async () => {
+    localStorage.setItem('altron.look', 'blue')
     await boot()
     expect(document.querySelector('.al-photo').getAttribute('src')).toBe('/images/altron-owner.webp')
     expect(screen.getByLabelText('Needs attention')).toBeTruthy()
@@ -479,10 +498,11 @@ describe('ALTRON does it at once', () => {
   })
 
   it('has a blue and a red page with the same tools, switched by picture or by words, and remembers it', async () => {
+    localStorage.setItem('altron.look', 'blue')
     const asked = await boot()
     fireEvent.click(screen.getByRole('radio', { name: 'Red' }))
     expect(document.querySelector('.al-pc img').getAttribute('src')).toBe('/images/altron-desk.webp')
-    expect(screen.getByLabelText('System checks').children).toHaveLength(7) // every system is a card there
+    expect(screen.getByLabelText('System checks').children).toHaveLength(9) // every system is a card there
     expect(screen.getByText('Control my PC')).toBeTruthy()
     expect(localStorage.getItem('altron.look')).toBe('red')
     type('open the blue page')

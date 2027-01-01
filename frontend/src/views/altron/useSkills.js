@@ -11,6 +11,7 @@ import { eyesCommand, useEyesDesk } from '../jarvis/eyesDesk'
 import { usePcDesk } from '../jarvis/usePcDesk'
 import { runPilot } from '../open-ultron/pilotRun'
 import { bare, control, routine, stepsOf } from '../open-ultron/ultronSay'
+import { sectionFrom } from './sections'
 
 const KEY = 'altron.vision'
 const NO_CAMERA = 'I could not open the camera. Allow it from the lock icon in the address bar.'
@@ -18,6 +19,18 @@ const NO_CAMERA = 'I could not open the camera. Allow it from the lock icon in t
 const PROBLEM = /\b(?:slow|slowly|lag\w*|hang\w*|freez\w*|crash\w*|error|problem|not working|fix)\b/i
 const SEE =
   /^(?:what (?:do|can) you see|what(?:'s| is) (?:this|that|in (?:front of you|my hand))|what am i (?:holding|doing)|who is (?:here|there)|how many (?:people|persons|objects)\b.*|is (?:anyone|somebody|someone) (?:here|there)|describe (?:the|this|my) (?:room|scene|place)|look (?:at (?:this|me)|around))$/i
+const BROWSER = /^(?:open|launch|start)(?: up)? (?:my |the |a )?(?:web ?|default )?browser$/
+const ROOM = { files: 'files', terminal: 'pc', control: 'pc', health: 'monitor', rules: 'security' }
+/** The page that shows what these steps find, or ''. */
+const roomOf = (steps) => {
+  for (const c of steps) {
+    if (c.do === 'find') return 'files'
+    if (c.do === 'check') return 'monitor'
+    if (['term', 'server', 'explain'].includes(c.do)) return 'pc'
+    if (c.do === 'view') return ROOM[c.value] || 'pc'
+  }
+  return ''
+}
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const minutes = (s) =>
   s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.max(1, Math.round(s / 60))} min`
@@ -33,7 +46,7 @@ function loadVision() {
   }
 }
 
-export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget, speedUp, setLook }) {
+export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget, speedUp, setLook, openRoom }) {
   const [vision, setVision] = useState(loadVision)
   const [pending, setPending] = useState(null) // { label, run } or, from Pilot, { label, decide }
   const [pilot, setPilot] = useState(null) // { task, steps: [{ text, state }], running }
@@ -166,6 +179,12 @@ export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget
     }
   }
 
+  const begin = (steps, title) => {
+    const room = roomOf(steps)
+    if (room) openRoom(room)
+    return desk.start(steps, { title, aloud: true })
+  }
+
   const quick = (raw) => {
     const q = bare(raw).replace(/^(?:hey |ok |okay )?altron[\s,.!:]+/i, '')
     const low = q.toLowerCase()
@@ -174,6 +193,11 @@ export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget
       /^(?:show |open |go to |switch to |change to )?(?:the )?(red|blue)(?: page| theme| colou?r| look)$/,
     )
     if (page) return setLook(page[1]), done(`The ${page[1]} page is open.`)
+    const section = sectionFrom(low)
+    if (section) return openRoom(section.id), done(`${section.name} is open.`)
+    // the web address opens in whichever browser Windows uses
+    if (BROWSER.test(low))
+      return done(begin([{ do: 'hands', step: { kind: 'url', url: 'https://www.google.com' } }], 'Open the browser'))
     if (/^(?:please )?(?:speed up|boost|optimi[sz]e)(?: my| the| this)?(?: pc| computer| laptop)?$/.test(low))
       return done(speedUp())
     const c = control(q)
@@ -189,7 +213,7 @@ export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget
     if (c && ['camera', 'learn', 'forget', 'usage', 'temp'].includes(c.do)) return done(own(c))
     const r = routine(q)
     if (r?.say) return done(r.say)
-    if (r) return done(desk.start(stepsOf(r.run) || [], { title: q, aloud: true }))
+    if (r) return done(begin(stepsOf(r.run) || [], q))
     const live = eyesRef.current.isLive()
     const cmd = eyesCommand(low, live)
     if (cmd) return done(look.run(cmd))
@@ -200,7 +224,7 @@ export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget
     }
     if (PROBLEM.test(q)) return null
     const steps = stepsOf(q)
-    return steps && done(desk.start(steps, { title: q, aloud: true }))
+    return steps && done(begin(steps, q))
   }
 
   return {

@@ -53,6 +53,8 @@ export function Waveform({ jv, height = 70 }) {
     const cv = ref.current
     if (!cv) return undefined
     const g = cv.getContext('2d')
+    // the page's own colour (ALTRON is red); JARVIS stays blue
+    const colour = getComputedStyle(cv).getPropertyValue('--wave').trim() || '#3fd0ff'
     let raf = 0
     let t = 0
     const buf = new Uint8Array(1024)
@@ -63,8 +65,9 @@ export function Waveform({ jv, height = 70 }) {
       const an = jv.analyser()
       const live = speakingRef.current
       g.lineWidth = 2 * devicePixelRatio
-      g.strokeStyle = live ? '#3fd0ff' : 'rgba(63,208,255,.35)'
-      g.shadowColor = '#3fd0ff'
+      g.strokeStyle = colour
+      g.globalAlpha = live ? 1 : 0.35
+      g.shadowColor = colour
       g.shadowBlur = live ? 12 : 0
       g.beginPath()
       if (an && live) {
@@ -104,7 +107,8 @@ function Stat({ label, on, text, warn }) {
   )
 }
 
-export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
+/** `name`: who speaks here. ALTRON shows the same controls for its own voice. */
+export function VoiceCenter({ jv, prefs, updatePrefs, status, name = 'JARVIS' }) {
   const [meta, setMeta] = useState(null)
   const [mic, setMic] = useState('unknown')
   const [speakers, setSpeakers] = useState([])
@@ -137,7 +141,8 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
         { id: 'en-IN', label: 'English — Indian accent' },
         { id: 'hi-IN', label: 'Hindi' },
       ]
-  const sample = (persona = prefs.persona) => (prefs.lang === 'hi-IN' ? HINDI_SAMPLE : SAMPLES[persona])
+  const sample = (persona = prefs.persona) =>
+    prefs.lang === 'hi-IN' ? HINDI_SAMPLE : (SAMPLES[persona] || SAMPLES.professional).replace('JARVIS', name)
   const test = (persona) => {
     jv.unlock()
     void jv.speak(sample(persona))
@@ -272,7 +277,7 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
                 </select>
               </label>
             )}
-            <ListeningPanel prefs={prefs} updatePrefs={updatePrefs} />
+            <ListeningPanel prefs={prefs} updatePrefs={updatePrefs} name={name} />
           </div>
         </section>
 
@@ -292,7 +297,7 @@ export function VoiceCenter({ jv, prefs, updatePrefs, status }) {
                   setTimeout(() => void jv.speak(sample(p.id)), 50)
                 }}
               >
-                <b>{p.label}</b>
+                <b>{p.label.replace('JARVIS', name)}</b>
                 <small>{p.about}</small>
               </button>
             ))}

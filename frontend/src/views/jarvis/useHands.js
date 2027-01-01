@@ -106,6 +106,15 @@ export function useHands({ askConfirm, pending, every = 900, onEnd }) {
     [go, stop],
   )
 
+  // after the page is closed nobody sees the steps, so stop asking the screen agent for them
+  const gone = useRef(false)
+  useEffect(() => {
+    gone.current = false
+    return () => {
+      gone.current = true
+    }
+  }, [])
+
   /** A bigger task: Freefall looks at the screen and works out the steps itself. It asks before risky ones. */
   const agent = useCallback(
     async (task) => {
@@ -153,17 +162,19 @@ export function useHands({ askConfirm, pending, every = 900, onEnd }) {
             })
           }
           await wait(every)
+          if (gone.current) return 'Stopped.'
           r = (await freefallView(since)).run
           if (!r) throw new Error('The screen agent stopped.')
         }
       } catch (e) {
+        if (gone.current) return e.message
         setView((v) => ({
           ...v,
           steps: v.steps.map((x) => (x.state === 'now' ? { ...x, state: 'failed', note: e.message } : x)),
         }))
         return e.message
       } finally {
-        end(id)
+        if (!gone.current) end(id)
       }
     },
     [askConfirm, end, every, stop],

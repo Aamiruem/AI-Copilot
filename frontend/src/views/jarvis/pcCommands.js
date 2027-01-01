@@ -117,6 +117,10 @@ const RULES = [
     (m) => ({ do: 'project', name: m[1] || '' }),
   ],
   [
+    '(?:create|make|start|set up)(?: me)? (?:a |an )?(?:new )?(python|website|web|html)(?: app| site)? project(?: (?:called|named) (.+))?',
+    (m) => ({ do: 'newproject', kind: /^p/i.test(m[1]) ? 'python' : 'web', name: m[2] || '' }),
+  ],
+  [
     '(?:start|run|launch)(?: up)? (?:my |the )?(?:(development|dev|local|back ?end|front ?end) ?(?:server|app)?|server)(?: (?:of|for|in) (?:my |the )?(.+?)(?: project)?)?',
     (m) => ({
       do: 'server',
@@ -273,6 +277,8 @@ export function pcLabel(c) {
       return c.name ? `Switch to ${c.name}` : 'Switch window'
     case 'project':
       return `Open ${c.name ? `the project ${c.name}` : 'my project'} in VS Code`
+    case 'newproject':
+      return `Create a ${c.kind === 'web' ? 'website' : 'Python'} project${c.name ? ` called ${c.name}` : ''}`
     case 'server':
       return c.kind === 'any' ? 'Start the development server' : `Start the ${c.kind}`
     case 'stopserver':

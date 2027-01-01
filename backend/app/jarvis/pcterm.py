@@ -215,6 +215,50 @@ def open_project(said: str = "") -> str:
     return f"Opened {p['name']} in VS Code."
 
 
+KINDS = {
+    "python": ("Python", {
+        "main.py": 'def main() -> None:\n    print("Hello from {name}")\n\n\nif __name__ == "__main__":\n    main()\n',
+        "requirements.txt": "",
+        ".gitignore": ".venv/\n__pycache__/\n.env\n",
+        "README.md": "# {name}\n\nRun it:\n\n```\npython main.py\n```\n",
+    }),
+    "web": ("website", {
+        "index.html": '<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" '
+        'content="width=device-width, initial-scale=1" />\n    <title>{name}</title>\n    <link rel="stylesheet" href="style.css" />\n'
+        '  </head>\n  <body>\n    <h1>{name}</h1>\n    <script src="main.js"></script>\n  </body>\n</html>\n',
+        "style.css": "body {{\n  margin: 2rem;\n  font-family: system-ui, sans-serif;\n}}\n",
+        "main.js": "",
+        "README.md": "# {name}\n\nOpen index.html in your browser.\n",
+    }),
+}
+
+
+def new_project(kind: str, name: str = "") -> str:
+    """A small starter project in Documents. Never writes into a folder that is already there."""
+    from . import pcfiles
+
+    pcrules.check("files")
+    what, files = KINDS[kind]
+    root = pcfiles._place("documents")
+    if name.strip():
+        folder = root / pcfiles._clean(name)
+        if folder.exists():
+            raise ControlError(f"There is already a “{folder.name}” in {root.name}.", 409)
+    else:
+        folder = pcfiles._free_name(root / f"My {what} project", set())
+    folder.mkdir()
+    for file, text in files.items():
+        (folder / file).write_text(text.format(name=folder.name), "utf-8")
+    exe = shutil.which("code")
+    code = Path(exe).parent.parent / "Code.exe" if exe else None
+    say = f"Created the {what} project “{folder.name}” in {root.name}, with {', '.join(files)}."
+    if code and code.is_file() and pcrules.allowed("apps"):
+        subprocess.Popen([str(code), str(folder)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+        say += " It is opening in VS Code."
+    _projects["rows"] = []
+    return say
+
+
 # ------------------------------------------------------------------ the list of commands
 class TermIn(BaseModel):
     command: str = Field(default="", max_length=300)

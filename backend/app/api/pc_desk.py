@@ -59,6 +59,11 @@ class ProjectIn(BaseModel):
     project: str = Field(default="", max_length=120)
 
 
+class NewProjectIn(BaseModel):
+    kind: Literal["python", "web"] = "python"
+    name: str = Field(default="", max_length=80)
+
+
 def make_pc_router(gate: Callable) -> APIRouter:
     r = APIRouter(prefix="/computer")
     limiter = RateLimiter(240)  # the page follows a running command and the volume slider
@@ -207,6 +212,12 @@ def make_pc_router(gate: Callable) -> APIRouter:
     async def open_project(req: ProjectIn, user: dict = Depends(who), db: Session = Depends(get_db)):
         say = await go(pcterm.open_project, req.project)
         note(db, user, "launch", say)
+        return {"say": say}
+
+    @r.post("/project/new")
+    async def new_project(req: NewProjectIn, user: dict = Depends(who), db: Session = Depends(get_db)):
+        say = await go(pcterm.new_project, req.kind, req.name)
+        note(db, user, "file", say)
         return {"say": say}
 
     # ---- permissions and what was done

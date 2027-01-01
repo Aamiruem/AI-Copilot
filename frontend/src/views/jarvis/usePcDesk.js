@@ -119,6 +119,8 @@ export function usePcDesk({ open, speak, askConfirm, pending }) {
           return (await post('/focus', { name: c.name || '', window: c.window || 0 })).say
         case 'project':
           return (await post('/project/open', { project: c.name || '' })).say
+        case 'newproject':
+          return (await post('/project/new', { kind: c.kind, name: c.name })).say
         case 'server':
         case 'term': {
           const r = await post('/terminal', {

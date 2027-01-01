@@ -168,11 +168,12 @@ const NAV_OPEN_BY_DEFAULT = ['assistants', 'life', 'overview']
 const NAV_COLLAPSED_KEY = 'copilot.nav.collapsed'
 // Clean layout: the sidebar shows your pinned pages and the last few you opened; everything else is under All apps
 const NAV_PINS_KEY = 'copilot.nav.pins'
+const NAV_ALTRON_KEY = 'copilot.nav.altron'
 const NAV_RECENT_KEY = 'copilot.nav.recent'
 const NAV_ALL_KEY = 'copilot.nav.all'
 // A short list that fits any laptop screen: the everyday pages. Everything else is one click away in All apps,
 // in search (Ctrl K) and under Recent once you have opened it.
-const DEFAULT_PINS = ['home', 'workspace', 'alexa', 'jarvis', 'ultron', 'skydive', 'jiwa', 'approvals']
+const DEFAULT_PINS = ['home', 'workspace', 'altron', 'alexa', 'jarvis', 'ultron', 'skydive', 'jiwa', 'approvals']
 const MAX_RECENT = 3
 
 /** After the first page is on screen, fetch the other pages one by one while the browser is idle. */
@@ -252,6 +253,7 @@ function RoutesInner({ user, setUser }) {
     return <Portfolio />
   }
   if (isDesktop) return user ? <Shell user={user} setUser={setUser} /> : <Login />
+  if (path === '/altron' || path.startsWith('/altron/')) return <Redirect to={`/app${path}`} /> // ALTRON's short address
   if (path === '/app' || path.startsWith('/app/')) {
     return user ? <Shell user={user} setUser={setUser} /> : <Redirect to="/login" />
   }
@@ -575,7 +577,13 @@ function Shell({ user, setUser }) {
   }, [canDesk])
   const [pins, setPins] = useState(() => {
     const saved = readJSON(NAV_PINS_KEY, null)
-    return Array.isArray(saved) ? saved : DEFAULT_PINS
+    if (!Array.isArray(saved)) return DEFAULT_PINS
+    // ALTRON became a fixed button later: add it once for people who already chose their pins; they can still unpin it
+    if (saved.includes('altron') || readJSON(NAV_ALTRON_KEY, false)) return saved
+    saveJSON(NAV_ALTRON_KEY, true)
+    const next = [...saved.slice(0, 2), 'altron', ...saved.slice(2)]
+    saveJSON(NAV_PINS_KEY, next)
+    return next
   })
   const [recent, setRecent] = useState(() => {
     const saved = readJSON(NAV_RECENT_KEY, [])
@@ -915,7 +923,14 @@ function Shell({ user, setUser }) {
               {view === 'memory-center' && <MemoryGraph go={go} />}
               {view === 'open-ultron' && <OpenUltron go={go} />}
               {view === 'ultron' && <UltronCore go={go} />}
-              {view === 'altron' && <Altron go={go} />}
+              {view === 'altron' && (
+                <Altron
+                  go={go}
+                  section={path.split('/')[3] || ''}
+                  agents={agents}
+                  openConversation={openConversation}
+                />
+              )}
               {view === 'cyber-network' && <CyberNetworkMap go={go} />}
               {view === 'cyber-devices' && (
                 <CyberDevices key={cyberTarget || 'all'} go={go} initialDevice={cyberTarget} />

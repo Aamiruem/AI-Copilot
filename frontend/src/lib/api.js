@@ -51,6 +51,11 @@ export function getApiBase() {
     storageSet(BASE_KEY, null)
     saved = null
   }
+  // the first online server, replaced by the one on Vercel: a browser may still remember it
+  if (saved && /\/\/aamir-ai-api\.onrender\.com/i.test(saved)) {
+    storageSet(BASE_KEY, null)
+    saved = null
+  }
   return (saved || DEFAULT_BASE).replace(/\/+$/, '')
 }
 

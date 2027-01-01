@@ -65,22 +65,25 @@ import {
   mailSentence,
   needsApproval,
   DOC_LIMIT,
-  TEXT_DOC,
   docContext,
   historyFor,
   withoutNextStep,
   looksMulti,
   wantsResearch,
   needsConfirm,
+  phaseOf,
+  STOP_ALL,
   taskSummary,
   socialOrder,
 } from './logic'
 import { Boundary } from './Boundary'
 import { Face } from './Core'
 import { GROUPS, sectionId, SECTIONS } from './sections'
+import { useLive, LivePanel } from './Live'
 import { useSpeed } from './Speed'
 import { Doing, Portrait, Sight, Systems, TalkBar } from './Stage'
 import { note, useChats, useSettings } from './store'
+import { ACCEPT, readFile } from './attach'
 import { HeardCheck } from './TaskBoard'
 import { ChatList, Turn } from './Turn'
 import { NO, useSkills, YES } from './useSkills'
@@ -102,10 +105,16 @@ const MonitorRoom = room(rooms, 'MonitorRoom')
 const LogRoom = room(rooms, 'LogRoom')
 const SecurityRoom = room(rooms, 'SecurityRoom')
 const SettingsRoom = room(rooms, 'SettingsRoom')
+const brain = () => import('./Brain')
+const BrainRoom = room(brain, 'BrainRoom')
+const Team = room(brain, 'Team')
+const Automate = room(() => import('./Automate'), 'Automate')
 const Workflows = room(() => import('../Workflows'), 'Workflows')
 const Jobs = room(() => import('../Jobs'), 'Jobs')
 const FleetCenter = room(() => import('../fleet/FleetCenter'), 'FleetCenter')
 const Knowledge = room(() => import('../Knowledge'), 'Knowledge')
+const BANNERS = new Set(['brain', 'voice', 'pc', 'agents']) // these pages carry their picture and name themselves
+const WITH_LIVE = new Set(['core', 'chat', 'brain', 'agents'])
 const KEEP = 99 // turns shown at once
 const OFF = 'I am switched off. Switch me on in the Security Center.'
 // whole short orders start before the browser ends the phrase
@@ -234,7 +243,8 @@ const CHIPS = [
     ask: 'Which document should I work with?',
     options: [
       { label: 'Attach a file to analyze', attach: true },
-      { label: 'PDF or Word: use the Knowledge Base', section: 'knowledge' },
+      { label: 'Search inside my documents', section: 'knowledge' },
+      { label: 'Convert a file', section: 'files' },
       { label: 'Make a presentation', prompt: 'Make a presentation about ', fill: true },
       { label: 'Summarize pasted text', prompt: 'Summarize this text: ', fill: true },
     ],
@@ -319,6 +329,21 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
   const [learning, setLearning] = useState(false)
   const [queue, setQueue] = useState([]) // requests given while another one is being answered
   const [flash, setFlash] = useState(null)
+  const [ended, setEnded] = useState(null) // { ok, text }: how the last work ended, shown for a few seconds
+  useEffect(() => {
+    if (!ended) return undefined
+    const t = setTimeout(() => setEnded(null), ended.ok ? 4000 : 7000)
+    return () => clearTimeout(t)
+  }, [ended])
+  const { live, error: liveError, load: loadLive } = useLive(log.filter((x) => x.done).length)
+  const [made, setMade] = useState(0) // automations made here, so the list reads itself again
+  const [hidden, setHidden] = useState('') // the answer closed above the command bar
+  const [models, setModels] = useState([])
+  const [engine, setEngineState] = useState(() => store.get('altron.engine', ''))
+  const setEngine = (v) => {
+    setEngineState(v)
+    store.set('altron.engine', v)
+  }
   const [recheck, setRecheck] = useState(0)
   const ring = useRef(null) // the microphone's last seconds, for Voice ID
   const [doc, setDoc] = useState(null) // {name, text}
@@ -345,6 +370,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
       return speed.check()
     },
     setLook,
+    onMade: () => setMade((n) => n + 1),
     learn: () => setLearning(true),
     forget: () => {
       forgetVoice()
@@ -481,6 +507,9 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
         )
       })
       .catch(() => set('social', { state: 'warn', detail: 'unavailable' }))
+    api('/api/jarvis/engines')
+      .then((r) => live && Array.isArray(r?.brains) && setModels(r.brains))
+      .catch(() => {}) // the automatic choice needs no list
     const own = api('/api/altron/status')
       .then((s) => {
         set('store', { state: 'ok', detail: `${s.counts.chats} conversations, ${s.counts.memories} notes` })
@@ -667,17 +696,30 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
     const end = (p) => setLog((l) => l.map((x) => (x.id === id ? { ...x, done: true, ...p } : x)))
     try {
       const r = await work
-      end({ reply: r.reply, quick: performance.now() - at })
+      end({ reply: r.reply, quick: performance.now() - at, bad: r.ok === false })
+      setEnded(r.ok === false ? { ok: false, text: 'That did not work' } : { ok: true, text: 'Done' })
       void speak(r.reply)
     } catch (e) {
       end({ reply: e.message, quick: performance.now() - at, bad: true })
+      setEnded({ ok: false, text: 'That did not work' })
       void speak(e.message)
     }
+  }
+
+  /** Everything that runs for this person: on this page, on this PC, and the background tasks. */
+  const stopAll = async () => {
+    cancel()
+    if (approval) approval.resolve(false)
+    const r = await api('/api/altron/stop', { method: 'POST' })
+    void loadLive()
+    const n = r.stopped
+    return { reply: `Everything is stopped${n ? `, with ${n} background task${n === 1 ? '' : 's'}` : ''}.`, ok: true }
   }
 
   const run = async (raw) => {
     const q = String(raw || '').trim()
     if (!q) return
+    if (STOP_ALL.test(q.replace(/^(?:hey |ok )?altron[\s,]+/i, ''))) return runQuick(q, stopAll(), performance.now())
     if (core.paused) {
       toast.err(OFF)
       return void speak(OFF)
@@ -689,6 +731,18 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
     const at = performance.now()
     const given = docRef.current || doc
     docRef.current = null
+    if (given?.image) {
+      setDoc(null)
+      const look = api('/api/jarvis/vision/describe', {
+        method: 'POST',
+        json: { image: given.image, question: q.slice(0, 500) },
+      })
+      return runQuick(
+        q,
+        look.then((r) => ({ reply: r.text, ok: true })),
+        at,
+      )
+    }
     const now = given ? null : skills.quick(q)
     if (now) return runQuick(q, now, at)
     const order = busy ? null : socialOrder(q)
@@ -798,6 +852,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
           mode,
           vision: eyes.contextText(),
           hands: Boolean(pcStatus?.enabled),
+          ...(engine && models.some((m) => m.id === engine) ? { engine } : {}),
         }
         r = await until(
           apiStream('/api/jarvis/ask/stream', body, {
@@ -851,7 +906,14 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
         }
       }
       if (offer.browser) r = { ...r, reply: `${r.reply || ''}\n\n${browserNote(offer.browser)}`.trim() }
-      update({ reply: r.reply, sources: r.sources || [], tasks: r.tasks || null, summary: r.summary || null })
+      update({
+        reply: r.reply,
+        sources: r.sources || [],
+        tasks: r.tasks || null,
+        summary: r.summary || null,
+        reading: r.reading,
+        model: r.trace?.engine === 'builtin' ? 'instant skill' : r.trace?.model || '',
+      })
       // 4 approve
       const acts = (r.actions || []).filter((a) => SUPPORTED.has(a.type))
       let spoken = false // the answer was read out together with the question
@@ -875,6 +937,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
         void note('approval', acts.map(describeAction).join(', '), { detail: ok ? 'You said yes.' : 'You said no.' })
         if (ctl.signal.aborted) throw new DOMException('cancelled', 'AbortError')
         approved = ok ? acts : []
+        update({ allowed: ok })
         step('approve', ok ? 'done' : 'fail', ok ? 'approved' : 'declined — nothing was changed')
       } else {
         step('approve', 'done', 'Commander mode: safe actions run directly')
@@ -886,6 +949,11 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
         for (const a of approved) results.push({ action: describeAction(a), ...(await until(execute(a))) })
         update({ results })
         const failed = results.filter((x) => !x.ok)
+        setEnded(
+          failed.length
+            ? { ok: false, text: `${failed.length} of ${results.length} did not work` }
+            : { ok: true, text: 'Task completed and verified' },
+        )
         step('execute', 'done', `${results.length} action(s) run`)
         step(
           'verify',
@@ -915,6 +983,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
       } else {
         step(curStep.current, 'fail', e.message)
         update({ reply: `I couldn't complete that: ${e.message}`, done: true, bad: true })
+        setEnded({ ok: false, text: 'That did not work' })
         void speak(`I couldn't complete that. ${e.message}`)
       }
     } finally {
@@ -956,14 +1025,18 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
 
   const attach = async (file) => {
     if (!file) return
-    if (!TEXT_DOC.test(file.name)) {
-      toast.err('PDF, Word and Excel files go through the Knowledge Base, which extracts their text.')
-      return setTab('knowledge')
+    let got
+    try {
+      got = await readFile(file)
+    } catch (e) {
+      return toast.err(e)
     }
-    if (file.size > 2 * 1024 * 1024) return toast.err('That file is larger than 2 MB.')
-    const text = await file.text()
-    setDoc({ name: file.name, text })
-    if (text.length > DOC_LIMIT)
+    setDoc(got)
+    if (got.image) {
+      if (!textRef.current.trim()) setText('What is in this picture?')
+      return inputRef.current?.focus()
+    }
+    if (got.text.length > DOC_LIMIT)
       toast.ok(`Attached. ALTRON will read the first ${DOC_LIMIT.toLocaleString()} characters.`)
     if (!textRef.current.trim()) setText(`Analyze ${file.name}: summarise it and point out anything important.`)
     inputRef.current?.focus()
@@ -981,6 +1054,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
     onCommand: async (cmd, _source, conf) => {
       if (!cmd) return jv.speak('Yes?')
       if (/^(?:please )?(?:stop|stop it|cancel|quiet|be quiet|ruko|bas)$/i.test(cmd.trim())) return act.current.stop()
+      if (STOP_ALL.test(cmd.trim())) return runRef.current(cmd) // stopping never waits for a voice check
       if (owner && ring.current) {
         const like = await likeOwner(ring.current.last(3.5)).catch(() => null) // a broken model must not make it deaf
         if (like != null && like < THRESHOLD) {
@@ -1061,6 +1135,15 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
       : voice.listening && (!handsFree || voice.interim)
         ? 'listening'
         : 'online'
+  const phase = phaseOf({
+    waiting: Boolean(approval || skills.pending),
+    ended,
+    working: busy || skills.pilot?.running || desk.flow?.running,
+    executing: skills.pilot?.running || desk.flow?.running || steps.execute.state === 'active',
+    writing: Boolean(log.at(-1)?.reply && !log.at(-1).done),
+    speaking: jv.speaking,
+    listening: state === 'listening',
+  })
   // what to press for a system that is not ready yet
   const fixes = {
     model: <button onClick={() => go('models')}>Connect</button>,
@@ -1157,7 +1240,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
           className={`al-mic ${doc ? 'on-doc' : ''}`}
           onClick={() => fileRef.current?.click()}
           aria-label="Attach a document"
-          title="Attach a text, CSV, JSON or code file to analyze"
+          title="Attach a PDF, Word, Excel, text or picture file"
           disabled={busy}
         >
           <Paperclip size={18} />
@@ -1166,6 +1249,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
           ref={fileRef}
           type="file"
           hidden
+          accept={ACCEPT}
           onChange={(e) => {
             void attach(e.target.files?.[0])
             e.target.value = ''
@@ -1176,32 +1260,42 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
           value={voice.listening && voice.interim ? voice.interim : text}
           onChange={(e) => setText(e.target.value)}
           placeholder={
-            mode === 'advisor'
-              ? 'Describe a problem — I will diagnose it and propose the best fix'
-              : 'Give an order — e.g. “open VS Code”, “set a timer for 10 minutes”'
+            mode === 'advisor' ? 'Command ALTRON, or describe a problem' : 'Command ALTRON, for example: open VS Code'
           }
           maxLength={4000}
         />
-        {busy ? (
-          <>
-            {text.trim() && (
-              <button type="submit" className="al-send" aria-label="Do this next">
-                <Send size={18} />
-              </button>
-            )}
-            <button type="button" className="al-send al-stop" onClick={cancel} aria-label="Stop">
-              <Square size={16} />
-            </button>
-          </>
-        ) : (
-          <button type="submit" className="al-send" disabled={!text.trim()} aria-label="Send">
-            <Send size={18} />
-          </button>
+        {models.length > 1 && (
+          <select
+            className="al-model"
+            value={models.some((m) => m.id === engine) ? engine : ''}
+            onChange={(e) => setEngine(e.target.value)}
+            aria-label="AI model for the answers"
+          >
+            <option value="">Best model</option>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
         )}
+        <button type="submit" className="al-send" disabled={!text.trim()} aria-label={busy ? 'Do this next' : 'Send'}>
+          <Send size={18} />
+        </button>
+        <button
+          type="button"
+          className="al-send al-stop"
+          onClick={cancel}
+          disabled={!working && !jv.speaking && !voice.listening}
+          aria-label="Stop"
+        >
+          <Square size={16} />
+        </button>
       </form>
       {doc && (
         <div className="al-doc">
-          <Paperclip size={13} /> {doc.name} <small>{doc.text.length.toLocaleString()} characters</small>
+          {doc.image ? <img src={doc.image} alt="" /> : <Paperclip size={13} />} {doc.name}{' '}
+          {!doc.image && <small>{doc.text.length.toLocaleString()} characters</small>}
           <button onClick={() => setDoc(null)} aria-label="Remove the attachment">
             <X size={13} />
           </button>
@@ -1245,10 +1339,11 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
                 )}
                 {busy && pipeline}
               </div>
-              {composer}
             </div>
           </div>
         )
+      case 'brain':
+        return <BrainRoom last={last} keep={core.keep_history} fill={fill} send={send} />
       case 'voice':
         return (
           <VoiceRoom
@@ -1268,7 +1363,16 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
       case 'apps':
         return <AppsRoom desk={desk} enabled={pcOn} reason={reason} confirm={skills.askConfirm} />
       case 'files':
-        return <FilesRoom desk={desk} enabled={pcOn} reason={reason} send={send} />
+        return (
+          <FilesRoom
+            desk={desk}
+            enabled={pcOn}
+            reason={reason}
+            send={send}
+            attach={() => fileRef.current?.click()}
+            openKnowledge={() => setTab('knowledge')}
+          />
+        )
       case 'browser':
         return (
           <BrowserRoom
@@ -1294,13 +1398,19 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
       case 'automation':
         return (
           <div className="al-stack">
+            <Automate changed={made} onMade={() => setMade((n) => n + 1)} />
             <Routines run={send} fill={fill} changed={log.length} />
-            <Workflows agents={agents} go={go} />
+            <Workflows key={made} agents={agents} go={go} />
             <Jobs agents={agents} openConversation={openConversation} />
           </div>
         )
       case 'agents':
-        return <FleetCenter go={go} user={me} visible />
+        return (
+          <div className="al-stack">
+            <Team open={setTab} onTask={() => void loadLive()} />
+            <FleetCenter go={go} user={me} visible />
+          </div>
+        )
       case 'knowledge':
         return <Knowledge />
       case 'memory':
@@ -1317,6 +1427,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
             handsFree={handsFree}
             setHandsFree={setHandsFree}
             stopNow={cancel}
+            open={setTab}
             go={go}
           />
         )
@@ -1380,21 +1491,27 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
       default:
         return (
           <>
-            <div className="al-greet">
-              <h2>{hello ? hello.split('. ')[0] + '.' : 'Initializing…'}</h2>
-              <p>{hello ? hello.split('. ').slice(1).join('. ') : 'Running system checks.'}</p>
-              <div className="al-greet-actions">
-                <button onClick={() => speak(hello)} disabled={!hello}>
-                  <Volume2 size={14} /> Speak
-                </button>
-                {jv.speaking && (
-                  <button onClick={jv.stop}>
-                    <Square size={13} /> Stop
-                  </button>
-                )}
-              </div>
+            <div className="al-hello">
+              <Portrait red={red} state={state} activity={activity} booted={booted} jv={jv} />
+              {log.length > 0 ? (
+                <div className="al-log">{turns(log.slice(-4).reverse())}</div>
+              ) : (
+                <div className="al-greet">
+                  <h2>{hello ? hello.split('. ')[0] + '.' : 'Initializing…'}</h2>
+                  <p>{hello ? hello.split('. ').slice(1).join('. ') : 'Running system checks.'}</p>
+                  <div className="al-greet-actions">
+                    <button onClick={() => speak(hello)} disabled={!hello}>
+                      <Volume2 size={14} /> Speak
+                    </button>
+                    {jv.speaking && (
+                      <button onClick={jv.stop}>
+                        <Square size={13} /> Stop
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="al-log">{turns(log.slice(-4).reverse())}</div>
             {log.length > 0 && (
               <button className="al-more" onClick={() => setTab('chat')}>
                 Open the whole conversation
@@ -1459,7 +1576,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
           <AltronMark />
           <div>
             <h1>ALTRON</h1>
-            <small>Advanced Artificial Intelligence Operating Intelligence</small>
+            <small>ONE INTELLIGENCE. COMPLETE CONTROL. LIMITLESS POSSIBILITIES.</small>
           </div>
         </div>
         <div className="al-looks" role="radiogroup" aria-label="Page">
@@ -1492,7 +1609,16 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
             <Bot size={15} /> Commander
           </button>
         </div>
-        <button className="al-halt" onClick={cancel} disabled={!working && !jv.speaking && !voice.listening}>
+        <button
+          className="al-halt"
+          onClick={() =>
+            void stopAll().then(
+              (r) => toast.ok(r.reply),
+              (e) => toast.err(e),
+            )
+          }
+          disabled={!working && !jv.speaking && !voice.listening && !live?.task_count}
+        >
           <Square size={14} /> Stop everything
         </button>
       </header>
@@ -1527,35 +1653,33 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
             </div>
           )}
           {tab === 'core' ? (
-            <div className="al-stage">
-              <Portrait red={red} state={state} activity={activity} booted={booted} jv={jv} />
-              <div className="al-core">
-                <Face state={state} jv={jv} colour={red ? '#ff3b30' : '#4d8dff'} />
-                <div>
-                  <b>
-                    {booted
-                      ? checks.find((c) => c.id === 'core')?.state === 'ok'
-                        ? 'AI core online'
-                        : 'AI core not reachable'
-                      : 'Starting'}
-                  </b>
-                  <span>Beyond Assistance. Complete Intelligence.</span>
-                </div>
-              </div>
-              <Systems
-                red={red}
-                checks={checks}
-                booted={booted}
-                fixes={fixes}
-                onAgain={() => setRecheck((n) => n + 1)}
+            <div className="al-core">
+              <Face
+                state={state}
+                jv={jv}
+                colour={{ success: '#3ddc97', error: '#ffb84a' }[phase[0]] || (red ? '#ff3b30' : '#4d8dff')}
+                picture={red ? '/images/altron-core.webp' : ''}
               />
+              <div>
+                <small>Advanced Intelligence Core</small>
+                <b>Super Brain</b>
+                <span>
+                  {booted
+                    ? checks.find((c) => c.id === 'core')?.state === 'ok'
+                      ? 'Core ready'
+                      : 'Core not reachable'
+                    : 'Starting'}
+                </span>
+              </div>
             </div>
           ) : (
-            <h2 className="al-title">{section_.name}</h2>
+            !BANNERS.has(tab) && <h2 className="al-title">{section_.name}</h2>
           )}
           <TalkBar
             state={state}
+            phase={phase}
             activity={activity}
+            ended={ended?.text}
             booted={booted}
             jv={jv}
             voice={voice}
@@ -1563,52 +1687,6 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
             setAlways={setHandsFree}
             onStop={jv.stop}
           />
-          {skills.pending && tab !== 'eyes' && (
-            <div className="al-approve" role="alertdialog" aria-label="ALTRON needs your yes">
-              <b>{skills.pending.label}?</b>
-              <div>
-                <button className="al-primary" onClick={() => void answerYes(true)}>
-                  <Check size={14} /> Yes
-                </button>
-                <button onClick={() => void answerYes(false)}>
-                  <X size={14} /> No
-                </button>
-              </div>
-            </div>
-          )}
-          {approval && (
-            <div className="al-approve" role="alertdialog" aria-label="Approve actions">
-              <b>ALTRON wants to:</b>
-              <ul>
-                {approval.actions.map((a, i) => (
-                  <li key={i}>{describeAction(a)}</li>
-                ))}
-              </ul>
-              <div>
-                <button className="al-primary" onClick={() => approval.resolve(true)}>
-                  <Check size={14} /> Approve
-                </button>
-                <button onClick={() => approval.resolve(false)}>
-                  <X size={14} /> Decline
-                </button>
-              </div>
-            </div>
-          )}
-          <HeardCheck
-            heard={heard}
-            onYes={() => {
-              const t = heard.text
-              setHeard(null)
-              void run(t)
-            }}
-            onEdit={() => {
-              setText(heard.text)
-              setHeard(null)
-              setTimeout(() => inputRef.current?.focus(), 0)
-            }}
-            onCancel={() => setHeard(null)}
-          />
-          {tab !== 'chat' && composer}
           {tab !== 'eyes' && <Sight eyes={eyes} onOpen={() => setTab('eyes')} />}
           {flow && (
             <Doing
@@ -1620,19 +1698,84 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
             />
           )}
           {tab === 'core' && pipeline}
-          {!talks && last && !flow && (
-            <div className="al-latest" aria-live="polite">
-              <b>{last.q}</b>
-              {last.reply ? <Markdown text={withoutNextStep(last.reply)} /> : <span>Working on it…</span>}
-              <button onClick={() => setTab('chat')}>Open the conversation</button>
-            </div>
-          )}
           <div className={`al-main al-room al-room-${tab} ${log.length ? 'al-talking' : ''}`}>
             <Boundary key={tab}>
               <Suspense fallback={<p className="al-sub">Opening {section_.name}…</p>}>{roomNow()}</Suspense>
             </Boundary>
           </div>
+          {/* always in reach: what waits for a yes, the newest answer, and the command bar */}
+          <div className="al-dock">
+            {skills.pending && tab !== 'eyes' && (
+              <div className="al-approve" role="alertdialog" aria-label="ALTRON needs your yes">
+                <b>{skills.pending.label}?</b>
+                <div>
+                  <button className="al-primary" onClick={() => void answerYes(true)}>
+                    <Check size={14} /> Yes
+                  </button>
+                  <button onClick={() => void answerYes(false)}>
+                    <X size={14} /> No
+                  </button>
+                </div>
+              </div>
+            )}
+            {approval && (
+              <div className="al-approve" role="alertdialog" aria-label="Approve actions">
+                <b>ALTRON wants to:</b>
+                <ul>
+                  {approval.actions.map((a, i) => (
+                    <li key={i}>{describeAction(a)}</li>
+                  ))}
+                </ul>
+                <div>
+                  <button className="al-primary" onClick={() => approval.resolve(true)}>
+                    <Check size={14} /> Approve
+                  </button>
+                  <button onClick={() => approval.resolve(false)}>
+                    <X size={14} /> Decline
+                  </button>
+                </div>
+              </div>
+            )}
+            <HeardCheck
+              heard={heard}
+              onYes={() => {
+                const t = heard.text
+                setHeard(null)
+                void run(t)
+              }}
+              onEdit={() => {
+                setText(heard.text)
+                setHeard(null)
+                setTimeout(() => inputRef.current?.focus(), 0)
+              }}
+              onCancel={() => setHeard(null)}
+            />
+            {!talks && last && !flow && hidden !== last.id && (
+              <div className="al-latest" aria-live="polite">
+                <button onClick={() => setHidden(last.id)} aria-label="Close this answer">
+                  <X size={16} />
+                </button>
+                <b>{last.q}</b>
+                {last.reply ? <Markdown text={withoutNextStep(last.reply)} /> : <span>Working on it…</span>}
+                <button onClick={() => setTab('chat')}>Open the conversation</button>
+              </div>
+            )}
+            {composer}
+          </div>
         </div>
+        {WITH_LIVE.has(tab) && (
+          <LivePanel live={live} error={liveError} open={setTab} go={go}>
+            {tab === 'core' && (
+              <Systems
+                red={red}
+                checks={checks}
+                booted={booted}
+                fixes={fixes}
+                onAgain={() => setRecheck((n) => n + 1)}
+              />
+            )}
+          </LivePanel>
+        )}
       </div>
       {learning && (
         <Learn

@@ -327,6 +327,7 @@ def change_password(req: PasswordChange, user: User = Depends(current_user), db:
 @router.delete("/me/data")
 def delete_my_data(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """User-controlled deletion of conversations, memory, tasks, jobs and notifications (account is kept)."""
+    from ..jarvis import pcdaily
     from ..services.jobs import manager
 
     if any(j for j in db.query(Job).filter(Job.user_id == user.id, Job.status == "running")):
@@ -337,6 +338,7 @@ def delete_my_data(user: User = Depends(current_user), db: Session = Depends(get
                   SupportCustomer, MlPrediction, MlModel, Note, AltronTurn, AltronChat, AltronMemory, AltronLog):
         counts[model.__tablename__] = db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
     db.commit()
+    counts["altron_pc_jobs"] = pcdaily.forget(db, user.id)
     record(db, "privacy.data_deleted", f"user={user.id}; {counts}", actor=user.email, user_id=user.id)
     manager.wake()
     return {"deleted": counts}

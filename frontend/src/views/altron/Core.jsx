@@ -52,16 +52,18 @@ function drawNet(c, net, t, rgb, heat) {
   }
 }
 
-export function Face({ state, jv, colour }) {
+/** `picture`: the painted face in the middle instead of the drawn one; the light around it follows the voice. */
+export function Face({ state, jv, colour, picture }) {
   const face = useRef(null)
   const net = useRef(null)
+  const halo = useRef(null)
   const now = useRef({})
   now.current = { state, jv, colour }
   const [flat, setFlat] = useState(false) // no WebGL2 in this browser: the network alone
   const [run, setRun] = useState(0)
   useEffect(() => {
-    const canvas = face.current
-    const art = Humanoid.create(canvas)
+    const canvas = net.current
+    const art = picture ? null : Humanoid.create(face.current)
     setFlat(!art)
     const c = net.current.getContext('2d')
     if (!c) return undefined
@@ -81,7 +83,8 @@ export function Face({ state, jv, colour }) {
       const ratio = Math.min(devicePixelRatio || 1, 1.5)
       const [w, h] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)]
       if (!w || !h) return
-      for (const el of [canvas, net.current]) if (el.width !== w || el.height !== h) [el.width, el.height] = [w, h]
+      for (const el of [canvas, face.current])
+        if (el) if (el.width !== w || el.height !== h) [el.width, el.height] = [w, h]
       const an = voice.speaking ? voice.analyser() : null
       if (an) an.getByteFrequencyData(sound)
       const level = an ? sound.slice(2, 60).reduce((a, b) => a + b, 0) / 58 / 255 : st === 'speaking' ? 0.35 : 0
@@ -90,6 +93,10 @@ export function Face({ state, jv, colour }) {
       t += dt * pace * (slow ? 0.3 : 1)
       const rgb = [1, 3, 5].map((i) => parseInt(tint.slice(i, i + 2), 16)).join(',')
       drawNet(c, graph, t * 2, rgb, st === 'thinking' ? 1 : amp)
+      if (halo.current) {
+        const breath = 0.18 + 0.08 * Math.sin(t * 4)
+        halo.current.style.opacity = Math.min(1, breath + amp * 1.6 + (st === 'thinking' ? 0.25 : 0)).toFixed(3)
+      }
       art?.render({ t, amp, listen: st === 'listening' ? 0.5 : 0, work: st === 'thinking' ? 1 : 0, accent: tint })
     }
     raf = requestAnimationFrame(frame)
@@ -98,11 +105,17 @@ export function Face({ state, jv, colour }) {
       seen.disconnect()
       art?.dispose()
     }
-  }, [run])
+  }, [run, picture])
   return (
-    <div className={`al-face ${flat ? 'flat' : ''}`} aria-hidden="true">
+    <div className={`al-face ${flat ? 'flat' : ''} ${picture ? 'painted' : ''}`} aria-hidden="true">
+      {picture && (
+        <>
+          <img src={picture} alt="" />
+          <i ref={halo} />
+        </>
+      )}
       <canvas ref={net} />
-      <canvas key={run} ref={face} />
+      {!picture && <canvas key={run} ref={face} />}
     </div>
   )
 }

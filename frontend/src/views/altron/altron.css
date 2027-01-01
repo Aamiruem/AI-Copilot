@@ -2300,18 +2300,12 @@ button.al-so-pill:hover {
   background: #b3211a;
 }
 
-/* ---- the core: the picture, the living face, the systems */
-.al-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 280px);
-  gap: 14px;
-}
-.al-stage > :is(.al-pc, .al-photo) {
-  align-self: center;
-}
+/* ---- the core: the face in its light */
 .al-core {
   position: relative;
-  min-height: 380px;
+  aspect-ratio: 1080 / 631;
+  max-height: 440px;
+  width: 100%;
   overflow: hidden;
   border-radius: 16px;
   background: radial-gradient(60% 60% at 50% 45%, rgb(var(--al-glow) / 0.2), transparent), #050203;
@@ -2320,7 +2314,7 @@ button.al-so-pill:hover {
   background-color: #03060f;
 }
 .al-face,
-.al-face canvas {
+.al-face > * {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -2330,67 +2324,517 @@ button.al-so-pill:hover {
   inset: 2% 0 auto;
   height: 88%;
 }
+.al-face.painted canvas:last-child {
+  inset: 0;
+  height: 100%;
+  mask-image: radial-gradient(ellipse 34% 62% at 50% 50%, transparent 60%, #000 100%); /* the face stays clear */
+}
+.al-face img {
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.al-face i {
+  background: radial-gradient(ellipse 42% 75% at 50% 45%, transparent 38%, rgb(255 70 55 / 0.75) 52%, transparent 80%);
+  mix-blend-mode: screen;
+  opacity: 0.2;
+}
 .al-core > div:last-child {
   position: absolute;
   inset: auto 0 0;
   display: grid;
-  gap: 2px;
-  padding: 34px 16px 14px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+  gap: 1px;
+  padding: 40px 16px 14px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.82));
   text-align: center;
+}
+.al-core small {
+  color: var(--al-text);
+  font-size: 0.9rem;
 }
 .al-core b {
   color: #fff;
-  font-size: 1.1rem;
+  font-size: clamp(1.4rem, 3.4cqi, 2rem);
+  line-height: 1.15;
 }
 .al-core span {
   color: var(--al-accent-2);
+  font-weight: 600;
 }
-.al-stage .al-systems {
+.al-hello {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.al-hello .al-photo {
+  width: 100%;
+}
+.al-hello .al-pc-screen > div:last-child {
+  display: none; /* too small to read here; the state is written under the core */
+}
+.al-hello .al-log {
+  max-height: none;
+}
+@container (max-width: 620px) {
+  .al-hello {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .al-hello > :is(.al-pc, .al-photo) {
+    order: 1;
+  }
+}
+
+/* ---- the live line in the colour of what happens */
+.al-screen.al-is-success .al-screen-text b {
+  color: var(--al-ok);
+}
+.al-screen:is(.al-is-error, .al-is-waiting) .al-screen-text b {
+  color: var(--al-amber);
+}
+.al-is-success .al-wave i {
+  background: var(--al-ok);
+}
+
+/* ---- the live panel at the right */
+.al-live {
+  position: sticky;
+  top: 72px;
+  display: grid;
   align-content: start;
-  gap: 8px;
-  padding: 12px;
+  gap: 10px;
+  height: max-content;
+  max-height: calc(100vh - 84px);
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--al-line) transparent;
 }
-.al-stage .al-checks,
-.al-red .al-stage .al-checks {
-  grid-template-columns: minmax(0, 1fr);
+.al-live section,
+.al-live .al-systems {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--al-panel);
+  overflow-wrap: anywhere;
+}
+.al-live :is(h3, p, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.al-live h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+}
+.al-live h3 svg {
+  color: var(--al-accent-2);
+}
+.al-live :is(p, small) {
+  color: var(--al-dim);
+  font-size: 0.88rem;
+}
+.al-live p {
+  color: var(--al-text);
+}
+.al-live ul {
+  display: grid;
   gap: 5px;
 }
-.al-stage .al-checks li {
-  padding: 5px 9px;
+.al-live section li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+.al-live section li small {
+  flex: none;
+}
+.al-live section li.bad small {
+  color: var(--al-bad);
+}
+.al-live section li.running small {
+  color: var(--al-ok);
+}
+.al-live section > button,
+.al-live-alert {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--al-line);
+  border-radius: 9px;
+  background: none;
+  color: var(--al-text);
+  font-size: 0.88rem;
+}
+.al-live section > button:hover {
+  border-color: var(--al-accent);
+}
+.al .al-live-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border-color: var(--al-amber);
+  text-align: left;
+}
+.al-live .al-checks,
+.al-red .al-live .al-checks {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.al-live .al-checks li {
+  padding: 4px 8px;
   border-radius: 9px;
 }
-.al-stage .al-checks li > span {
+.al-live .al-checks li > span {
   font-size: 0.82rem;
   line-height: 1.3;
 }
-.al-stage .al-checks li > :is(button, a) {
-  padding: 5px 11px;
+.al-live .al-checks li > :is(button, a) {
+  padding: 4px 10px;
 }
-.al-stage .al-checks b {
-  font-size: 0.92rem;
+.al-live .al-checks b {
+  font-size: 0.9rem;
 }
-.al-stage .al-systems header {
+.al-live .al-systems header {
   flex-wrap: wrap;
 }
-@container (max-width: 960px) {
-  .al-stage > :is(.al-pc, .al-photo) {
-    align-self: start;
+.al-shell:has(.al-live) {
+  grid-template-columns: 184px minmax(0, 1fr) 272px;
+}
+@media (max-width: 1380px) {
+  .al-shell:has(.al-live) {
+    grid-template-columns: 184px minmax(0, 1fr);
   }
-  .al-stage {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  .al-live {
+    position: static;
+    grid-column: 2;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    max-height: none;
   }
-  .al-core {
+  .al-live :is(.al-systems, .al-live-alert, .al-error) {
     grid-column: 1 / -1;
-    order: -1;
+  }
+  .al-red .al-live .al-checks {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   }
 }
-@container (max-width: 560px) {
-  .al-stage {
-    grid-template-columns: minmax(0, 1fr);
+
+/* ---- always in reach at the bottom */
+.al-dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 0 12px;
+  background: linear-gradient(transparent, var(--al-bg) 14px);
+}
+.al-dock .al-approve {
+  margin: 0;
+  background-color: var(--al-panel);
+}
+.al-dock .al-latest {
+  position: relative;
+  max-height: 32vh;
+  overflow-y: auto;
+  padding-right: 48px;
+  box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.45);
+}
+.al-dock .al-latest > button:first-child {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 6px;
+  border: 0;
+}
+.al .al-stop:disabled {
+  border-color: var(--al-line);
+  background: none;
+  color: var(--al-dim);
+  opacity: 0.55;
+}
+.al .al-ask .al-model {
+  flex: none;
+  max-width: 150px;
+  min-height: 44px;
+  padding: 0 8px;
+}
+.al-doc img {
+  width: 34px;
+  height: 26px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+@container (max-width: 620px) {
+  .al .al-ask {
+    flex-wrap: wrap;
   }
-  .al-core {
-    min-height: 320px;
+  .al .al-ask .al-model {
+    order: 5;
+    flex: 1 1 100%;
+    max-width: none;
+    min-height: 36px;
+  }
+}
+
+/* ---- a page's picture */
+.al-banner {
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-height: 230px;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.al-banner-brain {
+  min-height: 330px;
+}
+.al-banner img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.al-banner-voice img {
+  object-position: 50% 46%;
+}
+.al-banner-pc img {
+  object-position: 50% 22%;
+}
+.al-banner > div {
+  position: relative;
+  padding: 60px 20px 16px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
+}
+.al-banner p {
+  margin: 4px 0 0;
+  color: #fff;
+}
+
+/* ---- the super brain */
+.al-parts,
+.al-team,
+.al-trace,
+.al-access {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.al-parts {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+.al-parts li {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--al-panel);
+  line-height: 1.45;
+}
+.al-parts svg {
+  color: var(--al-accent);
+}
+.al-parts small {
+  margin-top: auto;
+  color: var(--al-ok);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.al-parts .off small {
+  color: var(--al-amber);
+}
+.al-trace {
+  width: 100%;
+}
+.al-trace li {
+  display: grid;
+  grid-template-columns: 20px 136px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--al-line-2);
+}
+.al-trace svg {
+  align-self: center;
+  color: var(--al-ok);
+}
+.al-trace b {
+  font-weight: 600;
+}
+.al-trace span {
+  color: var(--al-dim);
+  overflow-wrap: anywhere;
+}
+.al-trace .skip :is(svg, b) {
+  color: var(--al-dim);
+}
+.al-trace .fail svg {
+  color: var(--al-amber);
+}
+.al-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+}
+.al-tip p {
+  flex: 1 1 200px;
+  margin: 0;
+}
+.al-card :is(.al-tip, .al-plan, form) button:not(.al-primary),
+.al-card button[role='switch'] {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--al-line);
+  border-radius: 10px;
+  background: none;
+  color: var(--al-text);
+}
+.al-team {
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+.al-team button {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 13px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--al-panel);
+  color: var(--al-text);
+  line-height: 1.4;
+  text-align: left;
+}
+.al-team button:is(:hover, [aria-pressed='true']) {
+  border-color: var(--al-accent);
+}
+.al-team button[aria-pressed='true'] {
+  background: rgb(var(--al-glow) / 0.2);
+}
+.al-team span {
+  color: var(--al-dim);
+}
+.al-team small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--al-accent-2);
+  font-size: 0.88rem;
+}
+
+/* ---- an automation before it is made */
+.al-plan {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--al-amber);
+  border-radius: 12px;
+}
+.al-plan > span {
+  color: var(--al-amber);
+}
+.al-plan ol {
+  margin: 0;
+  padding-left: 20px;
+}
+.al-plan p,
+.al-list span p {
+  margin: 0;
+  color: var(--al-dim);
+}
+.al-card button[role='switch'][aria-checked='true'] {
+  border-color: var(--al-ok);
+  color: var(--al-ok);
+}
+
+/* ---- what ALTRON may use */
+.al-access {
+  width: 100%;
+}
+.al-access li {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 170px 120px;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 56px;
+  padding: 8px 0;
+  border-top: 1px solid var(--al-line-2);
+}
+.al-access span {
+  color: var(--al-dim);
+}
+.al-access em {
+  color: var(--al-ok);
+  font-style: normal;
+  overflow-wrap: anywhere;
+}
+.al-access em.off {
+  color: var(--al-dim);
+}
+.al-access button,
+.al .al-access button[role='switch'] {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--al-line);
+  border-radius: 10px;
+  background: none;
+  color: var(--al-text);
+}
+.al-access button:hover {
+  border-color: var(--al-accent);
+}
+@container (max-width: 800px) {
+  .al-access li {
+    grid-template-columns: minmax(0, 1fr) 120px;
+  }
+  .al-access span {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+  .al-access em {
+    order: 2;
+  }
+  .al-access div {
+    order: 3;
+  }
+}
+.al-find select {
+  max-width: 170px;
+  min-height: 36px;
+}
+@container (max-width: 560px) {
+  .al-card form.al-find {
+    flex-wrap: wrap;
+    padding-block: 4px;
+  }
+  .al-card form.al-find > :is(select, button) {
+    flex: 1 1 130px;
+  }
+  .al-card form.al-find > input {
+    flex: 1 1 calc(100% - 40px);
+  }
+  .al-trace li {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .al-trace span {
+    grid-column: 2;
   }
 }
 
@@ -2841,12 +3285,12 @@ button.al-so-pill:hover {
   display: grid;
   grid-template-columns: 250px minmax(0, 1fr);
   gap: 18px;
-  height: max(460px, calc(100vh - 330px));
+  height: max(420px, calc(100vh - 370px));
 }
 .al-chat-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
 }
@@ -2962,9 +3406,13 @@ button.al-so-pill:hover {
 }
 
 @media (max-width: 1000px) {
-  .al-shell {
+  .al-shell,
+  .al-shell:has(.al-live) {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
+  }
+  .al-live {
+    grid-column: 1;
   }
   .al-nav {
     position: static;

@@ -931,6 +931,13 @@ def record_sample(db) -> None:
     except Exception:  # noqa: BLE001 - a failed alert must not stop the readings
         db.rollback()
         log.exception("PC auto-watch failed")
+    try:
+        from . import pcdaily
+
+        pcdaily.run_due(db)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        log.exception("ALTRON's scheduled work on this PC failed")
 
 
 FIELDS = ("cpu", "mem", "disk", "gpu", "rx_kbps", "tx_kbps", "battery", "top_app")

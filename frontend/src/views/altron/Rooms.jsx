@@ -25,6 +25,8 @@ import { RulesView } from '../jarvis/PcControl'
 import { VoiceCenter } from '../jarvis/VoiceCenter'
 import { guessKind } from '../Memory'
 import { dropRoutine, routines } from '../open-ultron/ultronSay'
+import { Access, usePermission } from './Access'
+import { VoiceBanner } from './Brain'
 import { Speed } from './Speed'
 
 const when = (iso) =>
@@ -44,29 +46,14 @@ function Switch({ on, onChange, label, children, disabled }) {
   )
 }
 
-/** The browser's own answer about the microphone: granted, denied or prompt. */
-function useMic() {
-  const [mic, setMic] = useState('')
-  useEffect(() => {
-    let p
-    navigator.permissions?.query({ name: 'microphone' }).then(
-      (x) => {
-        p = x
-        setMic(x.state)
-        x.onchange = () => setMic(x.state)
-      },
-      () => {},
-    )
-    return () => p && (p.onchange = null)
-  }, [])
-  return mic
-}
+const useMic = () => usePermission('microphone')
 const MIC = { granted: 'Allowed in this browser', denied: 'Blocked in this browser', prompt: 'The browser will ask' }
 
 // ---------------------------------------------------------------- voice
 export function VoiceRoom({ jv, prefs, updatePrefs, status, handsFree, setHandsFree, stt, owner, onOwner }) {
   return (
     <div className="al-stack">
+      <VoiceBanner />
       <section className="al-card">
         <h3>How you talk to ALTRON</h3>
         <Switch label="Always listen for “Hey ALTRON”" on={handsFree} onChange={setHandsFree} disabled={!stt}>
@@ -111,11 +98,21 @@ export function Routines({ run, fill, changed }) {
 }
 
 // ---------------------------------------------------------------- memory
-const KINDS = { fact: 'Fact', preference: 'Preference', instruction: 'Rule to follow' }
+const KINDS = {
+  fact: 'Fact',
+  preference: 'Preference',
+  instruction: 'Rule to follow',
+  project: 'Project',
+  routine: 'Routine',
+  result: 'Earlier result',
+}
 export function MemoryRoom({ prefs, updatePrefs, openGraph }) {
   const [rows, setRows] = useState(null)
   const [text, setText] = useState('')
+  const [kind, setKind] = useState('') // of the new note; '' = ALTRON decides
+  const [only, setOnly] = useState('') // the kind shown in the list
   const [q, setQ] = useState('')
+  const [hits, setHits] = useState(null) // what the server found for q: { how, items }
   const [edit, setEdit] = useState(null)
   const [gone, setGone] = useState('')
   const [error, setError] = useState('')
@@ -139,8 +136,30 @@ export function MemoryRoom({ prefs, updatePrefs, openGraph }) {
       return false
     }
   }
-  const json = (content) => ({ content, kind: guessKind(content) || 'fact' })
-  const shown = (rows || []).filter((m) => m.content.toLowerCase().includes(q.trim().toLowerCase()))
+  const json = (content) => ({ content, kind: kind || guessKind(content) || 'fact' })
+  // by meaning on the server; while it answers, or when it cannot, by the letters typed
+  useEffect(() => {
+    const words = q.trim()
+    setHits(null)
+    if (words.length < 3) return undefined
+    let on = true
+    const t = setTimeout(
+      () =>
+        api(`/api/altron/memories/search?q=${encodeURIComponent(words)}`).then(
+          (r) => on && setHits(r),
+          () => {},
+        ),
+      350,
+    )
+    return () => ((on = false), clearTimeout(t))
+  }, [q, rows])
+  const found = hits?.items?.length
+    ? hits.items.map((h) => (rows || []).find((m) => m.id === h.id)).filter(Boolean)
+    : null
+  const shown = (found || (rows || []).filter((m) => m.content.toLowerCase().includes(q.trim().toLowerCase()))).filter(
+    (m) => !only || m.kind === only,
+  )
+  const used = Object.keys(KINDS).filter((k) => rows?.some((m) => m.kind === k))
   const save = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' }))
     Object.assign(document.createElement('a'), { href: url, download: 'altron-memory.json' }).click()
@@ -171,13 +190,21 @@ export function MemoryRoom({ prefs, updatePrefs, openGraph }) {
             aria-label="Something to remember"
             maxLength={2000}
           />
+          <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind of note">
+            <option value="">Choose by itself</option>
+            {Object.entries(KINDS).map(([k, name]) => (
+              <option key={k} value={k}>
+                {name}
+              </option>
+            ))}
+          </select>
           <button className="al-primary" disabled={text.trim().length < 3}>
             Remember
           </button>
         </form>
         <p className="al-sub">
-          You can also say “remember that …”. Passwords and keys are refused. This memory belongs to ALTRON; JARVIS
-          keeps its own.
+          You can also say “remember that …” or “remember my project is …”. Passwords and keys are refused. This memory
+          belongs to ALTRON; JARVIS keeps its own.
         </p>
         <Switch
           label="Use my memory in answers"
@@ -208,17 +235,27 @@ export function MemoryRoom({ prefs, updatePrefs, openGraph }) {
           </div>
         </header>
         {error && <p className="al-error">{error}</p>}
-        {rows?.length > 6 && (
+        {used.length > 1 && (
+          <div className="al-row">
+            {['', ...used].map((k) => (
+              <button key={k} aria-pressed={only === k} onClick={() => setOnly(k)}>
+                {KINDS[k] || 'All'}
+              </button>
+            ))}
+          </div>
+        )}
+        {rows?.length > 1 && (
           <label className="al-find">
             <Search size={16} aria-hidden="true" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search"
+              placeholder="Search by what it is about"
               aria-label="Search the memory"
             />
           </label>
         )}
+        {found && hits.how === 'meaning' && <p className="al-sub">Found by meaning, the closest first.</p>}
         {rows && !rows.length && <p className="al-sub">Nothing yet.</p>}
         <ul className="al-list">
           {shown.map((m) => (
@@ -424,7 +461,7 @@ export function LogRoom({ openAudit }) {
 }
 
 // ---------------------------------------------------------------- security
-export function SecurityRoom({ core, desk, enabled, reason, handsFree, setHandsFree, stopNow, go }) {
+export function SecurityRoom({ core, desk, enabled, reason, handsFree, setHandsFree, stopNow, open, go }) {
   const mic = useMic()
   const [halt, setHalt] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -509,6 +546,7 @@ export function SecurityRoom({ core, desk, enabled, reason, handsFree, setHandsF
           </div>
         </section>
       </div>
+      <Access desk={desk} enabled={enabled} handsFree={handsFree} open={open} go={go} />
       {enabled ? (
         <div className="pi">
           <RulesView desk={desk} name="ALTRON" />

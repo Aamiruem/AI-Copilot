@@ -64,9 +64,12 @@ const shown = (t) => ({
   sources: t.data.sources || [],
   investigated: t.data.investigated || [],
   doc: t.data.doc || '',
+  reading: t.data.reading,
+  model: t.data.model || '',
+  allowed: t.data.allowed,
   done: true,
 })
-const kept = ({ topic, quick, bad, results, sources, investigated, doc }) => ({
+const kept = ({ topic, quick, bad, results, sources, investigated, doc, reading, model, allowed }) => ({
   topic,
   quick,
   bad,
@@ -74,6 +77,9 @@ const kept = ({ topic, quick, bad, results, sources, investigated, doc }) => ({
   sources: sources?.map(({ n, title, url }) => ({ n, title, url })),
   investigated,
   doc,
+  reading,
+  model,
+  allowed,
 })
 
 /** Keeps every finished turn of `log` in the open conversation, and writes what was done into the execution log. */

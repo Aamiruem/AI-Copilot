@@ -11,6 +11,7 @@ import { eyesCommand, useEyesDesk } from '../jarvis/eyesDesk'
 import { usePcDesk } from '../jarvis/usePcDesk'
 import { runPilot } from '../open-ultron/pilotRun'
 import { bare, control, routine, stepsOf } from '../open-ultron/ultronSay'
+import { makeAutomation, planAutomation, planText } from './Automate'
 import { sectionFrom } from './sections'
 
 const KEY = 'altron.vision'
@@ -20,6 +21,12 @@ const PROBLEM = /\b(?:slow|slowly|lag\w*|hang\w*|freez\w*|crash\w*|error|problem
 const SEE =
   /^(?:what (?:do|can) you see|what(?:'s| is) (?:this|that|in (?:front of you|my hand))|what am i (?:holding|doing)|who is (?:here|there)|how many (?:people|persons|objects)\b.*|is (?:anyone|somebody|someone) (?:here|there)|describe (?:the|this|my) (?:room|scene|place)|look (?:at (?:this|me)|around))$/i
 const BROWSER = /^(?:open|launch|start)(?: up)? (?:my |the |a )?(?:web ?|default )?browser$/
+const AUTOMATE = /^(?:create|make|build|set up|add)(?: me)? (?:an? |the )?(?:new )?automation\b.{6,}/i
+const WORK =
+  /^(?:prepare|set ?up|get ready|open)(?: me)? my (?:work(?:ing)? ?(?:environment|space|setup|place)|workspace)$/i
+const NOW =
+  /^what(?:'s| is)(?: happening| going on| running)(?: right now)?(?: on| in| with) (?:my|the|this) (?:pc|computer|laptop)(?: right now)?$/i
+const THIS_ERROR = /^(?:fix|explain|solve|what(?:'s| is)) (?:this|the) (?:error|problem)(?: for me)?$/i
 const ROOM = { files: 'files', terminal: 'pc', control: 'pc', health: 'monitor', rules: 'security' }
 /** The page that shows what these steps find, or ''. */
 const roomOf = (steps) => {
@@ -46,7 +53,19 @@ function loadVision() {
   }
 }
 
-export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget, speedUp, setLook, openRoom }) {
+export function useSkills({
+  pc,
+  say,
+  openEyes,
+  onGesture,
+  onAlert,
+  learn,
+  forget,
+  speedUp,
+  setLook,
+  openRoom,
+  onMade,
+}) {
   const [vision, setVision] = useState(loadVision)
   const [pending, setPending] = useState(null) // { label, run } or, from Pilot, { label, decide }
   const [pilot, setPilot] = useState(null) // { task, steps: [{ text, state }], running }
@@ -179,6 +198,18 @@ export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget
     }
   }
 
+  /** "Create an automation that …": the plan in words first, made only after the yes. */
+  const automate = async (q) => {
+    const plan = await planAutomation(q)
+    openRoom('automation')
+    askConfirm(`Create the automation “${plan.title}”, ${plan.when}`, async () => {
+      const r = await makeAutomation(q)
+      onMade?.()
+      return r.say
+    })
+    return `My plan: ${planText(plan)} Shall I create it?`
+  }
+
   const begin = (steps, title) => {
     const room = roomOf(steps)
     if (room) openRoom(room)
@@ -222,6 +253,13 @@ export function useSkills({ pc, say, openEyes, onGesture, onAlert, learn, forget
       const a = eyesRef.current.answer(q)
       if (a) return done(a.actions?.length ? see(q) : a.reply)
     }
+    if (AUTOMATE.test(q)) return done(automate(q))
+    if (NOW.test(q)) return done(begin([{ do: 'check' }], q))
+    // "fix this error" with nothing else: the error is on the screen, and the browser asks which window to show me
+    if (THIS_ERROR.test(q)) return done(begin([{ do: 'screen', question: q }], q))
+    if (WORK.test(q))
+      // what the person uses is opened by their own phrase (routine above); without one: the newest project, then its server
+      return done(begin([{ do: 'project' }, { do: 'server', kind: 'any' }], 'Prepare my work environment'))
     if (PROBLEM.test(q)) return null
     const steps = stepsOf(q)
     return steps && done(begin(steps, q))

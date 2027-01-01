@@ -374,7 +374,7 @@ describe('ALTRON page', () => {
     ])
     render(<Altron go={vi.fn()} />)
     await screen.findByText(/Good (morning|afternoon|evening)/)
-    fireEvent.change(screen.getByPlaceholderText(/Describe a problem/), { target: { value: 'my pc is very slow' } })
+    fireEvent.change(screen.getByPlaceholderText(/describe a problem/), { target: { value: 'my pc is very slow' } })
     fireEvent.click(screen.getByLabelText('Send'))
     const approve = await screen.findByText('Approve')
     expect(screen.getAllByText('Close Teams (1.2 GB)').length).toBeGreaterThan(0)
@@ -407,7 +407,7 @@ describe('ALTRON page', () => {
     ])
     render(<Altron go={vi.fn()} />)
     await screen.findByText(/Good (morning|afternoon|evening)/)
-    fireEvent.change(screen.getByPlaceholderText(/Describe a problem/), { target: { value: 'computer is lagging' } })
+    fireEvent.change(screen.getByPlaceholderText(/describe a problem/), { target: { value: 'computer is lagging' } })
     fireEvent.click(screen.getByLabelText('Send'))
     fireEvent.click(await screen.findByText('Decline'))
     await screen.findByText('declined — nothing was changed')
@@ -421,7 +421,7 @@ describe('ALTRON page', () => {
     ])
     render(<Altron go={vi.fn()} />)
     await screen.findByText(/Good (morning|afternoon|evening)/)
-    fireEvent.change(screen.getByPlaceholderText(/Describe a problem/), { target: { value: 'my laptop is lagging' } })
+    fireEvent.change(screen.getByPlaceholderText(/describe a problem/), { target: { value: 'my laptop is lagging' } })
     fireEvent.click(screen.getByLabelText('Send'))
     fireEvent.click(await screen.findByLabelText('Stop'))
     await screen.findByText('Cancelled. Nothing else was done.')
@@ -451,7 +451,7 @@ describe('ALTRON page', () => {
     ])
     render(<Altron go={vi.fn()} />)
     await screen.findByText(/Good (morning|afternoon|evening)/)
-    fireEvent.change(screen.getByPlaceholderText(/Describe a problem/), {
+    fireEvent.change(screen.getByPlaceholderText(/describe a problem/), {
       target: { value: 'research solar panels then summarize it' },
     })
     fireEvent.click(screen.getByLabelText('Send'))

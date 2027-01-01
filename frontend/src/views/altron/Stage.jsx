@@ -49,10 +49,10 @@ export function Portrait({ red, state, activity, booted, jv }) {
 }
 
 /** The live line on every page: talk or stop, what ALTRON is doing, the sound of its voice, and hands-free. */
-export function TalkBar({ state, activity, booted, jv, voice, always, setAlways, onStop }) {
-  const word = activity || (state === 'online' ? (booted ? 'AWAITING COMMAND' : 'STARTING') : state.toUpperCase())
+export function TalkBar({ state, phase, activity, ended, booted, jv, voice, always, setAlways, onStop }) {
+  const word = activity || (phase[0] !== 'idle' && ended) || (booted ? 'Ready for command' : 'Starting')
   return (
-    <div className="al-screen" aria-live="polite">
+    <div className={`al-screen al-is-${phase[0]}`} aria-live="polite">
       <button
         className={`al-talk ${voice.listening ? 'on' : ''}`}
         onClick={() => (state === 'speaking' ? onStop() : voice.listening ? voice.stopListening() : voice.listenOnce())}
@@ -62,8 +62,8 @@ export function TalkBar({ state, activity, booted, jv, voice, always, setAlways,
         {state === 'speaking' ? <Square size={18} /> : voice.listening ? <MicOff size={20} /> : <Mic size={20} />}
       </button>
       <div className="al-screen-text">
-        <b>ALTRON</b>
-        <span title={activity}>{word}</span>
+        <b>{phase[1]}</b>
+        <span title={word}>{word}</span>
       </div>
       <Wave jv={jv} active={state !== 'online'} />
       <button

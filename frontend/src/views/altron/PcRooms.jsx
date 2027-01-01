@@ -20,6 +20,8 @@ import { Markdown } from '../../components/Markdown'
 import '../jarvis/jarvis.css'
 import '../jarvis/pcintel.css'
 import { ControlView, FilesView, TerminalView } from '../jarvis/PcControl'
+import { PcBanner } from './Brain'
+import { Convert } from './Convert'
 import { currentBrowserExe, programName } from './logic'
 
 const Need = ({ reason }) => (
@@ -28,10 +30,17 @@ const Need = ({ reason }) => (
 const doing = (desk) => (steps, title) => desk.start(steps, { title }).catch((e) => toast.err(e))
 
 export function PcRoom({ desk, enabled, reason, send, fill }) {
-  if (!enabled) return <Need reason={reason} />
   const act = doing(desk)
+  if (!enabled)
+    return (
+      <div className="al-stack">
+        <PcBanner />
+        <Need reason={reason} />
+      </div>
+    )
   return (
-    <div className="pi">
+    <div className="pi al-stack">
+      <PcBanner />
       <div className="al-row">
         <button className="al-primary" onClick={() => fill('Pilot, ')}>
           <MousePointerClick size={16} /> Use my mouse and keyboard for a job
@@ -47,11 +56,11 @@ export function PcRoom({ desk, enabled, reason, send, fill }) {
   )
 }
 
-export function FilesRoom({ desk, enabled, reason, send }) {
-  if (!enabled) return <Need reason={reason} />
+export function FilesRoom({ desk, enabled, reason, send, attach, openKnowledge }) {
   return (
-    <div className="pi">
-      <FilesView desk={desk} act={doing(desk)} send={send} />
+    <div className="pi al-stack">
+      {enabled ? <FilesView desk={desk} act={doing(desk)} send={send} /> : <Need reason={reason} />}
+      <Convert attach={attach} openKnowledge={openKnowledge} />
     </div>
   )
 }

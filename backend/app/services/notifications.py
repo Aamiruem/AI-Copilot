@@ -23,6 +23,7 @@ KINDS = {
     "job.failed": ("Task failed", "A background task failed after all retries."),
     "mcp.offline": ("MCP server offline", "A connected MCP server stopped responding (administrators)."),
     "pc.alert": ("PC alerts", "Your computer's memory, processor, drive or battery needs attention (administrators)."),
+    "altron.automation": ("ALTRON automations", "What ALTRON did on this PC at the time you set."),
     "jarvis.reminder": ("Reminders", "The time you set on a task has come."),
     "jarvis.digest": ("Daily briefing", "Your briefing at the time you chose in JARVIS."),
     "system": ("System updates", "Platform announcements and maintenance notices."),

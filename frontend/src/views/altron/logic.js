@@ -245,6 +245,21 @@ export function withoutNextStep(reply) {
 export const TEXT_DOC = /\.(txt|md|csv|tsv|json|log|xml|html?|ya?ml|ini|py|js|jsx|ts|tsx|java|sql|css)$/i
 export const DOC_LIMIT = 14000
 
+/** "Stop everything", "cancel all running tasks": what runs on the page and every background task. */
+export const STOP_ALL =
+  /^(?:please )?(?:(?:stop|cancel|end|halt) (?:everything|all|all (?:of )?(?:my |the )?(?:running |background |active )*(?:tasks?|jobs?|work|agents?)|(?:my |the )?(?:running|background|active) (?:tasks?|jobs?))|sab (?:band|rok) (?:karo|do))(?: now)?[.!]*$/i
+
+/** What ALTRON is doing, as [id, word]. `ended`: how the last work ended, shown for a few seconds. */
+export function phaseOf({ waiting, ended, working, executing, writing, speaking, listening }) {
+  if (waiting) return ['waiting', 'WAITING FOR YOU']
+  if (!working && ended) return ended.ok ? ['success', 'SUCCESS'] : ['error', 'ERROR']
+  if (speaking) return ['speaking', 'SPEAKING']
+  if (executing) return ['executing', 'EXECUTING']
+  if (working) return writing ? ['processing', 'PROCESSING'] : ['thinking', 'THINKING']
+  if (listening) return ['listening', 'LISTENING']
+  return ['idle', 'IDLE']
+}
+
 /** An attached document as labelled, untrusted context for the model. */
 export function docContext(doc) {
   if (!doc) return ''

@@ -796,7 +796,7 @@ The button opens Render with this repository's `render.yaml` already selected. T
 
 **Automatic deploys:** every push to `main` runs GitHub CI (lint, 285 tests, formatting, production build, Docker builds). Render redeploys both services **only after those checks pass** (`autoDeployTrigger: checksPass`). A failing commit never goes live: when the site says the server runs an older version, look at the last run under **Actions** on GitHub first.
 
-**Stays awake:** `.github/workflows/live-check.yml` asks the API for its health every 10 minutes, so the free server does not fall asleep while your PC is off. GitHub can start such checks late, and stops them after 60 days without a commit. A run fails, and GitHub tells you, when the server does not answer.
+**In use now:** the online app runs on Vercel (website, server and database), see [DEPLOY-VERCEL.md](DEPLOY-VERCEL.md). The Render steps here remain for anyone who prefers one always-running server.
 
 **Free-plan limits:**
 

@@ -33,6 +33,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, getApiBase } from '../../lib/api'
+import { SETUP_STEPS, fieldProblem } from '../social/tokenSetup'
 import { toast } from '../../lib/toast'
 import { PLATFORM_WORDS, socialOrder } from './logic'
 
@@ -52,24 +53,6 @@ const LOOK = {
   sandbox: [FlaskConical, '#8b5cf6', '#6d28d9'],
 }
 
-/** Where to get the details each connect form asks for, in plain steps. */
-const HOW = {
-  instagram:
-    'Needs an Instagram professional (Business or Creator) account linked to a Facebook Page. In Meta Graph API Explorer pick your app, add instagram_basic and instagram_content_publish, generate a token, then copy your Instagram account ID.',
-  facebook:
-    'In Meta Graph API Explorer pick your app and your Page, add pages_manage_posts and pages_read_engagement, generate a Page access token, and copy the Page ID.',
-  telegram:
-    'In Telegram, open @BotFather, send /newbot and copy the token. Add the bot to your channel as an administrator who can post messages. Paste the token and the channel username here.',
-  linkedin:
-    'Create an app at LinkedIn Developers, add “Share on LinkedIn” and “Sign In with LinkedIn using OpenID Connect”, then generate a token with w_member_social, openid and profile.',
-  x: 'In the X developer portal, turn on OAuth 2.0 user authentication for your app and create a user access token with tweet.write, tweet.read, users.read, media.write and offline.access.',
-  threads:
-    'In Meta for Developers add the Threads use case to your app and generate a token with threads_basic and threads_content_publish.',
-  pinterest:
-    'Create an app at Pinterest Developers and generate a token with pins:write, boards:read and user_accounts:read. Copy the board ID from the board URL.',
-  bluesky: 'In Bluesky, open Settings > Privacy and security > App passwords and create one. Use your handle with it.',
-  sandbox: 'A test account inside Autopilot. Nothing leaves this app: use it to try the whole flow first.',
-}
 const MAIN = ['instagram', 'facebook', 'youtube', 'telegram', 'linkedin', 'x', 'whatsapp', 'gmail']
 
 const fmtTime = (iso) =>
@@ -568,8 +551,14 @@ function ConnectForm({ c, onDone }) {
   const [vals, setVals] = useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [touched, setTouched] = useState({})
+  const problems = Object.fromEntries(c.connect.map((f) => [f.key, fieldProblem(f.key, vals[f.key])]))
   const submit = async (e) => {
     e.preventDefault()
+    if (Object.values(problems).some(Boolean)) {
+      setTouched(Object.fromEntries(Object.keys(problems).map((k) => [k, true])))
+      return // nothing is sent while a field holds the wrong kind of value (for example a password)
+    }
     setBusy(true)
     setError('')
     try {
@@ -588,7 +577,23 @@ function ConnectForm({ c, onDone }) {
   }
   return (
     <form className="al-so-form" onSubmit={submit}>
-      {HOW[c.id] && <p>{HOW[c.id]}</p>}
+      {c.id === 'sandbox' && (
+        <p>A test account inside Autopilot. Nothing leaves this app: use it to try the whole flow first.</p>
+      )}
+      {SETUP_STEPS[c.id] && (
+        <ol>
+          {SETUP_STEPS[c.id].map(([text, link]) => (
+            <li key={text}>
+              {text}{' '}
+              {link && (
+                <a href={link} target="_blank" rel="noreferrer">
+                  Open <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
       {c.note && c.id !== 'telegram' && <p className="al-dim">{c.note}</p>}
       {c.connect.map((f) => (
         <label key={f.key}>
@@ -599,8 +604,15 @@ function ConnectForm({ c, onDone }) {
             spellCheck={false}
             value={vals[f.key] || ''}
             onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))}
+            onBlur={() => setTouched((t) => ({ ...t, [f.key]: true }))}
+            aria-invalid={touched[f.key] && problems[f.key] ? 'true' : undefined}
             required={!/optional/i.test(f.label)}
           />
+          {touched[f.key] && problems[f.key] && (
+            <small className="al-so-bad" role="alert">
+              {problems[f.key]}
+            </small>
+          )}
         </label>
       ))}
       {error && (

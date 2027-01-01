@@ -88,6 +88,11 @@ export function MailConnect({ status, onStatus }) {
               >
                 Get an app password <ExternalLink size={14} />
               </a>
+              <details>
+                <summary>Google says the setting is not available?</summary>
+                Turn on 2-Step Verification first, then open the link again. Work or school accounts need their
+                administrator to allow app passwords, and accounts with Advanced Protection cannot use them.
+              </details>
             </li>
             <li>
               Paste the 16 letters here with the same Gmail address.

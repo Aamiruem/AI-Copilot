@@ -23,11 +23,14 @@ export const SETUP_STEPS = {
   facebook: [
     ['Create a Business app in Meta for Developers.', 'https://developers.facebook.com/apps'],
     [
-      'Open Graph API Explorer, pick your app, add pages_manage_posts and pages_read_engagement, then Generate Access Token.',
+      'Open Graph API Explorer, pick your app, add pages_show_list, pages_manage_posts and pages_read_engagement, then Generate Access Token and select your Page.',
       'https://developers.facebook.com/tools/explorer/',
     ],
-    ['In “User or Page” choose your Page to get the Page access token, and copy it.'],
-    ['Page ID: run me/accounts in the explorer, or see your Page › About › Page transparency.'],
+    [
+      'That token stops after an hour or two. Paste it into the Access Token Debugger, press Extend Access Token and copy the long one.',
+      'https://developers.facebook.com/tools/debug/accesstoken/',
+    ],
+    ['Paste it here. Autopilot finds your Page and its posting token; enter a Page ID only if you have several Pages.'],
   ],
   instagram: [
     ['Your Instagram account must be professional (Business or Creator) and linked to a Facebook Page.'],
@@ -35,13 +38,17 @@ export const SETUP_STEPS = {
       'In Graph API Explorer add instagram_basic, instagram_content_publish and pages_show_list, then Generate Access Token.',
       'https://developers.facebook.com/tools/explorer/',
     ],
-    ['Run me/accounts?fields=instagram_business_account and copy the id shown there as the account ID.'],
+    [
+      'That token stops after an hour or two. Paste it into the Access Token Debugger, press Extend Access Token and copy the long one (about 60 days).',
+      'https://developers.facebook.com/tools/debug/accesstoken/',
+    ],
+    ['Paste it here. Autopilot finds the account ID; enter it only if you have several Instagram accounts.'],
   ],
   threads: [
     ['Create a Meta app with the Threads use case.', 'https://developers.facebook.com/apps'],
     ['Add yourself as a Threads tester, then accept the invite in Threads › Settings › Account › Website permissions.'],
     ['Generate a user token with threads_basic and threads_content_publish in the app’s Threads settings.'],
-    ['Your Threads user ID is the id returned by GET /me with that token.'],
+    ['Paste it here. Autopilot finds your Threads user ID.'],
   ],
   x: [
     ['Create a project and app in the X developer portal.', 'https://developer.x.com/en/portal/dashboard'],
@@ -52,7 +59,9 @@ export const SETUP_STEPS = {
   pinterest: [
     ['Create an app in the Pinterest developer portal.', 'https://developers.pinterest.com/apps/'],
     ['Generate an access token with pins:write, boards:read and user_accounts:read.'],
-    ['Board ID: list your boards with GET /v5/boards and copy the board’s id.'],
+    [
+      'With one board, leave the board ID empty. With several, press Connect and Autopilot lists their IDs to choose from.',
+    ],
   ],
 }
 

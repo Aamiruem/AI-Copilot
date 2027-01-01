@@ -498,3 +498,94 @@ def test_autopilot_learns_only_from_measured_posts(db, user):
     db.commit()
     note = content.what_worked(db, uid)
     assert "Timeouts on every call" in note and "9 engagements" in note and "do not copy" in note
+
+
+# ------------------------------------------------------------------ connecting made easier, and repairing an account
+def _meta_handler(pages, page_token=False):
+    """Meta Graph API stand-in: a person's token lists Pages, a Page token is the Page itself."""
+    def handle(req: httpx.Request):
+        path, q = req.url.path, req.url.params
+        if path.endswith("/me/accounts"):
+            return httpx.Response(200, json={"data": pages})
+        if path.endswith("/me"):
+            if page_token:
+                return httpx.Response(200, json={**pages[0], "category": "Software"})
+            return httpx.Response(400, json={"error": {"code": 100, "message": "nonexisting field (category)"}})
+        found = next((p for p in pages if path.endswith("/" + p["id"])), None)
+        if found:
+            assert q["access_token"] in {found.get("access_token"), "page-own"}
+            return httpx.Response(200, json={"id": found["id"], "name": found["name"]})
+        ig = next(p["instagram_business_account"] for p in pages if p.get("instagram_business_account"))
+        return httpx.Response(200, json=ig)
+    return handle
+
+
+PAGES = [{"id": "11", "name": "Shop", "access_token": "page-11",
+          "instagram_business_account": {"id": "1784", "username": "shop"}},
+         {"id": "22", "name": "Blog", "access_token": "page-22"}]
+
+
+def _connect(client, user, platform, **creds):
+    return client.post("/api/social/accounts", headers=user["headers"], json={"platform": platform, "credentials": creds})
+
+
+def test_facebook_takes_a_personal_token_and_stores_the_pages_own_token(client, user, db, mock_api):
+    mock_api(_meta_handler(PAGES[:1]))
+    r = _connect(client, user, "facebook", access_token='"Bearer personal\ntoken"')
+    assert r.status_code == 201, r.text
+    acc = db.get(SocialAccount, r.json()["id"])
+    assert acc.external_id == "11" and service._creds(acc) == {"page_id": "11", "access_token": "page-11"}
+    mock_api(_meta_handler(PAGES))
+    several = _connect(client, user, "facebook", access_token="personal")
+    assert several.status_code == 422 and "Shop (11), Blog (22)" in several.json()["detail"]
+    assert _connect(client, user, "facebook", access_token="personal", page_id="22").json()["external_id"] == "22"
+    assert "cannot use Page 33" in _connect(client, user, "facebook", access_token="p", page_id="33").json()["detail"]
+    mock_api(_meta_handler([{"id": "44", "name": "Own"}], page_token=True))
+    assert _connect(client, user, "facebook", access_token="page-own").json()["external_id"] == "44"
+    mock_api(_meta_handler([]))
+    assert "pages_show_list" in _connect(client, user, "facebook", access_token="p").json()["detail"]
+
+
+def test_instagram_and_pinterest_ids_are_found(client, user, mock_api):
+    mock_api(_meta_handler(PAGES))
+    r = _connect(client, user, "instagram", access_token="personal")
+    assert r.status_code == 201 and r.json()["external_id"] == "1784" and r.json()["handle"] == "@shop"
+    mock_api(_meta_handler(PAGES[1:]))
+    assert "No Instagram professional account" in _connect(client, user, "instagram", access_token="p").json()["detail"]
+    mock_api(lambda req: httpx.Response(200, json={"items": [{"id": "b1", "name": "Ideas"}]}
+                                        if req.url.path.endswith("/boards") else {"username": "me"}))
+    assert _connect(client, user, "pinterest", access_token="t").json()["external_id"] == "b1"
+
+
+def _x_handler(req: httpx.Request):
+    who = {"Bearer good": "1", "Bearer newer": "1", "Bearer other": "2"}.get(req.headers["authorization"])
+    return (httpx.Response(200, json={"data": {"id": who, "username": f"u{who}", "name": "U"}}) if who
+            else httpx.Response(401, json={"title": "Unauthorized"}))
+
+
+def test_connecting_again_repairs_the_same_account(client, user, db, mock_api):
+    mock_api(_x_handler)
+    first = _connect(client, user, "x", access_token="good").json()
+    acc = db.get(SocialAccount, first["id"])
+    acc.status, acc.last_error, acc.token_expires_at = "expired", "rejected", datetime.now(UTC)
+    db.commit()
+    again = _connect(client, user, "x", access_token="newer").json()
+    assert again["id"] == first["id"] and again["status"] == "connected"
+    assert again["last_error"] == "" and again["token_expires_at"] is None
+    client.delete(f"/api/social/accounts/{first['id']}", headers=user["headers"])
+    assert _connect(client, user, "x", access_token="good").json()["id"] == first["id"]
+    assert _connect(client, user, "x", access_token="other").json()["id"] != first["id"]
+
+
+def test_a_wrong_new_token_never_replaces_a_working_one(client, user, db, mock_api):
+    mock_api(_x_handler)
+    acc_id = _connect(client, user, "x", access_token="good").json()["id"]
+    url = f"/api/social/accounts/{acc_id}/credentials"
+    for bad, why in (("wrong", "did not accept"), ("other", "belong to @u2")):
+        r = client.put(url, headers=user["headers"], json={"credentials": {"access_token": bad}})
+        assert r.status_code == 422 and why in r.json()["detail"]
+    db.expire_all()
+    acc = db.get(SocialAccount, acc_id)
+    assert acc.status == "connected" and service._creds(acc)["access_token"] == "good"
+    ok = client.put(url, headers=user["headers"], json={"credentials": {"access_token": "newer"}})
+    assert ok.status_code == 200 and ok.json()["status"] == "connected"

@@ -700,15 +700,97 @@ async def telegram_fetch(creds: dict, account: dict, post_id: str) -> dict:
 
 
 # ===================================================================== registry
+# --------------------------------------------------- what Meta and Pinterest tokens belong to
+def _choose(items: list[dict], wanted: str, what: str) -> dict:
+    """The item whose ID was asked for, or the only one there is. Otherwise say which IDs can be entered."""
+    found = next((i for i in items if str(i["id"]) == wanted), None) if wanted else items[0] if len(items) == 1 else None
+    if found:
+        return found
+    names = ", ".join(f"{i.get('name') or 'unnamed'} ({i['id']})" for i in items[:8])
+    raise ConnectorError(f"This token cannot use {what} {wanted}. It can use: {names}." if wanted
+                         else f"This token can use more than one {what}. Enter the ID of one: {names}.", "invalid")
+
+
+async def _token_page(token: str) -> dict | None:
+    """The Facebook Page this token belongs to, or None for a person's token."""
+    try:
+        me = await _graph("GET", f"{graph_base()}/me", params={
+            "fields": "id,name,category,instagram_business_account{id,username}", "access_token": token})
+    except ConnectorError as exc:
+        if exc.kind in {"invalid", "permission"}:
+            return None  # a person has no "category" field
+        raise
+    return me if me.get("category") else None
+
+
+async def _token_pages(token: str) -> list[dict]:
+    pages = (await _graph("GET", f"{graph_base()}/me/accounts", params={
+        "fields": "id,name,access_token,instagram_business_account{id,username}", "limit": "100",
+        "access_token": token})).get("data") or []
+    if not pages:
+        raise ConnectorError("This token cannot see any Facebook Page. Generate it again with pages_show_list added, "
+                             "and select your Page when Facebook asks.", "permission")
+    return pages
+
+
+async def facebook_prepare(creds: dict) -> dict:
+    """Accept a person's token as well as a Page token: posting needs the Page's own token, so look it up."""
+    token, wanted = creds.get("access_token", ""), creds.get("page_id", "")
+    page = await _token_page(token)
+    if page:
+        page = _choose([page], wanted, "Page")
+    else:
+        page = _choose(await _token_pages(token), wanted, "Page")
+        if not page.get("access_token"):
+            raise ConnectorError("Facebook gave no posting token for this Page. Generate the token again with "
+                                 "pages_manage_posts and pages_read_engagement.", "permission")
+    return {**creds, "page_id": str(page["id"]), "access_token": page.get("access_token") or token}
+
+
+async def instagram_prepare(creds: dict) -> dict:
+    """Find the Instagram account ID when it was left empty."""
+    if creds.get("ig_user_id"):
+        return creds
+    token = creds.get("access_token", "")
+    if _ig_host(creds) == "graph.instagram.com":
+        me = await _graph("GET", f"{graph_base('graph.instagram.com')}/me",
+                          params={"fields": "user_id,username", "access_token": token})
+        uid = me.get("user_id") or me.get("id")
+    else:
+        page = await _token_page(token)
+        pages = [page] if page else await _token_pages(token)
+        linked = [p["instagram_business_account"] for p in pages if p.get("instagram_business_account")]
+        if not linked:
+            raise ConnectorError("No Instagram professional account is linked to your Facebook Page. Switch Instagram "
+                                 "to a Business or Creator account and link it to the Page first.", "permission")
+        uid = _choose([{"id": i["id"], "name": "@" + i.get("username", "")} for i in linked], "",
+                      "Instagram account")["id"]
+    if not uid:
+        raise ConnectorError("Instagram did not return the account ID.", "invalid")
+    return {**creds, "ig_user_id": str(uid)}
+
+
+async def pinterest_prepare(creds: dict) -> dict:
+    """Use the only board when the board ID was left empty."""
+    if creds.get("board_id"):
+        return creds
+    boards = (await _call("GET", f"{PIN_API}/boards", headers=_bearer(creds),
+                          params={"page_size": "100"})).json().get("items") or []
+    if not boards:
+        raise ConnectorError("This Pinterest account has no board yet. Create one first.", "invalid")
+    return {**creds, "board_id": str(_choose(boards, "", "board")["id"])}
+
+
 CONNECTORS: dict[str, dict[str, Any]] = {
     "x": {"profile": x_profile, "publish": x_publish, "fetch": x_fetch, "refresh": x_refresh, "media": "bytes"},
     "linkedin": {"profile": linkedin_profile, "publish": linkedin_publish, "fetch": linkedin_fetch, "media": "bytes"},
-    "facebook": {"profile": facebook_profile, "publish": facebook_publish, "fetch": facebook_fetch, "media": "bytes"},
-    "instagram": {"profile": instagram_profile, "publish": instagram_publish, "fetch": instagram_fetch,
-                  "media": "url"},
+    "facebook": {"prepare": facebook_prepare, "profile": facebook_profile, "publish": facebook_publish,
+                 "fetch": facebook_fetch, "media": "bytes"},
+    "instagram": {"prepare": instagram_prepare, "profile": instagram_profile, "publish": instagram_publish,
+                  "fetch": instagram_fetch, "media": "url"},
     "threads": {"profile": threads_profile, "publish": threads_publish, "fetch": threads_fetch, "media": "url"},
-    "pinterest": {"profile": pinterest_profile, "publish": pinterest_publish, "fetch": pinterest_fetch,
-                  "refresh": pinterest_refresh, "media": "bytes"},
+    "pinterest": {"prepare": pinterest_prepare, "profile": pinterest_profile, "publish": pinterest_publish,
+                  "fetch": pinterest_fetch, "refresh": pinterest_refresh, "media": "bytes"},
     "bluesky": {"profile": bluesky_profile, "publish": bluesky_publish, "fetch": bluesky_fetch, "media": "jpeg"},
     "telegram": {"profile": telegram_profile, "publish": telegram_publish, "fetch": telegram_fetch, "media": "bytes"},
 }

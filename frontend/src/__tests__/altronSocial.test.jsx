@@ -118,6 +118,11 @@ describe('ALTRON social room', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
     expect(screen.getByLabelText('Instagram professional account ID')).toBeTruthy()
+    expect(screen.getByText(/Access Token Debugger/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Instagram professional account ID'), { target: { value: 'my name' } })
+    fireEvent.blur(screen.getByLabelText('Instagram professional account ID'))
+    expect(await screen.findByText(/This should be a number/)).toBeTruthy()
+    expect(calls.some((c) => c[1] === '/api/social/accounts')).toBe(false)
 
     fireEvent.change(screen.getByLabelText('What should ALTRON post about?'), {
       target: { value: 'post about release checks on telegram' },

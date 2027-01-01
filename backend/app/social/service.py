@@ -270,6 +270,7 @@ def _creds(a: SocialAccount) -> dict:
 
 def _save_creds(a: SocialAccount, creds: dict) -> None:
     a.credentials = encrypt_map({k: str(v) for k, v in creds.items() if v not in (None, "")})
+    a.token_expires_at = None  # never keep the end date of an older token
     if creds.get("expires_at"):
         try:
             a.token_expires_at = datetime.fromisoformat(str(creds["expires_at"]))
@@ -277,11 +278,34 @@ def _save_creds(a: SocialAccount, creds: dict) -> None:
             pass
 
 
+def _clean_creds(creds: dict | None) -> dict:
+    """What was pasted, without the quotes, line breaks or "Bearer" that often come along with a token."""
+    out = {}
+    for key, value in (creds or {}).items():
+        v = str(value or "").strip()
+        if key.endswith("token") or key in {"app_password", "client_secret"}:
+            v = "".join(re.sub(r"(?i)^bearer\s+", "", v.strip("\"'")).split())
+        if v:
+            out[key] = v
+    return out
+
+
+async def _verify(platform: str, creds: dict) -> tuple[dict, dict]:
+    """Ask the platform whose details these are. Returns the completed details and the account's profile."""
+    con = connectors.CONNECTORS[platform]
+    try:
+        if con.get("prepare"):
+            creds = await con["prepare"](creds)
+        return creds, await con["profile"](creds)
+    except ConnectorError as exc:
+        raise SocialError(f"{rules.PLATFORMS[platform].name} did not accept these details: {exc}") from exc
+
+
 async def connect_account(db: Session, user_id: str, platform: str, creds: dict, label: str = "") -> SocialAccount:
     p = rules.platform(platform)
     if not p.publish:
         raise SocialError(f"{p.name} cannot be connected for publishing here. {p.note}")
-    creds = {k: str(v).strip() for k, v in (creds or {}).items() if str(v or "").strip()}
+    creds = _clean_creds(creds)
     required = [f["key"] for f in p.connect if "optional" not in f["label"].lower()]
     missing = [k for k in required if not creds.get(k)]
     if missing:
@@ -291,13 +315,17 @@ async def connect_account(db: Session, user_id: str, platform: str, creds: dict,
         profile = {"handle": f"@{re.sub(r'[^a-z0-9]+', '', name.lower()) or 'sandbox'}", "label": name,
                    "external_id": "sandbox", "profile_url": ""}
     else:
-        try:
-            profile = await connectors.CONNECTORS[platform]["profile"](creds)
-        except ConnectorError as exc:
-            raise SocialError(f"{p.name} did not accept these details: {exc}") from exc
-    a = SocialAccount(user_id=user_id, platform=platform, label=label or profile.get("label") or p.name,
-                      handle=profile.get("handle", ""), external_id=profile.get("external_id", ""),
-                      profile_url=profile.get("profile_url", ""), status="connected", last_checked_at=_now())
+        creds, profile = await _verify(platform, creds)
+    a = None
+    if platform != "sandbox" and profile.get("external_id"):
+        # connecting the same account again repairs it, so its posts and schedule keep working
+        a = (db.query(SocialAccount).filter_by(user_id=user_id, platform=platform, external_id=profile["external_id"])
+             .order_by(SocialAccount.status == "disconnected", SocialAccount.created_at).first())
+    if a is None:
+        a = SocialAccount(user_id=user_id, platform=platform, external_id=profile.get("external_id", ""))
+    a.label = label or a.label or profile.get("label") or p.name
+    a.handle, a.profile_url = profile.get("handle", ""), profile.get("profile_url", "")
+    a.status, a.last_error, a.last_checked_at = "connected", "", _now()
     _save_creds(a, creds)
     db.add(a)
     db.commit()
@@ -364,10 +392,24 @@ async def check_account(db: Session, a: SocialAccount) -> SocialAccount:
 
 
 async def update_account_credentials(db: Session, a: SocialAccount, creds: dict) -> SocialAccount:
-    merged = {**_creds(a), **{k: str(v).strip() for k, v in creds.items() if str(v or "").strip()}}
+    """Replace the token. The new one is checked first, so a wrong paste never replaces a working token."""
+    try:
+        old = _creds(a)
+    except SocialError:
+        old = {}  # unreadable after a key change: the new details stand alone
+    merged = {**old, **_clean_creds(creds)}
+    merged.pop("expires_at", None)
+    if not any(f["key"] == "access_token" for f in rules.PLATFORMS[a.platform].connect):
+        merged.pop("access_token", None)  # made from the old details (YouTube): get a new one with the new details
+    if a.platform != "sandbox":
+        merged, profile = await _verify(a.platform, merged)
+        if a.external_id and profile.get("external_id") and profile["external_id"] != a.external_id:
+            raise SocialError(f"These details belong to {profile.get('handle') or 'another account'}, not "
+                              f"{a.handle or 'this account'}. Use Connect to add it as a separate account.")
     _save_creds(a, merged)
+    a.status, a.last_error, a.last_checked_at = "connected", "", _now()
     db.commit()
-    return await check_account(db, a)
+    return a
 
 
 def disconnect(db: Session, a: SocialAccount) -> None:

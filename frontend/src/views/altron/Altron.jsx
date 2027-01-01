@@ -712,6 +712,13 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
     // an answer that was read on one page does not follow to the next; one still being written does
     const x = logRef.current.at(-1)
     if (x?.done) setHidden(x.id)
+    // on a phone the menu is one row: bring the open page into it
+    const nav = rootRef.current?.querySelector('.al-nav')
+    const on = nav?.querySelector('[aria-current]')
+    if (on && nav.scrollWidth > nav.clientWidth) {
+      const [a, b] = [nav.getBoundingClientRect(), on.getBoundingClientRect()]
+      nav.scrollLeft += b.left - a.left - (a.width - b.width) / 2
+    }
     return hideNumbers
   }, [tab])
 
@@ -721,12 +728,14 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
     try {
       const say = await skills.decide(yes)
       if (!say) return
+      setEnded({ ok: true, text: say })
       setLog((l) => [
         ...l.slice(-KEEP),
         { id: `${Date.now()}`, q: yes ? 'Yes' : 'No', topic: 'pc', quick: 0, reply: say, results: [], done: true },
       ])
       void speak(say)
     } catch (e) {
+      setEnded({ ok: false, text: e.message })
       toast.err(e)
       void speak(e.message)
     }

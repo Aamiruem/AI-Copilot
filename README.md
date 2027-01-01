@@ -481,6 +481,20 @@ Automation, agents and the knowledge base are the app's own engines shown in ALT
 
 ALTRON adds no environment variables of its own. Gmail and social accounts are connected in the app.
 
+**Managing the pages by voice:** these orders need no AI model (typing them works too).
+
+| Say | What happens |
+|---|---|
+| “What can I say” | Shows the list of orders; each one can also be pressed |
+| “Press refresh”, “press change network” | Presses that button; words beside it tell equal buttons apart |
+| “Show numbers”, then “seven” | Numbers every button on the screen, the open page first |
+| “Write my office opens at 9 in something to remember” | Fills that box. Password boxes are refused |
+| “Turn off use my memory in answers” | Flips that switch |
+| “Go to files”, “next page”, “scroll down” | Moves around |
+| “Connect Telegram”, “connect Gmail” | Opens the form. You paste the key or app password yourself |
+
+Buttons that send, publish, remove or stop something, and everything on the Security page except stopping, ask for a yes first. The browser opens a file or screen chooser only after a real click.
+
 **What asks first:** closing programs, changing a running project, switching radios off, restarting or shutting down, and anything that sends, publishes, buys or deletes. Terminal commands come from a fixed list. **Stop everything** ends the running steps and cancels your own background tasks; **Emergency stop** in Security Center also stops the agents. Switching ALTRON off there makes the server refuse its requests until you switch it on again.
 
 **API:** `/api/altron/*` (settings, status, live, brain, stop, chats, memories, automations, read-file, log, page), documented at `/docs`.

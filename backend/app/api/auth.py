@@ -101,13 +101,18 @@ def _verification_pending(challenge: dict | None, error: str = "", status_code: 
                         content={"verification_required": True, "challenge": challenge, "delivery_error": error})
 
 
+def _right_setup_code(code: str) -> bool:
+    return bool(settings.owner_setup_code) and secrets.compare_digest(code.strip().encode(),
+                                                                      settings.owner_setup_code.encode())
+
+
 # ------------------------------------------------------------------ public
 @router.get("/config")
 def auth_config(db: Session = Depends(get_db)):
     """Public: lets the UI decide which sign-up / sign-in options to show."""
     channels = otp_delivery.channels()
     no_owner = guests.no_owner_yet(db)
-    return {"registration_open": settings.allow_registration or no_owner, "has_users": not no_owner,
+    return {"registration_open": settings.allow_registration or no_owner, "has_users": not guests.no_members_yet(db),
             "setup_code_needed": bool(settings.owner_setup_code) and no_owner,
             "guest_enabled": settings.allow_guests and settings.auth_configured,
             "auth_configured": settings.auth_configured,
@@ -119,13 +124,12 @@ def auth_config(db: Session = Depends(get_db)):
 
 @router.post("/register", status_code=201, dependencies=[_limit("register")])
 async def register(req: RegisterRequest, request: Request, db: Session = Depends(get_db)):
-    first_user = guests.no_owner_yet(db)
-    if not (settings.allow_registration or first_user):
+    unclaimed = guests.no_owner_yet(db)
+    owner = unclaimed and (not settings.owner_setup_code or _right_setup_code(req.setup_code))
+    if unclaimed and req.setup_code and not owner:
+        raise HTTPException(403, "That is not the owner's setup code. Leave it out to create a normal account.")
+    if not (settings.allow_registration or owner):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is closed. Ask an administrator for an account.")
-    if first_user and settings.owner_setup_code and not secrets.compare_digest(
-            req.setup_code.encode(), settings.owner_setup_code.encode()):
-        raise HTTPException(403, "That is not the setup code. The first account belongs to the owner of this server: "
-                                 "paste the code or the private link the owner was given. It is not your password.")
     if problem := password_problems(req.password):
         raise HTTPException(422, problem)
     needs_verification = otp.verification_required()
@@ -135,7 +139,7 @@ async def register(req: RegisterRequest, request: Request, db: Session = Depends
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists.")
     user = User(email=email, name=req.name.strip(), password_hash=hash_password(req.password),
-                role="super_admin" if first_user else "user", email_verified=False)
+                role="super_admin" if owner else "user", email_verified=False)
     db.add(user)
     db.commit()
     record(db, "auth.registered", f"user={user.id}; role={user.role}", actor=email, user_id=user.id)
@@ -302,6 +306,24 @@ def me(user: User = Depends(current_user)):
 def update_me(req: ProfileUpdate, user: User = Depends(current_user), db: Session = Depends(get_db)):
     user.name = req.name.strip()
     db.commit()
+    return user_dict(user)
+
+
+class OwnerClaim(BaseModel):
+    setup_code: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/me/claim-owner", dependencies=[_limit("verify")])
+def claim_owner(req: OwnerClaim, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The server's owner, signed in with a normal account, becomes its Super Admin with the private setup code."""
+    if not settings.owner_setup_code or not guests.no_owner_yet(db):
+        raise HTTPException(409, "This server already has its owner.")
+    if not _right_setup_code(req.setup_code):
+        record(db, "auth.claim_failed", f"user={user.id}", actor=user.email, user_id=user.id)
+        raise HTTPException(403, "That is not the setup code. It is the private code the owner was given, not a password.")
+    user.role = "super_admin"
+    db.commit()
+    record(db, "auth.owner_claimed", f"user={user.id}", actor=user.email, user_id=user.id)
     return user_dict(user)
 
 
@@ -517,13 +539,11 @@ def _google_user(db: Session, identity: dict) -> User:
             db.commit()
             record(db, "auth.google_linked", f"user={user.id}", actor=user.email, user_id=user.id)
         else:
-            first_user = guests.no_owner_yet(db)
-            if not (settings.allow_registration or first_user):
+            owner = guests.no_owner_yet(db) and not settings.owner_setup_code
+            if not (settings.allow_registration or owner):
                 raise oauth.OAuthError("Registration is closed. Ask an administrator for an account.")
-            if first_user and settings.owner_setup_code:
-                raise oauth.OAuthError("Create the first account with the private setup link, then connect Google.")
             user = User(email=identity["email"], name=identity["name"], password_hash="!google",
-                        role="super_admin" if first_user else "user", email_verified=True, google_sub=identity["sub"])
+                        role="super_admin" if owner else "user", email_verified=True, google_sub=identity["sub"])
             db.add(user)
             db.commit()
             record(db, "auth.registered", f"user={user.id}; role={user.role}; via=google", actor=user.email,

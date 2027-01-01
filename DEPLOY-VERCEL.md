@@ -9,8 +9,9 @@
 **Updates:** every push to `main` deploys by itself. The server is only published when its code loads
 (`buildCommand` in `backend/vercel.json`), so the working version stays online otherwise.
 
-**First account:** while the database has no account, creating one needs the private link
-`https://ai-copilot-7jkj.vercel.app/register#setup=<OWNER_SETUP_CODE>`. That account becomes the Super Admin.
+**Accounts:** anybody can sign up with a name, email and password and gets a normal account. The owner (Super Admin) is
+whoever uses `OWNER_SETUP_CODE` first: open `https://ai-copilot-7jkj.vercel.app/register#setup=<OWNER_SETUP_CODE>`
+before or after signing up, or paste the code in **Profile**. It works once.
 
 **Without an account:** `ALLOW_GUESTS=true` shows "Continue without an account" on the sign-in page. Each visitor gets a
 private, temporary account that is deleted after signing out (or 14 days without a visit). Mail, calls, publishing,

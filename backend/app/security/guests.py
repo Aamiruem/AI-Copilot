@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..models import RefreshToken, User
 from .rate_limit import RateLimiter
 
@@ -34,8 +35,15 @@ def is_guest(user: User) -> bool:
     return user.role == ROLE
 
 
-def no_owner_yet(db: Session) -> bool:
+def no_members_yet(db: Session) -> bool:
     return db.query(User).filter(User.role != ROLE).count() == 0
+
+
+def no_owner_yet(db: Session) -> bool:
+    """With a setup code, anybody may join before the owner does; without one, the first member is the owner."""
+    if settings.owner_setup_code:
+        return db.query(User).filter(User.role == "super_admin").count() == 0
+    return no_members_yet(db)
 
 
 def refusal(user: User, method: str, path: str) -> tuple[int, str] | None:

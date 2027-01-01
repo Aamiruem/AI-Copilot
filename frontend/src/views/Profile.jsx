@@ -1,8 +1,8 @@
-import { BadgeCheck, KeyRound, Loader2, LogOut, Save, Smartphone, Trash2, UserRound } from 'lucide-react'
+import { BadgeCheck, Crown, KeyRound, Loader2, LogOut, Save, Smartphone, Trash2, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CodeEntry } from '../components/CodeEntry'
 import { MfaPanel } from '../components/MfaPanel'
-import { adoptSession, api, logout, verifyCode } from '../lib/api'
+import { adoptSession, api, claimOwner, logout, verifyCode } from '../lib/api'
 import { toast } from '../lib/toast'
 import { PageHeader } from '../components/PageHeader'
 
@@ -85,6 +85,8 @@ export function Profile({ me, onUpdated }) {
         </button>
       </PageHeader>
       {msg && <div className={`result-line ${msg.ok ? 'ok' : 'bad'}`}>{msg.text}</div>}
+
+      <OwnerCard me={me} onUpdated={onUpdated} />
 
       <form className="panel stack" onSubmit={saveName}>
         <div className="panel-head">
@@ -290,5 +292,67 @@ function PhonePanel({ me, onUpdated }) {
         </form>
       )}
     </section>
+  )
+}
+
+/** Only on a new site that has no owner yet: its owner enters the private code once. */
+function OwnerCard({ me, onUpdated }) {
+  const [open, setOpen] = useState(false)
+  const [code, setCode] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (['super_admin', 'guest'].includes(me.role)) return
+    api('/api/auth/config')
+      .then((c) => setOpen(Boolean(c.setup_code_needed)))
+      .catch(() => {})
+  }, [me.role])
+  if (!open || me.role === 'super_admin') return null
+
+  async function claim(e) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      onUpdated(await claimOwner(code))
+      toast.ok('You are now the owner (Super Admin) of this site')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="panel stack" onSubmit={claim}>
+      <div className="panel-head">
+        <h3>
+          <Crown size={15} /> Is this your site?
+        </h3>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        This site has no owner yet. Paste the private setup code or link once to become its Super Admin. It is not your
+        password.
+      </p>
+      <label className="field">
+        Setup code
+        <input
+          required
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          autoComplete="off"
+          spellCheck="false"
+          maxLength={300}
+        />
+      </label>
+      {error && (
+        <div className="alert" role="alert">
+          {error}
+        </div>
+      )}
+      <button className="btn primary" disabled={busy || !code.trim()}>
+        {busy ? <Loader2 size={15} className="spin" /> : <Crown size={15} />} Become the owner
+      </button>
+    </form>
   )
 }

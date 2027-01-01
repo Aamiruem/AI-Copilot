@@ -97,7 +97,6 @@ export function Login({ initialMode = 'login' }) {
   const [showPassword, setShowPassword] = useState(false)
   const [googleNote, setGoogleNote] = useState(false)
   const [name, setName] = useState('')
-  const [setup, setSetup] = useState(linkSetupCode) // the owner's code for the first account
   const [channel, setChannel] = useState('email')
   const [phone, setPhone] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -198,12 +197,15 @@ export function Login({ initialMode = 'login' }) {
     go('mfa')
   }
 
+  // the owner's private link carries the code; everybody else signs up without one
+  const ownerCode = config?.setup_code_needed ? linkSetupCode : ''
+
   async function submitPassword(e) {
     e.preventDefault()
     setBusy(true)
     setError('')
     try {
-      const r = mode === 'login' ? await login(email, password) : await register(email, password, name, setup)
+      const r = mode === 'login' ? await login(email, password) : await register(email, password, name, ownerCode)
       if (r.verification) needCode(r.verification, mode)
       else if (r.mfa) needMfa(r.mfa)
     } catch (err) {
@@ -283,7 +285,8 @@ export function Login({ initialMode = 'login' }) {
   const howToTurnOn = t(
     'If this is your site: sign in with your password, then open Admin and turn it on under Sign-in options.',
   )
-  const firstRun = config && !config.has_users
+  const firstAccount = config && !config.has_users
+  const firstRun = ownerCode || (firstAccount && !config.setup_code_needed) // this account becomes the Super Admin
   const canRegister = config?.registration_open
   // every channel is offered; one the server has no provider for says so instead of being hidden
   const ready = (id) => Boolean(config?.otp_channels?.[id])
@@ -302,7 +305,7 @@ export function Login({ initialMode = 'login' }) {
   }
 
   const subtitle = {
-    login: firstRun
+    login: firstAccount
       ? t('This server has no account yet. Choose Sign up to create the first one.')
       : t('Welcome back. Sign in to your workspace.'),
     register: firstRun
@@ -479,23 +482,11 @@ export function Login({ initialMode = 'login' }) {
                   <small className="muted">{t('At least 10 characters, mixing letters and numbers.')}</small>
                 )}
               </div>
-              {mode === 'register' && config?.setup_code_needed && (
-                <label className="field">
-                  {t('Setup code')}
-                  <input
-                    required
-                    value={setup}
-                    onChange={(e) => setSetup(e.target.value)}
-                    autoComplete="off"
-                    spellCheck="false"
-                    maxLength={300}
-                  />
-                  <small className="muted">
-                    {t(
-                      'This is not your password. Only the owner has it; you can also paste the whole private link here.',
-                    )}
-                  </small>
-                </label>
+              {mode === 'register' && ownerCode && (
+                <p className="muted small" role="status" style={{ margin: 0 }}>
+                  <ShieldCheck size={13} />{' '}
+                  {t('Your private owner link is in use: this account becomes the Super Admin.')}
+                </p>
               )}
               {errorBox}
               <button className="btn primary lg" disabled={busy || !config || wait > 0}>

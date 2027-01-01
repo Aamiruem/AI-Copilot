@@ -202,9 +202,8 @@ const HI = {
   'Create an account': 'खाता बनाइए',
   'Already have an account?': 'पहले से खाता है?',
   'At least 10 characters, mixing letters and numbers.': 'कम से कम 10 अक्षर, जिनमें अक्षर और अंक दोनों हों।',
-  'Setup code': 'सेटअप कोड',
-  'This is not your password. Only the owner has it; you can also paste the whole private link here.':
-    'यह आपका पासवर्ड नहीं है। यह केवल मालिक के पास है; आप पूरा निजी लिंक भी यहाँ चिपका सकते हैं।',
+  'Your private owner link is in use: this account becomes the Super Admin.':
+    'आपका निजी मालिक लिंक इस्तेमाल हो रहा है: यह खाता सुपर एडमिन बनेगा।',
   'This server has no account yet. Choose Sign up to create the first one.':
     'इस सर्वर पर अभी कोई खाता नहीं है। पहला खाता बनाने के लिए साइन अप चुनें।',
   'Continue without an account': 'बिना खाते के आगे बढ़ें',

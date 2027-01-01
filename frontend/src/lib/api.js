@@ -235,6 +235,10 @@ export const linkSetupCode = typeof window === 'undefined' ? '' : codeIn(window.
 export const cleanSetupCode = (text) => codeIn(text) || text.trim()
 export const register = (email, password, name, code = '') =>
   authPost('/api/auth/register', { email, password, name, ...(code && { setup_code: cleanSetupCode(code) }) })
+/** The signed-in owner of a new server becomes its Super Admin. */
+export const claimOwner = (code) =>
+  request('/api/auth/me/claim-owner', { method: 'POST', json: { setup_code: cleanSetupCode(code) } })
+
 /** Use the app without an account: a private, temporary one that ends with the session. */
 export const continueAsGuest = () => authPost('/api/auth/guest', {})
 

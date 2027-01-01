@@ -26,8 +26,10 @@ import {
   api,
   can,
   checkHealth,
+  claimOwner,
   currentUser,
   getApiBase,
+  linkSetupCode,
   onSessionChange,
   openEventFeed,
   restoreSession,
@@ -396,6 +398,16 @@ function Shell({ user, setUser }) {
   const path = usePath()
   const view = isDesktop && !path.startsWith('/app') ? 'home' : path.split('/')[2] || 'home'
   const [health, setHealth] = useState('checking')
+  // signed in, then opened the owner's private link: this account becomes the Super Admin
+  useEffect(() => {
+    if (!linkSetupCode || ['super_admin', 'guest'].includes(user.role)) return
+    claimOwner(linkSetupCode)
+      .then((u) => {
+        setUser(u)
+        toast.ok('You are now the owner (Super Admin) of this site')
+      })
+      .catch((e) => e.status !== 409 && toast.err(e.message)) // 409: the site already has its owner
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, with the link the page was opened with
   const [feed, setFeed] = useState('offline')
   const [system, setSystem] = useState(null)
   const [agents, setAgents] = useState([])

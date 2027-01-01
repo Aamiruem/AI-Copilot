@@ -56,30 +56,42 @@ it('counts down after too many tries, then lets the person try again', async () 
   globalThis.fetch = config
 })
 
-it('asks for the setup code for the first account, and accepts the whole private link', async () => {
-  const sent = []
-  globalThis.fetch = vi.fn(async (url, init) => {
-    if (!String(url).endsWith('/register'))
-      return Response.json({
-        has_users: false,
-        setup_code_needed: true,
-        registration_open: true,
-        auth_configured: true,
-      })
+const NEW_SITE = { has_users: false, setup_code_needed: true, registration_open: true, auth_configured: true }
+function signUpServer(sent) {
+  return vi.fn(async (url, init) => {
+    if (!String(url).endsWith('/register')) return Response.json(NEW_SITE)
     sent.push(JSON.parse(init.body))
     return Response.json({ detail: 'stop here' }, { status: 403 })
   })
-  render(<Login />)
-  const code = await screen.findByLabelText(/Setup code/)
+}
+function fillIn(buttonName) {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@example.com' } })
   fireEvent.change(document.getElementById('login-password'), { target: { value: 'Long-enough-1' } })
-  const go = screen.getByRole('button', { name: /Create the Super Admin account/ })
-  for (const text of [' ab-C_9 ', 'https://site.example/register#setup=ab-C_9']) {
-    fireEvent.change(code, { target: { value: text } })
-    fireEvent.click(go)
-    await waitFor(() => expect(go).toBeEnabled())
-  }
-  expect(sent.map((x) => x.setup_code)).toEqual(['ab-C_9', 'ab-C_9'])
+  fireEvent.click(screen.getByRole('button', { name: buttonName }))
+}
+
+it('signs up on a new site with name, email and password only', async () => {
+  const sent = []
+  globalThis.fetch = signUpServer(sent)
+  render(<Login />)
+  await screen.findByLabelText(/Name/)
+  expect(screen.queryByLabelText(/Setup code/)).toBeNull()
+  fillIn('Create account')
+  await screen.findByText('stop here')
+  expect(sent[0]).not.toHaveProperty('setup_code')
+})
+
+it('makes the owner from the private link, without typing the code', async () => {
+  const sent = []
+  globalThis.fetch = signUpServer(sent)
+  window.history.replaceState(null, '', '/register#setup=ab-C_9')
+  vi.resetModules()
+  const { Login: FromLink } = await import('../views/Login')
+  render(<FromLink initialMode="register" />)
+  await screen.findByText(/private owner link is in use/)
+  fillIn('Create the Super Admin account')
+  await waitFor(() => expect(sent[0]?.setup_code).toBe('ab-C_9'))
+  window.history.replaceState(null, '', '/')
 })
 
 it('uses the new online server when a browser remembers the retired one', async () => {
@@ -106,7 +118,7 @@ it('opens the app without an account, also before the server has an owner, and o
     })
   })
   const { unmount } = render(<Login />)
-  await screen.findByLabelText(/Setup code/)
+  await screen.findByLabelText(/Name/)
   expect(screen.queryByRole('button', { name: 'Continue without an account' })).toBeNull()
   unmount()
   allowed = true
@@ -122,12 +134,12 @@ it('always shows Log in, Sign up and Google, also before the first account exist
     Response.json({ has_users: false, setup_code_needed: true, registration_open: true, auth_configured: true }),
   )
   render(<Login />)
-  await screen.findByLabelText(/Setup code/)
+  await screen.findByLabelText(/Name/)
   expect(screen.getByRole('button', { name: 'Sign up' })).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByRole('button', { name: /Continue with Google/ })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
-  expect(screen.queryByLabelText(/Setup code/)).toBeNull()
+  expect(screen.queryByLabelText(/Name/)).toBeNull()
   expect(screen.getByText(/no account yet/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
-  expect(screen.getByLabelText(/Setup code/)).toBeInTheDocument()
+  expect(screen.getByLabelText(/Name/)).toBeInTheDocument()
 })

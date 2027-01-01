@@ -206,6 +206,8 @@ const HI = {
     'आपका निजी मालिक लिंक इस्तेमाल हो रहा है: यह खाता सुपर एडमिन बनेगा।',
   'This server has no account yet. Choose Sign up to create the first one.':
     'इस सर्वर पर अभी कोई खाता नहीं है। पहला खाता बनाने के लिए साइन अप चुनें।',
+  'There is no account on this server yet, so create yours now. Your email and password are filled in.':
+    'इस सर्वर पर अभी कोई खाता नहीं है, इसलिए अपना खाता अभी बनाइए। आपका ईमेल और पासवर्ड भरा हुआ है।',
   'Continue without an account': 'बिना खाते के आगे बढ़ें',
   'Private and temporary: your work is deleted when you sign out. Email, calls, publishing and computer control need an account.':
     'निजी और अस्थायी: साइन आउट करने पर आपका काम हटा दिया जाता है। ईमेल, कॉल, प्रकाशन और कंप्यूटर नियंत्रण के लिए खाता चाहिए।',

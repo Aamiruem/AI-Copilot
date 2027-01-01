@@ -143,3 +143,28 @@ it('always shows Log in, Sign up and Google, also before the first account exist
   fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
   expect(screen.getByLabelText(/Name/)).toBeInTheDocument()
 })
+
+it('moves a login on a site without accounts to Sign up, keeping what was typed', async () => {
+  const sent = []
+  globalThis.fetch = vi.fn(async (url, init) => {
+    if (String(url).endsWith('/login'))
+      return Response.json({ detail: 'Incorrect email or password.' }, { status: 401 })
+    if (String(url).endsWith('/register')) {
+      sent.push(JSON.parse(init.body))
+      return Response.json({ detail: 'stop here' }, { status: 403 })
+    }
+    return Response.json(NEW_SITE)
+  })
+  render(<Login />)
+  await screen.findByLabelText(/Name/)
+  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@example.com' } })
+  fireEvent.change(document.getElementById('login-password'), { target: { value: 'Long-enough-1' } })
+  fireEvent.click(screen.getAllByRole('button', { name: 'Sign in' }).at(-1))
+  expect(await screen.findByText(/create yours now/)).toBeInTheDocument()
+  expect(screen.queryByText('Incorrect email or password.')).toBeNull()
+  const create = screen.getByRole('button', { name: 'Create account' })
+  await waitFor(() => expect(create).toBeEnabled())
+  fireEvent.click(create)
+  await waitFor(() => expect(sent[0]).toMatchObject({ email: 'a@example.com', password: 'Long-enough-1' }))
+})

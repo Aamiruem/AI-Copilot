@@ -107,6 +107,7 @@ export function Login({ initialMode = 'login' }) {
   const [back, setBack] = useState('login')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [wait, setWait] = useState(0) // seconds until the server accepts another try
   const [waking, setWaking] = useState(false)
   const [config, setConfig] = useState(null)
@@ -172,6 +173,7 @@ export function Login({ initialMode = 'login' }) {
 
   function go(next) {
     setError('')
+    setNotice('')
     setWait(0) // each way of signing in has its own count on the server
     setMode(next)
     // keep the address bar in step with the form (without remounting it)
@@ -209,7 +211,12 @@ export function Login({ initialMode = 'login' }) {
       if (r.verification) needCode(r.verification, mode)
       else if (r.mfa) needMfa(r.mfa)
     } catch (err) {
-      fail(err)
+      if (mode === 'login' && err.status === 401 && config && !config.has_users) {
+        go('register') // nobody can sign in before the first account exists: keep what was typed and offer that
+        setNotice(
+          t('There is no account on this server yet, so create yours now. Your email and password are filled in.'),
+        )
+      } else fail(err)
     } finally {
       setBusy(false)
     }
@@ -431,6 +438,11 @@ export function Login({ initialMode = 'login' }) {
 
           {(mode === 'login' || mode === 'register') && (
             <form className="stack" onSubmit={submitPassword}>
+              {notice && (
+                <div className="banner" style={{ margin: 0 }} role="status">
+                  {notice}
+                </div>
+              )}
               {mode === 'register' && (
                 <label className="field">
                   {t('Name')}

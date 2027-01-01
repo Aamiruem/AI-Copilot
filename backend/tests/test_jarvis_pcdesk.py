@@ -244,6 +244,8 @@ def test_exact_levels_and_a_yes_before_a_radio_goes_off(pc, monkeypatch):
 def test_a_switched_off_permission_holds_for_every_way_in(pc, monkeypatch):
     monkeypatch.setattr(hands, "WIN", True)
     monkeypatch.setattr(pcdesk, "WIN", True)
+    monkeypatch.setattr(hands, "_aware", lambda: None)  # GitHub runs this on Linux, without user32
+    monkeypatch.setattr(hands, "_pos", lambda: (0, 0))
     for rule in pcrules.RULES:
         pcrules.switch(rule, False)
     H = hands.HandsIn
@@ -263,8 +265,6 @@ def test_a_switched_off_permission_holds_for_every_way_in(pc, monkeypatch):
     ):
         e = refused(fn, arg)
         assert e.status == 403 and "Permissions" in str(e)
-    monkeypatch.setattr(hands, "_aware", lambda: None)
-    monkeypatch.setattr(hands, "_pos", lambda: (0, 0))
     assert hands.do(H(kind="power", power="cancel"))["done"] is True  # keeping the PC on always works
 
 

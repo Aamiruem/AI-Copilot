@@ -144,16 +144,18 @@ describe('open-mic voice commands', () => {
     const onBargeIn = vi.fn()
     const spoken = 'Good evening, Aamir. Welcome back. JARVIS is online and at your service.'
     const isEcho = (t) => echoOf(t, spoken)
-    renderHook(() =>
+    const { result } = renderHook(() =>
       useVoiceCommand({ onCommand, onBargeIn, isEcho, wakeWord: 'jarvis', handsFree: true, followUpMs: 8000 }),
     )
     const interim = (transcript) =>
       act(() => rec.onresult({ resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal: false })] }))
     interim('jarvis is online and at your service') // the speakers, heard by the microphone
     expect(onBargeIn).not.toHaveBeenCalled()
+    expect(result.current.interim).toBe('') // and it is not written into the command box
     hear('welcome back jarvis is online')
     expect(onCommand).not.toHaveBeenCalled()
     interim('jarvis stop') // the user really interrupting
+    expect(result.current.interim).toBe('jarvis stop')
     expect(onBargeIn).toHaveBeenCalled()
   })
 

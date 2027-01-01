@@ -231,7 +231,10 @@ export function useVoiceCommand({
             if (pausedRef.current) barged.current = true
             silence()
           }
-          setInterim(interimText)
+          // what the box shows is what the user says: the assistant's own voice, heard back, is not written there
+          const overlap = pausedRef.current || Date.now() < quietUntil.current
+          const own = opts.current.isEcho?.(interimText) || (continuous && overlap && !barged.current)
+          setInterim(own ? '' : interimText)
         }
         if (finalText.trim()) {
           setInterim('')

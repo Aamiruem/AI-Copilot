@@ -1,0 +1,20 @@
+# Keeps the free Render server awake (it sleeps after about 15 idle minutes) and reports when it does not answer.
+name: Live check
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: live-check
+  cancel-in-progress: true
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl -fsS --retry 6 --retry-delay 15 --retry-all-errors --max-time 30 https://aamir-ai-api.onrender.com/health

@@ -1,6 +1,6 @@
 // The left side of ALTRON: the owner's photo exactly as given, the live line (voice, state, microphone), what the
 // camera sees, the steps running on this PC and the state of every system.
-import { Check, ChevronDown, CircleAlert, Loader2, Mic, MicOff, RefreshCw, Square, X } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, ListChecks, Loader2, RefreshCw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { friendly, joinList, peopleCount, phrase } from '../../lib/vision/scene'
 import { EyesCanvas } from '../jarvis/Eyes'
@@ -48,24 +48,30 @@ export function Portrait({ red, state, activity, booted, jv }) {
   )
 }
 
-/** The live line on every page: talk or stop, what ALTRON is doing, the sound of its voice, and hands-free. */
-export function TalkBar({ state, phase, activity, ended, booted, jv, voice, always, setAlways, onStop }) {
+/** The live line above the command bar: what ALTRON is doing, its voice or what you can say here, and hands-free. */
+export function TalkBar({ state, phase, activity, ended, booted, jv, voice, always, setAlways, say, onSay, onGuide }) {
   const word = activity || (phase[0] !== 'idle' && ended) || (booted ? 'Ready for command' : 'Starting')
   return (
     <div className={`al-screen al-is-${phase[0]}`} aria-live="polite">
-      <button
-        className={`al-talk ${voice.listening ? 'on' : ''}`}
-        onClick={() => (state === 'speaking' ? onStop() : voice.listening ? voice.stopListening() : voice.listenOnce())}
-        disabled={!voice.sttSupported && state !== 'speaking'}
-        aria-label={state === 'speaking' ? 'Stop speaking' : voice.listening ? 'Stop the microphone' : 'Talk to ALTRON'}
-      >
-        {state === 'speaking' ? <Square size={18} /> : voice.listening ? <MicOff size={20} /> : <Mic size={20} />}
-      </button>
+      <i className="al-dot" aria-hidden="true" />
       <div className="al-screen-text">
         <b>{phase[1]}</b>
         <span title={word}>{word}</span>
       </div>
-      <Wave jv={jv} active={state !== 'online'} />
+      {state === 'online' ? (
+        <div className="al-say" aria-label="You can say">
+          {say.map((t) => (
+            <button key={t} onClick={() => onSay(t)} title="Say this, or press it">
+              {t}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Wave jv={jv} active />
+      )}
+      <button className="al-always" onClick={onGuide}>
+        <ListChecks size={15} /> Commands
+      </button>
       <button
         className="al-always"
         role="switch"

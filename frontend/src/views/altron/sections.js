@@ -48,6 +48,44 @@ const ROWS = [
   ['settings', 'Settings', 'Settings', Settings2, 'altron settings'],
 ]
 
+/** What each page is for, and orders that fit it. Every order in `say` works as it stands. */
+export const PAGES = {
+  core: { say: ['What is happening on my PC', 'Volume 40'] },
+  brain: { say: ['Handle my daily tasks', 'Prepare my work environment'] },
+  chat: { about: 'Ask anything. Every conversation is kept and can be opened again.', say: ['New conversation'] },
+  voice: { say: ['Always listen', 'Learn my voice'] },
+  pc: { say: ['Volume 40', 'Take a screenshot', 'Prepare my work environment'] },
+  apps: { about: 'Every program on this PC: open, switch to or close it.', say: ['Open Calculator', 'Show numbers'] },
+  files: { about: 'Find, open, rename, sort and convert your files. Nothing is deleted.', say: ['Find my PDF files'] },
+  browser: { about: 'Open, search, read and research the web.', say: ['Open my browser', 'Search Google for AI news'] },
+  monitor: { about: 'Live readings of this PC and what slows it down.', say: ['Speed up my PC', 'Clean temp files'] },
+  automation: { about: 'Work that runs by itself, on one phrase or on a schedule.', say: ['Show numbers'] },
+  agents: { say: ['Press Research Agent', 'Press Coding Agent'] },
+  knowledge: {
+    about: 'Your documents, searched and answered with their sources.',
+    say: ['Show numbers', 'Scroll down'],
+  },
+  memory: { about: 'What ALTRON keeps in mind about you and your work.', say: ['Remember that my office opens at 9'] },
+  mail: {
+    about: 'What needs a reply, with drafts you approve before they go.',
+    say: ['Connect Gmail', 'Show numbers'],
+  },
+  social: {
+    about: 'One order becomes checked posts for every channel. They wait for your OK.',
+    say: ['Connect Telegram', 'Connect Instagram'],
+  },
+  eyes: {
+    about: 'Show me an object, a screen or a photo and ask about it.',
+    say: ['What do you see', 'Close your eyes'],
+  },
+  log: { about: 'Everything ALTRON did, and what did not work.', say: ['Press Failed', 'Press Refresh'] },
+  security: { about: 'What ALTRON may use, and how to stop it at once.', say: ['Stop everything'] },
+  settings: {
+    about: 'The look, the way of working and the AI brain.',
+    say: ['Blue theme', 'Red theme', 'Commander mode'],
+  },
+}
+
 export const GROUPS = ROWS.reduce((out, [id, name, short, icon, words]) => {
   if (!name) return [...out, { name: id, items: [] }]
   out.at(-1).items.push({ id, name, short, icon, words })

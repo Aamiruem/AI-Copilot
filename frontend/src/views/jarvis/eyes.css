@@ -8,6 +8,10 @@
   --je-warn: #fbbf24;
   --je-bad: #fb7185;
   --je-card: #0d1528;
+  --je-btn: #131d35;
+  --je-field: #0a1122;
+  --je-raise: #1b2947;
+  --je-on: #143153;
   display: grid;
   gap: 12px;
   color: var(--je-text);
@@ -21,7 +25,7 @@
   padding: 0 14px;
   border: 1px solid var(--je-line);
   border-radius: 12px;
-  background: #131d35;
+  background: var(--je-btn);
   color: var(--je-text);
   font: 600 14px/1.2 inherit;
   font-family: inherit;
@@ -36,7 +40,7 @@
 }
 .je button.on {
   border-color: var(--je-tone);
-  background: #143153;
+  background: var(--je-on);
 }
 .je .je-go {
   border-color: transparent;
@@ -58,7 +62,7 @@
   padding: 0 12px;
   border: 1px solid var(--je-line);
   border-radius: 12px;
-  background: #0a1122;
+  background: var(--je-field);
   color: var(--je-text);
   font: inherit;
   font-size: 14px;
@@ -211,7 +215,7 @@
   background: transparent;
 }
 .je .je-tools button:hover:not(:disabled) {
-  background: #1b2947;
+  background: var(--je-raise);
 }
 .je .je-tools button.on {
   background: var(--je-tone);
@@ -254,7 +258,7 @@
   gap: 4px;
   padding: 4px;
   border-radius: 14px;
-  background: #0a1122;
+  background: var(--je-field);
 }
 .je .je-tabs button {
   min-height: 36px;
@@ -263,7 +267,7 @@
   color: var(--je-dim);
 }
 .je .je-tabs [aria-selected='true'] {
-  background: #1b2947;
+  background: var(--je-raise);
   color: var(--je-text);
 }
 .je-tabs b {
@@ -354,7 +358,7 @@
   padding: 12px 14px;
   border: 1px solid var(--je-line);
   border-radius: 14px;
-  background: #131d35;
+  background: var(--je-btn);
 }
 .je-p h3 {
   display: flex;
@@ -398,7 +402,7 @@
   width: 100%;
   height: 100px;
   border-radius: 12px;
-  background: #131d35;
+  background: var(--je-btn);
   object-fit: cover;
 }
 .je-links a,
@@ -474,7 +478,7 @@
   flex: 1;
   height: 8px;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--je-good) var(--v), #1b2947 var(--v));
+  background: linear-gradient(to right, var(--je-good) var(--v), var(--je-raise) var(--v));
 }
 .je-hear button {
   min-height: 30px;

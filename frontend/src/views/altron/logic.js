@@ -74,6 +74,7 @@ export function mailSentence(inbox) {
 }
 
 /** The startup greeting: time of day, name, honest system state, the inbox, and the question. */
+const listed = (l) => (l.length > 2 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l.join(' and '))
 export function greeting({ name = '', checks = [], inbox = null, date = new Date() } = {}) {
   const first = String(name || '').split(/[\s@]/)[0]
   const down = checks.filter((c) => c.state === 'fail').map((c) => c.label.toLowerCase())
@@ -82,9 +83,9 @@ export function greeting({ name = '', checks = [], inbox = null, date = new Date
     ? ''
     : down.length === 0
       ? off.length
-        ? `${checks.length - off.length} of ${checks.length} systems are ready. Still to connect: ${off.join(' and ')}.`
+        ? `${checks.length - off.length} of ${checks.length} systems are ready. Still to connect: ${listed(off)}.`
         : 'All systems are ready.'
-      : `Most systems are ready, but ${down.join(' and ')} ${down.length === 1 ? 'needs' : 'need'} attention.`
+      : `Most systems are ready, but ${listed(down)} ${down.length === 1 ? 'needs' : 'need'} attention.`
   return [
     `${partOfDay(date)}${first ? `, ${first[0].toUpperCase()}${first.slice(1)}` : ''}.`,
     'Welcome back. I am ALTRON, your personal AI intelligence system.',

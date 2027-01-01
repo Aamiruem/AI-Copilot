@@ -221,40 +221,75 @@
   border-radius: 16px;
 }
 .al-screen {
-  display: grid;
-  grid-template-columns: auto minmax(0, auto) minmax(40px, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 12px;
-  border-radius: 16px;
-  background: var(--al-panel);
+  gap: 10px;
+  min-width: 0;
 }
-.al-talk {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border: 0;
+.al-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: var(--al-btn);
-  color: #fff;
-}
-.al-talk.on {
   background: var(--al-ok);
-  color: #04130c;
+}
+.al-is-listening .al-dot,
+.al-is-speaking .al-dot {
+  background: var(--al-accent);
+  animation: al-pulse 1.2s ease-in-out infinite;
+}
+.al-is-thinking .al-dot,
+.al-is-processing .al-dot,
+.al-is-executing .al-dot,
+.al-is-waiting .al-dot,
+.al-is-error .al-dot {
+  background: var(--al-amber);
 }
 .al-screen-text {
-  display: grid;
-  gap: 2px;
-  max-width: 230px;
-  line-height: 1.25;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+}
+.al-screen-text b {
+  flex: none;
+  font-size: 0.86rem;
 }
 .al-screen-text span {
   overflow: hidden;
-  color: var(--al-accent-2);
-  font-size: 0.86rem;
+  color: var(--al-dim);
+  font-size: 0.92rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.al-screen .al-wave {
+  flex: 1 1 60px;
+  height: 28px;
+}
+.al-say {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.al-screen .al-say {
+  flex-basis: 0;
+  height: 32px;
+  overflow: hidden;
+}
+.al-say button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--al-line-2);
+  border-radius: 16px;
+  background: var(--al-raised);
+  color: var(--al-text);
+  font-size: 0.88rem;
+}
+.al-say button:hover {
+  border-color: var(--al-accent);
 }
 .al-wave {
   display: flex;
@@ -270,8 +305,13 @@
   transform: scaleY(0.08);
 }
 .al-always {
-  min-height: 40px;
-  padding: 0 14px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 13px;
+  font-size: 0.88rem;
   border: 1px solid var(--al-line);
   border-radius: 20px;
   background: none;
@@ -1968,17 +2008,17 @@ button.al-so-pill:hover {
 
 /* ---- the red page: the first ALTRON design, with the live voice inside the pictured monitor */
 .al.al-red {
-  --al-bg: #0d0506;
-  --al-panel: #1e0c0e;
-  --al-line: rgba(255, 84, 72, 0.32);
-  --al-line-2: rgba(255, 190, 184, 0.13);
-  --al-text: #f8f1f1;
-  --al-dim: #c6b1b2;
+  --al-bg: #0b0b0e;
+  --al-panel: #17171d;
+  --al-line: rgba(255, 255, 255, 0.2);
+  --al-line-2: rgba(255, 255, 255, 0.1);
+  --al-text: #f6f6f8;
+  --al-dim: #b9b9c4;
   --al-accent: #ff3b30;
   --al-accent-2: #ff8d82;
   --al-glow: 255 59 48;
   --al-btn: #d3271c;
-  --al-top: #34090b;
+  --al-top: #24090c;
   --al-ok: #3ddc97;
   --al-amber: #ffb84a;
   --al-bad: #ff9a90;
@@ -2294,7 +2334,48 @@ button.al-so-pill:hover {
 .al-title {
   margin: 0;
   color: #fff;
-  font-size: 1.5rem;
+  font-size: 1.7rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+/* a page's name, what it is for, and its picture running out of the right edge */
+.al-head {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 124px;
+  overflow: hidden;
+  border: 1px solid var(--al-line-2);
+  border-radius: 18px;
+  background: var(--al-panel);
+}
+.al-head img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(52%, 460px);
+  height: 100%;
+  object-fit: cover;
+  mask-image: linear-gradient(90deg, transparent, #000 55%);
+}
+.al-head > div {
+  position: relative;
+  max-width: 58%;
+  padding: 18px 22px;
+}
+.al-head p {
+  margin: 6px 0 0;
+  color: var(--al-dim);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+@container (max-width: 620px) {
+  .al-head img {
+    width: 45%;
+    opacity: 0.55;
+  }
+  .al-head > div {
+    max-width: 78%;
+  }
 }
 .al-halt {
   display: inline-flex;
@@ -2315,15 +2396,36 @@ button.al-so-pill:hover {
 /* ---- the core: the face in its light */
 .al-core {
   position: relative;
-  aspect-ratio: 1080 / 631;
-  max-height: 440px;
-  width: 100%;
+  display: grid;
+  align-items: center;
+  min-height: 300px;
   overflow: hidden;
-  border-radius: 16px;
-  background: radial-gradient(60% 60% at 50% 45%, rgb(var(--al-glow) / 0.2), transparent), #050203;
+  border: 1px solid var(--al-line-2);
+  border-radius: 18px;
+  background: #060609;
 }
-.al:not(.al-red) .al-core {
-  background-color: #03060f;
+.al-core .al-greet {
+  z-index: 1;
+  max-width: min(54%, 560px);
+  padding: 26px 0 26px 28px;
+  border: 0;
+  background: none;
+}
+.al-greet small {
+  color: var(--al-accent-2);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.al-core .al-greet h2 {
+  margin: 8px 0 10px;
+  font-size: clamp(1.7rem, 4cqi, 2.5rem);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+.al-core .al-face {
+  left: auto;
+  width: 56%;
+  mask-image: linear-gradient(90deg, transparent, #000 38%);
 }
 .al-face,
 .al-face > * {
@@ -2343,40 +2445,42 @@ button.al-so-pill:hover {
 }
 .al-face img {
   object-fit: cover;
-  object-position: 50% 30%;
+  object-position: 50% 32%;
 }
 .al-face i {
   background: radial-gradient(ellipse 42% 75% at 50% 45%, transparent 38%, rgb(255 70 55 / 0.75) 52%, transparent 80%);
   mix-blend-mode: screen;
   opacity: 0.2;
 }
-.al-core > div:last-child {
-  position: absolute;
-  inset: auto 0 0;
-  display: grid;
-  gap: 1px;
-  padding: 40px 16px 14px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.82));
-  text-align: center;
-}
-.al-core small {
-  color: var(--al-text);
-  font-size: 0.9rem;
-}
-.al-core b {
-  color: #fff;
-  font-size: clamp(1.4rem, 3.4cqi, 2rem);
-  line-height: 1.15;
-}
-.al-core span {
-  color: var(--al-accent-2);
-  font-weight: 600;
-}
 .al-hello {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 250px minmax(0, 1fr);
   align-items: start;
   gap: 18px;
+}
+/* the first look: three columns, the picture in the first and the choices around it */
+@container (min-width: 860px) {
+  .al-hello-start {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .al-hello-start > :is(.al-pc, .al-photo) {
+    grid-area: 1 / 1 / span 5;
+    align-self: start;
+  }
+  .al-hello-start > .al-stack,
+  .al-hello-start .al-chips {
+    display: contents;
+  }
+  .al-hello-start :is(.al-q, .al-sub, .al-options) {
+    grid-column: 2 / -1;
+  }
+  .al-hello-start .al-chips button {
+    height: 100%;
+  }
+  .al .al-hello-start .al-chips button:last-child {
+    grid-column: span 2;
+  }
 }
 .al-hello .al-photo {
   width: 100%;
@@ -2396,9 +2500,16 @@ button.al-so-pill:hover {
   }
 }
 
-@container (max-width: 560px) {
-  .al-core {
-    aspect-ratio: 1;
+@container (max-width: 620px) {
+  .al-core .al-greet {
+    max-width: none;
+    padding: 230px 18px 20px;
+  }
+  .al-core .al-face {
+    inset: 0 0 auto;
+    width: 100%;
+    height: 260px;
+    mask-image: linear-gradient(#000 60%, transparent);
   }
 }
 .al-body > * {
@@ -2553,14 +2664,20 @@ button.al-so-pill:hover {
 /* ---- always in reach at the bottom */
 .al-dock {
   position: sticky;
-  bottom: 0;
+  bottom: 8px;
   z-index: 6;
   margin-top: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  padding: 10px 0 12px;
-  background: linear-gradient(transparent, var(--al-bg) 14px);
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--al-line);
+  border-radius: 18px;
+  background: var(--al-panel);
+  box-shadow:
+    0 14px 0 var(--al-bg),
+    0 -14px 30px rgba(0, 0, 0, 0.45);
 }
 .al-dock .al-approve {
   margin: 0;
@@ -2571,7 +2688,7 @@ button.al-so-pill:hover {
   max-height: 32vh;
   overflow-y: auto;
   padding-right: 48px;
-  box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.45);
+  background: var(--al-raised);
 }
 .al-dock .al-latest > button:first-child {
   position: absolute;
@@ -2599,6 +2716,15 @@ button.al-so-pill:hover {
   object-fit: cover;
 }
 @container (max-width: 620px) {
+  .al-screen {
+    flex-wrap: wrap;
+  }
+  .al-screen-text {
+    flex: 1 1 60%;
+  }
+  .al-screen .al-say {
+    display: none;
+  }
   .al .al-ask {
     flex-wrap: wrap;
   }
@@ -2615,12 +2741,12 @@ button.al-so-pill:hover {
   position: relative;
   display: grid;
   align-items: end;
-  min-height: 230px;
+  min-height: 170px;
   overflow: hidden;
   border-radius: 16px;
 }
 .al-banner-brain {
-  min-height: 330px;
+  min-height: 240px;
 }
 .al-banner img {
   position: absolute;
@@ -2650,8 +2776,8 @@ button.al-so-pill:hover {
 }
 .al-banner > div {
   position: relative;
-  padding: 60px 20px 16px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
+  padding: 50px 22px 18px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.88));
 }
 .al-banner p {
   margin: 4px 0 0;
@@ -2935,8 +3061,8 @@ button.al-so-pill:hover {
 }
 .al.al-red {
   --al-tint: 255 59 48;
-  --al-surface: 30 11 13;
-  --al-raised: #2b1113;
+  --al-surface: 23 23 29;
+  --al-raised: #22222a;
 }
 .al-room .pi {
   --pd-line: var(--al-line-2);
@@ -3492,4 +3618,146 @@ button.al-so-pill:hover {
 .al-room .pd-prompt input {
   flex: 1;
   min-width: 0;
+}
+
+/* ---- one edge for every panel, so each block stands apart from the page */
+.al :is(.al-card, .al-need, .al-doing, .al-speed, .al-mailbar, .al-setup, .al-so-sec, .al-parts li, .al-live section),
+.al .al-live .al-systems,
+.al .al-room :is(.pd-panel, .jv-panel, .panel) {
+  border: 1px solid var(--al-line-2);
+  border-radius: 16px;
+  box-shadow: none;
+}
+.al .al-team button,
+.al .al-apps button {
+  border-color: var(--al-line-2);
+}
+.al .al-apps button {
+  background: var(--al-raised);
+}
+.al .al-chips button {
+  border-color: var(--al-line-2);
+  background: var(--al-panel);
+}
+.al .al-chips button:hover {
+  border-color: var(--al-accent);
+  background: var(--al-raised);
+}
+.al .al-chips button small {
+  font-size: 0.86rem;
+}
+.al .al-mic:first-child {
+  width: 54px;
+  height: 54px;
+  border-color: transparent;
+  background: var(--al-btn);
+}
+.al .al-mic.on:first-child {
+  background: var(--al-accent);
+}
+.al .al-nav button[aria-current='page'] {
+  background: var(--al-btn);
+}
+.al .al-nav button[aria-current='page'] svg {
+  color: #fff;
+}
+.al-room-eyes .je {
+  --je-text: var(--al-text);
+  --je-dim: var(--al-dim);
+  --je-tone: var(--al-accent-2);
+  --je-card: var(--al-panel);
+  --je-line: var(--al-line-2);
+  --je-btn: var(--al-raised);
+  --je-field: rgba(0, 0, 0, 0.35);
+  --je-raise: var(--al-raised);
+  --je-on: rgb(var(--al-glow) / 0.25);
+}
+/* the page already has its name and picture above */
+.al-room-knowledge :is(.page-head, .page-hero, .hero) {
+  display: none;
+}
+
+/* ---- numbers on the buttons, for pressing by voice */
+.al-nums {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+}
+.al-nums b {
+  position: absolute;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: 7px;
+  background: #ffd23f;
+  color: #17120a;
+  font: 700 14px/20px var(--font);
+  text-align: center;
+}
+
+/* ---- what you can say */
+.al-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.72);
+}
+.al-guide > div {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(960px, 100%);
+  max-height: min(760px, calc(100vh - 40px));
+  border: 1px solid var(--al-line);
+  border-radius: 20px;
+  background: var(--al-panel);
+}
+.al-guide header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 12px 24px;
+}
+.al-guide :is(h2, h3, p) {
+  margin: 0;
+}
+.al-guide h2 {
+  font-size: 1.5rem;
+}
+.al-guide header button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--al-line-2);
+  border-radius: 11px;
+  background: none;
+  color: var(--al-text);
+}
+.al-guide > div > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 26px 30px;
+  padding: 10px 24px 26px;
+  overflow-y: auto;
+}
+.al-guide section {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.al-guide p {
+  color: var(--al-dim);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+/* tiles of the voice page */
+.al .al-room :is(.jv-persona, .jv-stat) {
+  background: var(--al-raised);
+}
+.al .al-room .jv-persona.on {
+  background: rgb(var(--al-glow) / 0.2);
 }

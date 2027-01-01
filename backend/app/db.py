@@ -2,10 +2,11 @@
 from collections.abc import Iterator
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import settings
+from .hosting import SERVERLESS
 
 
 def normalize_url(url: str) -> str:
@@ -32,10 +33,13 @@ if DATABASE_URL in ("sqlite://", "sqlite:///:memory:"):
     POOL_OPTIONS = {}  # in-memory databases use a single shared connection, not a sized pool
 else:
     POOL_OPTIONS["pool_timeout"] = 10
+if SERVERLESS and not _is_sqlite:  # several copies share the database
+    POOL_OPTIONS |= {"pool_size": 5, "max_overflow": 15, "pool_recycle": 240}
 
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False, "timeout": 30} if _is_sqlite else {},
+    # no prepared statements: a pooled address (Neon, Supabase) hands every transaction another connection
+    connect_args={"check_same_thread": False, "timeout": 30} if _is_sqlite else {"prepare_threshold": None},
     pool_pre_ping=True,
     **POOL_OPTIONS,
 )
@@ -68,6 +72,8 @@ def init_db() -> None:
     cfg = Config(str(backend_dir / "alembic.ini"))
     cfg.set_main_option("script_location", str(backend_dir / "migrations"))
     with engine.begin() as connection:
+        if not _is_sqlite:  # two copies starting together must not both create the tables
+            connection.execute(text("SELECT pg_advisory_xact_lock(7420431)"))
         cfg.attributes["connection"] = connection
         command.upgrade(cfg, "head")
 

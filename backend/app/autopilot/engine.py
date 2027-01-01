@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import SessionLocal
+from ..hosting import abandoned
 from ..llm import LLMError
 from ..models import AutopilotCheckpoint, AutopilotEvent, AutopilotProject, AutopilotRun, dumps, loads, new_id
 from ..services import audit
@@ -90,13 +91,13 @@ def stop(project_id: str) -> bool:
 
 def recover_interrupted(db: Session) -> int:
     """At startup: a run that was in progress when the server stopped is marked stopped, ready to resume."""
-    rows = db.query(AutopilotProject).filter(AutopilotProject.status.in_(RUNNING)).all()
+    rows = db.query(AutopilotProject).filter(AutopilotProject.status.in_(RUNNING), abandoned(AutopilotProject.updated_at)).all()
     for p in rows:
         p.status = "stopped"
         p.current_task = "Interrupted by a server restart. Press Resume to continue."
         db.add(AutopilotEvent(project_id=p.id, agent="Project Manager", kind="error",
                               message="The server restarted during this run. Resume continues from the same step."))
-    for r in db.query(AutopilotRun).filter(AutopilotRun.status == "running").all():
+    for r in db.query(AutopilotRun).filter(AutopilotRun.status == "running", abandoned(AutopilotRun.started_at)).all():
         r.status, r.finished_at = "stopped", datetime.now(UTC)
     db.commit()
     return len(rows)

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import SessionLocal
+from ..hosting import abandoned
 from ..models import CyberAssessment, CyberEvent, CyberFinding, CyberTarget, dumps, iso, loads
 from ..services import control
 from ..services.events import bus
@@ -334,7 +335,8 @@ def active_ids() -> list[str]:
 
 def recover(db: Session) -> int:
     """After a restart no thread owns unfinished assessments: mark them failed so they can be retried."""
-    rows = db.query(CyberAssessment).filter(CyberAssessment.status.in_(["queued", "running", "paused"])).all()
+    rows = db.query(CyberAssessment).filter(CyberAssessment.status.in_(["queued", "running", "paused"]),
+                                           abandoned(CyberAssessment.created_at)).all()
     for a in rows:
         if a.id not in _runs:
             a.status, a.error = "failed", "Interrupted by a server restart. Use Retry to run it again."

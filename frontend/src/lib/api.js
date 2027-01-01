@@ -219,7 +219,12 @@ export async function consumeOAuthRedirect() {
 }
 
 export const login = (email, password) => authPost('/api/auth/login', { email, password })
-export const register = (email, password, name) => authPost('/api/auth/register', { email, password, name })
+/** The owner's private link ends in #setup=<code>. The part after # is never sent to a server with the address. */
+const setupCode = () => new URLSearchParams(window.location.hash.slice(1)).get('setup')
+export const register = (email, password, name) => {
+  const code = setupCode()
+  return authPost('/api/auth/register', { email, password, name, ...(code && { setup_code: code }) })
+}
 
 // One-time codes: sign in with a code, password reset, email/phone verification.
 export const sendCode = (purpose, channel, destination) =>

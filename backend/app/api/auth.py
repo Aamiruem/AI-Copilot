@@ -119,6 +119,10 @@ async def register(req: RegisterRequest, request: Request, db: Session = Depends
     first_user = db.query(User).count() == 0
     if not (settings.allow_registration or first_user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Registration is closed. Ask an administrator for an account.")
+    if first_user and settings.owner_setup_code and not secrets.compare_digest(
+            req.setup_code.encode(), settings.owner_setup_code.encode()):
+        raise HTTPException(403, "This server is waiting for its owner. Open the private setup link to create the "
+                                 "first account.")
     if problem := password_problems(req.password):
         raise HTTPException(422, problem)
     needs_verification = otp.verification_required()
@@ -499,6 +503,8 @@ def _google_user(db: Session, identity: dict) -> User:
             first_user = db.query(User).count() == 0
             if not (settings.allow_registration or first_user):
                 raise oauth.OAuthError("Registration is closed. Ask an administrator for an account.")
+            if first_user and settings.owner_setup_code:
+                raise oauth.OAuthError("Create the first account with the private setup link, then connect Google.")
             user = User(email=identity["email"], name=identity["name"], password_hash="!google",
                         role="super_admin" if first_user else "user", email_verified=True, google_sub=identity["sub"])
             db.add(user)

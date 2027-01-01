@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import SessionLocal
+from ..hosting import abandoned
 from ..models import Job, Run, dumps, iso, loads
 from ..schemas import ChatRequest
 from .events import bus, run_in_loop
@@ -82,7 +83,8 @@ class JobManager:
 
     def recover(self) -> int:
         with self.session_factory() as db:
-            n = db.query(Job).filter(Job.status == "running").update({"status": "queued"})
+            n = db.query(Job).filter(Job.status == "running", abandoned(Job.started_at)).update(
+                {"status": "queued"}, synchronize_session=False)
             db.commit()
         if n:
             log.warning("Re-queued %s job(s) interrupted by a restart", n)

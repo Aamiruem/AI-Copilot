@@ -1,4 +1,5 @@
 """Application settings, loaded from environment variables and backend/.env."""
+import os
 from functools import cached_property
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
-DATA_DIR = BACKEND_DIR / "data"
+DATA_DIR = Path("/tmp/autopilot") if os.environ.get("VERCEL") else BACKEND_DIR / "data"  # Vercel: only /tmp is writable
 
 PLACEHOLDER_KEYS = {"", "change-me", "replace-with-a-long-random-secret"}
 SQLITE_PREFIX = "sqlite:///"
@@ -37,6 +38,8 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     refresh_token_days: int = 14
     allow_registration: bool = True  # the first account created becomes admin
+    # With a code set, the first account (the owner) needs it, so a stranger cannot claim a new public server.
+    owner_setup_code: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:4173,app://copilot"
     rate_limit_per_minute: int = 30
     auth_rate_limit_per_minute: int = 10
@@ -98,6 +101,7 @@ class Settings(BaseSettings):
     job_max_concurrency: int = 3  # jobs running at the same time (per API process)
     job_max_attempts: int = 2
     job_timeout_seconds: int = 900
+    cron_secret: str = ""  # lets the schedule wake a serverless copy: GET /api/cron/tick (empty = off)
     workflow_scheduler_seconds: int = 30  # how often scheduled workflows are checked (0 = off)
 
     # --- Web tools ----------------------------------------------------------

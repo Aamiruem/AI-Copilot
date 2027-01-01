@@ -19,4 +19,10 @@ class RealClientAddress:
                 scope["client"] = (str(ipaddress.ip_address(raw)), 0)
             except ValueError:
                 pass  # Render's own health check has no such header
+        elif scope["type"] in {"http", "websocket"} and os.environ.get("VERCEL"):  # written by Vercel, never the visitor
+            raw = next((v for k, v in scope["headers"] if k == b"x-vercel-forwarded-for"), b"").decode("latin-1")
+            try:
+                scope["client"] = (str(ipaddress.ip_address(raw.split(",")[0].strip())), 0)
+            except ValueError:
+                pass
         await self.app(scope, receive, send)

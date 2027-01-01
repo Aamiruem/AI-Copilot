@@ -10,10 +10,13 @@ if __name__ == "__main__" and not __package__:
     runpy.run_path(str(Path(__file__).resolve().parents[1] / "run.py"), run_name="__main__")
     raise SystemExit(0)
 
-import logging  # noqa: E402
+import asyncio  # noqa: E402
+import logging
+import secrets
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api.auth import router as auth_router
@@ -180,6 +183,18 @@ async def security_headers(request: Request, call_next):
     if settings.environment == "production":
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
+
+
+@app.get("/api/cron/tick", include_in_schema=False)
+async def tick(request: Request):
+    """Keeps a serverless copy awake while its workers do what is due (posts, workflows, reminders, queued jobs)."""
+    sent = request.headers.get("authorization", "")
+    if not settings.cron_secret or not secrets.compare_digest(sent.encode(), f"Bearer {settings.cron_secret}".encode()):
+        raise HTTPException(404, "Not found")
+    started = time.monotonic()
+    while (spent := time.monotonic() - started) < 270 and (spent < 35 or job_manager.running_ids):
+        await asyncio.sleep(1)
+    return {"ok": True, "seconds": round(spent), "jobs_running": len(job_manager.running_ids)}
 
 
 @app.get("/health")

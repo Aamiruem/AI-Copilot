@@ -89,6 +89,7 @@ class RegisterRequest(BaseModel):
     email: str = Field(pattern=EMAIL_PATTERN, max_length=320)
     password: str = Field(min_length=10, max_length=256)
     name: str = Field(default="", max_length=120)
+    setup_code: str = Field(default="", max_length=200)  # for the first account, when the server has a code
 
 
 class LoginRequest(BaseModel):

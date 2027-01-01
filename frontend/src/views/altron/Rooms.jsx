@@ -53,16 +53,18 @@ const MIC = { granted: 'Allowed in this browser', denied: 'Blocked in this brows
 export function VoiceRoom({ jv, prefs, updatePrefs, status, handsFree, setHandsFree, stt, owner, onOwner }) {
   return (
     <div className="al-stack">
-      <VoiceBanner />
-      <section className="al-card">
-        <h3>How you talk to ALTRON</h3>
-        <Switch label="Always listen for “Hey ALTRON”" on={handsFree} onChange={setHandsFree} disabled={!stt}>
-          {stt ? 'Only while this page is open. The state line always shows when I listen.' : 'Needs Chrome or Edge.'}
-        </Switch>
-        <Switch label="Answer only my voice" on={owner} onChange={onOwner}>
-          You read three sentences once. Your voice print stays in this browser.
-        </Switch>
-      </section>
+      <div className="al-voice-top">
+        <VoiceBanner />
+        <section className="al-card">
+          <h3>How you talk to ALTRON</h3>
+          <Switch label="Always listen for “Hey ALTRON”" on={handsFree} onChange={setHandsFree} disabled={!stt}>
+            {stt ? 'Only while this page is open. The state line always shows when I listen.' : 'Needs Chrome or Edge.'}
+          </Switch>
+          <Switch label="Answer only my voice" on={owner} onChange={onOwner}>
+            You read three sentences once. Your voice print stays in this browser.
+          </Switch>
+        </section>
+      </div>
       <VoiceCenter jv={jv} prefs={prefs} updatePrefs={updatePrefs} status={status} name="ALTRON" />
       <ConversationPanel prefs={prefs} updatePrefs={updatePrefs} name="ALTRON" />
     </div>

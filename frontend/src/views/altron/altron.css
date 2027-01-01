@@ -1859,21 +1859,21 @@ button.al-so-pill:hover {
 }
 
 /* once you talk, the choices shrink to one line of buttons and the answers come up */
-.al-talking :is(.al-greet, .al-q, .al-sub) {
+.al-room-core.al-talking :is(.al-greet, .al-q, .al-sub) {
   display: none;
 }
-.al-talking .al-chips {
+.al-room-core.al-talking .al-chips {
   display: flex;
   flex-wrap: wrap;
 }
-.al-talking .al-chips button {
+.al-room-core.al-talking .al-chips button {
   min-height: 38px;
   padding: 6px 12px;
 }
-.al-talking .al-chips small {
+.al-room-core.al-talking .al-chips small {
   display: none;
 }
-.al-talking .al-chips svg {
+.al-room-core.al-talking .al-chips svg {
   width: 16px;
 }
 .al-so-ch-head {
@@ -1885,12 +1885,12 @@ button.al-so-pill:hover {
 }
 
 @media (max-width: 700px) {
-  .al-talking .al-chips {
+  .al-room-core.al-talking .al-chips {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .al-talking .al-chips button {
+  .al-room-core.al-talking .al-chips button {
     flex: none;
   }
   .al-steps {
@@ -2272,11 +2272,11 @@ button.al-so-pill:hover {
 }
 .al-body {
   container-type: inline-size;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
   min-width: 0;
+  min-height: calc(100vh - 150px); /* the command bar stays at the bottom on a short page too */
   scroll-margin-top: 76px;
 }
 .al-title {
@@ -2382,6 +2382,19 @@ button.al-so-pill:hover {
   .al-hello > :is(.al-pc, .al-photo) {
     order: 1;
   }
+}
+
+@container (max-width: 560px) {
+  .al-core {
+    aspect-ratio: 1;
+  }
+}
+.al-body > * {
+  flex: none;
+  min-width: 0;
+}
+.al-room .pd-panel .pi-switch.pi-switch.on {
+  background: var(--al-btn);
 }
 
 /* ---- the live line in the colour of what happens */
@@ -2530,6 +2543,7 @@ button.al-so-pill:hover {
   position: sticky;
   bottom: 0;
   z-index: 6;
+  margin-top: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -2603,8 +2617,21 @@ button.al-so-pill:hover {
   height: 100%;
   object-fit: cover;
 }
-.al-banner-voice img {
-  object-position: 50% 46%;
+.al-voice-top {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 1fr); /* the whole microphone ring is in view */
+  gap: 14px;
+}
+.al-voice-top .al-banner {
+  aspect-ratio: 4 / 3;
+}
+.al-voice-top .al-card {
+  align-content: center;
+}
+@container (max-width: 760px) {
+  .al-voice-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .al-banner-pc img {
   object-position: 50% 22%;
@@ -2630,7 +2657,7 @@ button.al-so-pill:hover {
   list-style: none;
 }
 .al-parts {
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px;
 }
 .al-parts li {
@@ -3445,4 +3472,12 @@ button.al-so-pill:hover {
   .al-picks {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* the terminal on a phone stays inside the page */
+.al-room .pd-screen {
+  grid-template-columns: minmax(0, 1fr);
+}
+.al-room .pd-prompt input {
+  flex: 1;
+  min-width: 0;
 }

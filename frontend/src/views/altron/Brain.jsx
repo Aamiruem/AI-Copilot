@@ -69,7 +69,7 @@ const PARTS = [
     name: 'Emotional intelligence',
     icon: HeartHandshake,
     about: 'Reads the tone of your words and answers shorter, calmer or kinder. It is a guess, never a claim.',
-    now: () => 'Reads every request, sends nothing extra anywhere',
+    now: () => 'Reads every request, without an extra AI call',
   },
   {
     id: 'context',

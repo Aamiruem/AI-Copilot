@@ -202,7 +202,9 @@ describe('the Super Brain page', () => {
       checking: { ok: true, ran: 4, failed: 1 },
     },
     agents: AGENTS,
-    items: [{ kind: 'chain', text: 'You did a and then b 3 times.', offer: 'Make it one phrase', fill: 'When I say go' }],
+    items: [
+      { kind: 'chain', text: 'You did a and then b 3 times.', offer: 'Make it one phrase', fill: 'When I say go' },
+    ],
     next: '',
   }
 

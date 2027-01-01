@@ -455,12 +455,21 @@ ALTRON is its own page in the app, at `/altron` (it opens `/app/altron`). It use
 
 | Group | Pages |
 |---|---|
-| ALTRON | Intelligence Core, AI Conversation, Voice Intelligence |
+| ALTRON | Intelligence Core, Super Brain, AI Conversation, Voice Intelligence |
 | This PC | PC Intelligence, Application Manager, File Intelligence, Browser Intelligence, System Monitor |
 | Work | Automation Center, AI Agents, Knowledge Base, Memory Center, Inbox, Social media, Eyes |
 | Control | Activity Logs, Security Center, Settings |
 
 Automation, agents and the knowledge base are the app's own engines shown in ALTRON's colours, so a workflow or document made in one place is there in the other.
+
+**Super Brain** (`backend/app/jarvis/super_brain.py`) is the layer around the AI model. It uses plain code and makes no model call of its own.
+
+- Before the answer, it reads the tone, urgency and wanted length from the words of the request. The tone is a guess that only changes how ALTRON answers.
+- It adds the matching notes, and the saved project when you say “continue my project”. Save one with “remember my project is …”.
+- It looks for habits in the activity log and suggests an automation. It never runs a suggestion by itself.
+- The Super Brain page shows the ten steps of the last request as they were recorded.
+
+**Automations from a sentence:** “create an automation that organizes my downloads every evening” shows a plan and waits for your yes. Tidying Downloads or the Desktop and the PC check run on the PC itself while the API is running (`pcdaily.py`); everything else becomes a workflow for the agents. Every day, every few hours or days, and every week are possible. Chosen weekdays and months are not.
 
 **Set up**
 
@@ -472,14 +481,14 @@ Automation, agents and the knowledge base are the app's own engines shown in ALT
 
 ALTRON adds no environment variables of its own. Gmail and social accounts are connected in the app.
 
-**What asks first:** closing programs, changing a running project, switching radios off, restarting or shutting down, and anything that sends, publishes, buys or deletes. Terminal commands come from a fixed list. **Stop everything** ends the running steps; **Emergency stop** in Security Center also stops the agents. Switching ALTRON off there makes the server refuse its requests until you switch it on again.
+**What asks first:** closing programs, changing a running project, switching radios off, restarting or shutting down, and anything that sends, publishes, buys or deletes. Terminal commands come from a fixed list. **Stop everything** ends the running steps and cancels your own background tasks; **Emergency stop** in Security Center also stops the agents. Switching ALTRON off there makes the server refuse its requests until you switch it on again.
 
-**API:** `/api/altron/*` (settings, status, chats, memories, log, page), documented at `/docs`.
+**API:** `/api/altron/*` (settings, status, live, brain, stop, chats, memories, automations, read-file, log, page), documented at `/docs`.
 
 **Test and build**
 
 ```powershell
-cd backend; .\.venv\Scripts\python -m pytest -q tests/test_altron_core.py tests/test_jarvis_pcdesk.py
+cd backend; .\.venv\Scripts\python -m pytest -q tests/test_altron_core.py tests/test_super_brain.py tests/test_jarvis_pcdesk.py
 cd ..\frontend; npx vitest run altron; npm run build     # production files in frontend/dist
 ```
 

@@ -138,3 +138,19 @@ async def test_a_silent_model_gets_company_and_a_quick_one_does_not(streamed):
     assert await ask(_Model("strong"), unused) == "strong" and unused.tools is None
     assert await ask(_Model("strong", fails=True), _Model("everyday")) == "everyday"
     assert await ask(_Model("strong", silent=0.1), _Model("everyday", silent=0.1, fails=True)) == "strong"
+
+
+@pytest.mark.anyio
+async def test_a_stuck_model_is_not_waited_for_again_until_it_had_a_rest(monkeypatch):
+    from app.llm import providers
+
+    monkeypatch.setattr(providers, "_slow_until", {})
+    stuck = _Model("strong", silent=30)
+    stuck.model = "stuck-one"
+    p = FallbackProvider(stuck, _Model("everyday"), patience=1.2)
+    assert p._wait() == 1.2
+    assert (await p.complete([])).content == "everyday"
+    assert p._wait() == 1.0  # asked again, but not waited for
+    monkeypatch.setitem(providers._slow_until, "stuck-one", 0)
+    stuck.silent = 0
+    assert p._wait() == 1.2 and (await p.complete([])).content == "strong"

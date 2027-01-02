@@ -430,6 +430,10 @@ class AnthropicProvider:
                                 "completion_tokens": int(usage.get("output_tokens") or 0)})
 
 
+SLOW_FOR = 300.0  # seconds a model that kept people waiting is not waited for again
+_slow_until: dict[str, float] = {}  # model -> when it gets its full patience back
+
+
 class FallbackProvider:
     """Try the primary model; on failure, retry the same request on the fallback model. With `patience`, a primary that
     is silent for that many seconds (an overloaded service can hang for minutes) gets company instead of a long wait:
@@ -446,7 +450,7 @@ class FallbackProvider:
 
     async def stream(self, messages, tools, on_delta: Delta, on_reset: Reset | None = None) -> LLMResult:
         if self.patience and self._both_stream():
-            return await self.race(messages, on_delta, on_reset, self.patience, tools)
+            return await self._remember(self.race(messages, on_delta, on_reset, self._wait(), tools))
         emitted = False
 
         async def track(text: str) -> None:
@@ -466,6 +470,19 @@ class FallbackProvider:
                 return await self.fallback.complete(messages, tools)
             except LLMError as fallback_error:
                 raise LLMError(f"Primary failed ({primary_error}); fallback failed ({fallback_error}).") from None
+
+    def _wait(self) -> float:
+        return min(self.patience, 1.0) if _slow_until.get(self.model, 0) > time.monotonic() else self.patience
+
+    async def _remember(self, answer) -> LLMResult:
+        """A model that just lost the race is likely still overloaded: the next questions hardly wait for it."""
+        before, waited = self.fallbacks_used, self._wait() == self.patience
+        result = await answer
+        if self.fallbacks_used == before:
+            _slow_until.pop(self.model, None)
+        elif waited:
+            _slow_until[self.model] = time.monotonic() + SLOW_FOR
+        return result
 
     def _both_stream(self) -> bool:
         return all(getattr(p, "supports_streaming", False) for p in (self.primary, self.fallback))
@@ -532,7 +549,7 @@ class FallbackProvider:
         tasks = [asyncio.create_task(self.primary.complete(messages, tools))]
         errors: list[str] = []
         try:
-            await asyncio.wait(tasks, timeout=self.patience)
+            await asyncio.wait(tasks, timeout=self._wait())
             if not (tasks[0].done() and tasks[0].exception() is None):
                 tasks.append(asyncio.create_task(self.fallback.complete(messages, tools)))
             waiting = set(tasks)
@@ -553,7 +570,7 @@ class FallbackProvider:
 
     async def complete(self, messages, tools=None) -> LLMResult:
         if self.patience:
-            return await self._first_complete(messages, tools)
+            return await self._remember(self._first_complete(messages, tools))
         try:
             return await self.primary.complete(messages, tools)
         except LLMError as primary_error:

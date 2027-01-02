@@ -1,6 +1,6 @@
 // The right side of the command center: what really runs, which model answers, what ALTRON keeps in mind and what it did
 // last. Read from /api/altron/live every few seconds while the page is in view.
-import { BellRing, Brain, Cpu, FolderKanban, History, Network } from 'lucide-react'
+import { BellRing, Brain, ChevronDown, Cpu, FolderKanban, History, Network } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 
@@ -34,7 +34,9 @@ export function useLive(changed) {
   return { live, error, load }
 }
 
+/** What waits for you and what runs now; the model, memory and history open with Details. */
 export function LivePanel({ live, error, open, go, children }) {
+  const [more, setMore] = useState(false)
   return (
     <aside className="al-live" aria-label="Live status">
       {children}
@@ -52,61 +54,70 @@ export function LivePanel({ live, error, open, go, children }) {
               your yes
             </button>
           )}
-          <section>
-            <h3>
-              <Network size={16} /> Agents at work
-            </h3>
-            {live.tasks.length ? (
-              <ul>
-                {live.tasks.map((t) => (
-                  <li key={t.id} className={t.status}>
-                    {t.title} <small>{STATE[t.status] || t.status}</small>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No background task.</p>
-            )}
-            {live.task_count > live.tasks.length && <p>and {live.task_count - live.tasks.length} more</p>}
-            <button onClick={() => open('agents')}>Give a task</button>
-          </section>
-          <section>
-            <h3>
-              <Cpu size={16} /> AI model
-            </h3>
-            <p>{live.model.name || live.model.problem || 'The model on this PC'}</p>
-            <small>{POLICY[live.model.policy]}</small>
-          </section>
-          <section>
-            <h3>
-              <Brain size={16} /> Memory
-            </h3>
-            {live.memory.project && (
-              <p>
-                <FolderKanban size={14} /> {live.memory.project}
-              </p>
-            )}
-            <button onClick={() => open('memory')}>
-              {live.memory.total} {live.memory.total === 1 ? 'note' : 'notes'}
-            </button>
-          </section>
-          <section>
-            <h3>
-              <History size={16} /> Last activity
-            </h3>
-            {live.activity.length ? (
-              <ul>
-                {live.activity.map((a) => (
-                  <li key={a.id} className={a.ok ? '' : 'bad'}>
-                    {a.title} <small>{a.ok ? clock(a.created_at) : 'failed'}</small>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>Nothing yet.</p>
-            )}
-            <button onClick={() => open('log')}>Whole history</button>
-          </section>
+          {(more || live.tasks.length > 0) && (
+            <section>
+              <h3>
+                <Network size={16} /> Agents at work
+              </h3>
+              {live.tasks.length ? (
+                <ul>
+                  {live.tasks.map((t) => (
+                    <li key={t.id} className={t.status}>
+                      {t.title} <small>{STATE[t.status] || t.status}</small>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No background task.</p>
+              )}
+              {live.task_count > live.tasks.length && <p>and {live.task_count - live.tasks.length} more</p>}
+              <button onClick={() => open('agents')}>Give a task</button>
+            </section>
+          )}
+          {more && (
+            <>
+              <section>
+                <h3>
+                  <Cpu size={16} /> AI model
+                </h3>
+                <p>{live.model.name || live.model.problem || 'The model on this PC'}</p>
+                <small>{POLICY[live.model.policy]}</small>
+              </section>
+              <section>
+                <h3>
+                  <Brain size={16} /> Memory
+                </h3>
+                {live.memory.project && (
+                  <p>
+                    <FolderKanban size={14} /> {live.memory.project}
+                  </p>
+                )}
+                <button onClick={() => open('memory')}>
+                  {live.memory.total} {live.memory.total === 1 ? 'note' : 'notes'}
+                </button>
+              </section>
+              <section>
+                <h3>
+                  <History size={16} /> Last activity
+                </h3>
+                {live.activity.length ? (
+                  <ul>
+                    {live.activity.map((a) => (
+                      <li key={a.id} className={a.ok ? '' : 'bad'}>
+                        {a.title} <small>{a.ok ? clock(a.created_at) : 'failed'}</small>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>Nothing yet.</p>
+                )}
+                <button onClick={() => open('log')}>Whole history</button>
+              </section>
+            </>
+          )}
+          <button className="al-live-more" aria-expanded={more} onClick={() => setMore(!more)}>
+            <ChevronDown size={16} aria-hidden="true" /> {more ? 'Hide details' : 'Details'}
+          </button>
         </>
       )}
     </aside>

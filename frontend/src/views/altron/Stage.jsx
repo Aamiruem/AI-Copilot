@@ -141,21 +141,21 @@ export function Doing({ title, steps, running, onClose }) {
   )
 }
 
-/** What still needs you comes first, with its button; everything that works is one short line. */
-export function Systems({ checks, booted, fixes, onAgain, red }) {
+/** What still needs you comes first, with its button; everything that works is one short line that opens. */
+export function Systems({ checks, booted, fixes, onAgain }) {
   const [open, setOpen] = useState(false)
   const ready = checks.filter((c) => c.state === 'ok')
-  const rest = red ? checks : checks.filter((c) => c.state !== 'ok') // the red page shows every system as a card
+  const rest = checks.filter((c) => c.state !== 'ok')
   return (
     <div className="al-systems">
       <header>
         <b>{booted ? `${ready.length} of ${checks.length} systems ready` : 'Checking the systems…'}</b>
-        <button onClick={onAgain} disabled={!booted}>
-          <RefreshCw size={14} /> Check again
+        <button onClick={onAgain} disabled={!booted} aria-label="Check again" title="Check again">
+          <RefreshCw size={15} />
         </button>
       </header>
       {rest.length > 0 && (
-        <ul className="al-checks" aria-label={red ? 'System checks' : 'Needs attention'}>
+        <ul className="al-checks" aria-label="Needs attention">
           {rest.map((c) => (
             <li key={c.id} className={c.state}>
               {c.state === 'run' ? (
@@ -172,14 +172,14 @@ export function Systems({ checks, booted, fixes, onAgain, red }) {
           ))}
         </ul>
       )}
-      {!red && ready.length > 0 && (
+      {ready.length > 0 && (
         <button className="al-ready" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Check size={16} />
-          <span>{joinList(ready.map((c) => c.label))}</span>
+          <span>{rest.length ? `${ready.length} working well` : 'Everything works'}</span>
           <ChevronDown size={16} />
         </button>
       )}
-      {!red && open && (
+      {open && (
         <dl>
           {ready.map((c) => (
             <div key={c.id}>

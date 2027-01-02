@@ -3820,3 +3820,50 @@ button.al-so-pill:hover {
     margin-left: 0;
   }
 }
+
+/* ---- a calm page: the everyday things are shown, the rest opens with one press */
+.al .al-nav .al-nav-more,
+.al .al-live .al-live-more,
+.al .al-chips .al-chips-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed var(--al-line);
+  background: transparent;
+  color: var(--al-dim);
+  font-weight: 600;
+}
+.al .al-nav .al-nav-more {
+  justify-content: flex-start;
+}
+.al .al-chips .al-chips-more {
+  grid-column: 1 / -1;
+  min-height: 46px;
+  padding: 8px 14px;
+}
+.al .al-live .al-live-more {
+  padding: 9px 12px;
+  border-radius: 10px;
+}
+.al :is(.al-nav-more, .al-live-more, .al-chips-more):hover {
+  color: var(--al-text);
+}
+.al :is(.al-nav-more, .al-live-more, .al-chips-more) svg {
+  flex: none;
+  transition: transform 0.2s;
+}
+.al :is(.al-nav-more, .al-live-more, .al-chips-more)[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.al .al-top .al-mode-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  border: 1px solid var(--al-amber);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--al-amber);
+  font-weight: 650;
+}

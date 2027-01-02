@@ -8,6 +8,7 @@ import {
   BookOpen,
   Bot,
   CalendarCheck,
+  ChevronDown,
   Check,
   Code2,
   Eye,
@@ -23,7 +24,6 @@ import {
   Send,
   Settings2,
   Share2,
-  ShieldCheck,
   Square,
   Volume2,
   X,
@@ -140,6 +140,8 @@ const store = {
 }
 
 /** Suggestion chips. Each asks a follow-up question with concrete options, so ALTRON leads the conversation. */
+const MAIN_PAGES = new Set(['core', 'chat', 'pc', 'automation', 'mail', 'social'])
+const MAIN_TASKS = new Set(['pc', 'pilot', 'mail', 'social'])
 const CHIPS = [
   {
     id: 'pc',
@@ -289,6 +291,13 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
   const [mode, setModeState] = useState(() =>
     store.get('altron.mode', 'advisor') === 'commander' ? 'commander' : 'advisor',
   )
+  // a calm page: the everyday pages and tasks are shown, everything else is one press (or one sentence) away
+  const [allPages, setAllPages] = useState(() => store.get('altron.pages', '') === 'all')
+  const toggleAllPages = () => {
+    store.set('altron.pages', allPages ? '' : 'all')
+    setAllPages(!allPages)
+  }
+  const [allTasks, setAllTasks] = useState(false)
   const [skin, setSkin] = useState(() => (store.get('altron.look', 'red') === 'blue' ? 'blue' : 'red'))
   const setLook = (v) => {
     setSkin(v)
@@ -1403,7 +1412,6 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
   const chooser = (
     <>
       <h3 className="al-q">{chip ? chip.ask : 'What can I help you with?'}</h3>
-      {!chip && <p className="al-sub">Speak or type. I plan it, do it and check that it worked.</p>}
       {chip ? (
         <div className="al-options">
           {chip.options.map((o) =>
@@ -1437,7 +1445,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
         </div>
       ) : (
         <div className="al-chips">
-          {CHIPS.map((c) => (
+          {CHIPS.filter((c) => allTasks || MAIN_TASKS.has(c.id)).map((c) => (
             <button key={c.id} onClick={() => pickChip(c)}>
               <c.icon size={20} />
               <span>
@@ -1447,6 +1455,10 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
               {c.id === 'mail' && inbox?.needs_reply ? <b>{inbox.needs_reply}</b> : null}
             </button>
           ))}
+          <button className="al-chips-more" aria-expanded={allTasks} onClick={() => setAllTasks(!allTasks)}>
+            <ChevronDown size={17} aria-hidden="true" />
+            {allTasks ? 'Show less' : 'Show everything I can do'}
+          </button>
         </div>
       )}
     </>
@@ -1660,26 +1672,15 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
             </button>
           ))}
         </div>
-        <div className="al-modes" role="radiogroup" aria-label="Operating mode">
+        {mode === 'commander' && (
           <button
-            role="radio"
-            aria-checked={mode === 'advisor'}
-            className={mode === 'advisor' ? 'on' : ''}
-            onClick={() => setMode('advisor')}
-            title="Diagnoses first and asks before it acts. Plain orders such as “volume 40” are done at once"
+            className="al-mode-on"
+            onClick={() => setTab('settings')}
+            title="Safe actions run straight away. Press to change"
           >
-            <ShieldCheck size={15} /> Advisor
+            <Bot size={15} /> Commander is on
           </button>
-          <button
-            role="radio"
-            aria-checked={mode === 'commander'}
-            className={mode === 'commander' ? 'on' : ''}
-            onClick={() => setMode('commander')}
-            title="You give direct instructions; safe actions run straight away"
-          >
-            <Bot size={15} /> Commander
-          </button>
-        </div>
+        )}
         <button
           className="al-halt"
           onClick={() =>
@@ -1696,7 +1697,10 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
 
       <div className="al-shell">
         <div className="al-nav" role="navigation" aria-label="ALTRON pages">
-          {GROUPS.map((g) => (
+          {(allPages
+            ? GROUPS
+            : [{ name: 'ALTRON', items: SECTIONS.filter((x) => MAIN_PAGES.has(x.id) || x.id === tab) }]
+          ).map((g) => (
             <div key={g.name}>
               <b>{g.name}</b>
               {g.items.map((x) => {
@@ -1710,6 +1714,9 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
               })}
             </div>
           ))}
+          <button className="al-nav-more" aria-expanded={allPages} onClick={toggleAllPages}>
+            <ChevronDown size={17} aria-hidden="true" /> {allPages ? 'Fewer pages' : 'More pages'}
+          </button>
         </div>
 
         <div className="al-body" ref={mainRef}>
@@ -1735,13 +1742,10 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
                     : 'Starting'}
                 </small>
                 <h2>{hello ? hello.split('. ')[0] + '.' : 'Initializing…'}</h2>
-                <p>{hello ? hello.split('. ').slice(1).join('. ') : 'Running system checks.'}</p>
+                <p>{hello ? 'Speak or type. I plan it, do it and check that it worked.' : 'Running system checks.'}</p>
                 <div className="al-greet-actions">
                   <button onClick={() => speak(hello)} disabled={!hello}>
-                    <Volume2 size={14} /> Speak
-                  </button>
-                  <button onClick={() => setGuide(true)}>
-                    <Mic size={14} /> What can I say?
+                    <Volume2 size={14} /> Tell me my status
                   </button>
                 </div>
               </div>
@@ -1856,13 +1860,7 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
         {WITH_LIVE.has(tab) && (
           <LivePanel live={live} error={liveError} open={setTab} go={go}>
             {tab === 'core' && (
-              <Systems
-                red={red}
-                checks={checks}
-                booted={booted}
-                fixes={fixes}
-                onAgain={() => setRecheck((n) => n + 1)}
-              />
+              <Systems checks={checks} booted={booted} fixes={fixes} onAgain={() => setRecheck((n) => n + 1)} />
             )}
           </LivePanel>
         )}

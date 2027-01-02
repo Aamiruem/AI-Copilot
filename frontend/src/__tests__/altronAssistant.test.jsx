@@ -327,8 +327,8 @@ describe('ALTRON page', () => {
     ])
     render(<Altron go={vi.fn()} />)
     expect(screen.getByText('What can I help you with?')).toBeTruthy()
-    expect(screen.getByText(/I plan it, do it and check that it worked/)).toBeTruthy()
     await screen.findByText(/Good (morning|afternoon|evening), Aamir\./)
+    expect(screen.getByText(/I plan it, do it and check that it worked/)).toBeTruthy()
 
     fireEvent.click(screen.getByText('Control my PC'))
     expect(screen.getByText('What is happening with your computer?')).toBeTruthy()
@@ -491,7 +491,7 @@ describe('ALTRON does it at once', () => {
     expect(document.querySelector('.al-photo').getAttribute('src')).toBe('/images/altron-owner.webp')
     expect(screen.getByLabelText('Needs attention')).toBeTruthy()
     const before = vi.mocked(api).mock.calls.filter(([p]) => p === '/api/social/accounts').length
-    fireEvent.click(screen.getByText('Check again'))
+    fireEvent.click(screen.getByLabelText('Check again'))
     await waitFor(() =>
       expect(vi.mocked(api).mock.calls.filter(([p]) => p === '/api/social/accounts').length).toBe(before + 1),
     )
@@ -502,13 +502,28 @@ describe('ALTRON does it at once', () => {
     const asked = await boot()
     fireEvent.click(screen.getByRole('radio', { name: 'Red' }))
     expect(document.querySelector('.al-pc img').getAttribute('src')).toBe('/images/altron-desk.webp')
-    expect(screen.getByLabelText('System checks').children).toHaveLength(9) // every system is a card there
+    expect(screen.getByLabelText('Needs attention')).toBeTruthy()
     expect(screen.getByText('Control my PC')).toBeTruthy()
     expect(localStorage.getItem('altron.look')).toBe('red')
     type('open the blue page')
     await screen.findByText('The blue page is open.')
     expect(document.querySelector('.al-photo')).toBeTruthy()
     expect(asked).toEqual([])
+  })
+
+  it('shows the everyday pages and tasks, and the rest with one press', async () => {
+    await boot()
+    const nav = screen.getByRole('navigation', { name: 'ALTRON pages' })
+    expect(nav.querySelectorAll('button')).toHaveLength(7) // six pages and the button for the others
+    expect(screen.queryByText('Look with my camera')).toBeNull()
+    fireEvent.click(screen.getByText('Show everything I can do'))
+    expect(screen.getByText('Look with my camera')).toBeTruthy()
+    fireEvent.click(screen.getByText('More pages'))
+    expect(nav.querySelectorAll('button').length).toBeGreaterThan(18)
+    expect(localStorage.getItem('altron.pages')).toBe('all')
+    fireEvent.click(screen.getByText('Fewer pages'))
+    type('go to security') // a hidden page still opens by name, and is then in the menu
+    await waitFor(() => expect(nav.querySelector('[aria-current="page"]').textContent).toContain('Security'))
   })
 
   it('speeds the PC up: measures, offers, and closes or clears only after a yes', async () => {

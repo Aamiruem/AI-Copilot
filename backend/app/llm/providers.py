@@ -431,18 +431,22 @@ class AnthropicProvider:
 
 
 class FallbackProvider:
-    """Try the primary model; on failure, retry the same request on the fallback model."""
+    """Try the primary model; on failure, retry the same request on the fallback model. With `patience`, a primary that
+    is silent for that many seconds (an overloaded service can hang for minutes) gets company instead of a long wait:
+    the fallback is asked too, and the first to speak answers."""
 
     available = True
 
-    def __init__(self, primary: LLMProvider, fallback: LLMProvider):
-        self.primary, self.fallback = primary, fallback
+    def __init__(self, primary: LLMProvider, fallback: LLMProvider, patience: float = 0):
+        self.primary, self.fallback, self.patience = primary, fallback, patience
         self.name = f"{primary.name}+fallback"
         self.model = primary.model
         self.fallbacks_used = 0
         self.supports_streaming = getattr(primary, "supports_streaming", False)
 
     async def stream(self, messages, tools, on_delta: Delta, on_reset: Reset | None = None) -> LLMResult:
+        if self.patience and self._both_stream():
+            return await self.race(messages, on_delta, on_reset, self.patience, tools)
         emitted = False
 
         async def track(text: str) -> None:
@@ -463,13 +467,17 @@ class FallbackProvider:
             except LLMError as fallback_error:
                 raise LLMError(f"Primary failed ({primary_error}); fallback failed ({fallback_error}).") from None
 
-    async def race(self, messages, on_delta: Delta, on_reset: Reset | None = None, head_start: float = 0.9) -> LLMResult:
+    def _both_stream(self) -> bool:
+        return all(getattr(p, "supports_streaming", False) for p in (self.primary, self.fallback))
+
+    async def race(self, messages, on_delta: Delta, on_reset: Reset | None = None, head_start: float = 0.9,
+                   tools: list[dict] | None = None) -> LLMResult:
         """For a short spoken answer. The primary model gets `head_start` seconds; when it has not said a word by then
         (the service is sometimes busy for several seconds), the fallback model is asked as well. Whichever speaks
         first answers and the other request is dropped. Costs a second request only when the first one is slow."""
         both = (self.primary, self.fallback)
-        if not all(getattr(p, "supports_streaming", False) for p in both):
-            return await self.stream(messages, None, on_delta, on_reset)
+        if not self._both_stream():
+            return await self.stream(messages, tools, on_delta, on_reset)
         tasks: list[asyncio.Task] = []
         winner: int | None = None
 
@@ -488,7 +496,7 @@ class FallbackProvider:
                 if winner == i and on_reset:
                     await on_reset()
 
-            return asyncio.create_task(both[i].stream(messages, None, delta, reset))
+            return asyncio.create_task(both[i].stream(messages, tools, delta, reset))
 
         errors: list[str] = []
         try:
@@ -515,10 +523,37 @@ class FallbackProvider:
         if winner is not None:  # it stopped in the middle of the answer: start again on the other model
             if on_reset:
                 await on_reset()
-            return await both[1 - winner].stream(messages, None, on_delta, on_reset)
+            self.fallbacks_used += winner == 0
+            return await both[1 - winner].stream(messages, tools, on_delta, on_reset)
+        raise LLMError(f"Both models failed ({'; '.join(errors)}).")
+
+    async def _first_complete(self, messages, tools) -> LLMResult:
+        """complete() with patience: the same race, decided by the first whole answer."""
+        tasks = [asyncio.create_task(self.primary.complete(messages, tools))]
+        errors: list[str] = []
+        try:
+            await asyncio.wait(tasks, timeout=self.patience)
+            if not (tasks[0].done() and tasks[0].exception() is None):
+                tasks.append(asyncio.create_task(self.fallback.complete(messages, tools)))
+            waiting = set(tasks)
+            while waiting:
+                done, waiting = await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+                for t in (t for t in tasks if t in done):
+                    if (exc := t.exception()) is None:
+                        self.fallbacks_used += t is not tasks[0]
+                        return t.result()
+                    if not isinstance(exc, LLMError):
+                        raise exc
+                    errors.append(str(exc))
+        finally:
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         raise LLMError(f"Both models failed ({'; '.join(errors)}).")
 
     async def complete(self, messages, tools=None) -> LLMResult:
+        if self.patience:
+            return await self._first_complete(messages, tools)
         try:
             return await self.primary.complete(messages, tools)
         except LLMError as primary_error:
@@ -590,7 +625,7 @@ def _strong(model: str) -> LLMProvider:
                                            effort=effort if gemini and effort in _EFFORTS else "")
         if not primary.effort:  # still a separate breaker for the strong model
             primary.label = f"Model endpoint {primary.base_url} [{model}]"
-    return FallbackProvider(primary, everyday)
+    return FallbackProvider(primary, everyday, settings.llm_strong_patience_seconds)
 
 
 def get_provider(model: str | None = None) -> LLMProvider:
@@ -603,7 +638,9 @@ def get_provider(model: str | None = None) -> LLMProvider:
         fallback = _build(settings.llm_fallback_provider, settings.llm_fallback_base_url or settings.llm_base_url,
                           settings.llm_fallback_api_key or settings.llm_api_key, settings.llm_fallback_model)
         if fallback.available:
-            return FallbackProvider(primary, fallback)
+            # a model on this computer may be slow to start: a cloud model only steps in when it really fails
+            patience = 0 if _is_local(settings.llm_base_url) else settings.llm_patience_seconds
+            return FallbackProvider(primary, fallback, patience)
     return primary
 
 

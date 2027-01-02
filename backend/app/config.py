@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     llm_model_choices: str = ""
     llm_max_tokens: int = 2048
     llm_timeout_seconds: float = 120
+    # a model that has not said a word after this long gets company from the next one, and the first to speak answers
+    llm_patience_seconds: float = 6  # the everyday model (0 = wait for it to fail)
+    llm_strong_patience_seconds: float = 12  # the strong model, which thinks before it speaks
     llm_max_retries: int = 2  # retries on 429 / 5xx / network errors, with backoff
     # Optional fallback model, used when the primary provider fails (e.g. cloud primary, local Ollama fallback)
     llm_fallback_provider: str = ""  # "" disables | openai | anthropic

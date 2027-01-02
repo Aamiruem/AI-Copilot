@@ -188,7 +188,7 @@ async def answer(q: str = Query(min_length=2, max_length=500)):
 
 
 # ------------------------------------------------------------------ desktop agents (Jiwa, Freefall) for the hosted site
-DEFAULT_APIS = ("https://aamir-ai-api.onrender.com", "http://127.0.0.1:8000", "http://localhost:8000")
+DEFAULT_APIS = ("https://autopilot-api-one.vercel.app", "http://127.0.0.1:8000", "http://localhost:8000")
 SESSION_TTL = 120
 _sessions: dict[str, tuple[float, dict]] = {}
 desk = APIRouter(prefix="/bridge/desk")

@@ -905,7 +905,7 @@ def _public_media_urls(m: SocialMedia, count: int) -> list[str]:
     base = settings.public_api_url.rstrip("/")
     if not base.startswith("https://") or "localhost" in base or "127.0.0.1" in base:
         raise ConnectorError("This platform downloads images from a public URL: set PUBLIC_API_URL to this API's "
-                             "public https address (e.g. https://aamir-ai-api.onrender.com).", "invalid")
+                             "public https address (e.g. https://autopilot-api-one.vercel.app).", "invalid")
     return [f"{base}/api/social/public-media/{m.public_token}/{i}.jpg" for i in range(count)]
 
 

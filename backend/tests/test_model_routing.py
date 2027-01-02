@@ -86,3 +86,55 @@ async def test_chat_offers_the_strong_model(gemini):
     models = {m["id"]: m for m in (await chat_models.listing())["models"]}
     assert models[STRONG_GEMINI]["source"] == "strong"
     assert models[STRONG_GEMINI]["kind"] == "reasoning"
+
+
+class _Model:
+    name = model = "m"
+    available = supports_streaming = True
+
+    def __init__(self, answer, silent=0.0, fails=False):
+        self.answer, self.silent, self.fails, self.tools, self.cancelled = answer, silent, fails, None, False
+
+    async def complete(self, messages, tools=None):
+        import asyncio
+
+        from app.llm.providers import LLMError, LLMResult
+
+        self.tools = tools
+        try:
+            await asyncio.sleep(self.silent)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+        if self.fails:
+            raise LLMError("busy")
+        return LLMResult(content=self.answer, model=self.answer)
+
+    async def stream(self, messages, tools, on_delta, on_reset=None):
+        res = await self.complete(messages, tools)
+        await on_delta(res.content)
+        return res
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("streamed", [True, False])
+async def test_a_silent_model_gets_company_and_a_quick_one_does_not(streamed):
+    async def ask(primary, fallback):
+        said = []
+
+        async def delta(text):
+            said.append(text)
+
+        p = FallbackProvider(primary, fallback, patience=0.05)
+        tools = [{"name": "t"}]
+        res = await (p.stream([], tools, delta) if streamed else p.complete([], tools))
+        assert not streamed or said == [res.content]
+        return res.content
+
+    stuck, quick = _Model("strong", silent=30), _Model("everyday")
+    assert await ask(stuck, quick) == "everyday"
+    assert stuck.cancelled and quick.tools == [{"name": "t"}]
+    unused = _Model("everyday")
+    assert await ask(_Model("strong"), unused) == "strong" and unused.tools is None
+    assert await ask(_Model("strong", fails=True), _Model("everyday")) == "everyday"
+    assert await ask(_Model("strong", silent=0.1), _Model("everyday", silent=0.1, fails=True)) == "strong"

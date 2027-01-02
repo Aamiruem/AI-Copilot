@@ -106,7 +106,7 @@ def test_desktop_agents_need_computer_control_and_a_checked_sign_in(monkeypatch)
     monkeypatch.setattr(agents, "jiwa_status", lambda: {"installed": True, "running": False})
     monkeypatch.setattr(agents, "freefall_status", lambda: {"installed": True, "running": False})
     good = {"Origin": APP, "Authorization": "Bearer good-token-0123456789",
-            "X-Autopilot-Api": "https://aamir-ai-api.onrender.com"}
+            "X-Autopilot-Api": "https://autopilot-api-one.vercel.app"}
     with client(monkeypatch) as c:
         monkeypatch.setattr(settings, "jarvis_allow_computer_control", False)
         r = c.post("/bridge/desk/jiwa/open", headers=good)
@@ -159,7 +159,7 @@ def test_computer_control_for_the_online_site_needs_a_checked_sign_in(monkeypatc
     monkeypatch.setattr(computer, "list_folder", lambda key: {"folder": key, "total": 0, "items": []})
     monkeypatch.setattr(computer, "diagnose", lambda: {"top_cpu": [], "disks": []})
     good = {"Origin": APP, "Authorization": "Bearer good-token-0123456789",
-            "X-Autopilot-Api": "https://aamir-ai-api.onrender.com"}
+            "X-Autopilot-Api": "https://autopilot-api-one.vercel.app"}
     with client(monkeypatch) as c:
         assert c.post("/bridge/desk/computer/launch", headers={"Origin": APP}, json={"app": "notepad"}
                       ).status_code == 401

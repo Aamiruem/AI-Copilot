@@ -2631,8 +2631,12 @@ button.al-so-pill:hover {
   font-size: 0.82rem;
   line-height: 1.3;
 }
+/* the panel is narrow: the button goes under its text, so the text keeps the whole line */
 .al-live .al-checks li > :is(button, a) {
-  padding: 4px 10px;
+  grid-area: 3 / 2;
+  justify-self: start;
+  margin: 5px 0 3px;
+  padding: 5px 12px;
 }
 .al-live .al-checks b {
   font-size: 0.9rem;

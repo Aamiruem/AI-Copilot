@@ -214,7 +214,7 @@ def send(server: str, token: str, report: dict) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Autopilot device agent (inventory and health reporting only)")
-    ap.add_argument("--server", required=True, help="API base URL, e.g. https://aamir-ai-api.onrender.com")
+    ap.add_argument("--server", required=True, help="API base URL, e.g. https://autopilot-api-one.vercel.app")
     ap.add_argument("--token", required=True, help="one-time enrollment token from Cyber Command -> Devices")
     ap.add_argument("--interval", type=int, default=60, help="seconds between reports (min 15)")
     ap.add_argument("--once", action="store_true", help="send one report and exit")

@@ -306,6 +306,15 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
   const [socialOrd, setSocialOrd] = useState(null) // { id, topic, platforms } handed to the social room
   const [socialCounts, setSocialCounts] = useState(null)
   const [pcStatus, setPcStatus] = useState(null)
+  // a new site without an owner: PC control is refused until the owner enters the private code in Profile
+  const roleRefused = /role/i.test(pcStatus?.bridgeReason || '')
+  const [ownerless, setOwnerless] = useState(false)
+  useEffect(() => {
+    if (!roleRefused) return
+    api('/api/auth/config')
+      .then((c) => setOwnerless(Boolean(c?.setup_code_needed)))
+      .catch(() => {})
+  }, [roleRefused])
   const [accounts, setAccounts] = useState(null)
   const mainRef = useRef(null)
   const rootRef = useRef(null)
@@ -1215,11 +1224,14 @@ export function Altron({ go, section = '', agents = [], openConversation }) {
       </button>
     ),
     social: <button onClick={() => setTab('social')}>Connect</button>,
-    pc: pcStatus && !pcStatus.local && (
-      <a href="http://127.0.0.1:5173/app/altron" target="_blank" rel="noreferrer">
-        Open on this PC
-      </a>
-    ),
+    pc:
+      roleRefused && ownerless ? (
+        <button onClick={() => go('profile')}>Become the owner</button>
+      ) : pcStatus && !pcStatus.local ? (
+        <a href="http://127.0.0.1:5173/app/altron" target="_blank" rel="noreferrer">
+          Open on this PC
+        </a>
+      ) : null,
   }
   // a conversation opens at its newest answer and follows it while it is written
   useEffect(() => {
